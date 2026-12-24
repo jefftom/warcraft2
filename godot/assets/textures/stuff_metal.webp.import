@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dav7hx5jnt6ml"
 path.bptc="res://.godot/imported/stuff_metal.webp-12aea423292f05a6f4bcfdf7d8c0a557.bptc.ctex"
+path.astc="res://.godot/imported/stuff_metal.webp-12aea423292f05a6f4bcfdf7d8c0a557.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/stuff_metal.webp"
-dest_files=["res://.godot/imported/stuff_metal.webp-12aea423292f05a6f4bcfdf7d8c0a557.bptc.ctex"]
+dest_files=["res://.godot/imported/stuff_metal.webp-12aea423292f05a6f4bcfdf7d8c0a557.bptc.ctex", "res://.godot/imported/stuff_metal.webp-12aea423292f05a6f4bcfdf7d8c0a557.astc.ctex"]
 
 [params]
 

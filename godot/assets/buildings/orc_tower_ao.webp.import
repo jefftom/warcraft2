@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://30j0370u7vif"
 path.bptc="res://.godot/imported/orc_tower_ao.webp-c09cabd5970dcb43615c5b12a4cec683.bptc.ctex"
+path.astc="res://.godot/imported/orc_tower_ao.webp-c09cabd5970dcb43615c5b12a4cec683.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/buildings/orc_tower_ao.webp"
-dest_files=["res://.godot/imported/orc_tower_ao.webp-c09cabd5970dcb43615c5b12a4cec683.bptc.ctex"]
+dest_files=["res://.godot/imported/orc_tower_ao.webp-c09cabd5970dcb43615c5b12a4cec683.bptc.ctex", "res://.godot/imported/orc_tower_ao.webp-c09cabd5970dcb43615c5b12a4cec683.astc.ctex"]
 
 [params]
 

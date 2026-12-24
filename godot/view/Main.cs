@@ -57,6 +57,13 @@ public sealed partial class Main : Node
             AddChild(new PlayTest(this, battle));
         }
         else Title();
+        if (Args.TryGetValue("snap", out var file))
+        {
+            // The page as it stands after a few frames.
+            for (int i = 0; i < int.Parse(Args.GetValueOrDefault("frames", "3")); i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            GetViewport().GetTexture().GetImage().SavePng(file);
+            GetTree().Quit();
+        }
     }
 
     public static PlayerSetup[] Sides(bool demo, string level) =>
@@ -116,7 +123,9 @@ public sealed partial class Main : Node
         box.Alignment = BoxContainer.AlignmentMode.Center;
         box.AddThemeConstantOverride("separation", 10);
         root.AddChild(box);
-        box.AddChild(Ui.Label("Kingdoms\nof Plastic", 92, Ui.Gold, Ui.Title));
+        var name = Ui.Label("Kingdoms\nof Plastic", 92, Ui.Gold, Ui.Title);
+        name.AddThemeConstantOverride("line_spacing", -34);
+        box.AddChild(name);
         box.AddChild(Ui.Label("A trial in Godot: one battle, humans against orcs", 20, Ui.Paper));
         box.AddChild(new Control { CustomMinimumSize = new Vector2(0, 14) });
         box.AddChild(Ui.Button("Play the battle", Play, 28));

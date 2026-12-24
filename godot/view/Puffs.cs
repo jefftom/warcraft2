@@ -84,7 +84,7 @@ public sealed partial class Puffs : Node3D
 
     public void Fire(Vector3 at, float size)
     {
-        Emit(new Puff { At = at + new Vector3(S(), 0, S()) * size * 0.3f, V = new Vector3(S() * 0.1f, 0.9f + 0.6f * F(), S() * 0.1f), Life = 0.45f + 0.3f * F(), Size = size * 0.55f, Size1 = size * 0.12f, Turn = F(), C = new Color(2.6f, 1.05f, 0.22f, 0.85f), C1 = new Color(1.6f, 0.18f, 0.02f, 0), Light = true, Soft = 0.7f });
+        Emit(new Puff { At = at + new Vector3(S(), 0, S()) * size * 0.3f, V = new Vector3(S() * 0.1f, 0.9f + 0.6f * F(), S() * 0.1f), Life = 0.45f + 0.3f * F(), Size = size * 0.55f, Size1 = size * 0.12f, Turn = F(), C = new Color(1.7f, 0.52f, 0.05f, 0.8f), C1 = new Color(0.9f, 0.08f, 0.0f, 0), Light = true, Soft = 0.7f });
     }
 
     public void Spark(Vector3 at, Color c, float speed, float size)

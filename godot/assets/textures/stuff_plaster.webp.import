@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bdqtrund03cde"
 path.bptc="res://.godot/imported/stuff_plaster.webp-9cb13e46f63f5c97b0f66928df318d80.bptc.ctex"
+path.astc="res://.godot/imported/stuff_plaster.webp-9cb13e46f63f5c97b0f66928df318d80.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/stuff_plaster.webp"
-dest_files=["res://.godot/imported/stuff_plaster.webp-9cb13e46f63f5c97b0f66928df318d80.bptc.ctex"]
+dest_files=["res://.godot/imported/stuff_plaster.webp-9cb13e46f63f5c97b0f66928df318d80.bptc.ctex", "res://.godot/imported/stuff_plaster.webp-9cb13e46f63f5c97b0f66928df318d80.astc.ctex"]
 
 [params]
 

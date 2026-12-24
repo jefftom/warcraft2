@@ -277,6 +277,9 @@ public sealed partial class Battle : Node3D
                 case EventType.Explosion:
                     if (SeesPlace(x, y)) Puffs.Collapse(new Vector3(x, Land.Height(x, y), y), e.Size);
                     break;
+                case EventType.Rubble when e.Owner >= 0:
+                    if (SeesPlace(x, y)) Houses.Heap(new Vector3(x, Land.Height(x, y), y), e.Size, Game.Players[e.Owner].Faction == "orc");
+                    break;
                 case EventType.GameOver:
                     Over?.Invoke(e.Owner);
                     break;

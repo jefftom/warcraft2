@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://hokl2fjfwlxq"
 path.bptc="res://.godot/imported/stuff_cloth.webp-8e00864f86f36ff8daf11a0d05208fca.bptc.ctex"
+path.astc="res://.godot/imported/stuff_cloth.webp-8e00864f86f36ff8daf11a0d05208fca.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/stuff_cloth.webp"
-dest_files=["res://.godot/imported/stuff_cloth.webp-8e00864f86f36ff8daf11a0d05208fca.bptc.ctex"]
+dest_files=["res://.godot/imported/stuff_cloth.webp-8e00864f86f36ff8daf11a0d05208fca.bptc.ctex", "res://.godot/imported/stuff_cloth.webp-8e00864f86f36ff8daf11a0d05208fca.astc.ctex"]
 
 [params]
 

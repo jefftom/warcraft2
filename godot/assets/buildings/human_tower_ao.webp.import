@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cskrwxrjc6fr4"
 path.bptc="res://.godot/imported/human_tower_ao.webp-10adf7cd04d209b81c07e8196720e2ee.bptc.ctex"
+path.astc="res://.godot/imported/human_tower_ao.webp-10adf7cd04d209b81c07e8196720e2ee.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/buildings/human_tower_ao.webp"
-dest_files=["res://.godot/imported/human_tower_ao.webp-10adf7cd04d209b81c07e8196720e2ee.bptc.ctex"]
+dest_files=["res://.godot/imported/human_tower_ao.webp-10adf7cd04d209b81c07e8196720e2ee.bptc.ctex", "res://.godot/imported/human_tower_ao.webp-10adf7cd04d209b81c07e8196720e2ee.astc.ctex"]
 
 [params]
 

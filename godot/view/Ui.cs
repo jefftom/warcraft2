@@ -169,7 +169,7 @@ public sealed partial class Glyph : Control
         switch (Sign)
         {
             case "move": Poly(new Color("#6fe07c"), 8, 20, 26, 20, 26, 10, 42, 24, 26, 38, 26, 28, 8, 28); break;
-            case "stop": Shield(24, 23, 1.15f, Team); break;
+            case "stop": Poly(new Color("#c8402c"), 16, 6, 32, 6, 42, 16, 42, 32, 32, 42, 16, 42, 6, 32, 6, 16); DrawRect(new Rect2(16, 16, 16, 16), new Color("#fff0dc")); break;
             case "hold": Shield(24, 23, 1.15f, Team); Line(12, 40, 36, 40, gold, 4); break;
             case "attack": Sword(10, 38, 38, 10); Sword(38, 38, 10, 10); break;
             case "patrol": Poly(new Color("#8fd0ff"), 6, 17, 28, 17, 28, 10, 40, 20, 28, 24, 6, 23); Poly(new Color("#8fd0ff"), 42, 31, 20, 31, 20, 38, 8, 28, 20, 25, 42, 25); break;

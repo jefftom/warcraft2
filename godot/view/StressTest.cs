@@ -15,7 +15,7 @@ public sealed partial class StressTest : Node
     {
         public int Count;
         public bool Skeletons;
-        public readonly List<double> Frames = [], Rules = [], Cpu = [], Gpu = [];
+        public readonly List<double> Frames = [], Rules = [], Cpu = [], Gpu = []; 
         public double Draws, Triangles, Seen;
         public bool Done;
     }
@@ -43,6 +43,8 @@ public sealed partial class StressTest : Node
 
     public override void _Ready()
     {
+        // Without drawing, what is left is the processor's share: that can be measured anywhere.
+        if (Main.Args.ContainsKey("blind")) RenderingServer.RenderLoopEnabled = false;
         view = GetViewport().GetViewportRid();
         RenderingServer.ViewportSetMeasureRenderTime(view, true);
         vsync = DisplayServer.WindowGetVsyncMode();
@@ -186,12 +188,13 @@ public sealed partial class StressTest : Node
         s.AppendLine($"Graphics: {RenderingServer.GetVideoAdapterName()} ({RenderingServer.GetVideoAdapterApiVersion()}, {Main.Renderer})");
         s.AppendLine($"Processor: {OS.GetProcessorName()}, {OS.GetProcessorCount()} threads");
         s.AppendLine($"System: {OS.GetName()} {OS.GetVersion()}   Window: {window.X}x{window.Y}   Picture: {Settings.Names[Settings.Quality]}");
-        s.AppendLine("soldiers  figures     fps  slowest 1%  frame ms  rules ms  gpu ms  cpu draw ms  draw calls  triangles");
+        s.AppendLine("soldiers  figures     fps  slowest 1%  frame ms  rules ms  draw ms  gpu ms  draw calls  triangles");
         foreach (var r in rounds.Where(r => r.Done))
         {
             double f = Mean(r.Frames);
-            s.AppendLine(string.Format(c, "{0,8}  {1,-9} {2,5:0}  {3,7:0} fps  {4,8:0.0}  {5,8:0.00}  {6,6:0.0}  {7,11:0.0}  {8,10:0}  {9,7:0.0} M", r.Count, r.Skeletons ? "skeletons" : "baked", 1000 / f, 1000 / Slow(r.Frames), f, Mean(r.Rules), Mean(r.Gpu), Mean(r.Cpu), r.Draws, r.Triangles / 1e6));
+            s.AppendLine(string.Format(c, "{0,8}  {1,-9} {2,5:0}  {3,7:0} fps  {4,8:0.0}  {5,8:0.00}  {6,7:0.0}  {7,6:0.0}  {8,10:0}  {9,7:0.0} M", r.Count, r.Skeletons ? "skeletons" : "baked", 1000 / f, 1000 / Slow(r.Frames), f, Mean(r.Rules), Mean(r.Cpu), Mean(r.Gpu), r.Draws, r.Triangles / 1e6));
         }
+        s.AppendLine("(rules: one step of the game, 60 a second. draw: the processor preparing the picture. gpu: the graphics card.)");
         return s.ToString();
     }
 

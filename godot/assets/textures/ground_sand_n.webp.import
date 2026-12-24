@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cbumtn0qdm8ch"
 path.bptc="res://.godot/imported/ground_sand_n.webp-1988546e6f1be2103359eff46e8edaed.bptc.ctex"
+path.astc="res://.godot/imported/ground_sand_n.webp-1988546e6f1be2103359eff46e8edaed.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/ground_sand_n.webp"
-dest_files=["res://.godot/imported/ground_sand_n.webp-1988546e6f1be2103359eff46e8edaed.bptc.ctex"]
+dest_files=["res://.godot/imported/ground_sand_n.webp-1988546e6f1be2103359eff46e8edaed.bptc.ctex", "res://.godot/imported/ground_sand_n.webp-1988546e6f1be2103359eff46e8edaed.astc.ctex"]
 
 [params]
 

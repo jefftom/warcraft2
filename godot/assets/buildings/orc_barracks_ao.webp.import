@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://jax6h3f1lsrb"
 path.bptc="res://.godot/imported/orc_barracks_ao.webp-fc03717dcd7902fabd252515f64663ef.bptc.ctex"
+path.astc="res://.godot/imported/orc_barracks_ao.webp-fc03717dcd7902fabd252515f64663ef.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/buildings/orc_barracks_ao.webp"
-dest_files=["res://.godot/imported/orc_barracks_ao.webp-fc03717dcd7902fabd252515f64663ef.bptc.ctex"]
+dest_files=["res://.godot/imported/orc_barracks_ao.webp-fc03717dcd7902fabd252515f64663ef.bptc.ctex", "res://.godot/imported/orc_barracks_ao.webp-fc03717dcd7902fabd252515f64663ef.astc.ctex"]
 
 [params]
 

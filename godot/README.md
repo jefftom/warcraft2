@@ -48,16 +48,25 @@ godot --path godot -- scene=battle seed=42 minutes=5 cam=18,18,25 out=/tmp/a.png
 godot --path godot -- scene=play seed=42 minutes=5 pick=footman out=/tmp/b.png     # with the panels
 godot --path godot -- scene=field n=500 cam=39,40,30 out=/tmp/c.png                # the stress test's armies
 godot --path godot -- stress n=200,500 skeletons quit                              # the stress test itself
+godot --path godot --fixed-fps 60 -- playtest nopics seed=5 level=normal          # somebody plays by mouse and keys, and has to win
 ```
 
 `cam` is x, y and distance; several may follow each other with `;`. `quality` runs from 0 to 3.
 
+`godot/tools/same.html` shows the current game at the same moment (`?seed=42&minutes=8&rich=1&x=14&z=16&d=25`).
+
+## Builds
+
+`godot --headless --path godot --export-release Windows` (or `macOS`, `Linux`) writes into `build/`, which git
+ignores. It needs the export templates of the .NET version. `PLAY-ME.txt` goes along with them.
+
 ## Decisions, and why
 
-- **C# for the rules.** See the numbers in the report: far faster than GDScript, close
-  enough to C++, and a crash in it doesn't take the program down. It is also nearest to the
+- **C# for the rules.** The same searches for targets and paths took 7.3 and 363 ms
+  in GDScript, 0.13 and 9.1 ms in C#, 0.11 and 9.6 ms in C++ (on one slow core), and a crash in it doesn't take the program down. It is also nearest to the
   JavaScript it comes from, so files can be compared side by side.
-- **One picture of poses for each kind of figure** rather than a skeleton for each soldier. The
-  stress test can draw both ways.
+- **One picture of poses for each kind of figure** rather than a skeleton for each soldier. A
+  thousand soldiers cost the processor 1.6 ms a frame this way and 28.7 ms the other, and take some 200
+  draw calls instead of 2,200. The stress test can draw both ways.
 - **Not in the trial:** riders, engines, ships, flyers, spells, heroes, walls, keeps, seasons, the
   campaign, the editor, network games, saves, controllers.

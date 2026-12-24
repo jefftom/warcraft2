@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c462rltuyjq0l"
 path.bptc="res://.godot/imported/human_peasant_skin.webp-8f4ba0f33b6b19d638f1a591c67a2a22.bptc.ctex"
+path.astc="res://.godot/imported/human_peasant_skin.webp-8f4ba0f33b6b19d638f1a591c67a2a22.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/figures/human_peasant_skin.webp"
-dest_files=["res://.godot/imported/human_peasant_skin.webp-8f4ba0f33b6b19d638f1a591c67a2a22.bptc.ctex"]
+dest_files=["res://.godot/imported/human_peasant_skin.webp-8f4ba0f33b6b19d638f1a591c67a2a22.bptc.ctex", "res://.godot/imported/human_peasant_skin.webp-8f4ba0f33b6b19d638f1a591c67a2a22.astc.ctex"]
 
 [params]
 

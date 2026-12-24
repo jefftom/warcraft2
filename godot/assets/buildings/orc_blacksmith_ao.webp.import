@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://donuv4bjbxygo"
 path.bptc="res://.godot/imported/orc_blacksmith_ao.webp-96234090b0265cb6d0429072cca09399.bptc.ctex"
+path.astc="res://.godot/imported/orc_blacksmith_ao.webp-96234090b0265cb6d0429072cca09399.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/buildings/orc_blacksmith_ao.webp"
-dest_files=["res://.godot/imported/orc_blacksmith_ao.webp-96234090b0265cb6d0429072cca09399.bptc.ctex"]
+dest_files=["res://.godot/imported/orc_blacksmith_ao.webp-96234090b0265cb6d0429072cca09399.bptc.ctex", "res://.godot/imported/orc_blacksmith_ao.webp-96234090b0265cb6d0429072cca09399.astc.ctex"]
 
 [params]
 

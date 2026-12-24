@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cj7p35uensihb"
 path.bptc="res://.godot/imported/ground_forest.webp-dc4ebd1d94bd6dee64bccf34a72a4967.bptc.ctex"
+path.astc="res://.godot/imported/ground_forest.webp-dc4ebd1d94bd6dee64bccf34a72a4967.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/ground_forest.webp"
-dest_files=["res://.godot/imported/ground_forest.webp-dc4ebd1d94bd6dee64bccf34a72a4967.bptc.ctex"]
+dest_files=["res://.godot/imported/ground_forest.webp-dc4ebd1d94bd6dee64bccf34a72a4967.bptc.ctex", "res://.godot/imported/ground_forest.webp-dc4ebd1d94bd6dee64bccf34a72a4967.astc.ctex"]
 
 [params]
 

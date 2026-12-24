@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dsjqj5ftad803"
 path.bptc="res://.godot/imported/stuff_wood.webp-d19cdbb5816f610f59ced3c2ac701246.bptc.ctex"
+path.astc="res://.godot/imported/stuff_wood.webp-d19cdbb5816f610f59ced3c2ac701246.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/stuff_wood.webp"
-dest_files=["res://.godot/imported/stuff_wood.webp-d19cdbb5816f610f59ced3c2ac701246.bptc.ctex"]
+dest_files=["res://.godot/imported/stuff_wood.webp-d19cdbb5816f610f59ced3c2ac701246.bptc.ctex", "res://.godot/imported/stuff_wood.webp-d19cdbb5816f610f59ced3c2ac701246.astc.ctex"]
 
 [params]
 

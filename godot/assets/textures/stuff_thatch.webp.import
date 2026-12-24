@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://f16mficyib26"
 path.bptc="res://.godot/imported/stuff_thatch.webp-1c3845cc97272eb08fe49b25899e2495.bptc.ctex"
+path.astc="res://.godot/imported/stuff_thatch.webp-1c3845cc97272eb08fe49b25899e2495.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/stuff_thatch.webp"
-dest_files=["res://.godot/imported/stuff_thatch.webp-1c3845cc97272eb08fe49b25899e2495.bptc.ctex"]
+dest_files=["res://.godot/imported/stuff_thatch.webp-1c3845cc97272eb08fe49b25899e2495.bptc.ctex", "res://.godot/imported/stuff_thatch.webp-1c3845cc97272eb08fe49b25899e2495.astc.ctex"]
 
 [params]
 

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dgyr5urd8xpm4"
 path.bptc="res://.godot/imported/noise.webp-c28e309add0cb8b59f8cfa6045e96929.bptc.ctex"
+path.astc="res://.godot/imported/noise.webp-c28e309add0cb8b59f8cfa6045e96929.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/noise.webp"
-dest_files=["res://.godot/imported/noise.webp-c28e309add0cb8b59f8cfa6045e96929.bptc.ctex"]
+dest_files=["res://.godot/imported/noise.webp-c28e309add0cb8b59f8cfa6045e96929.bptc.ctex", "res://.godot/imported/noise.webp-c28e309add0cb8b59f8cfa6045e96929.astc.ctex"]
 
 [params]
 

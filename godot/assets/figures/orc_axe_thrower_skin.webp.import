@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://pru34wexfmy4"
 path.bptc="res://.godot/imported/orc_axe_thrower_skin.webp-c9a5f6ba59d6c6c1f3a050db58e1d1d2.bptc.ctex"
+path.astc="res://.godot/imported/orc_axe_thrower_skin.webp-c9a5f6ba59d6c6c1f3a050db58e1d1d2.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/figures/orc_axe_thrower_skin.webp"
-dest_files=["res://.godot/imported/orc_axe_thrower_skin.webp-c9a5f6ba59d6c6c1f3a050db58e1d1d2.bptc.ctex"]
+dest_files=["res://.godot/imported/orc_axe_thrower_skin.webp-c9a5f6ba59d6c6c1f3a050db58e1d1d2.bptc.ctex", "res://.godot/imported/orc_axe_thrower_skin.webp-c9a5f6ba59d6c6c1f3a050db58e1d1d2.astc.ctex"]
 
 [params]
 

@@ -145,6 +145,18 @@ public sealed partial class Houses : Node3D
         }
         if (gone != null) foreach (int id in gone) houses.Remove(id);
         if (changed) battle.Land.SetBuilt(battle.Game.Buildings);
+        for (int i = heaps.Count - 1; i >= 0; i--)
+        {
+            var (node, t) = heaps[i];
+            t += dt;
+            heaps[i] = (node, t);
+            if (t < 1.2f && dt > 0 && Look.Hash((int)(t * 40) + i) < 0.5f) battle.Puffs.Smoke(node.Position + new Vector3(Look.Hash((int)(t * 31)) - 0.5f, 0.1f, Look.Hash((int)(t * 37)) - 0.5f) * 2, 0.4f, 0.6f, 0.9f);
+            if (t < 50) continue;
+            node.Position += Vector3.Down * dt * 0.12f;
+            if (t < 54) continue;
+            node.QueueFree();
+            heaps.RemoveAt(i);
+        }
         for (int i = ruins.Count - 1; i >= 0; i--)
         {
             var (node, t) = ruins[i];
@@ -157,6 +169,35 @@ public sealed partial class Houses : Node3D
             node.QueueFree();
             ruins.RemoveAt(i);
         }
+    }
+
+    readonly List<(Node3D node, float t)> heaps = [];
+    static readonly Dictionary<(int, bool), ArrayMesh> heapMeshes = [];
+
+    /// <summary>What is left lying where a building stood, for a minute.</summary>
+    public void Heap(Vector3 at, int size, bool orc)
+    {
+        if (!heapMeshes.TryGetValue((size, orc), out var mesh))
+        {
+            var s = new Sculptor();
+            float H(int k) => Look.Hash(size * 1000 + k);
+            for (int i = 0; i < size * 7; i++)
+            {
+                float a = H(i * 5) * Mathf.Tau, r = Mathf.Sqrt(H(i * 5 + 1)) * size * 0.44f, big = 0.16f + 0.26f * H(i * 5 + 2);
+                s.Lump(new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r), new Vector3(big, big * 0.8f, big * 0.9f), 700 + i, 0.4f, Sculptor.Paint(orc ? Kind.Dirt : Kind.Stone, orc ? "#6a5138" : "#938b7e"), 4, 7);
+            }
+            for (int i = 0; i < size * 4; i++)
+            {
+                float a = H(i * 7 + 300) * Mathf.Tau, r = Mathf.Sqrt(H(i * 7 + 301)) * size * 0.36f, b = H(i * 7 + 302) * Mathf.Tau, l = 0.35f + 0.5f * H(i * 7 + 303);
+                var c = new Vector3(Mathf.Cos(a) * r, 0.05f, Mathf.Sin(a) * r);
+                var d = new Vector3(Mathf.Cos(b) * l * 0.5f, 0.12f * H(i * 7 + 304), Mathf.Sin(b) * l * 0.5f);
+                s.Beam(c - d * new Vector3(1, 0, 1), c + d, 0.07f, Sculptor.Paint(Kind.Wood, "#3a2a1c"));
+            }
+            heapMeshes[(size, orc)] = mesh = s.Build(Look.Solid);
+        }
+        var node = new MeshInstance3D { Mesh = mesh, Position = at };
+        AddChild(node);
+        heaps.Add((node, 0));
     }
 
     void Dress(House h, float dt, float clock)
