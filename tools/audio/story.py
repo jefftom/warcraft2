@@ -454,6 +454,14 @@ def script():
     return out
 
 
+# animal -> (peak, [(recording, start, end) of each call, in seconds])
+ANIMALS = {
+    'sheep': (0.4, [('sheep', 0.5, 1.7), ('lamb', 1.1, 2.36), ('lamb', 2.38, 3.3)]),
+    'penguin': (0.35, [('penguin', 0.1, 0.7), ('penguin', 0.95, 1.6), ('penguin', 1.95, 2.65), ('penguin', 3.0, 3.7), ('penguin', 4.15, 4.8)]),
+    'boar': (0.55, [('boar', 0.05, 1.3), ('boar', 2.65, 3.2), ('boar', 3.35, 3.9), ('boar', 3.95, 4.8)]),
+}
+
+
 def pauses(x, rate):
     """[(start, end)] of every silence inside the recording, in seconds."""
     n = int(0.02 * rate)

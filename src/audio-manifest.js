@@ -1,5 +1,5 @@
 // Written by tools/audio/cut.py. Times are seconds into each file:
-// voices.<speaker>.<category> = [start, duration, words], effects.<name> = [start, duration].
+// voices.<speaker>.<category> = [start, duration, words], effects.<name> and animals.<name> = [start, duration].
 // lands.<season> = [start, duration] of the part that repeats, music.<track> and story.<line> are the lengths of whole files.
 
 export const AUDIO = {
@@ -1025,5 +1025,25 @@ export const AUDIO = {
   "lands": {
     "winter": [0.25, 20.9],
     "wastes": [0.25, 20.9]
+  },
+  "animals": {
+    "sheep": [
+      [0.12, 0.988],
+      [1.228, 1.193],
+      [2.541, 0.869]
+    ],
+    "penguin": [
+      [3.53, 0.337],
+      [3.987, 0.408],
+      [4.516, 0.456],
+      [5.092, 0.468],
+      [5.68, 0.425]
+    ],
+    "boar": [
+      [6.225, 1.148],
+      [7.493, 0.427],
+      [8.04, 0.441],
+      [8.6, 0.75]
+    ]
   }
 };

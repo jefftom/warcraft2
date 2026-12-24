@@ -156,8 +156,9 @@ export class Audio {
     if (now - (this.last[name] ?? -Infinity) < (MIN_GAP[name] ?? 40)) return;
     this.last[name] = now;
     const alias = ALIAS[name];
-    const takes = AUDIO.effects[alias ? alias.use : name];
-    const buffer = this.buffers.get('effects');
+    const animal = AUDIO.animals[name];
+    const takes = animal || AUDIO.effects[alias ? alias.use : name];
+    const buffer = this.buffers.get(animal ? 'animals' : 'effects');
     if (!takes || !buffer) {
       this.synth.play(name, volume);
       return;
@@ -293,6 +294,7 @@ export class Audio {
   async ambience(name) {
     this.surroundings = name;
     if (!this.ctx) return;
+    if (name) this.load('animals');
     if (this.around && this.around.name !== name) {
       this.around.source.stop();
       this.around = null;

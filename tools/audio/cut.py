@@ -22,7 +22,8 @@ again, put it in a new pack and update the times below.
 cuts only the campaign's recordings that are in that folder, and leaves the rest
 of the manifest as it is; --units does the same for the voices of units, given
 the folder that holds their files. With --lands it is winter.mp3 and wastes.mp3, the quiet
-sound of the surroundings in those seasons.
+sound of the surroundings in those seasons. With --animals it is one file for each animal
+with several calls in it; story.py says where they are.
 """
 
 import json
@@ -253,7 +254,8 @@ def main(pack, folder=None):
     os.makedirs(OUT, exist_ok=True)
     stereo = decode(pack, 2)
     mono = stereo.mean(axis=1)
-    manifest = {'voices': {}, 'effects': {}, 'music': {}, 'story': {}}
+    old = read()
+    manifest = {'voices': {}, 'effects': {}, 'music': {}, 'story': {}, 'lands': old['lands'], 'animals': old['animals']}
 
     # speaker -> [(recording, category -> lines)]
     sources = {speaker: [(mono, cats)] for speaker, cats in VOICES.items()}
@@ -363,11 +365,25 @@ def add_lands(folder):
     write(manifest)
 
 
+def add_animals(folder):
+    """The calls of the animals, all in one small file."""
+    manifest = read()
+    clips = []
+    for name, (peak, calls) in story.ANIMALS.items():
+        for file, start, end in calls:
+            x = decode(os.path.join(folder, f'{file}.mp3'), 1)
+            clips.append((name, effect(x[int(start * RATE):int(end * RATE)], 2, peak)))
+    x, table = pack_sprite(clips)
+    encode(x, os.path.join(OUT, 'animals.mp3'), 44100, '96k')
+    manifest['animals'] = table
+    write(manifest)
+
+
 def write(manifest):
     rows = json.dumps(manifest, ensure_ascii=False, indent=2)
     with open(os.path.join(ROOT, 'src', 'audio-manifest.js'), 'w') as f:
         f.write('// Written by tools/audio/cut.py. Times are seconds into each file:\n'
-                '// voices.<speaker>.<category> = [start, duration, words], effects.<name> = [start, duration].\n'
+                '// voices.<speaker>.<category> = [start, duration, words], effects.<name> and animals.<name> = [start, duration].\n'
                 '// lands.<season> = [start, duration] of the part that repeats, music.<track> and story.<line> are the lengths of whole files.\n\n'
                 f'export const AUDIO = {compact(rows)};\n')
 
@@ -386,5 +402,7 @@ if __name__ == '__main__':
         add_units(sys.argv[2])
     elif sys.argv[1] == '--lands':
         add_lands(sys.argv[2])
+    elif sys.argv[1] == '--animals':
+        add_animals(sys.argv[2])
     else:
         main(*sys.argv[1:3])
