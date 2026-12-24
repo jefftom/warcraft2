@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { WebSocket } from 'ws';
 import { Relay } from '../server/relay.js';
 import { Link, NetGame } from '../src/net.js';
-import { checksum } from '../src/save.js';
+import { checksum, saveGame } from '../src/save.js';
 import { checkScenario } from '../src/scenario.js';
 import { lastStand } from '../src/maps/last-stand.js';
 import { longNight } from '../src/maps/long-night.js';
@@ -190,8 +190,6 @@ test('whoever stays away for too long is replaced, and strangers get no seat', a
   stranger.on({ closed: () => sent++ });
   stranger.send({ t: 'back', code: room.code, key: 'x', have: 0 });
   await until('the stranger to be sent away', () => sent);
-  let gone = 0;
-  b.link.on({ closed: () => gone++ });
   const { again } = b.link;
   b.link.again = () => new WebSocket('ws://localhost:1/'); // no way through
   b.link.pause = 100;
@@ -202,10 +200,69 @@ test('whoever stays away for too long is replaced, and strangers get no seat', a
   assert.equal(a.net.game.players[1].controller, 'ai');
   assert.equal(b.link.trying, true);
   b.link.again = again;
-  await until('Bob to be told', () => gone);
+  // Better late than never: he gets a copy of the game and takes over again.
+  let back = 0;
+  a.net.onBack = () => back++;
+  await until('Bob to be back', () => (a.net.step(), b.net.step(), back));
+  await play([a.net, b.net], a.net.game.tick / 6 + 20);
+  assert.deepEqual(a.net.game.players.map((p) => p.controller), ['human', 'human']);
+  assert.equal(checksum(a.net.game), checksum(b.net.game));
   assert.equal(relay.rooms.size, 1);
+  b.link.close();
+  await until('Bob to be gone', () => room.clients.length === 1);
   a.net.leave();
   await until('the room to close', () => !relay.rooms.size);
+});
+
+test('a page that is loaded anew gets back into its game, the host included', async (t) => {
+  const { url, people } = await table(t, ['Ann', 'Bob', 'Cat'], { closed: 300 });
+  const [a, b, c] = people;
+  let seats = [];
+  for (const p of people) p.link.on({ start: (m) => ((p.seat = m), (p.net = new NetGame(p.link, m))) });
+  a.link.send({ t: 'start' });
+  await until('the start', () => people.every((p) => p.net));
+  const nets = () => people.map((p) => p.net);
+  await play(nets(), 20);
+  // The page is gone; a new one knows nothing but the key.
+  const reload = async (p) => {
+    p.link.closed = true;
+    p.link.ws.close(1001);
+    p.link = await Link.connect(url, WebSocket);
+    seats = [];
+    p.link.on({ start: (m) => ((p.net = new NetGame(p.link, m)), seats.push(m)), closed: () => seats.push(null) });
+    p.link.send(Link.back(p.seat));
+    await until('an answer', () => seats.length);
+    assert.ok(seats[0], 'the seat is still there');
+    await until('the copy', () => (nets().forEach((n) => n.game && n.step()), p.net.game));
+  };
+  await reload(b);
+  assert.equal(b.net.me, 1);
+  assert.equal(b.net.game.players[1].controller, 'human');
+  const goal = () => Math.max(...nets().map((n) => n.game.tick)) / 6 + 30;
+  await play(nets(), goal());
+  await reload(a); // the host
+  await play(nets(), goal());
+  assert.equal(nets().filter((n) => n.isHost).length, 1);
+  assert.equal(a.net.isHost, false);
+  // Away until the computer has taken over, and then back all the same.
+  const { closed } = c.link;
+  assert.equal(closed, false);
+  c.link.closed = true;
+  c.link.ws.close(1001);
+  await until('the computer to take over', () => ([a, b].forEach((p) => p.net.step()), a.net.game.players[2].controller === 'ai' && b.net.game.players[2].controller === 'ai'));
+  await play([a.net, b.net], a.net.game.tick / 6 + 100);
+  await reload(c);
+  await play(nets(), goal());
+  for (const n of nets()) assert.deepEqual(n.game.players.map((p) => p.controller), ['human', 'human', 'human']);
+  assert.equal(new Set(nets().map((n) => checksum(n.game))).size, 1);
+  assert.equal(new Set(nets().map((n) => JSON.stringify(saveGame(n.game).fogs))).size, 1);
+  // Their orders count again.
+  const own = c.net.game.units.find((u) => u.owner === 2);
+  const from = [own.tx, own.ty];
+  c.net.order({ t: 'move', ids: [own.id], x: 40, y: 40 });
+  await play(nets(), goal());
+  assert.notDeepEqual([a.net.game.get(own.id).tx, a.net.game.get(own.id).ty], from);
+  assert.equal(new Set(nets().map((n) => checksum(n.game))).size, 1);
 });
 
 test('the lobby: seats, computer players, chat and refusals', async (t) => {

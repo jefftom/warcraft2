@@ -100,6 +100,26 @@ test('somebody leaving is part of the replay, and one can take over from it', ()
   assert.deepEqual(r.game.players.map((p) => p.controller), ['human', 'ai']);
 });
 
+test('somebody coming back is part of the replay too, and sees what the computer explored for them', () => {
+  const g = new Game({ seed: 8, players: [{ name: 'A' }, { name: 'B', faction: 'orc' }] });
+  const rec = new Recorder(g);
+  run(g, 10);
+  assert.equal(g.comeBack(1), false, 'they never left');
+  g.leave(1);
+  const before = g.fogs[1].explored.reduce((a, b) => a + b, 0);
+  run(g, 90);
+  assert.ok(g.fogs[1].explored.reduce((a, b) => a + b, 0) > before);
+  assert.equal(g.comeBack(1), true);
+  assert.deepEqual(g.ai, []);
+  g.issue(1, { t: 'move', ids: g.units.filter((u) => u.owner === 1).map((u) => u.id), x: 30, y: 30 });
+  run(g, 20);
+  const r = new Replay(copy(rec.finish(g)));
+  while (r.step());
+  assert.equal(r.drifted, false);
+  assert.equal(checksum(r.game), checksum(g));
+  assert.deepEqual(r.game.players.map((p) => p.controller), ['human', 'human']);
+});
+
 test('files that are no good are turned down', () => {
   const { data } = played(31);
   assert.throws(() => checkReplay({ format: 'x' }), /not a Kingdoms/);

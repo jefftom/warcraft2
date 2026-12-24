@@ -58,7 +58,9 @@ input, views or the controller; screenshots after visual changes.
   themselves, see `src/rules.js`.)
 - A replay is a snapshot of the start plus every `game.issue()` with its tick
   (`src/replay.js`). Whatever changes a running game from outside has to go
-  through `issue()` or, like `game.leave()`, record itself.
+  through `issue()` or, like `game.leave()` and `game.comeBack()`, record itself.
+- Players of a network game may drop out and come back (`src/protocol.js` tells how).
+  `player.person` marks those who left; their fog is kept up to date for that.
 - An order with `queue: true` waits in `unit.plans`: while it runs, `game.queueing`
   is set and `setOrder` adds to the plans instead. Code that changes a unit's order by
   hand must keep that in mind (`dropPlans` pays back buildings that were only planned).

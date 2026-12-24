@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { MAX_PLAYERS, SEASONS, TALE_LEVELS } from '../src/config.js';
 import { LANDS } from '../src/lands.js';
-import { AWAY_MS, PROTOCOL, DELAY, MAX_SEATS, SPEEDS, sizesOf } from '../src/protocol.js';
+import { AWAY_MS, CLOSED_MS, PROTOCOL, DELAY, MAX_SEATS, SPEEDS, sizesOf } from '../src/protocol.js';
 
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
 const MAX_ROOMS = 500;
@@ -24,7 +24,8 @@ const MAX_DEPTH = 24; // nothing the game sends is nested deeper
 
 const text = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
 const oneOf = (v, list, fallback) => (list.includes(v) ? v : fallback);
-const CLEAN = new Set([1000, 1001, 1005]); // the codes of connections that were closed on purpose
+const CLEAN = [1000, 1005]; // the codes of connections that were closed on purpose
+const PAGE_GONE = 1001;
 const FACTIONS = ['human', 'orc', 'random'];
 const LEVELS = ['easy', 'normal', 'hard'];
 
@@ -165,6 +166,8 @@ class Room {
     this.nudged = 0;
     this.sent = []; // the last turns
     this.state = null; // the last copy of the host's game
+    this.left = new Map(); // key -> the seat and player number of those who left
+    this.back = []; // players who take over from the computer again at the next turn
     this.playerOf = new Map(); // client -> player number
     players.forEach((p, i) => {
       if (p.seat !== undefined) this.playerOf.set(this.seats[p.seat].client, i);
@@ -173,6 +176,7 @@ class Room {
     const game = { seed: randomInt(2 ** 31), map: land, season, heroes, mapSize: size, scenario, players, ...(scenario ? { difficulty: level } : {}) };
     for (const [c, you] of this.playerOf) {
       c.key = randomBytes(12).toString('hex');
+      c.from = DELAY; // the first turn that waits for their orders
       c.send({ t: 'start', game: { ...game, localPlayer: you }, speed, host: c === this.host, code: this.code, key: c.key });
     }
   }
@@ -181,7 +185,7 @@ class Room {
 
   collect(client, m) {
     const p = this.playerOf?.get(client);
-    if (p === undefined || !Number.isInteger(m.n) || m.n < this.turn || m.n > this.turn + DELAY || !Array.isArray(m.c)) return;
+    if (p === undefined || !Number.isInteger(m.n) || m.n < this.turn || m.n < client.from || m.n > this.turn + DELAY || !Array.isArray(m.c)) return;
     const key = `${m.n}.${p}`;
     if (this.orders.has(key)) return;
     this.orders.set(key, m.c.slice(0, MAX_ORDERS));
@@ -189,21 +193,27 @@ class Room {
     this.flush();
   }
 
+  /** The [client, player number] of everyone whose orders the next turn needs. */
+  get active() {
+    return [...this.playerOf].filter(([c]) => c.from <= this.turn);
+  }
+
   // Sends out every turn that has everyone's orders.
   flush() {
-    while (this.playing && this.playerOf.size) {
-      const waiting = [...this.playerOf.values()].filter((p) => !this.orders.has(`${this.turn}.${p}`));
-      if (waiting.length) return;
+    while (this.playing && this.active.length) {
+      const players = this.active.map(([, p]) => p).sort((a, b) => a - b);
+      if (players.some((p) => !this.orders.has(`${this.turn}.${p}`))) return;
       const c = [];
-      for (const p of [...this.playerOf.values()].sort((a, b) => a - b)) {
+      for (const p of players) {
         for (const o of this.orders.get(`${this.turn}.${p}`)) c.push([p, o]);
         this.orders.delete(`${this.turn}.${p}`);
       }
-      const msg = { t: 'turn', n: this.turn, c, ...(this.dropped.length ? { drop: this.dropped } : {}), ...(this.syncNext ? { sync: true } : {}) };
+      const msg = { t: 'turn', n: this.turn, c, ...(this.dropped.length ? { drop: this.dropped } : {}), ...(this.back.length ? { back: this.back } : {}), ...(this.syncNext ? { sync: true } : {}) };
       this.send(msg);
       this.sent.push(msg);
       if (this.sent.length > KEPT_TURNS) this.sent.shift();
       this.dropped = [];
+      this.back = [];
       this.syncNext = false;
       this.turn++;
       this.turnStart = Date.now();
@@ -228,26 +238,26 @@ class Room {
 
   check(now) {
     if (!this.playing) return;
-    const { away } = this.relay;
-    for (const c of [...this.playerOf.keys()]) if (c.away && now - c.away > away) this.leave(c);
+    for (const c of [...this.playerOf.keys()]) if (c.away && now > c.away) this.leave(c);
     if (!this.playing || now - this.turnStart < NUDGE_MS || now - this.nudged < NUDGE_MS) return;
-    const late = [...this.playerOf.keys()].filter((c) => !this.orders.has(`${this.turn}.${this.playerOf.get(c)}`));
+    const late = this.active.filter(([, p]) => !this.orders.has(`${this.turn}.${p}`)).map(([c]) => c);
     if (!late.length) return;
     // Said again and again: whoever hears nothing at all knows that their own connection is dead.
     this.nudged = now;
-    const left = late.filter((c) => c.away).map((c) => Math.ceil((c.away + away - now) / 1000));
+    const left = late.filter((c) => c.away).map((c) => Math.ceil((c.away - now) / 1000));
     this.send({ t: 'waiting', names: late.map((c) => c.name), ...(left.length ? { left: Math.max(...left) } : {}) });
   }
 
   /** The host's game, for everybody else. */
   copy(state) {
     this.state = state;
-    this.send(state, this.host);
+    const all = this.sent.find((m) => m.n === state.n)?.sync;
+    for (const c of this.clients) if (c !== this.host && (all || c.copyAt === state.n)) c.send(state);
   }
 
   /** The connection broke, but perhaps only for a moment. */
-  lose(client) {
-    if (this.playing && this.playerOf.has(client)) client.away = Date.now();
+  lose(client, ms) {
+    if (this.playing && this.playerOf.has(client)) client.away = Date.now() + ms;
     else this.leave(client);
   }
 
@@ -255,9 +265,37 @@ class Room {
   welcome(client, have) {
     client.away = 0;
     client.send({ t: 'back' });
-    if (client === this.host) client.send({ t: 'host' });
+    client.send({ t: 'host', is: client === this.host });
     for (const m of this.sent) if (m.n > have) client.send(m);
     if (this.state && this.state.n > have - KEPT_TURNS) client.send(this.state);
+  }
+
+  /** Here again with nothing but the key: the host's game is copied at the next turn. */
+  restore(client) {
+    // The copy has to come from somebody who has the game and is there.
+    const giver = [this.host, ...this.clients].find((c) => c !== client && !c.away && c.from <= this.turn);
+    if (!giver) return client.send({ t: 'gone' });
+    if (!this.playerOf.has(client)) {
+      const { seat, i, p } = this.left.get(client.key);
+      this.left.delete(client.key);
+      this.seats[i] = seat;
+      seat.client = client;
+      client.room = this;
+      this.playerOf.set(client, p);
+    }
+    if (giver !== this.host) {
+      this.host.send({ t: 'host', is: false });
+      this.host = giver;
+      giver.send({ t: 'host', is: true });
+    }
+    const p = this.playerOf.get(client);
+    if (!this.back.includes(p)) this.back.push(p);
+    client.away = 0;
+    client.copyAt = this.turn;
+    client.from = this.turn + DELAY;
+    client.send({ t: 'back' });
+    client.send({ t: 'start', at: this.turn, game: { localPlayer: p }, speed: this.setup.speed, host: false, code: this.code, key: client.key });
+    this.flush();
   }
 
   forget(client) {
@@ -265,23 +303,36 @@ class Room {
     if (this.host === client) this.host = null;
   }
 
+  /** Who is host after somebody left: best one who is there, and never one without the game. */
+  get heir() {
+    const fit = this.playing ? this.clients.filter((c) => c.from <= this.turn) : this.clients;
+    return fit.find((c) => !c.away) || fit[0] || null;
+  }
+
   leave(client) {
     const i = this.seats.findIndex((s) => s.client === client);
+    const seat = this.seats[i];
     if (i >= 0) this.seats[i] = this.emptySeat(i);
     const wasHost = this.host === client;
     this.forget(client);
-    if (wasHost) this.host = this.clients.find((c) => !c.away) || this.clients[0] || null;
+    if (wasHost) this.host = this.heir;
     if (!this.host) {
       this.relay.rooms.delete(this.code);
       this.playing = false;
+      for (const c of this.clients) {
+        c.room = null;
+        c.send({ t: 'gone' });
+      }
       return;
     }
     if (!this.playing) return this.lobby();
     const p = this.playerOf.get(client);
     this.playerOf.delete(client);
-    if (wasHost) this.host.send({ t: 'host' });
+    if (wasHost) this.host.send({ t: 'host', is: true });
     if (p !== undefined) {
+      this.left.set(client.key, { seat, i, p });
       this.dropped.push(p);
+      this.back = this.back.filter((x) => x !== p);
       this.flush();
     }
   }
@@ -293,7 +344,9 @@ class Client {
     this.name = 'Player';
     this.room = null;
     this.key = null; // to come back with
-    this.away = 0; // since when the connection is broken
+    this.away = 0; // while the connection is broken: when the others stop waiting
+    this.from = 0;
+    this.copyAt = 0; // the turn whose copy of the game they need
     this.use(ws);
     // Whoever comes back takes their old place, so ask the connection whose it is.
     ws.on('message', (data) => {
@@ -312,8 +365,8 @@ class Client {
       const { client } = ws;
       if (client.ws !== ws || !client.room) return;
       // Closed in good order means goodbye.
-      if (CLEAN.has(code)) client.room.leave(client);
-      else client.room.lose(client);
+      if (CLEAN.includes(code)) client.room.leave(client);
+      else client.room.lose(client, code === PAGE_GONE ? relay.closed : relay.away);
     });
     ws.on('error', () => {});
   }
@@ -327,13 +380,20 @@ class Client {
   /** Takes this connection to the place its player had before. */
   comeBack(m) {
     const room = this.relay.rooms.get(text(m.code, 8));
-    const old = room?.playing && typeof m.key === 'string' && [...room.playerOf.keys()].find((c) => c.key === m.key);
-    if (!old || !Number.isInteger(m.have)) return this.send({ t: 'gone' });
+    if (!room?.playing || typeof m.key !== 'string' || m.v !== PROTOCOL || m.rules !== room.rules) return this.send({ t: 'gone' });
+    const old = [...room.playerOf.keys()].find((c) => c.key === m.key);
+    if (!old) {
+      if (!room.left.has(m.key)) return this.send({ t: 'gone' });
+      this.key = m.key;
+      this.name = room.left.get(m.key).seat.name;
+      return room.restore(this);
+    }
     const { ws } = this;
     const before = old.ws;
     old.use(ws);
     before.terminate();
-    room.welcome(old, m.have);
+    if (Number.isInteger(m.have) && old.copyAt <= m.have) room.welcome(old, m.have);
+    else room.restore(old);
   }
 
   raw(data) {
@@ -394,8 +454,9 @@ class Client {
 
 export class Relay {
   /** @param server an http.Server; games connect to `path` on it */
-  constructor(server, { path = '/play', log = console.log, away = AWAY_MS } = {}) {
+  constructor(server, { path = '/play', log = console.log, away = AWAY_MS, closed = CLOSED_MS } = {}) {
     this.away = away;
+    this.closed = closed;
     this.rooms = new Map();
     this.log = log;
     this.wss = new WebSocketServer({ server, path, maxPayload: BIG });

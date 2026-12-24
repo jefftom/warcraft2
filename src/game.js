@@ -33,7 +33,7 @@ import { Building } from './building.js';
 import { Fog } from './fog.js';
 import { AIController } from './ai.js';
 import { buildScenario } from './scenario.js';
-import { cleanCommand, LEFT, runCommand } from './commands.js';
+import { BACK, cleanCommand, LEFT, runCommand } from './commands.js';
 
 export class Player {
   /** @param opts name, faction, team, controller ('human', 'ai' or 'idle'), gold, wood */
@@ -201,7 +201,7 @@ export class Game {
   updateFog() {
     for (const p of this.players) {
       // The rules only ask about people's fog; the computer plays without it.
-      if (p.controller !== 'human' && p.id !== this.localPlayer && !this.allFogs) continue;
+      if (p.controller !== 'human' && !p.person && p.id !== this.localPlayer && !this.allFogs) continue;
       if (this.revealMap) this.fogs[p.id].revealAll();
       else this.fogs[p.id].update(this, p.id);
     }
@@ -230,8 +230,21 @@ export class Game {
   leave(owner) {
     if (this.players[owner].defeated) return false;
     this.recorder?.add(this, owner, LEFT);
+    // They may come back, so what they explored is kept up on every computer.
+    this.players[owner].person = true;
     if (this.elimination) this.addAI(owner, 'normal');
     else this.defeat(owner);
+    return true;
+  }
+
+  /** Somebody who had left is back and takes over from the computer. */
+  comeBack(owner) {
+    const p = this.players[owner];
+    if (!p.person || p.defeated || p.controller !== 'ai') return false;
+    this.recorder?.add(this, owner, BACK);
+    this.ai = this.ai.filter((x) => x.owner !== owner);
+    p.controller = 'human';
+    p.gatherBonus = 1;
     return true;
   }
 

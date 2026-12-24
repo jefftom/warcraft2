@@ -24,7 +24,7 @@ import { checkScenario } from './scenario.js';
 import { allMaps, forgetMap, keepMap } from './maps.js';
 import { bestOf, countOf, noteResult } from './bests.js';
 import { battleOf, dailyBattle, dayId, isDay } from './daily.js';
-import { Lobby } from './lobby.js';
+import { findSeat, keepSeat, Lobby } from './lobby.js';
 import { CampaignPages, Conversation, campaignDone, markDone, missionLabel, missionMap, nextMission } from './campaign/screens.js';
 import { findMission } from './campaign/story.js';
 
@@ -329,7 +329,10 @@ function createSession(game, opts = {}) {
   const same = session?.game === game; // only the view is new
   if (session) {
     // The others in a network game must not wait for somebody who went on to something else.
-    if (session.net && session.net !== opts.net) session.net.leave();
+    if (session.net && session.net !== opts.net) {
+      session.net.leave();
+      keepSeat();
+    }
     if (!same) keepReplay();
     session.dispose();
   }
@@ -640,34 +643,41 @@ $('replay-file').addEventListener('change', async (e) => {
 const lobby = new Lobby({
   show: (name) => showScreen(name),
   leave: () => (state === 'title' ? showScreen('online') : startDemo()),
-  start(link, msg) {
-    const net = new NetGame(link, msg);
-    playNet(net);
-    net.onReplaced = (game) => {
-      moveOver(game);
-      session.ui.message("The games had drifted apart; you now have the host's copy.");
-    };
-    net.onDropped = (p) => {
-      const { players } = net.game;
-      session.ui.message(players[p].controller === 'ai' ? `${players[p].name} has left. The computer plays on for them.` : `${players[p].name} has left.`);
-    };
-    // Browsers stop drawing hidden tabs, but the others are waiting for us.
-    net.onTurn = () => {
-      if (document.hidden) playHidden(net);
-    };
-    if (document.hidden) playHidden(net);
-    link.on({
-      chat: (m) => session.net === net && session.ui.message(`${m.from}: ${m.text}`),
-      closed: () => {
-        if (session.net !== net) return;
-        net.goLocal();
-        session.net = null;
-        session.controller.send = (cmd) => session.game.issue(session.me, cmd);
-        session.ui.message('The connection is lost. You can play on against the computer.');
-      },
-    });
-  },
+  start: startNet,
 });
+
+/** Starts a network game, or goes back to one: then the host's copy has to arrive first. */
+function startNet(link, msg) {
+  const net = new NetGame(link, msg);
+  keepSeat({ url: link.url, code: msg.code, key: msg.key });
+  if (net.game) playNet(net);
+  net.onReplaced = (game, back) => {
+    if (session.net !== net) return session.demo ? playNet(net) : net.leave();
+    moveOver(game);
+    session.ui.message(back ? 'You are back in the game.' : "The games had drifted apart; you now have the host's copy.");
+  };
+  net.onBack = (p) => session.ui.message(p === net.me ? 'You have taken over from the computer again.' : `${net.game.players[p].name} is back.`);
+  net.onDropped = (p) => {
+    const { players } = net.game;
+    session.ui.message(players[p].controller === 'ai' ? `${players[p].name} has left. The computer plays on for them.` : `${players[p].name} has left.`);
+  };
+  // Browsers stop drawing hidden tabs, but the others are waiting for us.
+  net.onTurn = () => {
+    if (document.hidden) playHidden(net);
+  };
+  if (document.hidden) playHidden(net);
+  link.on({
+    chat: (m) => session.net === net && session.ui.message(`${m.from}: ${m.text}`),
+    closed: () => {
+      keepSeat();
+      if (session.net !== net) return;
+      net.goLocal();
+      session.net = null;
+      session.controller.send = (cmd) => session.game.issue(session.me, cmd);
+      session.ui.message('The connection is lost. You can play on against the computer.');
+    },
+  });
+}
 
 function playHidden(net) {
   while (net.step());
@@ -1550,6 +1560,10 @@ async function boot(data) {
   }
   startDemo();
   requestAnimationFrame(frame);
+  const seat = await findSeat();
+  if (!seat) return;
+  if (session.demo) startNet(...seat);
+  else seat[0].close(); // too late, something else has begun
 }
 
 const hot = typeof window !== 'undefined' ? window.claude?.hot : undefined;

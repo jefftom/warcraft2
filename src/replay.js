@@ -2,7 +2,7 @@
 // orders, so a replay is no more than the game as it began and a list of who
 // ordered what, and when. Watching one plays the game again.
 
-import { LEFT } from './commands.js';
+import { BACK, LEFT } from './commands.js';
 import { STEP } from './config.js';
 import { checksum, loadGame, saveGame } from './save.js';
 import { PROTOCOL } from './protocol.js';
@@ -22,7 +22,7 @@ export class Recorder {
     game.recorder = this;
   }
 
-  /** Called by the game for every order, before it is carried out, and with LEFT. */
+  /** Called by the game for every order, before it is carried out, and with LEFT and BACK. */
   add(game, owner, cmd) {
     this.log.push([game.tick, owner, cmd]);
   }
@@ -60,7 +60,7 @@ export function checkReplay(raw) {
     start &&
     count(start.tick, ticks) &&
     Array.isArray(log) &&
-    log.every((e, i) => Array.isArray(e) && count(e[0], ticks) && (!i || e[0] >= log[i - 1][0]) && count(e[1], start.players.length - 1) && (e[2] === LEFT || (e[2] && typeof e[2] === 'object'))) &&
+    log.every((e, i) => Array.isArray(e) && count(e[0], ticks) && (!i || e[0] >= log[i - 1][0]) && count(e[1], start.players.length - 1) && (e[2] === LEFT || e[2] === BACK || (e[2] && typeof e[2] === 'object'))) &&
     Array.isArray(sums);
   if (!sound) throw new Error('This replay is damaged.');
   return raw;
@@ -103,6 +103,7 @@ export class Replay {
       const [, owner, cmd] = log[this.next];
       try {
         if (cmd === LEFT) game.leave(owner);
+        else if (cmd === BACK) game.comeBack(owner);
         else game.issue(owner, cmd);
       } catch (err) {
         console.error('skipped an order', err); // as it was when it was given

@@ -7,6 +7,7 @@ import { SPELLS, TRADE } from './config.js';
 
 /** In place of an order, in a replay: this player left. No order can be the same, as those are objects. */
 export const LEFT = 'left';
+export const BACK = 'back';
 
 const MAX_UNITS = 200;
 

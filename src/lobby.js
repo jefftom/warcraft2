@@ -10,6 +10,7 @@ import { checkScenario } from './scenario.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'ironvale.online';
+const SEAT = 'ironvale.seat'; // in the session's storage: the place in the game this page is playing
 
 const el = (tag, props = {}, ...children) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -28,6 +29,36 @@ function homeServer() {
   const { protocol, host } = location;
   if (!protocol.startsWith('http') || !host) return 'ws://localhost:8080/play';
   return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/play`;
+}
+
+/** Remembers the place in a running game, in case this page is loaded anew. Without one, forgets it. */
+export function keepSeat(seat = null) {
+  try {
+    if (seat) sessionStorage.setItem(SEAT, JSON.stringify(seat));
+    else sessionStorage.removeItem(SEAT);
+  } catch {
+    // Then there is no way back.
+  }
+}
+
+/** Takes the page back to the game it was in the middle of. Gives [link, message], or null. */
+export async function findSeat() {
+  let link;
+  try {
+    const seat = JSON.parse(sessionStorage.getItem(SEAT));
+    if (!seat) return null;
+    link = await Link.connect(seat.url);
+    const msg = await new Promise((resolve, reject) => {
+      link.on({ start: resolve, closed: reject });
+      link.send(Link.back(seat));
+      setTimeout(reject, 8000);
+    });
+    return [link, msg];
+  } catch {
+    link?.close();
+    keepSeat();
+    return null;
+  }
 }
 
 export class Lobby {

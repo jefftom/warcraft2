@@ -272,9 +272,12 @@ with a certificate (`wss://…`), so put the relay behind a web server that has 
 
 The relay runs no game itself. It keeps the rooms and passes orders along; every
 browser computes the same game from the same orders, and they compare notes to
-make sure. All players need the same version of the game. If somebody's
-connection breaks, the game waits up to half a minute while their page connects
-again by itself. If somebody leaves, the computer takes over for them.
+make sure. All players need the same version of the game.
+
+If somebody's connection breaks, the game waits up to half a minute while their
+page connects again by itself. If somebody leaves, the computer takes over for
+them. Whoever closed or reloaded the page by mistake only has to open it again in
+the same tab: it goes back to the game and takes over from the computer.
 
 ## Sound
 

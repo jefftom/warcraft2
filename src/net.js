@@ -5,11 +5,12 @@ import { STEP } from './config.js';
 import { Game } from './game.js';
 import { checkScenario } from './scenario.js';
 import { checksum, loadGame, saveGame } from './save.js';
-import { AWAY_MS, PROTOCOL, TURN_TICKS, DELAY, SUM_EVERY } from './protocol.js';
+import { PROTOCOL, TURN_TICKS, DELAY, SUM_EVERY } from './protocol.js';
 import { RULES } from './rules.js';
 
 const SILENT_MS = 6000; // without a word from the server, while it should say who we wait for
 const PATIENT_MS = 5000; // for one try to connect
+const GIVE_UP_MS = 120_000;
 const BROKEN = 4000; // closed, but not to say goodbye
 
 /**
@@ -28,6 +29,7 @@ export class Link {
         return;
       }
       const link = new Link(ws, () => new WebSocketClass(url));
+      link.url = url;
       ws.onopen = () => resolve(link);
       ws.onerror = () => reject(new Error('Could not reach the server.'));
     });
@@ -66,7 +68,7 @@ export class Link {
     if (this.closed) return;
     const first = !this.trying;
     this.since ||= Date.now();
-    if (!this.resume || Date.now() - this.since > AWAY_MS + 2 * PATIENT_MS) this.end();
+    if (!this.resume || Date.now() - this.since > GIVE_UP_MS) this.end();
     // The first try comes at once: in a hidden tab, timers may take a minute.
     else if (first) this.retry();
     else setTimeout(() => this.retry(), this.pause);
@@ -112,6 +114,11 @@ export class Link {
     this.send({ t: 'host', v: PROTOCOL, rules: RULES, name });
   }
 
+  /** What to say to get one's place in a running game again. */
+  static back(seat) {
+    return { t: 'back', v: PROTOCOL, rules: RULES, code: seat.code, key: seat.key };
+  }
+
   join(name, code) {
     this.send({ t: 'join', v: PROTOCOL, rules: RULES, name, code });
   }
@@ -127,24 +134,22 @@ export class NetGame {
   constructor(link, start) {
     this.link = link;
     this.speed = start.speed;
-    this.isHost = start.host;
-    const opts = { ...start.game };
-    // The map may come from a stranger's computer.
-    if (opts.scenario) opts.scenario = checkScenario(opts.scenario).scenario;
-    this.game = new Game(opts);
-    this.me = opts.localPlayer;
-    this.queue = [];
-    this.turns = new Map();
-    this.states = new Map();
-    this.latest = DELAY - 1;
-    this.sentFor = DELAY - 1;
+    this.game = null;
+    this.me = start.game.localPlayer;
     this.waitingFor = [];
     this.left = 0; // seconds until the computer takes over for them
-    this.said = []; // the latest messages, for a connection that breaks
-    link.resume = () => [{ t: 'back', code: start.code, key: start.key, have: this.latest }, ...this.said];
     this.onReplaced = () => {}; // the game object was swapped for the host's copy
     this.onDropped = () => {};
+    this.onBack = () => {};
     this.onTurn = () => {};
+    this.begin(start);
+    if (!this.copyAt) {
+      const opts = { ...start.game };
+      // The map may come from a stranger's computer.
+      if (opts.scenario) opts.scenario = checkScenario(opts.scenario).scenario;
+      this.game = new Game(opts);
+    }
+    link.resume = () => [{ ...Link.back(start), have: this.latest }, ...this.said];
     link.on({
       turn: (m) => {
         this.turns.set(m.n, m);
@@ -152,13 +157,39 @@ export class NetGame {
         this.waitingFor = [];
         this.onTurn();
       },
-      state: (m) => this.states.set(m.n, m.data),
-      host: () => (this.isHost = true),
+      state: (m) => {
+        this.states.set(m.n, m.data);
+        if (m.n === this.copyAt) this.take(m.n);
+      },
+      start: (m) => this.begin(m), // back after the computer had taken over
+      host: (m) => (this.isHost = m.is),
       waiting: (m) => {
         this.waitingFor = m.names;
         this.left = m.left || 0;
       },
     });
+  }
+
+  /** At the start, or with `at`, the turn before which the host's game is copied. */
+  begin({ at = 0, host }) {
+    this.isHost = host;
+    this.copyAt = at; // until the copy is here
+    this.queue = [];
+    this.turns = new Map();
+    this.states = new Map();
+    this.said = []; // the latest messages, for a connection that breaks
+    this.latest = (at || DELAY) - 1;
+    this.sentFor = at + DELAY - 1;
+  }
+
+  /** The host's copy takes the place of the game here. */
+  take(n) {
+    const data = this.states.get(n);
+    this.states.clear();
+    const back = this.copyAt > 0;
+    this.copyAt = 0;
+    this.game = loadGame({ ...data, localPlayer: this.me });
+    this.onReplaced(this.game, back);
   }
 
   order(cmd) {
@@ -178,6 +209,7 @@ export class NetGame {
 
   /** Runs one tick. Returns false if it has to wait for the other players. */
   step() {
+    if (this.copyAt) return false;
     if (this.game.tick % TURN_TICKS === 0) {
       const n = this.game.tick / TURN_TICKS;
       if (!this.beginTurn(n)) {
@@ -193,8 +225,9 @@ export class NetGame {
     const turn = this.turns.get(n);
     if (n >= DELAY) {
       if (!turn) return false;
-      if (turn.sync && !this.sync(n)) return false;
+      if ((turn.sync || turn.back) && !this.sync(n, turn)) return false;
       for (const p of turn.drop || []) this.drop(p);
+      for (const p of turn.back || []) if (this.game.comeBack(p) || p !== this.me) this.onBack(p);
       this.turns.delete(n);
       for (const [owner, cmd] of turn.c) {
         // An order that trips up the game does so on every computer alike, so
@@ -216,17 +249,14 @@ export class NetGame {
     return true;
   }
 
-  // The games drifted apart: everyone takes over the host's.
-  sync(n) {
-    if (this.isHost) {
-      this.say({ t: 'state', n, data: saveGame(this.game) });
-      return true;
+  // The host hands out a copy of the game, for somebody who is back or, if the games
+  // drifted apart, for everyone.
+  sync(n, { sync, back }) {
+    if (this.isHost) this.say({ t: 'state', n, data: saveGame(this.game) });
+    else if (sync && !back?.includes(this.me)) {
+      if (!this.states.has(n)) return false;
+      this.take(n);
     }
-    const data = this.states.get(n);
-    if (!data) return false;
-    this.states.clear();
-    this.game = loadGame({ ...data, localPlayer: this.me });
-    this.onReplaced(this.game);
     return true;
   }
 
