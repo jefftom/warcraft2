@@ -184,6 +184,7 @@ export class Renderer3D {
     ctx.layers.effects = brick ? new BrickEffectsLayer(ctx) : new EffectsLayer(ctx);
     if (ctx.room) ctx.layers.room = new Bedroom(ctx);
     this.layers = ctx.layers;
+    this.cleared = new Set(); // ids of the buildings whose ground has been cleared
 
     // Out of doors only, and not for people who asked their system for less motion.
     const weather = brick ? look.brickWeather : look.weather;
@@ -244,6 +245,17 @@ export class Renderer3D {
     map.dirty.length = 0;
   }
 
+  // Nothing grows through the floors of buildings that have come into sight.
+  clearSites() {
+    const { buildings, foliage } = this.layers;
+    for (const id of buildings.records.keys()) {
+      if (this.cleared.has(id)) continue;
+      this.cleared.add(id);
+      const b = this.game.get(id);
+      if (b && b.def.site !== 'oil') foliage.clear(b.rect());
+    }
+  }
+
   render(frame) {
     const dt = Math.min(0.1, frame.dt || 0);
     this.clock += dt;
@@ -254,6 +266,7 @@ export class Renderer3D {
     this.layers.terrain.update(clock);
     this.layers.foliage.update(frame, clock);
     this.layers.buildings.sync(frame, clock);
+    this.clearSites();
     this.layers.units.sync(frame, clock);
     this.layers.critters.update(clock);
     this.layers.effects.sync(frame, clock);

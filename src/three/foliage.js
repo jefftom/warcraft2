@@ -105,6 +105,7 @@ export class FoliageLayer {
     // Stumps: room for every tree on the map to become one.
     this.stumps = new THREE.InstancedMesh(geo(woods.stump()), ctx.palette.matte, Math.max(1, maxTrees));
     this.stumps.count = 0;
+    this.stumpAt = new Map(); // tile -> its stump
     this.stumps.castShadow = true;
     this.stumps.receiveShadow = true;
     this.group.add(this.stumps);
@@ -155,6 +156,7 @@ export class FoliageLayer {
       new THREE.Vector3(1, 1, 1).multiplyScalar(tree ? tree.scale.x : 1),
     );
     if (this.stumps.count >= this.stumps.instanceMatrix.count) return;
+    this.stumpAt.set(k, this.stumps.count);
     this.stumps.setMatrixAt(this.stumps.count++, m);
     this.stumps.instanceMatrix.needsUpdate = true;
     this.stumps.computeBoundingSphere();
@@ -282,6 +284,23 @@ export class FoliageLayer {
     const a = hash(k * 107) * Math.PI * 2;
     this.falling.push({ tree, t: 0, axis: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)) });
     if (tile !== T.WATER) this.addStump(x, y);
+  }
+
+  /** Takes the grass, pebbles and stumps away where a building stands. */
+  clear({ x, y, w, h }) {
+    const hide = (mesh, index) => {
+      mesh.setMatrixAt(index, this._m.makeScale(0, 0, 0));
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+    for (let ty = y; ty < y + h; ty++) {
+      for (let tx = x; tx < x + w; tx++) {
+        const k = ty * this.map.w + tx;
+        for (const { mesh, index } of this.lying.get(k) || []) hide(mesh, index);
+        this.lying.delete(k);
+        if (this.stumpAt.has(k)) hide(this.stumps, this.stumpAt.get(k));
+        this.stumpAt.delete(k);
+      }
+    }
   }
 
   /** Clears tiles that went under water and lowers what lies on the new shore. */

@@ -169,7 +169,7 @@ export class BrickBuildingLayer {
     this.glowMat = ctx.fog.patch(new THREE.MeshBasicMaterial({ vertexColors: true }), { key: 'brick-glow' });
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
-    this.models = new Map();
+    this.records = new Map();
     this.fallen = []; // the last few buildings that went: { x, z, height }
   }
 
@@ -206,7 +206,7 @@ export class BrickBuildingLayer {
       const m = this.modelOf(b);
       if (!m) continue;
       seen.add(b.id);
-      let rec = this.models.get(b.id);
+      let rec = this.records.get(b.id);
       if (rec && rec.model !== m) {
         this.takeDown(b.id, rec);
         rec = this.putUp(b, m);
@@ -239,7 +239,7 @@ export class BrickBuildingLayer {
         p.move?.(rec.movers[i], clock, b);
       });
     }
-    for (const [id, rec] of this.models) {
+    for (const [id, rec] of this.records) {
       if (seen.has(id)) continue;
       const { x, z } = rec.mesh.position;
       this.fallen.push({ x, z, height: rec.model.height });
@@ -255,7 +255,7 @@ export class BrickBuildingLayer {
     rec.mesh.receiveShadow = true;
     rec.mesh.position.set(b.x + b.size / 2, this.ctx.siteHeight(b.x, b.y, b.size), b.y + b.size / 2);
     this.group.add(rec.mesh);
-    this.models.set(b.id, rec);
+    this.records.set(b.id, rec);
     if (m.gun) this.mountGun(rec, m.gun, b);
     rec.movers = m.movers.map((p) => {
       const mesh = new THREE.Mesh(p.geometry, p.glow ? this.glowMat : rec.mesh.material);
@@ -272,7 +272,7 @@ export class BrickBuildingLayer {
     rec.mesh.removeFromParent();
     rec.gun?.removeFromParent();
     for (const mesh of rec.movers) mesh.removeFromParent();
-    this.models.delete(id);
+    this.records.delete(id);
   }
 
   /** Builders' dust, and gold plates flying, as a town hall becomes a keep. */

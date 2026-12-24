@@ -160,6 +160,11 @@ export class BrickFoliage {
     }
   }
 
+  /** Takes away what lies where a building stands. */
+  clear({ x, y, w, h }) {
+    for (let ty = y; ty < y + h; ty++) for (let tx = x; tx < x + w; tx++) this.sweep(ty * this.map.w + tx);
+  }
+
   /** Takes the stump, and whatever else lay there, off a tile that has gone under. */
   sweep(k) {
     if (this.tuftAt?.has(k)) {
