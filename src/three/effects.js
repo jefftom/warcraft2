@@ -144,7 +144,7 @@ const SHOTS = {
   spear: { max: 64, geometry: spearGeometry, arc: (d) => d * 0.06, from: 0.35, ahead: 0.3 },
   fire: { max: 64, geometry: fireGeometry, arc: () => 0, from: 0.3, ahead: 0.75, look: 'glow', trail: ['flames', 55] },
   ball: { max: 64, geometry: ballGeometry, arc: (d) => d * 0.07, from: 0.45, ahead: 0.35, look: 'metal', trail: ['wisp', 22] },
-  broadside: { max: 48, geometry: broadsideGeometry, arc: (d) => Math.min(2.4, 0.5 + d * 0.2), from: 0.55, look: 'metal', trail: ['wisp', 40] },
+  broadside: { max: 48, geometry: broadsideGeometry, arc: (d) => Math.min(2.4, 0.5 + d * 0.2), from: 0.55, ahead: 0.5, look: 'metal', trail: ['wisp', 40] },
   shot: { max: 48, geometry: tracerGeometry, arc: () => 0, ahead: 0.6, look: 'glow' },
   storm: { max: 48, geometry: stormGeometry, arc: (d) => d * 0.03, spin: 4, from: 0.95, ahead: 0.35, look: 'glow', trail: ['crackle', 60] },
   spark: { max: 64, geometry: () => moteGeometry('#fff3c0', '#ffbe3a'), arc: (d) => 0.12 + d * 0.06, from: 0.95, ahead: 0.35, look: 'glow', trail: ['embers', 45] },

@@ -151,7 +151,7 @@ let Renderer3D = null;
 let renderer3dError = null;
 
 function loadSettings() {
-  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', opponents: 1, map: 'mainland', season: 'summer', mapSize: 'medium', stock: 'low', heroes: false, quality: 'high', size: 1, scroll: 1, edges: true, keys: 'names', colors: 'usual' };
+  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', opponents: 1, map: 'mainland', season: 'summer', mapSize: 'medium', stock: 'low', heroes: false, quality: 'high', size: 1, scroll: 1, edges: true, pointer: 1, keys: 'names', colors: 'usual' };
   try {
     const s = JSON.parse(localStorage.getItem('ironvale.settings') || '{}');
     return {
@@ -169,6 +169,7 @@ function loadSettings() {
       size: [0.9, 1, 1.15, 1.3].includes(s.size) ? s.size : fallback.size,
       scroll: [0.6, 1, 1.6].includes(s.scroll) ? s.scroll : fallback.scroll,
       edges: s.edges !== false,
+      pointer: [0.6, 1, 1.5].includes(s.pointer) ? s.pointer : fallback.pointer,
       keys: s.keys === 'grid' ? 'grid' : 'names',
       colors: s.colors === 'clear' ? 'clear' : 'usual',
     };
@@ -318,6 +319,7 @@ const pad = new GamePad({
   get bar() {
     return replayBar;
   },
+  speed: () => settings.pointer,
   used: (on) => els.app.classList.toggle('pad', on),
   pointer: $('pad-pointer'),
   hints: $('pad-hints'),
@@ -1174,6 +1176,8 @@ on('btn-replay', () => {
 on('btn-replays', showReplays);
 function showSettings() {
   note('settings-note', '');
+  // Only for those who have a controller.
+  $('opt-pointer').hidden = !pad.on && ![...(navigator.getGamepads?.() || [])].some(Boolean);
   showScreen('settings');
 }
 on('btn-deeds', showDeeds);

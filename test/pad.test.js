@@ -65,7 +65,7 @@ function setup() {
   let menus = 0;
   ctl.onMenu = () => menus++;
   const ui = { els: { commands: target({ children: Array.from({ length: 9 }, () => target()) }) }, showTooltip: (c) => (ui.told = c.id), hideTooltip() {} };
-  const page = { front: null, session: () => ({ controller: ctl, ui }), root: () => page.front, talk: { busy: false }, bar: {}, used: (on) => (page.on = on), pointer: target(), hints: target() };
+  const page = { front: null, session: () => ({ controller: ctl, ui }), root: () => page.front, talk: { busy: false }, bar: {}, speed: () => page.pace, pace: 1, used: (on) => (page.on = on), pointer: target(), hints: target() };
   document.elementFromPoint = () => page.front || canvas;
   const hand = new GamePad(page);
   const step = (n = 1) => {
@@ -342,4 +342,21 @@ test('with both shoulder buttons the right stick turns the view', () => {
   assert.deepEqual([pans.length, view.zoomed], [0, 0]);
   set('lb', false);
   assert.ok(pans.length > 0);
+});
+
+test('the pointer can be set to be slower or faster', () => {
+  const { hand, page, step, to } = setup();
+  const way = (pace) => {
+    page.pace = pace;
+    to(480, 480);
+    pad.axes[0] = 1;
+    const { x } = hand;
+    step(3);
+    pad.axes[0] = 0;
+    step();
+    return hand.x - x;
+  };
+  const usual = way(1);
+  assert.ok(usual > 0);
+  assert.ok(Math.abs(way(1.5) - usual * 1.5) < 1e-6 && Math.abs(way(0.6) - usual * 0.6) < 1e-6);
 });

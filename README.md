@@ -97,7 +97,7 @@ strength, are listed under **Deeds** on the title screen. They are kept in the b
 - **Order keys:** letters from the names of the orders, or a block of nine keys on
   the left of the keyboard, laid out like the buttons.
 - **Text and buttons** from 90% to 130%, and how fast the map scrolls, with or
-  without the screen edges.
+  without the screen edges. With a controller plugged in, also how fast its pointer moves.
 - **Team colors** that stay apart for color-blind players; this covers teams,
   health bars, rings and marks.
 - **3D detail:** low leaves out shadows and draws fewer pixels, for older
@@ -184,7 +184,7 @@ Spells cost mana, which comes back slowly.
 - **Buildings:** town hall, farm, barracks, lumber mill, blacksmith, tower,
   shipyard, foundry, a loft for flyers and a hall for spellcasters, with a tech
   tree and two levels each of weapon, armor and magic research. Workers repair
-  buildings, ships and siege engines for less than half the price of new ones, and a
+  buildings, ships, siege engines and scouts for less than half the price of new ones, and a
   town hall buys spare lumber and oil, and sells lumber when the last tree is gone.
 - **Maps:** a new map every game, in three sizes, for two to four players: open
   mainland, a river with a few fords, a lake to sail on, deep forest, mountains with

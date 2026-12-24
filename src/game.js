@@ -570,8 +570,7 @@ export class Game {
     return best;
   }
 
-  /** The nearest oil platform a tanker can draw from. */
-  /** Buildings, ships and siege engines can be mended, also those of allies. */
+  /** Buildings, ships, siege engines and scouts of the air can be mended, also those of allies. */
   canRepair(owner, e) {
     if (!e || e.dead || e.hidden || e.hp >= e.maxHp || e.owner < 0 || !this.isAlly(owner, e.owner)) return false;
     return e.kind === 'building' ? !e.constructing : !!e.def.machine || e.moves === 'sea';
@@ -592,6 +591,7 @@ export class Game {
     return best;
   }
 
+  /** The nearest oil platform a tanker can draw from. */
   nearestRig(tanker, maxDist = Infinity) {
     let best = null;
     let bestD = Infinity;

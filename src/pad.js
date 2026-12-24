@@ -54,6 +54,7 @@ export class GamePad {
    *   root() the page in front, or null while playing;
    *   talk the conversation;
    *   bar the replay's bar;
+   *   speed() how fast the pointer moves, 1 being usual;
    *   used(on) called when the player takes up the controller or puts it down;
    *   pointer, hints the elements that this draws into.
    */
@@ -166,8 +167,9 @@ export class GamePad {
 
   /** Moves the pointer; what would lead out of the window comes back. */
   move(left, dt, slow = 1) {
-    const x = this.x + left.x * SPEED * slow * dt;
-    const y = this.y + left.y * SPEED * slow * dt;
+    const far = SPEED * this.page.speed() * slow * dt;
+    const x = this.x + left.x * far;
+    const y = this.y + left.y * far;
     this.x = Math.max(1, Math.min(innerWidth - 2, x));
     this.y = Math.max(1, Math.min(innerHeight - 2, y));
     return { x: x - this.x, y: y - this.y };

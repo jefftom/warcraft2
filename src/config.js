@@ -189,6 +189,7 @@ export const UNITS = {
   },
   // `scout`: finds its own way to what hasn't been seen yet.
   scout: {
+    machine: true,
     name: 'Spyglass Balloon',
     moves: 'air',
     scout: true,

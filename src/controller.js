@@ -1034,7 +1034,7 @@ export class Controller {
           icon: glyph('repair'),
           enabled: true,
           action: target('repair'),
-          desc: 'Mend a damaged building, ship or siege engine. It costs less than half of a new one. Right-clicking it does the same.',
+          desc: 'Mend a damaged building, ship, siege engine or scout of the air. It costs less than half of a new one. Right-clicking it does the same.',
         });
       } else if (tankers.length && !locked.includes('oilplatform')) cmds.push(place('oilplatform'));
       const scouts = units.filter((u) => u.def.scout);

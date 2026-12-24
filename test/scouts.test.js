@@ -90,3 +90,14 @@ test('a computer player with a fleet gets a scout against boats under water', ()
   run(plain, 60);
   assert.equal(of(plain, 'scout', 1).length, 0, 'without such boats there is no need');
 });
+
+test('a worker mends a scout that hovers nearby', () => {
+  const g = strait([at('peasant', 0, 6, 10), at('scout', 0, 10, 10), at('farm', 0, 2, 2), at('farm', 1, 40, 40)]);
+  const [man] = of(g, 'peasant');
+  const [scout] = of(g, 'scout');
+  assert.equal(g.issue(0, { t: 'repair', ids: [man.id], target: scout.id }), false, 'nothing to mend');
+  scout.hp = 10;
+  assert.equal(g.issue(0, { t: 'repair', ids: [man.id], target: scout.id }), true);
+  assert.ok(runUntil(g, () => scout.hp === scout.maxHp, 60));
+  assert.ok(g.players[0].gold < 5000 && g.players[0].gold > 4900);
+});
