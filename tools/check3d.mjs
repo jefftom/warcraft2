@@ -60,7 +60,7 @@ const check = (name, ok, detail = '') => checks.push({ name, ok: !!ok, detail })
 
 try {
   await page.goto(`${base}/index.html`);
-  await page.evaluate((v) => localStorage.setItem('ironvale.settings', JSON.stringify({ view: v, speed: 1 })), view);
+  await page.evaluate((v) => localStorage.setItem('ironvale.settings', JSON.stringify({ view: v, speed: 1, faction: 'human', foe: 'orc' })), view);
   await page.reload();
   await page.waitForTimeout(2500 * pace);
   check('title demo uses the 3D renderer', (await page.evaluate(() => window.__ironvale.session.renderer.constructor.name)) === 'Renderer3D');

@@ -20,7 +20,7 @@ const LAMP = '#ffdf8a';
  * A body lofted through rings from tail to nose, each { z, y, rx, ry }, with `n`
  * sides; paint(ring, side) picks the colour of each plate, side 0 being the spine.
  */
-function loft(rings, n, paint) {
+export function loft(rings, n, paint) {
   const at = (r, j) => {
     const a = ((j - 0.5) / n) * TAU;
     return [Math.sin(a) * r.rx, r.y + Math.cos(a) * r.ry, r.z];
@@ -240,7 +240,7 @@ function poseAngler(P, u, st, clock, dt, layer) {
 }
 
 /** Riding the swell, or drifting under it; nose up on the way to the surface and down on the way back. */
-function swim(P, rig, u, st, clock, dt, layer) {
+export function swim(P, rig, u, st, clock, dt, layer) {
   const { b } = rig;
   const w = st.walk;
   const up = st.rise;
@@ -256,8 +256,8 @@ function swim(P, rig, u, st, clock, dt, layer) {
 }
 
 const HULL = { name: 'hull', pivot: [0, 0.06, 0] };
-const part = (name, pivot, parent = 'hull') => ({ name, parent, pivot });
-const diver = (type, bones, opts) => makeRig(type, [HULL, ...bones], { sea: true, turn: 3, ...opts });
+export const part = (name, pivot, parent = 'hull') => ({ name, parent, pivot });
+export const diver = (type, bones, opts) => makeRig(type, [HULL, ...bones], { sea: true, turn: 3, ...opts });
 
 export const HUMAN_DIVERS = {
   diver: diver('brass pike', [part('jaw', [0, -0.03, 0.4]), part('scope', [0.055, 0.42, 0.03]), part('key', [0, 0.36, -0.13]), part('finL', [0.14, 0.03, 0.17]), part('finR', [-0.14, 0.03, 0.17]), part('tail', [0, 0.08, -0.44]), part('prop', [0, 0.09, -0.71], 'tail')], {

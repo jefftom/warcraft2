@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { loadModel } from './assets.js';
 import { InstanceBatch } from './batch.js';
+import { dozing, hushable } from './elf-unit-spells.js';
 import { teamColors } from './palette.js';
 import { approach, clamp01, inCombat, lerp, readiness, smooth } from './unit-kit.js';
 
@@ -114,6 +115,9 @@ class PaintedModel {
     const full = scene.getObjectByName('Full');
     const light = scene.getObjectByName('Light');
     this.bones = full.skeleton.bones.length;
+    this.head = full.skeleton.bones.findIndex((b) => b.name === 'head');
+    // The joint the head turns about, in the space of the mesh.
+    this.neck = new THREE.Vector3().setFromMatrixPosition(view.copy(full.bindMatrix).premultiply(full.skeleton.boneInverses[this.head]).invert());
     this.tools = spec.works ? TOOLS.map((name) => full.skeleton.bones.findIndex((b) => b.name === name)) : [];
     if (this.tools.includes(-1)) throw new Error('a tool or a load is missing');
     // Both meshes are on one skeleton, and their bones have to come in the same order.
@@ -142,6 +146,21 @@ class PaintedModel {
     const b = (f - from) * share;
     const a = share - b;
     for (let i = 0, p = from * size, q = p + size; i < size; i++) out[o + i] += data[p + i] * a + data[q + i] * b;
+  }
+
+  /** Drops the head by `angle` onto the chest, whatever the pose. */
+  nod(out, o, angle) {
+    const h = o + this.head * 12;
+    const { x, y, z } = this.neck;
+    const [py, pz] = [4, 8].map((r) => out[h + r] * x + out[h + r + 1] * y + out[h + r + 2] * z + out[h + r + 3]);
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    for (let i = 0; i < 4; i++) {
+      const up = out[h + 4 + i] - (i === 3 ? py : 0);
+      const on = out[h + 8 + i] - (i === 3 ? pz : 0);
+      out[h + 4 + i] = c * up - s * on + (i === 3 ? py : 0);
+      out[h + 8 + i] = s * up + c * on + (i === 3 ? pz : 0);
+    }
   }
 
   /** Leaves only one tool or load in view, or none. */
@@ -255,7 +274,10 @@ export class PaintedBatch extends InstanceBatch {
       };
       return material;
     };
-    this.material = paint('units-painted', (shader) => inject(shader, this.uniforms, true));
+    this.material = paint('units-painted', (shader) => {
+      inject(shader, this.uniforms, true);
+      hushable(shader);
+    });
     this.stillMaterial = paint('units-painted-still');
     this.depth = new THREE.MeshDepthMaterial();
     this.depth.onBeforeCompile = (shader) => inject(shader, this.uniforms, false);
@@ -300,11 +322,12 @@ export class PaintedBatch extends InstanceBatch {
   follow(u, st, dt) {
     const { after = AFTER, works } = this.model;
     st.guard = approach(st.guard, inCombat(u) ? 1 : 0, dt * 7);
+    st.nod = dozing(u, st, dt);
     if (st.fired) st.swing = 0;
     else if (st.swing !== undefined) st.swing += dt;
     if (st.swing > STRIKE_TIME + after) st.swing = undefined;
     if (!works) return;
-    const chopping = !!u.isHammering;
+    const chopping = u.isHammering && !u.isAsleep;
     st.chop = approach(st.chop, chopping ? 1 : 0, dt * 8);
     st.load = approach(st.load ?? 0, u.carry ? 1 : 0, dt * 8);
     const beat = chopping ? Math.floor(u.workAnim / CHOP) : -1;
@@ -342,6 +365,7 @@ export class PaintedBatch extends InstanceBatch {
       model.add(out, o, 'Haul', round, st.walk * rest * load);
       model.add(out, o, 'Load', breath, (1 - st.walk) * rest * load);
     }
+    if (st.nod) model.nod(out, o, (0.6 + 0.05 * Math.sin(clock * 1.15 + st.seed * 6)) * st.nod);
     if (model.works) model.show(out, o, this.toolOf(u));
   }
 

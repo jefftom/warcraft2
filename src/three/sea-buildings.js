@@ -9,7 +9,7 @@ import { SWATCH as C } from './palette.js';
 import { GLOW, PT, TAU, addSway, archAt, bannerAt, chimneyAt, flagAt, frustum, gableRoof, hipRoof, timberWalls, windowAt } from './building-kit.js';
 import { BONE, BONE_DARK, HIDE, LOG, LOG_DARK, LOG_PALE, ROPE, bend, brazier, hides, horn, log, logPile, longTent, place, sheet, skull, tentRoof, warBanner } from './orc-buildings.js';
 
-const DECK = PT + 0.06; // top of the planking
+export const DECK = PT + 0.06; // top of the planking
 const TAR = '#241d1c';
 const BRONZE = '#69b89c';
 const BRONZE_DARK = '#44806f';
@@ -22,7 +22,7 @@ function beam(list, a, b, r, color) {
 }
 
 /** Planks on piles, x0..x1 by z0..z1, with a gap where hole(x, z) says so. */
-function deck(p, x0, x1, z0, z1, o = {}) {
+export function deck(p, x0, x1, z0, z1, o = {}) {
   const { top = DECK, color = C.woodLight, pile = C.woodDark, round = false } = o;
   const w = 0.17;
   let k = 0;

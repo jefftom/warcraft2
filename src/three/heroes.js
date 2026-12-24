@@ -42,7 +42,7 @@ const BRAID = '#8c3f22';
 const STORM = '#58c8ff';
 
 /** A cape in two hinged sheets (bones `cape` and `hem`), lined in a darker shade. */
-function cape(k, tc, { y, z, w0, w1, w2, h, colors = [tc.main, tc.dark, tc.light] }) {
+export function cape(k, tc, { y, z, w0, w1, w2, h, colors = [tc.main, tc.dark, tc.light] }) {
   const mid = h * 0.52;
   const sheet = (ya, yb, wa, wb, n) => {
     const outside = [];
@@ -68,7 +68,7 @@ function cape(k, tc, { y, z, w0, w1, w2, h, colors = [tc.main, tc.dark, tc.light
   k.m(polys([[colors[2], [w2 / 2, y - h + 0.03, z - 0.004], [-w2 / 2, y - h + 0.03, z - 0.004], [-w2 / 2, y - h, z - 0.008], [w2 / 2, y - h, z - 0.008]]], true));
 }
 
-function flowCape(P, b, st, clock, ph, w, stiff = 1) {
+export function flowCape(P, b, st, clock, ph, w, stiff = 1) {
   const idle = 0.03 * Math.sin(clock * 1.3 + st.seed * 7);
   P.rot(b.cape, (0.42 * w + 0.05 * Math.sin(ph * 2) * w + idle) * stiff, 0, 0.02 * Math.sin(clock * 0.9 + st.seed * 3));
   P.rot(b.hem, (0.26 * w + 0.12 * Math.sin(ph * 2 - 1.2) * w + idle * 1.6) * stiff, 0, 0);
@@ -427,7 +427,7 @@ function poseStormCaller(P, u, st, clock, dt, layer) {
 
 // ---- rigs --------------------------------------------------------------------------------------
 
-const CAPE = (y, z, h) => [
+export const CAPE = (y, z, h) => [
   { name: 'cape', parent: 'torso', pivot: [0, y, z] },
   { name: 'hem', parent: 'cape', pivot: [0, y - h * 0.52, z] },
 ];

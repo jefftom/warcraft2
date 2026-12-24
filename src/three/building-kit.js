@@ -1,8 +1,8 @@
 // The shared kit for building models: walls, roofs, windows, doors, torches,
 // flags and banners. Used by buildings.js (human and neutral designs),
-// orc-buildings.js, sea-buildings.js, war-buildings.js and magic-buildings.js. A
-// design fills a `Parts` with geometries in footprint-local coordinates;
-// buildings.js merges them.
+// orc-buildings.js, sea-buildings.js, war-buildings.js, magic-buildings.js and
+// the elves' files, which have a kit of their own on top of it. A design fills a
+// `Parts` with geometries in footprint-local coordinates; buildings.js merges them.
 
 import * as THREE from 'three';
 import { box, cyl, cone, ico, dodeca, prism, gable, merge, mix, hash, finish } from './geo.js';
@@ -125,6 +125,7 @@ export class Parts {
     this.metal = [];
     this.glow = [];
     this.cloth = [];
+    this.glass = [];
     this.spin = [];
     this.spinAt = null;
     this.stroke = 0; // the spin part saws up and down by this much instead of turning
@@ -136,7 +137,7 @@ export class Parts {
     this.gunMetal = [];
     this.gunAt = null;
     this.muzzle = null;
-    this.fx = { torches: [], chimneys: [], fires: [], glints: [], anvil: null, forge: null, saw: null, lanterns: [], entrance: null, runes: [], lamps: [], brews: [] };
+    this.fx = { torches: [], chimneys: [], fires: [], glints: [], anvil: null, forge: null, saw: null, lanterns: [], entrance: null, runes: [], lamps: [], brews: [], cold: false };
     this.core = null;
     this.seed = 1;
   }
@@ -145,6 +146,14 @@ export class Parts {
     this.seed++;
     return hash(this.seed * 7919 + 101);
   }
+}
+
+/** Runs a design step as if the front of the building faced `ry`, around (x, z). Walls, lights and glass only. */
+export function facing(p, x, z, ry, build) {
+  const q = Object.assign(Object.create(p), { body: [], glow: [], metal: [], glass: [] });
+  build(q);
+  p.seed = q.seed;
+  for (const list of ['body', 'glow', 'metal', 'glass']) for (const g of q[list]) p[list].push(g.rotateY(ry).translate(x, 0, z));
 }
 
 export function plinth(p, w, d, o = {}) {

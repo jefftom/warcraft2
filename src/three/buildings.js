@@ -11,14 +11,15 @@
 // they are made of are in building-kit.js, the orc designs in orc-buildings.js,
 // everything built on water in sea-buildings.js, the foundries and roosts in
 // war-buildings.js, the casters' halls and the keeps in magic-buildings.js, and
-// the towers with guns in gun-towers.js.
+// the towers with guns in gun-towers.js. The elves have files of their own:
+// elf-buildings.js, elf-war-buildings.js and elf-sea-buildings.js.
 //
 // Every model is built once per (faction, type, owner) and merged into a
 // handful of geometries: `body` (matte), `metal`, `glow` (windows, torches,
 // forge mouths) and `cloth` (flags, banners, swaying crops, animated in the
 // vertex shader through an `aWave` attribute). The lumber mill also has a
-// `spin` part (its saw blade; the orcs' goes up and down) and guns a
-// `gun` that turns to its target.
+// `spin` part (its saw blade; the orcs' goes up and down), the Glasshouse
+// `glass` one can see through, and guns a `gun` that turns to its target.
 // Models are local to the footprint centre with y = 0 on the ground and the
 // front door facing +z (toward the camera).
 //
@@ -62,10 +63,11 @@ import { SEA_BUILDERS, SEA_HEIGHT, SEA_ORC_BUILDERS, SEA_ORC_HEIGHT } from './se
 import { WAR_BUILDERS, WAR_HEIGHT, WAR_ORC_BUILDERS, WAR_ORC_HEIGHT } from './war-buildings.js';
 import { MAGIC_BUILDERS, MAGIC_HEIGHT, MAGIC_ORC_BUILDERS, MAGIC_ORC_HEIGHT } from './magic-buildings.js';
 import { GUN_BUILDERS, GUN_HEIGHT, GUN_ORC_BUILDERS, mountGun } from './gun-towers.js';
+import { WOOD as ELF_WOOD, WOOD_DARK as ELF_WOOD_DARK, WOOD_LIGHT as ELF_WOOD_LIGHT } from './elf-building-kit.js';
+import { ELF_LAND_BUILDERS, ELF_LAND_HEIGHT } from './elf-buildings.js';
+import { ELF_WAR_BUILDERS, ELF_WAR_HEIGHT } from './elf-war-buildings.js';
+import { ELF_SEA_BUILDERS, ELF_SEA_HEIGHT } from './elf-sea-buildings.js';
 import { WATER_LEVEL } from './water.js';
-
-const ORC_BUILDERS = { ...ORC_LAND, ...SEA_ORC_BUILDERS, ...WAR_ORC_BUILDERS, ...MAGIC_ORC_BUILDERS, ...GUN_ORC_BUILDERS };
-const ORC_HEIGHT = { ...ORC_LAND_HEIGHT, ...SEA_ORC_HEIGHT, ...WAR_ORC_HEIGHT, ...MAGIC_ORC_HEIGHT };
 
 // Top of the roof, spire or flag, for picking and health bars.
 const HEIGHT = { wall: 0.95, townhall: 3.25, farm: 1.45, barracks: 2.15, lumbermill: 2.0, blacksmith: 2.35, tower: 3.15, cannon: 1.2, goldmine: 1.45, ...SEA_HEIGHT, ...WAR_HEIGHT, ...MAGIC_HEIGHT, ...GUN_HEIGHT };
@@ -73,7 +75,7 @@ const HEIGHT = { wall: 0.95, townhall: 3.25, farm: 1.45, barracks: 2.15, lumberm
 const GROWN = { townhall: 'keep', tower: 'guntower' };
 const lookOf = (b) => (b.tier === 2 && GROWN[b.type]) || b.type;
 const sizeOf = (look) => (look === 'keep' ? BUILDINGS.townhall : BUILDINGS[look])?.size || 2;
-const heightOf = (type, faction) => (faction === 'orc' && ORC_HEIGHT[type]) || HEIGHT[type] || sizeOf(type) * 0.75;
+const heightOf = (type, faction) => HEIGHTS[sideOf(type, faction)][type] || HEIGHT[type] || sizeOf(type) * 0.75;
 
 // ---- the buildings -----------------------------------------------------------
 
@@ -812,6 +814,20 @@ const BUILDERS = {
   ...GUN_BUILDERS,
 };
 
+// Every side's own designs, by faction.
+const DESIGNS = {
+  human: BUILDERS,
+  orc: { ...ORC_LAND, ...SEA_ORC_BUILDERS, ...WAR_ORC_BUILDERS, ...MAGIC_ORC_BUILDERS, ...GUN_ORC_BUILDERS },
+  elf: { ...ELF_LAND_BUILDERS, ...ELF_WAR_BUILDERS, ...ELF_SEA_BUILDERS },
+};
+const HEIGHTS = {
+  human: HEIGHT,
+  orc: { ...ORC_LAND_HEIGHT, ...SEA_ORC_HEIGHT, ...WAR_ORC_HEIGHT, ...MAGIC_ORC_HEIGHT },
+  elf: { ...ELF_LAND_HEIGHT, ...ELF_WAR_HEIGHT, ...ELF_SEA_HEIGHT },
+};
+/** The side whose design `faction` uses: its own, or the humans' for what it has none of. */
+const sideOf = (type, faction) => (DESIGNS[faction]?.[type] ? faction : 'human');
+
 function buildFallback(p, size) {
   plinth(p, size - 0.2, size - 0.2);
   const h = size * 0.4;
@@ -858,43 +874,49 @@ function bakeLight(g, o = {}) {
 }
 
 function modelDef(type, owner, faction = 'human') {
-  const orc = faction === 'orc' && type in ORC_BUILDERS;
-  const key = `${orc ? 'orc' : 'human'}:${type}:${owner}`;
+  const side = sideOf(type, faction);
+  const key = `${side}:${type}:${owner}`;
   let def = defs.get(key);
   if (def) return def;
   const p = new Parts(type, owner);
   p.seed = type.length * 131 + 7;
   const size = sizeOf(type);
-  (orc ? ORC_BUILDERS[type] : BUILDERS[type] || ((q) => buildFallback(q, size)))(p);
+  (DESIGNS[side][type] || ((q) => buildFallback(q, size)))(p);
   const geos = {
     body: p.body.length ? bakeLight(merge(p.body)) : null,
     metal: p.metal.length ? bakeLight(merge(p.metal), { ao: false }) : null,
     glow: p.glow.length ? merge(p.glow) : null,
     cloth: p.cloth.length ? bakeLight(merge(p.cloth), { ao: false, lift: 0.5 }) : null,
+    glass: p.glass.length ? merge(p.glass) : null,
     spin: p.spin.length ? bakeLight(merge(p.spin), { ao: false }) : null,
     swing: p.swing.length ? bakeLight(merge(p.swing), { ao: false }) : null,
     gun: p.gun.length ? bakeLight(merge(p.gun), { ao: false }) : null,
     gunMetal: p.gunMetal.length ? bakeLight(merge(p.gunMetal), { ao: false }) : null,
   };
   for (const g of Object.values(geos)) g?.computeBoundingSphere();
-  def = { type, owner, orc, size, height: heightOf(type, faction), geos, spinAt: p.spinAt, stroke: p.stroke, swingAt: p.swingAt, gunAt: p.gunAt, muzzle: p.muzzle, fx: p.fx, core: p.core };
+  def = { type, owner, side, size, height: heightOf(type, faction), geos, spinAt: p.spinAt, stroke: p.stroke, swingAt: p.swingAt, gunAt: p.gunAt, muzzle: p.muzzle, fx: p.fx, core: p.core };
   defs.set(key, def);
   return def;
 }
 
+// What the scaffolding of each side is made of.
+const SCAFFOLD = {
+  human: { pole: C.woodLight, beam: C.wood, board: C.woodLight },
+  orc: { pole: C.wood, beam: C.bark, board: mix(C.wood, C.woodLight, 0.35) },
+  elf: { pole: ELF_WOOD, beam: ELF_WOOD_DARK, board: ELF_WOOD_LIGHT },
+};
+
 /** Scaffolding stages and the plank floor shown while a building goes up (per type). */
-function constructionKit(type, orc) {
+function constructionKit(type, side) {
   // On water the poles go down to the bed and there is nothing to peg out.
   const wet = !!BUILDINGS[type]?.site;
-  const key = `${orc ? 'orc' : 'human'}:${type}`;
+  const key = `${side}:${type}`;
   let kit = kits.get(key);
   if (kit) return kit;
-  const def = modelDef(type, -1, orc ? 'orc' : 'human');
+  const def = modelDef(type, -1, side);
   const core = def.core;
   const full = def.height;
-  const pole = orc ? C.wood : C.woodLight;
-  const beam = orc ? C.bark : C.wood;
-  const board = orc ? mix(C.wood, C.woodLight, 0.35) : C.woodLight;
+  const { pole, beam, board } = SCAFFOLD[side];
   const m = 0.1;
   const X0 = core.x0 - m;
   const X1 = core.x1 + m;
@@ -1027,6 +1049,7 @@ function buildModel(def, palette, mats) {
   add('metal', def.geos.metal, palette.metal, true);
   add('glow', def.geos.glow, mats ? mats.glow : palette.glow, false);
   add('cloth', def.geos.cloth, mats ? mats.cloth : palette.matte, true);
+  add('glass', def.geos.glass, mats ? mats.glass : palette.matte, false);
   add('spin', def.geos.spin, palette.matte, true);
   if (parts.spin) parts.spin.position.set(...def.spinAt);
   add('swing', def.geos.swing, palette.matte, true);
@@ -1075,7 +1098,9 @@ function makeMaterials(fog) {
   };
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   fog.patch(glow, { key: 'bld-glow', beginVertex: GLOW_VERT });
-  return { cloth, glow };
+  const glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0.1, flatShading: true, transparent: true, opacity: 0.34, depthWrite: false });
+  fog.patch(glass, { key: 'bld-glass' });
+  return { cloth, glow, glass };
 }
 
 function makeCutMaterial(fog) {
@@ -1264,6 +1289,24 @@ const COL = {
   fireSmoke: [
     [0.16, 0.14, 0.13, 0.62],
     [0.3, 0.29, 0.28, 0],
+  ],
+  // Molten silver burns cold.
+  silver: [
+    [0.45, 0.75, 1, 0.35],
+    [0.2, 0.45, 1, 0],
+  ],
+  silverSpark: [
+    [0.85, 0.96, 1, 1],
+    [0.3, 0.6, 1, 0],
+  ],
+  // What a thistle blows out instead of powder smoke.
+  down: [
+    [0.95, 0.9, 0.98, 0.7],
+    [0.9, 0.85, 0.95, 0],
+  ],
+  petal: [
+    [0.62, 0.42, 0.86, 1],
+    [0.52, 0.34, 0.76, 0.5],
   ],
 };
 
@@ -1475,8 +1518,8 @@ export class BuildingLayer {
     r.cut = this.cutPool.pop() || this.newCut();
     parts.body.material = r.cut.mat;
     parts.body.castShadow = false;
-    for (const n of ['metal', 'glow', 'cloth', 'spin', 'swing', 'turntable']) if (parts[n]) parts[n].visible = false;
-    const kit = constructionKit(r.look, r.def.orc);
+    for (const n of ['metal', 'glow', 'cloth', 'glass', 'spin', 'swing', 'turntable']) if (parts[n]) parts[n].visible = false;
+    const kit = constructionKit(r.look, r.def.side);
     r.scaffold = new THREE.Mesh(kit.stages[0], this.ctx.palette.matte);
     r.scaffold.castShadow = true;
     r.scaffold.receiveShadow = true;
@@ -1499,7 +1542,7 @@ export class BuildingLayer {
     const stage = p < 0.12 ? 0 : p < 0.45 ? 1 : 2;
     if (stage !== r.stage) {
       r.stage = stage;
-      r.scaffold.geometry = constructionKit(r.look, r.def.orc).stages[stage];
+      r.scaffold.geometry = constructionKit(r.look, r.def.side).stages[stage];
     }
     const core = r.def.core;
     r.cap.visible = cut > PT + 0.02 && cut < core.top - 0.01;
@@ -1521,7 +1564,7 @@ export class BuildingLayer {
     const { parts } = r;
     parts.body.material = this.ctx.palette.matte;
     parts.body.castShadow = true;
-    for (const n of ['metal', 'glow', 'cloth', 'spin', 'swing', 'turntable']) if (parts[n]) parts[n].visible = true;
+    for (const n of ['metal', 'glow', 'cloth', 'glass', 'spin', 'swing', 'turntable']) if (parts[n]) parts[n].visible = true;
     r.scaffold.removeFromParent();
     r.cap.removeFromParent();
     r.scaffold = null;
@@ -1568,6 +1611,15 @@ export class BuildingLayer {
     const x = r.cx + dx * out;
     const y = r.gy + up;
     const z = r.cz + dz * out;
+    // The elves' thistle sneezes: down and bits of violet, no fire.
+    if (r.def.side === 'elf') {
+      for (let i = 0; i < 16; i++) {
+        const v = 0.4 + rand() * 1.8;
+        const bit = i % 2;
+        emit(smoke, bit ? COL.petal : COL.down, x, y, z, dx * v + (rand() - 0.5) * 0.7, 0.3 + v * 0.5, dz * v + (rand() - 0.5) * 0.7, 0.9 + rand() * 0.6, bit ? 0.09 : 0.2, bit ? 0.05 : 0.6, bit ? 1.4 : -0.03, 1.8);
+      }
+      return;
+    }
     emit(glow, COL.fire, x, y, z, dx * 0.6, 0.3, dz * 0.6, 0.16, 1.1, 0.5);
     for (let i = 0; i < 7; i++) {
       const v = 0.8 + rand() * 1.8;
@@ -1673,8 +1725,8 @@ export class BuildingLayer {
       acc.forge += dt * 5;
       while (acc.forge >= 1) {
         acc.forge -= 1;
-        emit(glow, COL.ember, ox + x + (rand() - 0.5) * 0.3, oy + y - 0.12, oz + z + 0.02, (rand() - 0.5) * 0.1, 0.12, 0.08, 0.5, 0.4, 0.2);
-        if (rand() < 0.5) emit(spark, COL.spark, ox + x + (rand() - 0.5) * 0.25, oy + y, oz + z + 0.05, (rand() - 0.5) * 0.2, 0.5 + rand() * 0.4, 0.15, 0.8, 0.07, 0.02, -0.1);
+        emit(glow, fx.cold ? COL.silver : COL.ember, ox + x + (rand() - 0.5) * 0.3, oy + y - 0.12, oz + z + 0.02, (rand() - 0.5) * 0.1, 0.12, 0.08, 0.5, 0.4, 0.2);
+        if (rand() < 0.5) emit(spark, fx.cold ? COL.silverSpark : COL.spark, ox + x + (rand() - 0.5) * 0.25, oy + y, oz + z + 0.05, (rand() - 0.5) * 0.2, 0.5 + rand() * 0.4, 0.15, 0.8, 0.07, 0.02, -0.1);
       }
     }
     if (fx.anvil) {
@@ -1685,9 +1737,9 @@ export class BuildingLayer {
         for (let i = 0; i < 9; i++) {
           const a = rand() * TAU;
           const sp = 0.6 + rand() * 0.9;
-          emit(spark, COL.hammer, ox + x, oy + y, oz + z, Math.cos(a) * sp, 1.0 + rand() * 1.2, Math.sin(a) * sp, 0.45 + rand() * 0.25, 0.09, 0.03, 5);
+          emit(spark, fx.cold ? COL.silverSpark : COL.hammer, ox + x, oy + y, oz + z, Math.cos(a) * sp, 1.0 + rand() * 1.2, Math.sin(a) * sp, 0.45 + rand() * 0.25, 0.09, 0.03, 5);
         }
-        emit(glow, COL.flash, ox + x, oy + y + 0.03, oz + z, 0, 0, 0, 0.18, 0.5, 0.2);
+        emit(glow, fx.cold ? COL.silver : COL.flash, ox + x, oy + y + 0.03, oz + z, 0, 0, 0, 0.18, 0.5, 0.2);
       }
     }
 
@@ -1812,8 +1864,7 @@ export class BuildingLayer {
     for (const r of [...this.records.values()]) this.drop(r);
     this.group.removeFromParent();
     this.slick?.dispose();
-    this.mats.cloth.dispose();
-    this.mats.glow.dispose();
+    for (const m of Object.values(this.mats)) m.dispose();
     for (const c of this.cutAll) c.mat.dispose();
     for (const def of defs.values()) for (const g of Object.values(def.geos)) g?.dispose();
     for (const kit of kits.values()) for (const g of [...kit.stages, kit.cap]) g.dispose();

@@ -1,6 +1,7 @@
-// Unit layer: animated low-poly models for every unit. This file holds the land
-// armies and the layer itself; ships.js, flyers.js, siege.js, heroes.js and
-// magic-units.js hold the rest, all built with the parts in unit-kit.js.
+// Unit layer: animated low-poly models for every unit. This file holds the humans'
+// and orcs' land armies and the layer itself; ships.js, flyers.js, siege.js, heroes.js
+// and magic-units.js hold the rest, and elf-units.js, elf-ships.js and so on the elves,
+// all built with the parts in unit-kit.js.
 //
 //   new UnitLayer(ctx)
 //   sync(frame, clock)     draws every visible unit, animated from its game state
@@ -21,7 +22,7 @@
 
 import * as THREE from 'three';
 import { T, TILE } from '../config.js';
-import { box, cyl, cone, sphere, ico, dodeca, prism, merge, mix, hash } from './geo.js';
+import { box, cyl, cone, sphere, ico, prism, merge, mix, hash } from './geo.js';
 import { SWATCH, teamColors } from './palette.js';
 import { Auras } from './auras.js';
 import { InstanceBatch } from './batch.js';
@@ -50,6 +51,7 @@ import {
   orcFace,
   orcLegs,
   Pose,
+  posePeasant,
   readiness,
   rod,
   scalePts,
@@ -60,6 +62,8 @@ import {
   strut,
   tagBone,
   TAU,
+  workLoads,
+  workTools,
   wrapAngle,
 } from './unit-kit.js';
 import { broadsideOffset, HUMAN_SHIPS, ORC_SHIPS, ShipWater } from './ships.js';
@@ -71,6 +75,12 @@ import { HUMAN_POWDER, ORC_POWDER } from './powder.js';
 import { deepWater, HUMAN_DIVERS, ORC_DIVERS } from './divers.js';
 import { WATER_LEVEL } from './water.js';
 import { CONJURED, HUMAN_CASTERS, ORC_CASTERS } from './magic-units.js';
+import { dozing, hushable, slump, writeTint } from './elf-unit-spells.js';
+import { ELVES } from './elf-units.js';
+import { ELF_FLYERS, ELF_SCOUTS } from './elf-air-units.js';
+import { ELF_ENGINES } from './elf-engines.js';
+import { ELF_HEROES } from './elf-heroes.js';
+import { ELF_DIVERS, ELF_SHIPS } from './elf-ships.js';
 
 // -- peasant ----------------------------------------------------------------------
 
@@ -103,45 +113,6 @@ function buildPeasant(k, tc) {
   }
   workTools(k, HAND_R, SWATCH.woodLight, SWATCH.steel);
   workLoads(k);
-}
-
-/** A worker's axe and pick, held in the right fist with the handle pointing forward. */
-function workTools(k, hand, wood, blade) {
-  const at = { x: hand[0], y: hand[1], z: hand[2] };
-  k.on('axe').local(at, () => {
-    k.m(cyl(0.019, 0.019, 0.46, 5, wood, { z: 0.15, rx: HALF_PI }));
-    k.x(prism([[-0.035, 0.02], [0.04, 0.02], [0.08, -0.12], [-0.065, -0.12]], 0.028, blade, { z: 0.33, ry: HALF_PI }));
-    k.x(box(0.036, 0.055, 0.065, SWATCH.ironDark, { z: 0.33, y: 0.012 }));
-  });
-  k.on('pick').local(at, () => {
-    k.m(cyl(0.019, 0.019, 0.46, 5, wood, { z: 0.15, rx: HALF_PI }));
-    k.x(box(0.036, 0.06, 0.055, SWATCH.ironDark, { z: 0.35 }));
-    k.x(cone(0.027, 0.17, 4, SWATCH.iron, { z: 0.335, y: 0.1, rx: -0.3 }));
-    k.x(cone(0.027, 0.17, 4, SWATCH.iron, { z: 0.335, y: -0.1, rx: Math.PI + 0.3 }));
-  });
-}
-
-/** What a worker carries home on the right shoulder; `sack` and `logs` place them. */
-function workLoads(k, sack = {}, logs = {}) {
-  k.on('sack').local(sack, () => {
-    k.m(ico(0.165, 1, COL.burlap, { x: -0.1, y: 0.5, z: -0.2, s: 1 }));
-    k.m(ico(0.12, 0, COL.burlapDark, { x: -0.12, y: 0.4, z: -0.19 }));
-    k.m(rod([-0.11, 0.62, -0.17], [-0.15, 0.72, -0.1], 0.065, 0.04, 6, COL.burlapDark));
-    k.x(dodeca(0.045, SWATCH.gold, { x: -0.06, y: 0.635, z: -0.24 }));
-    k.x(dodeca(0.04, SWATCH.gold, { x: -0.17, y: 0.62, z: -0.25 }));
-    k.x(dodeca(0.035, SWATCH.gold, { x: -0.21, y: 0.56, z: -0.17 }));
-  });
-  k.on('logs').local(logs, () => {
-    for (const [x, y, z, l] of [
-      [-0.25, 0.62, 0.02, 0.5],
-      [-0.17, 0.625, -0.02, 0.52],
-      [-0.21, 0.69, 0.0, 0.47],
-    ]) {
-      k.m(cyl(0.043, 0.043, l, 6, SWATCH.bark, { x, y, z, rx: HALF_PI }));
-      k.m(cyl(0.034, 0.034, l + 0.014, 6, SWATCH.woodLight, { x, y, z, rx: HALF_PI }));
-    }
-    k.m(box(0.19, 0.17, 0.035, COL.leatherDark, { x: -0.21, y: 0.65, z: 0.0 }));
-  });
 }
 
 // -- footman ----------------------------------------------------------------------
@@ -642,63 +613,6 @@ function buildWolfRider(k, tc) {
   });
 }
 
-function posePeasant(P, u, st, clock, dt, layer) {
-  const b = this.b;
-  humanMotion(P, b, u, st, clock, 0.78);
-  const carry = u.carry ? u.carry.type : null;
-  const o = u.order;
-  const woodJob = o && o.type === 'harvest' ? o.res === 'wood' : !!u.lastHarvest && u.lastHarvest.res === 'wood';
-  if (carry !== 'gold') P.hide(b.sack);
-  if (carry !== 'wood') P.hide(b.logs);
-  if (carry || !woodJob) P.hide(b.axe);
-  if (carry || woodJob) P.hide(b.pick);
-  P.rot(b.axe, -0.6, 0, 0);
-  P.rot(b.pick, -0.6, 0, 0);
-  if (carry === 'gold') {
-    P.aim(b.armR, ...this.grip.gold, b.torso);
-    P.rot(b.torso, 0.06, 0, 0);
-  } else if (carry === 'wood') {
-    P.aim(b.armR, ...this.grip.wood, b.torso);
-    P.rot(b.torso, 0.03, 0, -0.04);
-  }
-
-  // Chopping: a two-handed overhead swing every 0.55 s, landing on the beat.
-  const chopping = !!u.isHammering;
-  st.chop = approach(st.chop, chopping ? 1 : 0, dt * 8);
-  if (st.chop > 0.002) {
-    const c = (u.workAnim % 0.55) / 0.55;
-    const raise = c < 0.62 ? smooth(c / 0.62) : 1 - ((c - 0.62) / 0.38) ** 2;
-    const a = lerp(-1.0, -3.25, raise);
-    const k = st.chop;
-    P.mixRot(b.armR, a, 0, 0.32, k);
-    P.mixRot(b.armL, a + 0.15, 0, -0.32, k);
-    P.rot(b.torso, lerp(0.24, -0.14, raise) * k, 0, 0);
-    P.rot(b.head, lerp(0.15, -0.1, raise) * k, 0, 0);
-    P.move(b.root, 0, -0.022 * (1 - raise) * k, 0);
-    P.rot(b.axe, 0.55 * k, 0, 0);
-    P.rot(b.legL, -0.2 * k, 0, 0.05 * k);
-    P.rot(b.legR, 0.18 * k, 0, -0.05 * k);
-    const beat = Math.floor(u.workAnim / 0.55);
-    if (chopping && beat !== st.beat) {
-      if (st.beat >= 0 && beat > st.beat) layer.chips(st);
-      st.beat = beat;
-    }
-  } else st.beat = -1;
-
-  // Fighting with whatever tool is in hand.
-  const ready = readiness(u, 0.3);
-  if (u.attackAnim > 0) {
-    const s = 1 - u.attackAnim / 0.3;
-    const k = strikeCurve(s);
-    P.mixRot(b.armR, lerp(-3.1, -0.85, k), 0, lerp(-0.1, 0.2, k), 1 - smooth((s - 0.6) / 0.4));
-    P.rot(b.torso, lerp(-0.1, 0.2, k), lerp(-0.2, 0.25, k), 0);
-  } else if (ready > 0) {
-    P.mixRot(b.armR, -3.1, 0, -0.1, ready);
-    P.rot(b.torso, -0.1 * ready, -0.2 * ready, 0);
-  }
-  humanHit(P, b, u);
-}
-
 function poseFootman(P, u, st, clock, dt) {
   const b = this.b;
   const ph = humanMotion(P, b, u, st, clock, 0.84, 0.45);
@@ -1139,6 +1053,7 @@ const ORCS = {
 const RIGS = {
   human: { ...HUMANS, ...HUMAN_SHIPS, ...HUMAN_DIVERS, ...HUMAN_FLYERS, ...HUMAN_SCOUTS, ...HUMAN_SIEGE, ...HUMAN_POWDER, ...HUMAN_HEROES, ...HUMAN_CASTERS, ...CONJURED },
   orc: { ...ORCS, ...ORC_SHIPS, ...ORC_DIVERS, ...ORC_FLYERS, ...ORC_SCOUTS, ...ORC_SIEGE, ...ORC_POWDER, ...ORC_HEROES, ...ORC_CASTERS, ...CONJURED },
+  elf: { ...ELVES, ...ELF_SHIPS, ...ELF_DIVERS, ...ELF_FLYERS, ...ELF_SCOUTS, ...ELF_ENGINES, ...ELF_HEROES, ...CONJURED },
 };
 const rigOf = (type, faction) => (RIGS[faction] || RIGS.human)[type] || HUMANS.peasant;
 /** The model a unit is drawn with: its own, unless somebody has turned it into a duck. */
@@ -1236,6 +1151,7 @@ function rigMaterial(ctx, base, key, uniforms, deep = false) {
   mat.onBeforeCompile = (shader, renderer) => {
     fogCompile.call(mat, shader, renderer);
     injectRig(shader, uniforms);
+    hushable(shader);
     if (deep) deepWater(shader);
   };
   return mat;
@@ -1468,12 +1384,8 @@ export class UnitLayer {
     m[k + 13] = st.y;
     m[k + 14] = st.z;
     m[k + 15] = 1;
-    // Hit flash: a warm brightening for a moment.
-    const f = clamp01(u.flash / 0.12);
-    const col = batch.colors.array;
-    col[i * 3] = 1 + 1.5 * f;
-    col[i * 3 + 1] = 1 + 0.75 * f;
-    col[i * 3 + 2] = 1 + 0.6 * f;
+    st.hush = approach(st.hush || 0, u.isHushed ? 1 : 0, dt * 5);
+    writeTint(batch.colors.array, i, clamp01(u.flash / 0.12), st.hush);
   }
 
   /** Poses a model made of stiff parts. */
@@ -1482,6 +1394,8 @@ export class UnitLayer {
     const P = this.pose;
     P.reset(rig.nb);
     rig.pose(P, u, st, clock, dt, this);
+    const doze = dozing(u, st, dt);
+    if (doze) slump(P, rig.b, st, clock, doze);
     compose(rig, P);
     if (rig.light && dt > 0) this.shine(rig, P, st, dt);
     if (rig.fuse && dt > 0) this.fizz(rig, P, st, dt);
@@ -1535,6 +1449,19 @@ export class UnitLayer {
       e.color1.splice(0, 4, 0.85, 0.96, 1, 0);
       p.emit(e);
     }
+  }
+
+  /** A breath of spores out of the top of a puffball, at (x, y, z) in the model's own frame. */
+  spores(st, x, y, z) {
+    const p = this.ctx.particles?.smoke;
+    if (!p) return;
+    const c = Math.cos(st.yaw);
+    const s = Math.sin(st.yaw);
+    const e = this._emit;
+    Object.assign(e, { x: st.x + x * c + z * s, y: st.y + y, z: st.z - x * s + z * c, vx: (Math.random() - 0.5) * 0.2, vy: 0.2 + Math.random() * 0.25, vz: (Math.random() - 0.5) * 0.2, life: 1.1 + Math.random() * 0.5, size: 0.09, size1: 0.32, gravity: 0.05, drag: 1.1 });
+    e.color.splice(0, 4, 0.88, 0.8, 0.6, 0.55);
+    e.color1.splice(0, 4, 0.9, 0.84, 0.66, 0);
+    p.emit(e);
   }
 
   /** One bubble bursting at the surface over (x, z) in the model's own frame. */

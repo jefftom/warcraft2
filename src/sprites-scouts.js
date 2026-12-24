@@ -3,6 +3,7 @@
 
 import { ellipse, poly, rect } from './sprite-kit.js';
 import { mix, pole, shape } from './sprites-sea.js';
+import { drawFallenDandelion } from './sprites-elf-air.js';
 
 const CREAM = '#f3e8cc';
 const WICKER = '#b98a4c';
@@ -137,20 +138,22 @@ export function drawKite(ctx, u, tc, P, time) {
   }
 }
 
-/** What is left of either where it came down, around (0, 0). */
-export function drawFallenScout(ctx, tc, orc) {
-  if (orc) {
-    poly(ctx, [-24, -4, 2, -9, 5, 3, -8, 8], HIDE);
-    poly(ctx, [-14, -4, -4, -7, -2, 3, -9, 5], tc.main);
-    poly(ctx, [6, -5, 24, 2, 10, 8, 4, 3], '#8a5c36');
-    pole(ctx, [-24, -4], [5, -9], 2, BONE);
-    pole(ctx, [5, 5], [24, 2], 2, BONE);
-  } else {
+/** What is left of each where it came down, around (0, 0). */
+export const FALLEN_SCOUTS = {
+  human(ctx, tc) {
     // An empty bag, folded over its basket.
     poly(ctx, [-24, 4, -16, -5, -4, -7, 8, -4, 18, -6, 25, 3, 14, 8, -8, 9], tc.dark);
     poly(ctx, [-20, 3, -14, -4, -5, -5, -7, 7], tc.main);
     poly(ctx, [-3, -5, 7, -3, 6, 7, -5, 7], CREAM);
     poly(ctx, [9, -3, 17, -4, 21, 3, 13, 6, 8, 7], tc.main);
     poly(ctx, [-3, 2, 8, 0, 9, 8, -1, 9], WICKER, WICKER_DARK);
-  }
-}
+  },
+  orc(ctx, tc) {
+    poly(ctx, [-24, -4, 2, -9, 5, 3, -8, 8], HIDE);
+    poly(ctx, [-14, -4, -4, -7, -2, 3, -9, 5], tc.main);
+    poly(ctx, [6, -5, 24, 2, 10, 8, 4, 3], '#8a5c36');
+    pole(ctx, [-24, -4], [5, -9], 2, BONE);
+    pole(ctx, [5, 5], [24, 2], 2, BONE);
+  },
+  elf: drawFallenDandelion,
+};

@@ -4,7 +4,7 @@
 
 import { box, cone, cyl, dodeca, ico, mix, prism, sphere, torus } from './geo.js';
 import { SWATCH as C } from './palette.js';
-import { GLOW, PT, QUOIN, TAU, WALL, addSway, archAt, bannerAt, chimneyAt, coneRoof, doorAt, flagAt, frustum, gableRoof, hipRoof, plinth, shieldShape, stoneWalls, torchAt, windowAt } from './building-kit.js';
+import { GLOW, PT, QUOIN, TAU, WALL, addSway, archAt, bannerAt, chimneyAt, coneRoof, doorAt, facing, flagAt, frustum, gableRoof, hipRoof, plinth, shieldShape, stoneWalls, torchAt, windowAt } from './building-kit.js';
 import {
   BONE,
   BONE_DARK,
@@ -42,14 +42,6 @@ const BREW_CORE = '#dcff9a';
 const THATCH = '#b9a052';
 const THATCH_DARK = '#8c8a3e';
 const BOG = '#3b5220';
-
-/** Runs a design step as if the front of the building faced `ry`, around (x, z). Walls and lights only. */
-function facing(p, x, z, ry, build) {
-  const q = Object.assign(Object.create(p), { body: [], glow: [], metal: [] });
-  build(q);
-  p.seed = q.seed;
-  for (const list of ['body', 'glow', 'metal']) for (const g of q[list]) p[list].push(g.rotateY(ry).translate(x, 0, z));
-}
 
 // ---- the Lamp House -----------------------------------------------------------------
 

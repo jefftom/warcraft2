@@ -76,7 +76,7 @@ input, views or the controller; screenshots after visual changes.
   controller's own methods. On other pages, `pad.js` sends the events a mouse would:
   whatever can be clicked works with it, but a list (`<select>`) can't be opened.
 - All balance data lives in `src/config.js`. `UNITS` and `BUILDINGS` are the human
-  side; `FACTIONS.orc` lists what differs. Use `game.defs(owner)` or `unit.def`.
+  side; `FACTIONS.orc` and `FACTIONS.elf` list what differs. Use `game.defs(owner)` or `unit.def`.
 - The classic 2D renderer (`src/renderer.js`) and the 3D renderer
   (`src/three/index.js`) implement the same view interface; `src/controller.js`
   talks only to `this.view`. A new view must implement the whole interface.
@@ -95,7 +95,7 @@ input, views or the controller; screenshots after visual changes.
 | Bedroom | `src/three/brick/bedroom*.js` | In the View menu: the brick style plus `room: true`. Same figures and buildings; ground, woods, rocks, mines and surroundings differ |
 | Classic 2D | `src/renderer.js`, `src/sprites*.js`, `src/water2d.js` | View option and WebGL fallback |
 
-All of them draw both factions and every unit and building. A new type needs a look
+All of them draw all three sides and every unit and building. A new type needs a look
 in each of them, a portrait (`src/portraits.js`) and an icon in the command card,
 which is drawn from the 2D sprites. In the brick style each side's worker, foot
 soldier, ranged soldier and rider are glTF models from Blender. In the standard 3D
@@ -177,6 +177,17 @@ preview with `cells` has more than one spot, which every view must draw.
 In missions, heroes are placed and nobody can train them. With `game.heroes` (a choice for quick
 and network battles), each side starts with its champion and `townhall.trains` counts for heroes
 too. So ask `game.trains(b)`, never `b.def.trains`, for what a building can train.
+
+## The three sides
+
+- Code that lists the sides asks `Object.keys(FACTIONS)`; nothing may assume that there are two.
+  `skirmish()` gives the opponents different sides, and `foe` picks the first one's.
+- The campaign knows humans and orcs only. The elves are for battles, network games, the battle
+  of the day and maps from the editor. They are mostly women, as the owner wants it.
+- `def.mends` is what a building heals by itself per second (the elves' are alive).
+- `hush` hides units on land: ask `game.makesOut(owner, e)`, as for boats under water. A sleeper
+  (`isAsleep`) does nothing until it is hurt. `help.js` writes the help in each side's own words.
+- A new kind of sound or speaker is checked by `test/voices.test.js`.
 
 ## Powder
 

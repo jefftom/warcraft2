@@ -4,9 +4,9 @@ A real-time strategy game for the browser in the spirit of the classics of the
 nineties. Mine gold, chop lumber, pump oil, build a town, an army and a fleet,
 and take the enemy's base before they take yours.
 
-Play a story campaign for either side, a skirmish on a fresh map against up to
-three computer opponents or with an ally against two, special maps, maps you made yourself, or a game with
-friends over the network. Every game is kept as a replay.
+Play a story campaign of humans and orcs, a skirmish as humans, orcs or elves on a fresh
+map against up to three computer opponents or with an ally against two, special maps, maps
+you made yourself, or a game with friends over the network. Every game is kept as a replay.
 
 ![Two fleets meet off an island harbor](docs/sea.jpg)
 
@@ -124,57 +124,66 @@ war from both beaches. The third is short and comes after them.
 Progress is kept in the browser. The difficulty on the title screen applies to
 the missions too.
 
-### The two sides
+### The three sides
 
-| Role | Humans | Orcs |
-| --- | --- | --- |
-| Worker | Peasant | Peon |
-| Foot soldier | Footman | Grunt |
-| Ranged | Archer | Axe Thrower |
-| Rider | Knight | Wolf Rider |
-| Siege engine | Catapult | Rock Lobber |
-| Powder | Powder Barrow | Keg Roller |
-| Flyer | Eagle Rider | Drake |
-| Spellcaster | Lamplighter | Bog Witch |
-| Oil | Oil Tanker | Tar Barge |
-| Carries troops | Ferry | War Raft |
-| Light warship | Frigate | Longship |
-| Heavy warship | Ship of the Line | Ironjaw |
-| Under water | Brass Pike | Deep Angler |
-| Heroes | Marshal Thorne, Captain Halloway | Warlord Gorra, Old Mog |
+| Role | Humans | Orcs | Elves |
+| --- | --- | --- | --- |
+| Worker | Peasant | Peon | Forager |
+| Foot soldier | Footman | Grunt | Briar Guard |
+| Ranged | Archer | Axe Thrower | Longbow |
+| Rider | Knight | Wolf Rider | Stag Rider |
+| Siege engine | Catapult | Rock Lobber | Acorn Slinger |
+| Powder | Powder Barrow | Keg Roller | Puffball Cart |
+| Flyer | Eagle Rider | Drake | Moth Rider |
+| Scout | Spyglass Balloon | Hide Kite | Dandelion Drifter |
+| Spellcaster | Lamplighter | Bog Witch | Songstress |
+| Oil | Oil Tanker | Tar Barge | Lily Barge |
+| Carries troops | Ferry | War Raft | Leafboat |
+| Light warship | Frigate | Longship | Swan Sloop |
+| Heavy warship | Ship of the Line | Ironjaw | Great Heron |
+| Under water | Brass Pike | Deep Angler | Nautilus |
+| Heroes | Marshal Thorne, Captain Halloway | Warlord Gorra, Old Mog | Queen Ilsabet, Nettle Quickwood |
 
-Humans are better armored and outrange the orcs; orcs hit harder and ride
-faster. Each hero has a special ability on F and recovers slowly when left alone.
+Humans wear the best armor and outrange the orcs. Orcs hit the hardest. Elves are quick,
+ride the fastest and shoot the farthest, but a blow hurts them more; what they build is
+alive and mends itself. Each hero has a special ability on F and recovers slowly
+when left alone.
+
+The elves can be played in quick battles, network games, the battle of the day and in maps
+of your own. The campaign tells of humans and orcs.
 
 ### Magic
 
 With a barracks and a lumber mill, a town hall can be raised to a **Keep**
-(**Stronghold** for the orcs). It is tougher, gets a fifth more gold out of every
-load, and allows the **Lamp House** (**Witch Hut**), where spellcasters train.
+(**Stronghold** for the orcs, **Crown Oak** for the elves). It is tougher, gets a fifth more
+gold out of every load, and allows the **Lamp House** (**Witch Hut**, **Singing Stones**),
+where spellcasters train.
 
-| Lamplighter | Bog Witch |
-| --- | --- |
-| **Mend** closes a friend's wounds; cast by itself | **Frenzy** makes a friend faster and fiercer; cast by itself |
-| **Rubber Duck** turns an enemy on land into one, for a while | **Raise Bones** calls two Bone Brawlers out of the ground |
-| **Lightfall** burns every enemy in an area (needs research) | **Mire** slows every enemy in an area to half speed (needs research) |
+| Lamplighter | Bog Witch | Songstress |
+| --- | --- | --- |
+| **Mend** closes a friend's wounds; cast by itself | **Frenzy** makes a friend faster and fiercer; cast by itself | **Barkskin** halves the damage a friend takes; cast by itself |
+| **Rubber Duck** turns an enemy on land into one, for a while | **Raise Bones** calls two Bone Brawlers out of the ground | **Lullaby** sends enemies on foot to sleep until somebody hurts them |
+| **Lightfall** burns every enemy in an area (needs research) | **Mire** slows every enemy in an area to half speed (needs research) | **Hush** hides friends in an area until they strike or are seen from close by (needs research) |
 
 Spells cost mana, which comes back slowly.
 
 ### Powder, guns and deep water
 
-- With a foundry, a **Guard Tower** (**Spike Tower**) can be given a gun and become a
-  **Cannon Tower** (**Boom Tower**). Its shells hurt every enemy near where they land,
+The orcs' and the elves' words for a thing are in brackets.
+
+- With a foundry, a **Guard Tower** (**Spike Tower**, **Watch Tree**) can be given a gun and become a
+  **Cannon Tower** (**Boom Tower**, **Thistle Tree**). Its shells hurt every enemy near where they land,
   but it can't shoot at flyers any more. Catapults and big warships still outrange it.
-- With a lumber mill, workers raise **Walls** (**Palisades**). Drag to lay a whole line,
+- With a lumber mill, workers raise **Walls** (**Palisades**, **Hedges**). Drag to lay a whole line,
   which the picked workers share out. Leave a gap to walk through: there is no gate. Armies
   go around, and break through only when there is no other way in.
-- **Powder Barrows** (**Keg Rollers**) blow up once, and hurt every enemy close by.
+- **Powder Barrows** (**Keg Rollers**, **Puffball Carts**) blow up once, and hurt every enemy close by.
   Buildings take four times the damage. Light the fuse (F) at a tree or
   a rock to open a way through the woods.
-- **Brass Pikes** (**Deep Anglers**) are hidden while under water. They come up when they
+- **Brass Pikes** (**Deep Anglers**, **Nautiluses**) are hidden while under water. They come up when they
   fire, and only sink ships, platforms and shipyards. Towers, flyers and other boats
   of their kind can spot them.
-- **Spyglass Balloons** (**Hide Kites**) come from the foundry. They carry no weapon, but
+- **Spyglass Balloons** (**Hide Kites**, **Dandelion Drifters**) come from the foundry. They carry no weapon, but
   see farther than anybody else, also what swims under water. Press E and they explore the
   map by themselves.
 
@@ -309,6 +318,7 @@ src/
   scenario.js, triggers.js   maps with their own rules
   maps.js, maps/         the special maps
   daily.js               the battle of the day
+  help.js                how to play, in the words of each side
   bests.js               the best results, kept in the browser
   campaign/              the thirteen missions, their story and their screens
   save.js, saves.js      game state to data and back; save slots

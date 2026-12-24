@@ -12,6 +12,7 @@ import { GamePad } from './pad.js';
 import { OPPONENTS, SIZES, STOCKS, skirmish } from './skirmish.js';
 import { lineChart } from './chart.js';
 import { Audio } from './audio.js';
+import { helpHtml } from './help.js';
 import { formatTime, length2 } from './util.js';
 import { NetGame } from './net.js';
 import { SLOTS, listSaves, readSave, removeSave, writeSave } from './saves.js';
@@ -53,85 +54,14 @@ const els = {
 const SCREENS = ['title', 'campaign', 'brief', 'pause', 'saves', 'settings', 'maps', 'replays', 'deeds', 'online', 'room', 'end'];
 const screens = Object.fromEntries(SCREENS.map((n) => [n, $(`screen-${n}`)]));
 
-const HELP_HTML = `
-<h3>Controls</h3>
-<table>
-<tr><td>Click or drag</td><td>Select a unit or box a group</td></tr>
-<tr><td>Right-click</td><td>Move, attack, mine, chop or deliver, depending on what you click</td></tr>
-<tr><td>Shift + right-click</td><td>Do this after what they are doing now. Shift also queues attacks, spells and buildings</td></tr>
-<tr><td>Shift + click</td><td>Add or remove a unit from the selection</td></tr>
-<tr><td>Drag with a wall</td><td>Lays a whole line of it. The picked workers share the work</td></tr>
-<tr><td>Double-click</td><td>Select every unit of that type on screen</td></tr>
-<tr><td>Ctrl + 1 to 9</td><td>Save a control group. Press the number to recall it, twice to jump there</td></tr>
-<tr><td>Arrows or screen edges</td><td>Scroll the map</td></tr>
-<tr><td>Mouse wheel, + and −</td><td>Zoom in and out (3D view); the wheel scrolls in the classic view</td></tr>
-<tr><td>Minimap</td><td>Click to look; right-click to send the selection</td></tr>
-<tr><td>Space</td><td>Center on the selection</td></tr>
-<tr><td>I</td><td>Go to a worker with nothing to do</td></tr>
-<tr><td>J</td><td>Go to your hero, or to the next one</td></tr>
-<tr><td>N</td><td>Look where you were attacked last, or where an ally points</td></tr>
-<tr><td>Alt + click</td><td>Show your allies a spot, on the map or the minimap. A computer ally sends its army there. Or press Z first, then click</td></tr>
-<tr><td>Middle button</td><td>Drag the map along. With Ctrl, turn it (3D view)</td></tr>
-<tr><td>, and .</td><td>Turn the map by an eighth (3D view). Home turns it back</td></tr>
-<tr><td>Touch screen</td><td>Tap to pick and to give orders, drag to look around, two fingers to zoom, or twist them to turn the map. Hold a finger still for the other mouse button, or to draw a box; hold it on an order to read about it</td></tr>
-<tr><td>Enter</td><td>Write to the others in a network game</td></tr>
-<tr><td>Esc</td><td>Cancel an order, or open the menu, where you can also save</td></tr>
-</table>
-<details><summary>With a game controller</summary>
-<table>
-<tr><td>Left stick</td><td>The pointer, on every page. Pushed against the edge, it scrolls the map</td></tr>
-<tr><td>Right stick</td><td>Scroll</td></tr>
-<tr><td>A</td><td>Pick, press or put down. Hold it to draw a box; press it twice for everybody of that kind</td></tr>
-<tr><td>X</td><td>Send the picked units there: move, attack, mine or board, depending on what is there</td></tr>
-<tr><td>Y</td><td>Attack there, and fight whoever is met on the way</td></tr>
-<tr><td>B</td><td>Cancel, let go, or back to the last page</td></tr>
-<tr><td>Hold LT</td><td>The orders in the panel: point the left stick at one of the nine, then A</td></tr>
-<tr><td>Hold RT</td><td>Like Shift: add to the selection, or give an order for afterwards</td></tr>
-<tr><td>LB, RB</td><td>Zoom. Hold both to turn the map with the right stick (3D view)</td></tr>
-<tr><td>D-pad</td><td>Up: everybody who can fight. Right: a worker with nothing to do. Down: the last alarm. Left: your town hall</td></tr>
-<tr><td>RT + D-pad</td><td>Pick one of four groups. Keep it pressed to make the group</td></tr>
-<tr><td>View</td><td>The next line of a conversation, or back to the selection</td></tr>
-<tr><td>Menu</td><td>The menu</td></tr>
-</table>
-<p>These are the names on an Xbox controller. On others, the buttons in the same places do the same.</p>
-</details>
-<p>Every order button shows its hotkey in the corner. The settings can put these keys in a block on the left of the keyboard instead. With a town hall or barracks selected, right-click the map to set a rally point.</p>
-<h3>Getting started</h3>
-<ul>
-<li>Right-click the gold mine or the forest edge with your workers selected. They carry 10 gold or lumber per trip back to the town hall.</li>
-<li>Every unit eats 1 food. Each Farm (Hog Pen for the orcs) feeds 4 more.</li>
-<li>A Barracks (War Camp) trains fighters. A Lumber Mill (Saw Pit) unlocks archers or axe throwers and towers. A Blacksmith (War Forge) unlocks riders and upgrades.</li>
-<li>A Foundry (Smelter) unlocks catapults and the largest warships, and lets you raise an Eagle Loft (Drake Roost) for flyers. It also sews Spyglass Balloons (Hide Kites): unarmed, but they see far and can explore the map by themselves (E).</li>
-<li>Humans are better armored and outrange the orcs. Orcs hit harder and ride faster.</li>
-<li>The computer attacks in waves: the first comes around minute 7 on Easy, 5 on Normal and 3½ on Hard. Destroy every enemy building and unit to win.</li>
-</ul>
-<h3>Powder</h3>
-<ul>
-<li>A Powder Barrow (Keg Roller) blows up once. Send it at a building, or light the fuse (F) next to trees or rocks to open a way through.</li>
-<li>It dies quickly, so let somebody else go first.</li>
-</ul>
-<h3>Magic</h3>
-<ul>
-<li>With a Barracks and a Lumber Mill, a town hall can grow into a Keep (Stronghold). It brings in a fifth more gold, and makes room for a Lamp House (Witch Hut), where spellcasters train.</li>
-<li>Spells cost mana, the violet bar, which comes back by itself. Lamplighters mend wounds on their own, and Bog Witches goad your fighters on their own; everything else waits for your word.</li>
-<li>Click a spell, then its target. Hold Shift to cast it again. The Lamp House (Witch Hut) researches the third spell, and after that more mana.</li>
-</ul>
-<h3>At sea</h3>
-<ul>
-<li>Build a Shipyard (Keel Yard) where land meets water. Workers find it under Build Advanced Structure.</li>
-<li>Ships need oil. Right-click an oil patch with a tanker to build a platform there; it then ferries the oil home.</li>
-<li>Right-click a ferry with your troops to board it. Then right-click any shore with the ferry to land them, or click a passenger in the panel to put just that one ashore.</li>
-<li>Frigates (Longships) are quick and can hit flyers. Ships of the Line (Ironjaws) outrange towers and flatten coasts.</li>
-<li>Brass Pikes (Deep Anglers) hide under water and only sink what floats. Towers, flyers and others of their kind can spot them, a balloon or a kite from farthest away.</li>
-</ul>
-<h3>Heroes</h3>
-<ul>
-<li>Heroes heal on their own and have a special ability on F. Most missions are lost if they fall. In a battle with heroes, a town hall can call them back.</li>
-<li>Click a conversation to skip to the next line.</li>
-</ul>`;
-document.querySelectorAll('.help-body').forEach((el) => {
-  el.innerHTML = HELP_HTML;
-});
+/** The help, in the words of a side: the one picked on the title, or the one being played. */
+function fillHelp(faction) {
+  document.querySelectorAll('.help-body').forEach((el) => {
+    if (el.dataset.side === faction) return;
+    el.dataset.side = faction;
+    el.innerHTML = helpHtml(faction);
+  });
+}
 
 const ERROR_RE = /^(Not |No |Can't|Requires|The |That |There is|Too close|You must|Something|Already|Food limit|Target)/;
 const AUTOSAVE_EVERY = 60; // seconds of play
@@ -154,7 +84,7 @@ let starting = true; // until the 3D code is there, or known to be missing
 let renderer3dError = null;
 
 function loadSettings() {
-  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', opponents: 1, map: 'mainland', season: 'summer', mapSize: 'medium', stock: 'low', heroes: false, quality: 'high', size: 1, scroll: 1, edges: true, pointer: 1, keys: 'names', colors: 'usual' };
+  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', foe: 'any', opponents: 1, map: 'mainland', season: 'summer', mapSize: 'medium', stock: 'low', heroes: false, quality: 'high', size: 1, scroll: 1, edges: true, pointer: 1, keys: 'names', colors: 'usual' };
   try {
     const s = JSON.parse(localStorage.getItem('ironvale.settings') || '{}');
     return {
@@ -162,6 +92,7 @@ function loadSettings() {
       speed: [0.75, 1, 1.5].includes(s.speed) ? s.speed : fallback.speed,
       view: ['brick', 'bedroom', '3d', '2d'].includes(s.view) ? s.view : fallback.view,
       faction: Object.hasOwn(FACTIONS, s.faction) || s.faction === 'watch' ? s.faction : fallback.faction,
+      foe: Object.hasOwn(FACTIONS, s.foe) ? s.foe : fallback.foe,
       opponents: OPPONENTS.includes(s.opponents) ? s.opponents : fallback.opponents,
       mapSize: Object.hasOwn(SIZES, s.mapSize) ? s.mapSize : fallback.mapSize,
       stock: Object.hasOwn(STOCKS, s.stock) ? s.stock : fallback.stock,
@@ -223,6 +154,10 @@ function fillChoices(key, choices) {
     }),
   );
 }
+// The names of the sides are the same words on both rows.
+const sides = Object.entries(FACTIONS).map(([v, f]) => [v, f.name]);
+fillChoices('faction', [...sides, ['watch', 'Just watch', 'Let the computer play every side']]);
+fillChoices('foe', [['any', 'Anybody', 'A surprise every time'], ...sides]);
 fillChoices('map', Object.entries(LANDS).map(([v, { label, about }]) => [v, label, about]));
 fillChoices('season', Object.entries(SEASONS));
 
@@ -234,10 +169,12 @@ function syncSettingButtons() {
       b.setAttribute('aria-checked', String(String(settings[key]) === b.dataset.v));
     });
   });
+  if (state === 'title') fillHelp(settings.faction);
   // Whoever only watches has no opponents, but one army more to look at.
   const watch = settings.faction === 'watch';
   $('lbl-opponents').textContent = watch ? 'Armies' : 'Opponents';
   const counts = document.querySelectorAll('.seg[data-setting="opponents"] button');
+  document.querySelector('.seg[data-setting="foe"]').setAttribute('aria-label', watch ? 'One of the armies' : 'The first opponent');
   (watch ? ['Two', 'Three', 'Four'] : ['One', 'Two', 'Three']).forEach((word, i) => (counts[i].textContent = word));
 }
 
@@ -408,7 +345,10 @@ function moveOver(game = session.game) {
 
 /** The battle behind the title. With `again` it only starts over; the screen in front stays, as does one that was opened while the page was still starting. */
 function startDemo(again = false) {
-  const players = ['human', 'orc'].map((faction) => ({ faction, controller: 'ai', difficulty: 'normal' }));
+  // Two of the sides, in no fixed order.
+  const sides = Object.keys(FACTIONS);
+  sides.splice(Math.floor(Math.random() * sides.length), 1);
+  const players = sides.map((faction) => ({ faction, controller: 'ai', difficulty: 'normal' }));
   const game = new Game({ players, revealMap: true });
   // Skip the quiet opening so the title screen shows towns already growing.
   for (let t = 0; t < 150; t += STEP) game.update(STEP);
@@ -445,7 +385,7 @@ function lookAround() {
 }
 
 function startGame(faction = settings.faction) {
-  const { label, ...opts } = skirmish({ ...settings, faction });
+  const { label, ...opts } = skirmish({ ...settings, faction }, Math.random);
   const game = new Game(opts);
   if (faction === 'watch') return watchBattle(game, label);
   play(game, { again: () => startGame(faction), fresh: true, label });
@@ -766,6 +706,7 @@ function openCampaign() {
 // ---- screens ------------------------------------------------------------------
 
 function showScreen(name) {
+  if (name === 'pause' || name === 'title') fillHelp(name === 'pause' ? session.faction : settings.faction);
   if (name && screens[name].hidden) els.overlay.scrollTop = 0;
   // Nobody gets at the orders behind a page, not even with the Tab key.
   for (const part of [$('console'), $('field')]) part.inert = !!name;
@@ -1045,7 +986,7 @@ function endGame(won) {
 
 // ---- deeds ------------------------------------------------------------------
 
-const DEED_SOUNDS = { duck: 'quack', keg: 'fuse' };
+const DEED_SOUNDS = { duck: 'quack', keg: 'fuse', lullaby: 'tight' };
 const deeds = new DeedBook((deed) => {
   session?.newDeeds.push(deed.name);
   if (state === 'over') return; // the end screen lists them

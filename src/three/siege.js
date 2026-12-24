@@ -121,7 +121,8 @@ function buildRockLobber(k, tc) {
 
 const HIDE = '#a97f4e';
 
-function poseEngine(P, u, st, clock, dt) {
+/** Any engine with a crew. Returns how far the arm is up, for engines that bend theirs. */
+export function poseEngine(P, u, st, clock, dt) {
   const { b } = this;
   const w = st.walk;
   const roll = (u.walkAnim || 0) / this.wheel;
@@ -165,6 +166,7 @@ function poseEngine(P, u, st, clock, dt) {
     P.rot(b[n], 0, 0, 0.02 * Math.sin(clock * 1.9 + i * 2 + st.seed * 6) * (1 - w));
     P.rot(b[n + 'Arms'], 0.35 * (1 - w) * (1 - winding) * (1 - st.guard), 0, 0);
   }
+  return up;
 }
 
 const man = (n, x, z, h) => [

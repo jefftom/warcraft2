@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { PLAYER, T, UNITS } from '../config.js';
+import { CREAM, LAMP, LEAF, leaf, MOSS, PINK, tube, WOOD, WOOD_DARK, WOOD_LIGHT } from './elf-unit-kit.js';
 import { box, cyl, merge, mix, torus } from './geo.js';
 import { SWATCH, teamColors } from './palette.js';
 import { createUnitModel } from './units.js';
@@ -15,11 +16,8 @@ const FOAM = [0.93, 0.98, 1];
 /** True where the middle of (wx, wz)'s tile is water. */
 export const isWet = (ctx, wx, wz) => ctx.game.map.get(Math.floor(wx), Math.floor(wz)) === T.WATER;
 
-function modelOf(layer, e) {
-  const { game, palette } = layer.ctx;
-  const owner = e.owner ?? PLAYER;
-  return createUnitModel(e.unitType, owner, palette, e.faction || game.players[owner]?.faction);
-}
+const factionOf = (layer, e) => e.faction || layer.ctx.game.players[e.owner ?? PLAYER]?.faction;
+const modelOf = (layer, e) => createUnitModel(e.unitType, e.owner ?? PLAYER, layer.ctx.palette, factionOf(layer, e));
 
 /** The way it was facing, or a repeatable guess. */
 function heading(layer, e, wx, wz) {
@@ -35,15 +33,35 @@ export function pieces(layer) {
   });
 }
 
+/** What the elves' things come apart into: a leaf, feather or shard that takes any color, a twig and a slice of log. */
+function elfPieces(layer) {
+  return (layer.elfWreckGeos ??= {
+    chip: layer.own(leaf(0.24, 0.46, ['#ffffff', '#e4e4e0'], { bend: 0.14, stem: 0.4 }).translate(0, 0.23, -0.05).rotateX(-Math.PI / 2)),
+    twig: layer.own(tube([[-0.26, 0, 0], [0.02, 0.03, 0.04], [0.28, 0, -0.03]], [0.035, 0.04, 0.02], 5, (i) => (i % 5 ? WOOD : WOOD_DARK))),
+    slice: layer.own(merge([cyl(0.18, 0.18, 0.07, 9, WOOD_DARK, { rx: Math.PI / 2 }), cyl(0.15, 0.15, 0.076, 9, WOOD_LIGHT, { rx: Math.PI / 2 }), cyl(0.04, 0.04, 0.12, 5, WOOD, { rx: Math.PI / 2 })])),
+  });
+}
+
+/** The colors of those shards, by what it was that broke. */
+const SHARDS = {
+  catapult: [MOSS, LEAF, WOOD_LIGHT],
+  tanker: [MOSS, LEAF, PINK],
+  transport: [MOSS, LEAF, LEAF],
+  destroyer: ['#f6f4ec', '#d5d8d4', '#f6f4ec'],
+  battleship: ['#f6f4ec', '#93a3ae', LAMP],
+  diver: [CREAM, '#a4643a', CREAM],
+};
+
 /**
  * Planks and casks bobbing on the water within `radius` of (wx, wz).
  * update(t, under): t seconds since the start, `under` 0..1 as they go down.
+ * With `shards`, a list of colors, it is what is left of something of the elves'.
  */
-export function flotsam(layer, wx, wz, radius, n, rnd, tint) {
+export function flotsam(layer, wx, wz, radius, n, rnd, tint, shards = null) {
   const { ctx } = layer;
-  const geos = pieces(layer);
-  const planks = new THREE.InstancedMesh(geos.plank, ctx.palette.matte, n);
-  const casks = new THREE.InstancedMesh(geos.cask, ctx.palette.matte, Math.ceil(n / 5));
+  const [flat, round] = shards ? [elfPieces(layer).chip, elfPieces(layer).twig] : [pieces(layer).plank, pieces(layer).cask];
+  const planks = new THREE.InstancedMesh(flat, ctx.palette.matte, n);
+  const casks = new THREE.InstancedMesh(round, ctx.palette.matte, Math.ceil(n / 5));
   const all = [];
   for (const [mesh, base] of [[planks, 0], [casks, 100]]) {
     for (let i = 0; i < mesh.count; i++) {
@@ -53,7 +71,7 @@ export function flotsam(layer, wx, wz, radius, n, rnd, tint) {
       const z = wz + Math.sin(a) * r;
       // Pieces that would lie on dry land are left out.
       all.push({ mesh, i, a, x, z, wet: isWet(ctx, x, z), turn: rnd(base + i + 60) * 6.28, size: 0.75 + rnd(base + i + 80) * 0.7 });
-      mesh.setColorAt(i, layer._c.set(mesh === planks && i % 4 === 0 && tint ? tint : 0xffffff).multiplyScalar(0.55 + rnd(base + i + 20) * 0.45));
+      mesh.setColorAt(i, layer._c.set(mesh === casks ? 0xffffff : i % 4 === 0 && tint ? tint : (shards?.[i % shards.length] ?? 0xffffff)).multiplyScalar(0.55 + rnd(base + i + 20) * 0.45));
     }
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -107,7 +125,7 @@ export function sinkShip(layer, e, wx, wz, rnd) {
   const side = rnd(1) < 0.5 ? 1 : -1;
   const end = rnd(2) < 0.5 ? 1 : -1;
   const DOWN = 4.6;
-  const bits = flotsam(layer, wx, wz, long * 0.8, Math.round(5 + long * 4), rnd, teamColors(e.owner ?? PLAYER).main);
+  const bits = flotsam(layer, wx, wz, long * 0.8, Math.round(5 + long * 4), rnd, teamColors(e.owner ?? PLAYER).main, factionOf(layer, e) === 'elf' ? SHARDS[e.unitType] : null);
   if (layer.visibleAt(wx, wz)) layer.blast(wx, wz, 0.55 + long * 0.35, undefined, undefined, 0.35);
   return {
     update: (fx, dt) => {
@@ -177,14 +195,20 @@ export function dropFlyer(layer, e, wx, wz, rnd) {
 /** A siege engine comes apart: beams, wheels and a cloud of dust. */
 export function breakUp(layer, e, wx, wz, rnd) {
   const { ctx } = layer;
-  const geos = pieces(layer);
-  const planks = new THREE.InstancedMesh(geos.plank, ctx.palette.matte, 18);
-  const wheels = new THREE.InstancedMesh(geos.wheel, ctx.palette.matte, 4);
+  const elf = factionOf(layer, e) === 'elf';
+  const [beam, wheel] = elf ? [elfPieces(layer).twig, elfPieces(layer).slice] : [pieces(layer).plank, pieces(layer).wheel];
+  // Beams, wheels and, of a sapling, its leaves.
+  const planks = new THREE.InstancedMesh(beam, ctx.palette.matte, elf ? 9 : 18);
+  const wheels = new THREE.InstancedMesh(wheel, ctx.palette.matte, 4);
+  const leaves = elf ? new THREE.InstancedMesh(elfPieces(layer).chip, ctx.palette.matte, 12) : null;
+  const meshes = leaves ? [planks, wheels, leaves] : [planks, wheels];
   const tc = teamColors(e.owner ?? PLAYER);
-  for (let i = 0; i < 18; i++) planks.setColorAt(i, layer._c.set(i % 6 === 2 ? tc.main : 0xffffff).multiplyScalar(0.6 + rnd(i) * 0.4));
+  for (let i = 0; i < planks.count; i++) planks.setColorAt(i, layer._c.set(!elf && i % 6 === 2 ? tc.main : 0xffffff).multiplyScalar(0.6 + rnd(i) * 0.4));
   for (let i = 0; i < 4; i++) wheels.setColorAt(i, layer._c.set(0xffffff));
+  for (let i = 0; leaves && i < leaves.count; i++) leaves.setColorAt(i, layer._c.set(i % 4 === 2 ? tc.main : SHARDS.catapult[i % 3]).multiplyScalar(0.75 + rnd(i) * 0.25));
+  const all = meshes.flatMap((mesh) => Array.from({ length: mesh.count }, (_, i) => [mesh, i]));
   const off = layer.fling(
-    { meshes: [planks, wheels], count: 22, at: (i) => (i < 18 ? [planks, i] : [wheels, i - 18]), scale: [0.85, 0.5] },
+    { meshes, count: all.length, at: (i) => all[i], scale: [0.85, 0.5] },
     wx,
     wz,
     { radius: 0.45, rise: 0.8, speed: 1.0, lift: 2.6, life: Math.max(3, e.life - 0.2) },
@@ -196,8 +220,7 @@ export function breakUp(layer, e, wx, wz, rnd) {
   return {
     update: (fx, dt) => {
       const seen = layer.visibleAt(wx, wz);
-      planks.visible = seen;
-      wheels.visible = seen;
+      for (const mesh of meshes) mesh.visible = seen;
       off.update(fx, dt);
     },
     remove: off.remove,

@@ -6,6 +6,8 @@ import {
 } from './sprite-kit.js';
 import { TILT, view, shape, stack, pole, mix } from './sprites-sea.js';
 import { drawBalloon, drawKite } from './sprites-scouts.js';
+import { ELF_HEROES } from './sprites-elf.js';
+import { ELF_TURNING } from './sprites-elf-air.js';
 
 // ---------------------------------------------------------------------------
 // Catapults
@@ -402,40 +404,52 @@ function drawDrake(ctx, u, tc, P, time) {
   batWing(ctx, P, -far, beat, late, tc);
 }
 
+// A kite has corners; everything else that carries a scout is round from above.
+const KITE = [[16, 0], [-9, 25], [-5, 12], [-11, 0], [-5, -12], [-9, -25]];
+
 /** The shadow of a flyer on the ground below it. */
 export function drawFlyerShadow(ctx, u, x, y, angle, time) {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
-  const span = 24 + 3 * Math.cos(time * 7 + (u.id || 0) * 1.7);
+  const moth = u.faction === 'elf';
+  const span = (moth ? 30 : 24) + 3 * Math.cos(time * (moth ? 3.6 : 7) + (u.id || 0) * 1.7);
   ctx.save();
   ctx.translate(x + 5, y + 7);
   ctx.transform(c, s * TILT, -s, c * TILT, 0, 0);
   ctx.fillStyle = 'rgba(0,0,0,0.26)';
   ctx.beginPath();
   if (u.type === 'scout') {
-    if (u.faction === 'orc') [[16, 0], [-9, 25], [-5, 12], [-11, 0], [-5, -12], [-9, -25]].forEach((p) => ctx.lineTo(...p));
+    if (u.faction === 'orc') KITE.forEach((p) => ctx.lineTo(...p));
     else ctx.arc(0, 0, 15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    return;
+  } else if (moth) {
+    // Four round wings.
+    for (const d of [-1, 1]) {
+      ctx.moveTo(19, span * 0.5 * d);
+      ctx.ellipse(8, span * 0.5 * d, 11, span * 0.5, 0, 0, Math.PI * 2);
+      ctx.moveTo(0, span * 0.4 * d);
+      ctx.ellipse(-9, span * 0.4 * d, 9, span * 0.42, 0, 0, Math.PI * 2);
+    }
+  } else {
+    ctx.ellipse(0, 0, 18, 5, 0, 0, Math.PI * 2, true);
+    ctx.moveTo(10, 0);
+    ctx.quadraticCurveTo(8, -span * 0.7, -4, -span);
+    ctx.quadraticCurveTo(-4, -span * 0.4, -7, 0);
+    ctx.quadraticCurveTo(-4, span * 0.4, -4, span);
+    ctx.quadraticCurveTo(8, span * 0.7, 10, 0);
   }
-  ctx.ellipse(0, 0, 18, 5, 0, 0, Math.PI * 2, true);
-  ctx.moveTo(10, 0);
-  ctx.quadraticCurveTo(8, -span * 0.7, -4, -span);
-  ctx.quadraticCurveTo(-4, -span * 0.4, -7, 0);
-  ctx.quadraticCurveTo(-4, span * 0.4, -4, span);
-  ctx.quadraticCurveTo(8, span * 0.7, 10, 0);
   ctx.fill();
   ctx.restore();
 }
 
+const TURNING = {
+  human: { catapult: (ctx, u, tc, P) => siegeEngine(ctx, u, tc, P, false), scout: drawBalloon, flyer: drawEagle },
+  orc: { catapult: (ctx, u, tc, P) => siegeEngine(ctx, u, tc, P, true), scout: drawKite, flyer: drawDrake },
+  elf: ELF_TURNING,
+};
+
 /** Catapults and flyers can face any way; `angle` is their heading. */
 export function drawTurning(ctx, u, tc, angle, time) {
-  const P = view(angle);
-  if (u.type === 'catapult') siegeEngine(ctx, u, tc, P, u.faction === 'orc');
-  else if (u.type === 'scout') (u.faction === 'orc' ? drawKite : drawBalloon)(ctx, u, tc, P, time);
-  else if (u.faction === 'orc') drawDrake(ctx, u, tc, P, time);
-  else drawEagle(ctx, u, tc, P, time);
+  (TURNING[u.faction] || TURNING.human)[u.type](ctx, u, tc, view(angle), time);
 }
 
 // ---------------------------------------------------------------------------
@@ -810,7 +824,7 @@ function drawMog(ctx, u, tc, time) {
   }
 }
 
-const HEROES = { human: { champion: drawThorne, captain: drawWren }, orc: { champion: drawGorra, captain: drawMog } };
+const HEROES = { human: { champion: drawThorne, captain: drawWren }, orc: { champion: drawGorra, captain: drawMog }, elf: ELF_HEROES };
 
 /** How much bigger heroes are drawn than other people. */
 export const HERO_SCALE = 1.3;

@@ -49,7 +49,7 @@ const BILL = '#ff8416';
  * Cloth hanging in folds: rows of { y, r, rz, x, z } from top to bottom, `n`
  * folds round. `rag` tears the lowest edge, colorOf(row, fold) paints it.
  */
-function folds(rows, n, colorOf, rag = 0, both = false) {
+export function folds(rows, n, colorOf, rag = 0, both = false) {
   const at = (i, j) => {
     const { y, r, rz = r, x = 0, z = 0 } = rows[i];
     const a = ((j - 0.5) / n) * TAU;

@@ -42,7 +42,7 @@ export function elfScene(focus) {
   game.cleanup();
   game.effects.length = 0;
   game.elimination = false;
-  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) map.set(x, y, x > 56 ? T.WATER : x < 9 || y < 7 || x > 53 ? T.TREE : T.GRASS);
+  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) map.set(x, y, x > 56 ? T.WATER : x < 9 || y < 7 || (x > 53 && (y < 17 || y > 29)) ? T.TREE : T.GRASS);
   for (const [x, y] of [[20, 18], [20, 19], [21, 18]]) map.set(x, y, T.TREE);
 
   const still = [];

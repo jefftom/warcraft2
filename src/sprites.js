@@ -46,7 +46,11 @@ import { HERO_SCALE, LIFT, drawHeroBody, drawTurning } from './sprites-special.j
 import { TOPS, WORKS, ORC_WORKS, drawPier, oilPatch } from './sprites-works.js';
 import { drawFlotsam, drawHeroRing, drawWreck } from './sprites-effects.js';
 import { POWDER_UNITS } from './sprites-deep.js';
-import { KEEPS, MAGIC_UNITS, SANCTUMS, drawBoneHeap, drawDuck, drawFallenCaster } from './sprites-magic.js';
+import { ELF_UNITS, drawFallenElf } from './sprites-elf.js';
+import { ELF_BLASTS, faded } from './sprites-elf-magic.js';
+import { ELF_BUILDINGS, drawThistleGun, drawThistleShot, thistleMount } from './sprites-elf-town.js';
+import { ELF_WORKS } from './sprites-elf-works.js';
+import { KEEPS, MAGIC_UNITS, SANCTUMS, FALLEN_CASTERS, drawBoneHeap, drawDuck } from './sprites-magic.js';
 
 // ---------------------------------------------------------------------------
 // Buildings
@@ -72,7 +76,7 @@ function cachedSprite(key, size, draw, top = 24) {
 
 export function getBuildingSprite(type, owner, faction = 'human', tier = 1) {
   const grown = type === 'tower' ? GUN_TOWERS : KEEPS;
-  const draw = tier === 2 ? grown[faction] || grown.human : (faction === 'orc' && ORC_BUILDING_DRAW[type]) || BUILDING_DRAW[type];
+  const draw = tier === 2 ? grown[faction] || grown.human : BUILDINGS_OF[faction]?.[type] || BUILDING_DRAW[type];
   return cachedSprite(`${type}:${tier}:${owner}:${faction}`, BUILDINGS[type].size, (ctx, S) => draw(ctx, S, team(owner)), topOf(type, tier));
 }
 
@@ -505,6 +509,9 @@ const ORC_BUILDING_DRAW = {
   ...ORC_WORKS,
 };
 
+// What nobody has a version of its own of is the same for all.
+const BUILDINGS_OF = { orc: ORC_BUILDING_DRAW, elf: { ...ELF_BUILDINGS, ...ELF_WORKS } };
+
 export const CANNON_REST = -0.45;
 
 // The mount a cannon turns on: a ring of stone with a wooden platform.
@@ -600,7 +607,11 @@ const gunMounts = {
       stake(ctx, x, y + 2, x + Math.cos(a) * 5, y - 8, 5, IVORY);
     }
   },
+  elf: (ctx, S, tc) => thistleMount(ctx, S, tc, GUN_LIFT),
 };
+
+// The guns that turn on them. They return where the shot comes out.
+const TOWER_GUNS = { human: drawGun, orc: drawGun, elf: drawThistleGun };
 
 const line = (ctx, x0, y0, x1, y1, color) => {
   ctx.strokeStyle = color;
@@ -618,7 +629,7 @@ const GUN_TOWERS = Object.fromEntries(
       mount(ctx, S, tc);
       ctx.save();
       ctx.translate(0, -GUN_LIFT);
-      drawGun(ctx, tc, CANNON_REST, 0);
+      TOWER_GUNS[faction](ctx, tc, CANNON_REST, 0);
       ctx.restore();
     },
   ]),
@@ -687,12 +698,14 @@ export function drawCannon(ctx, b, x, y, angle, sinceShot) {
   const tc = team(b.owner);
   const tower = b.type === 'tower';
   const mount = tower ? gunMounts[b.faction] || gunMounts.human : gunEmplacement;
+  const gun = (tower && TOWER_GUNS[b.faction]) || drawGun;
   const top = topOf(b.type, b.tier);
   ctx.drawImage(cachedSprite(`${tower ? `mount:${b.faction}` : 'emplacement'}:${b.owner}`, b.size, (c, S) => mount(c, S, tc), top), x, y - top);
   ctx.save();
   ctx.translate(x, tower ? y - GUN_LIFT : y);
-  const [mx, my] = drawGun(ctx, tc, angle, 7 * Math.max(0, 1 - sinceShot / 0.4));
-  if (sinceShot < 0.5) {
+  const [mx, my] = gun(ctx, tc, angle, 7 * Math.max(0, 1 - sinceShot / 0.4));
+  if (sinceShot < 0.5 && gun === drawThistleGun) drawThistleShot(ctx, mx, my, angle, sinceShot / 0.5);
+  else if (sinceShot < 0.5) {
     const k = sinceShot / 0.5;
     const dx = Math.cos(angle);
     const dy = Math.sin(angle) * 0.8;
@@ -719,7 +732,7 @@ export function drawConstruction(ctx, b, x, y) {
     // By the sea the piles and the deck come first.
     ctx.save();
     ctx.translate(x, y);
-    drawPier(ctx, S, b.faction === 'orc', Math.min(1, p * 4));
+    drawPier(ctx, S, b.faction, Math.min(1, p * 4));
     ctx.restore();
   } else {
     rect(ctx, x + 2, y + 2, S - 4, S - 4, '#7a5d3a');
@@ -1047,9 +1060,10 @@ function drawWolfRider(ctx, u, tc) {
 const UNIT_DRAW = {
   human: { peasant: drawPeasant, footman: drawFootman, archer: drawArcher, knight: drawKnight, ...MAGIC_UNITS.human, ...POWDER_UNITS.human },
   orc: { peasant: drawPeon, footman: drawGrunt, archer: drawAxeThrower, knight: drawWolfRider, ...MAGIC_UNITS.orc, ...POWDER_UNITS.orc },
+  elf: ELF_UNITS,
 };
 
-const unitDraw = (type, faction) => (UNIT_DRAW[faction] || UNIT_DRAW.human)[type];
+const unitDraw = (type, faction) => UNIT_DRAW[faction]?.[type] || UNIT_DRAW.human[type];
 
 // How each unit fills the screen, in pixels around the spot it stands on: half
 // its width, how far up and down it reaches, its selection ellipse (radii and
@@ -1085,6 +1099,12 @@ const headingOf = (u) => (u.dirX || u.dirY ? Math.atan2(u.dirY, u.dirX) : u.faci
  * the heading of units that turn. A flyer's shadow is drawn by drawFlyerShadow.
  */
 export function drawUnit(ctx, u, x, y, time = 0, angle = headingOf(u)) {
+  // Only its own side and allies ever get to see somebody hushed.
+  if (u.buff?.kind === 'hush') faded(ctx, x, y, 0.5, (c) => paintUnit(c, u, 0, 0, time, angle));
+  else paintUnit(ctx, u, x, y, time, angle);
+}
+
+function paintUnit(ctx, u, x, y, time, angle) {
   const tc = team(u.owner);
   const hero = u.type === 'champion' || u.type === 'captain';
   const duck = u.buff?.kind === 'duck';
@@ -1113,6 +1133,13 @@ export function drawUnit(ctx, u, x, y, time = 0, angle = headingOf(u)) {
     const bob = u.moving ? Math.abs(Math.sin(u.walkAnim * Math.PI * 1.8)) * 1.2 : 0;
     ctx.translate(Math.round(x), Math.round(y - bob));
     ctx.scale(u.facing, 1);
+    if (u.buff?.kind === 'sleep') {
+      // Nods off where it stands, and breathes slowly.
+      ctx.translate(0, 12);
+      ctx.rotate(0.2);
+      ctx.scale(1.04, 0.88 + 0.035 * Math.sin(time * 1.6 + (u.id || 0)));
+      ctx.translate(0, -12);
+    }
     if (hero) {
       ctx.translate(0, -3);
       ctx.scale(HERO_SCALE, HERO_SCALE);
@@ -1133,6 +1160,7 @@ export function drawUnit(ctx, u, x, y, time = 0, angle = headingOf(u)) {
 const FRAMES = {
   human: { scout: [62, 0, -21], caster: [42, 3.5, -6.5], bones: [40, 2.5, -5.5], knight: [46, 4.5, -7.5], champion: [41, 0.5, -8], captain: [41, 1.5, -6.5], catapult: [54, -4, -8], flyer: [54, 1, -5], tanker: [53, 0, -7], transport: [62, 1, -13], destroyer: [62, 3, -14], battleship: [79, 4, -20], barrow: [44, 4, -5.5], diver: [64, 1, -6] },
   orc: { scout: [52, -2, -5], peasant: [33, 2.5, -3], footman: [35, 3, -4.5], archer: [35, 1.5, -4.5], caster: [46, 5, -9.5], bones: [40, 2.5, -5.5], knight: [47, 1.5, -8.5], champion: [42, 0, -7.5], captain: [40, 3, -6], catapult: [56, -2, -8], flyer: [58, -1, -6], tanker: [56, 1, -6], transport: [62, 2, -14], destroyer: [62, 1, -15], battleship: [77, 4, -11], barrow: [42, 3, -4], diver: [64, 1, -9] },
+  elf: { scout: [66, 0, -16], peasant: [37, -0.5, -6], footman: [38, -0.5, -7.5], archer: [38, 0, -5], caster: [37, 3, -4.5], bones: [40, 2.5, -5.5], knight: [48, 6, -9.5], champion: [41, -2, -8], captain: [41, -1, -5], catapult: [50, -6.5, -15.5], flyer: [59, 1, -7], tanker: [55, -1.5, -7.5], transport: [61, 2, -17], destroyer: [64, 2, -17], battleship: [84, 4.5, -24], barrow: [46, -2, -6], diver: [58, 0, -10] },
 };
 
 // The heading each turning unit shows its best side on.
@@ -1143,7 +1171,7 @@ export function drawUnitIcon(ctx, type, owner, size, faction = 'human') {
   const fake = { type, owner, faction, facing: 1, moving: false, walkAnim: 0, attackAnim: 0, workAnim: 0, carry: null, cargo: [], order: null, id: 0 };
   const tc = team(owner);
   ctx.save();
-  const [span, cx, cy] = FRAMES[faction === 'orc' ? 'orc' : 'human'][type] || [30, 0, -2];
+  const [span, cx, cy] = (FRAMES[faction] || FRAMES.human)[type] || [30, 0, -2];
   const s = size / span;
   ctx.translate(size / 2 - cx * s, size / 2 - cy * s);
   ctx.scale(s, s);
@@ -1176,6 +1204,36 @@ export function drawBuildingIcon(ctx, type, owner, size, faction = 'human', tier
   ctx.restore();
 }
 
+const isHero = (type) => type === 'champion' || type === 'captain';
+const heroCloak = (ctx, tc) => poly(ctx, [-9, -7, 8, -7, 11, 12, -12, 12], tc.main);
+
+// Whoever fell on land, drawn upright: `drawCorpse` tips them over.
+const FALLEN = {
+  human(ctx, type, tc) {
+    if (type === 'caster') FALLEN_CASTERS.human(ctx, tc);
+    else if (type === 'knight') ellipse(ctx, 0, 0, 12, 6, '#a9a399');
+    else {
+      if (isHero(type)) heroCloak(ctx, tc);
+      body(ctx, '#6d6a64', tc.dark);
+      ellipse(ctx, 0, -10, 5, 5, '#b89c80');
+    }
+  },
+  orc(ctx, type, tc) {
+    if (type === 'caster') FALLEN_CASTERS.orc(ctx, tc);
+    else if (type === 'knight') {
+      ellipse(ctx, 0, 0, 12, 6, '#777b82');
+      ellipse(ctx, 12, -2, 5, 4, '#666a71');
+      rect(ctx, -5, -6, 9, 10, tc.dark);
+    } else {
+      if (isHero(type)) heroCloak(ctx, tc);
+      body(ctx, '#6f5334', tc.dark);
+      ellipse(ctx, 0, -10, 5.5, 5, '#83a04d');
+      poly(ctx, [1, -6, 2, -9, 3, -6], IVORY);
+    }
+  },
+  elf: drawFallenElf,
+};
+
 /** What is left of a unit. `wet` says that it lies on water. */
 export function drawCorpse(ctx, e, faction = 'human', wet = false) {
   if (drawWreck(ctx, e, faction, wet)) return;
@@ -1193,26 +1251,7 @@ export function drawCorpse(ctx, e, faction = 'human', wet = false) {
     ctx.rotate((Math.PI / 2) * (e.facing || 1));
     ctx.scale(0.8, 0.8);
     ctx.globalAlpha = fade * 0.75;
-    const tc = team(e.owner);
-    if (e.unitType === 'caster') drawFallenCaster(ctx, faction === 'orc', tc);
-    else if (faction === 'orc') {
-      if (e.unitType === 'knight') {
-        ellipse(ctx, 0, 0, 12, 6, '#777b82');
-        ellipse(ctx, 12, -2, 5, 4, '#666a71');
-        rect(ctx, -5, -6, 9, 10, tc.dark);
-      } else {
-        if (e.unitType === 'champion' || e.unitType === 'captain') poly(ctx, [-9, -7, 8, -7, 11, 12, -12, 12], tc.main);
-        body(ctx, '#6f5334', tc.dark);
-        ellipse(ctx, 0, -10, 5.5, 5, '#83a04d');
-        poly(ctx, [1, -6, 2, -9, 3, -6], IVORY);
-      }
-    } else if (e.unitType === 'knight') {
-      ellipse(ctx, 0, 0, 12, 6, '#a9a399');
-    } else {
-      if (e.unitType === 'champion' || e.unitType === 'captain') poly(ctx, [-9, -7, 8, -7, 11, 12, -12, 12], tc.main);
-      body(ctx, '#6d6a64', tc.dark);
-      ellipse(ctx, 0, -10, 5, 5, '#b89c80');
-    }
+    (FALLEN[faction] || FALLEN.human)(ctx, e.unitType, team(e.owner));
   } else {
     // Bones.
     ctx.strokeStyle = '#e8e2d0';
@@ -1357,6 +1396,10 @@ export function drawBlast(ctx, e) {
   const k = e.t / e.life;
   const R = e.size * TILE;
   const out = 1 - (1 - k) ** 3;
+  if (ELF_BLASTS[e.kind]) {
+    ELF_BLASTS[e.kind](ctx, e, clamp(k, 0, 1), R);
+    return;
+  }
   const rock = e.kind === 'rock';
   if (e.kind === 'keg') drawStaves(ctx, e, k, R);
   ctx.save();

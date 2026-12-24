@@ -34,6 +34,7 @@ export const DEEDS = [
   { id: 'hardway', group: 'The story', name: 'The hard way', text: 'Win a mission on Hard.', end: (f) => f.won && f.kind === 'mission' && hard(f) },
 
   { id: 'place', group: 'Battles', name: 'A place of your own', text: 'Win a quick battle.', end: quick },
+  { id: 'evergreen', group: 'Battles', name: 'Evergreen', text: 'Win a quick battle with the elves.', end: (f) => quick(f) && f.game.players[f.me].faction === 'elf' },
   { id: 'nomercy', group: 'Battles', name: 'No mercy asked', text: 'Win a quick battle on Hard.', end: (f) => quick(f) && hard(f) },
   { id: 'three', group: 'Battles', name: 'Three against one', text: 'Beat three enemies at once, all by yourself.', end: (f) => quick(f) && f.foes.length >= 3 && !f.allies.length },
   { id: 'side', group: 'Battles', name: 'Side by side', text: 'Win a battle together with an ally who is still standing at the end.', end: (f) => f.won && (f.kind === 'quick' || f.kind === 'net') && f.allies.some((p) => !p.defeated) },
@@ -50,12 +51,13 @@ export const DEEDS = [
   { id: 'friends', group: 'Battles', name: 'Good company', text: 'See a battle against or with a friend through to the end.', end: (f) => f.kind === 'net' },
 
   { id: 'pockets', group: 'Along the way', name: 'Deep pockets', text: 'Mine 15,000 gold in one battle.', now: (f) => f.game.players[f.me].stats.goldMined >= 15000 },
-  { id: 'keep', group: 'Along the way', name: 'A room with a view', text: 'Raise a Keep or a Stronghold.', now: (f) => f.game.buildings.some((b) => b.type === 'townhall' && b.owner === f.me && !b.dead && b.tier === 2) },
+  { id: 'keep', group: 'Along the way', name: 'A room with a view', text: 'Raise a Keep, a Stronghold or a Crown Oak.', now: (f) => f.game.buildings.some((b) => b.type === 'townhall' && b.owner === f.me && !b.dead && b.tier === 2) },
   { id: 'table', group: 'Along the way', name: 'A long supper table', text: 'Feed 80 at the same time.', now: (f) => f.game.players[f.me].food >= 80 },
   { id: 'learned', group: 'Along the way', name: 'Nothing left to learn', text: 'Finish all the research there is in one battle.', now: (f) => Object.entries(f.game.defs(f.me).research).every(([id, r]) => f.game.players[f.me].upgrades[id] >= r.levels.length) },
   { id: 'toybox', group: 'Along the way', name: 'The whole toy box', text: 'Have one of every soldier at the same time: on foot, at a distance, mounted, with a catapult, with powder, in the air and with a spell.', now: (f) => SOLDIERS.every((type) => mine(f, (u) => u.type === type).length) },
   { id: 'fleet', group: 'Along the way', name: 'Half the forest afloat', text: 'Have ten warships at the same time.', now: (f) => mine(f, (u) => u.moves === 'sea' && u.isMilitary).length >= 10 },
   { id: 'quack', group: 'Along the way', name: 'Quack', text: 'Turn 25 enemies into rubber ducks.', goal: 25 },
+  { id: 'tight', group: 'Along the way', name: 'Sleep tight', text: 'Sing 15 lullabies.', goal: 15 },
   { id: 'fuse', group: 'Along the way', name: 'Stand well back', text: 'Set off 20 kegs.', goal: 20 },
   { id: 'hindsight', group: 'Along the way', name: 'Hindsight', text: 'Watch one of your battles again.' },
   { id: 'maker', group: 'Along the way', name: 'A world in an afternoon', text: 'Play on a map that you made.' },

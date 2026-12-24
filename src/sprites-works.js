@@ -32,26 +32,31 @@ function pile(ctx, x, y, h, color, w = 5) {
   ctx.stroke();
 }
 
+// Orcs lay fewer and wider planks, and not to a line.
+const PIERS = {
+  human: { wood: '#8a6238', deck: '#b58a54', rim: '#6b4623', pile: 5, planks: 16, ragged: 1.5 },
+  orc: { wood: '#6a4a2c', deck: '#8a6540', rim: '#4f3820', pile: 6.5, planks: 11, ragged: 4 },
+  elf: { wood: '#8a6a44', deck: '#cdb283', rim: '#7a5a38', pile: 5, planks: 13, ragged: 2 },
+};
+
 /** The piles and planks under a building by the sea. `k` is how much is laid. */
-export function drawPier(ctx, S, orc, k = 1) {
+export function drawPier(ctx, S, faction, k = 1) {
+  const { wood, deck, rim, pile: thick, planks, ragged } = PIERS[faction] || PIERS.human;
   const y0 = 26;
   const y1 = S - 14;
   rect(ctx, 4, y0 + 8, S - 6, S - y0 - 14, 'rgba(6,20,36,0.45)');
-  const wood = orc ? '#6a4a2c' : '#8a6238';
-  for (let i = 0; i < 6; i++) pile(ctx, 7 + i * ((S - 14) / 5), S - 2 - (i % 2), 16, wood, orc ? 6.5 : 5);
+  for (let i = 0; i < 6; i++) pile(ctx, 7 + i * ((S - 14) / 5), S - 2 - (i % 2), 16, wood, thick);
   const width = (S - 4) * k;
   if (k <= 0) return;
-  const deck = orc ? '#8a6540' : '#b58a54';
-  const n = orc ? 11 : 16;
-  const w = (S - 4) / n;
-  for (let i = 0; i < n; i++) {
+  const w = (S - 4) / planks;
+  for (let i = 0; i < planks; i++) {
     const x = 2 + i * w;
     if (x + w > 2 + width + 0.5) break;
-    const wild = orc ? hash(i * 5 + 2) * 4 : hash(i * 5 + 2) * 1.5;
+    const wild = hash(i * 5 + 2) * ragged;
     rect(ctx, x, y0 - wild, w, y1 - y0 + wild * 1.6, shade(deck, (hash(i * 9) - 0.5) * 0.2));
     rect(ctx, x + w - 1, y0 - wild, 1, y1 - y0 + wild * 1.6, 'rgba(0,0,0,0.28)');
   }
-  rect(ctx, 2, y1, width, 4, orc ? '#4f3820' : '#6b4623');
+  rect(ctx, 2, y1, width, 4, rim);
   rect(ctx, 2, y1, width, 1, 'rgba(255,235,200,0.25)');
 }
 
@@ -158,7 +163,7 @@ function drakeHead(ctx, x, y, d) {
 
 export const WORKS = {
   shipyard(ctx, S, tc) {
-    drawPier(ctx, S, false);
+    drawPier(ctx, S, 'human');
     // Shed.
     plankWall(ctx, 6, 24, 46, 28, '#c9a873');
     rect(ctx, 6, 49, 46, 3, 'rgba(0,0,0,0.3)');
@@ -292,7 +297,7 @@ export const WORKS = {
   },
 
   oilplatform(ctx, S, tc) {
-    drawPier(ctx, S, false);
+    drawPier(ctx, S, 'human');
     // Handrail at the back.
     line(ctx, 4, 20, S - 4, 20, 1.6, '#6b4623');
     for (let k = 0; k < 8; k++) line(ctx, 5 + k * 12.3, 20, 5 + k * 12.3, 27, 1.6, '#6b4623');
@@ -433,7 +438,7 @@ function clanCloth(ctx, x, y, w, h, tc) {
 
 export const ORC_WORKS = {
   shipyard(ctx, S, tc) {
-    drawPier(ctx, S, true);
+    drawPier(ctx, S, 'orc');
     // Longhouse.
     logWall(ctx, 5, 26, 46, 28, '#75522f');
     poly(ctx, [18, 54, 20, 36, 28, 31, 36, 36, 38, 54], '#1d120a');
@@ -588,7 +593,7 @@ export const ORC_WORKS = {
   },
 
   oilplatform(ctx, S, tc) {
-    drawPier(ctx, S, true);
+    drawPier(ctx, S, 'orc');
     // Tripod derrick of whole trunks.
     ellipse(ctx, 58, 64, 22, 9, 'rgba(0,0,0,0.3)');
     stake(ctx, 58, 36, 60, -46, 7, '#4f3820');

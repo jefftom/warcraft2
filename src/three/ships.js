@@ -27,7 +27,7 @@ const BONE = COL.tusk;
  * height of the rail. `bands` colours it from the keel up: bottom, lower
  * planks, upper planks, strake.
  */
-function hull(stations, bands, o = {}) {
+export function hull(stations, bands, o = {}) {
   const { draft = 0.13, deck = 0.07, rail = 0.03, deckColor = DECK, railColor = SWATCH.woodDark, flare = 0.9 } = o;
   const list = [];
   const side = (s, k) => {
@@ -107,7 +107,7 @@ function mast(k, z, h, r, foot = 0.1, x = 0) {
 
 const yard = (y, z, w, r = 0.016) => cyl(r, r, w, 5, SWATCH.woodDark, { y, z, rz: HALF_PI });
 
-function pennant(k, y, z, w, h, tc) {
+export function pennant(k, y, z, w, h, tc) {
   k.m(polys([[tc.main, [0, y, z], [0, y - h, z], [0, y - h * 0.62, z - w]], [tc.light, [0.002, y - h * 0.35, z], [0.002, y - h * 0.62, z], [0.002, y - h * 0.58, z - w * 0.8]]], true));
 }
 
@@ -555,7 +555,7 @@ function buildIronjaw(k, tc) {
 
 // ---- how they move ---------------------------------------------------------------------
 
-function poseShip(P, u, st, clock, dt, layer) {
+export function poseShip(P, u, st, clock, dt, layer) {
   const { b } = this;
   const w = st.walk;
   const ph = clock * this.swell + st.seed * TAU;
@@ -616,12 +616,12 @@ export function broadsideOffset(rig, u, st) {
 }
 
 const HULL = { name: 'hull', pivot: [0, 0, 0] };
-const FLAG = (y, z) => ({ name: 'flag', parent: 'hull', pivot: [0, y, z] });
-const SAIL = (name, z) => ({ name, parent: 'hull', pivot: [0, 0.9, z] });
-const LOADS = [0, 1, 2].map((i) => ({ name: `load${i}`, parent: 'hull', pivot: [0, 0.2, 0] }));
+export const FLAG = (y, z) => ({ name: 'flag', parent: 'hull', pivot: [0, y, z] });
+export const SAIL = (name, z) => ({ name, parent: 'hull', pivot: [0, 0.9, z] });
+export const LOADS = [0, 1, 2].map((i) => ({ name: `load${i}`, parent: 'hull', pivot: [0, 0.2, 0] }));
 
 /** A ship: `size` is [half length, half width] at the waterline, for the foam. */
-const ship = (type, bones, opts) =>
+export const ship = (type, bones, opts) =>
   makeRig(type, [HULL, ...bones], { pose: poseShip, sea: true, turn: 3.2, swell: 1.25, roll: 0.05, muzzles: [], calibre: 1, optional: ['oil', 'load0', 'load1', 'load2'].filter((n) => bones.some((d) => d.name === n)), ...opts });
 
 export const HUMAN_SHIPS = {
