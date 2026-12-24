@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Controller, GRID } from '../src/controller.js';
 import { Game } from '../src/game.js';
-import { BUILDINGS, TILE, UNITS } from '../src/config.js';
+import { BUILDINGS, FACTIONS, TILE, UNITS } from '../src/config.js';
 
 // Just enough of a page: things that can be listened to.
 const target = () => ({ style: {}, addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) });
@@ -44,7 +44,7 @@ function* cards(faction) {
 }
 
 test('no two orders on a card share a key or a place, by name and by place', () => {
-  for (const faction of ['human', 'orc']) {
+  for (const faction of Object.keys(FACTIONS)) {
     for (const keys of ['names', 'grid']) {
       for (const [what, c] of cards(faction)) {
         c.options = { ...c.options, keys };
@@ -60,7 +60,7 @@ test('no two orders on a card share a key or a place, by name and by place', () 
 });
 
 test('a mixed group reaches every order, the last ones on a second page', () => {
-  for (const faction of ['human', 'orc']) {
+  for (const faction of Object.keys(FACTIONS)) {
     for (const others of [['footman'], ['caster'], ['caster', 'footman', 'barrow'], ['champion', 'caster']]) {
       const { game, c } = setup(faction);
       const worker = game.units.find((u) => u.owner === 0 && u.isWorker);
@@ -82,7 +82,7 @@ test('a mixed group reaches every order, the last ones on a second page', () => 
 });
 
 test('orders by name leave I, J and N free for finding idle workers, heroes and trouble', () => {
-  for (const faction of ['human', 'orc']) {
+  for (const faction of Object.keys(FACTIONS)) {
     for (const [what, c] of cards(faction)) {
       const taken = c.getCommands().filter((x) => 'IJN'.includes(x.hotkey));
       assert.deepEqual(taken.map((x) => x.id), [], `${faction} ${what}`);

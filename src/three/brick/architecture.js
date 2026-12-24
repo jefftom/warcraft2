@@ -654,6 +654,7 @@ const DESIGNS = {
   human: { wall: humanWall, townhall: humanTownhall, barracks: humanBarracks, lumbermill: humanLumbermill, blacksmith: humanBlacksmith, tower: humanTower, ...harbour.human, ...sanctum.human },
   orc: { wall: orcWall, townhall: orcTownhall, farm: orcFarm, barracks: orcBarracks, lumbermill: orcLumbermill, blacksmith: orcBlacksmith, tower: orcTower, ...harbour.orc, ...sanctum.orc },
 };
+DESIGNS.elf = { ...DESIGNS.human, farm: orcFarm };
 // The same whoever owns them.
 const COMMON = { goldmine, piggybank: piggyBank, cannon, belltower: harbour.belltower, oilpatch: harbour.oilpatch };
 

@@ -15,6 +15,9 @@ const BUFFS = {
   warcry: 'Fired up: faster attacks',
   duck: 'A rubber duck: harmless and slow',
   mire: 'Bogged down: half as fast',
+  sleep: 'Fast asleep, until hurt',
+  hush: 'Unseen, until striking or spotted',
+  bloom: 'Blooming: recovers health',
 };
 
 const iconCache = new Map();
@@ -667,7 +670,7 @@ export class UI {
       const e = sel[0];
       if (e.kind === 'unit') sig += `|${e.carry ? e.carry.type : ''}|${e.order ? e.order.type : ''}|${e.cargo.map((id) => `${id}:${Math.ceil(g.get(id)?.hp)}`)}|${e.buff?.kind}`;
       else {
-        sig += `|${e.constructing}|${e.queue.map((q) => q.type).join(',')}|${e.gold}|${e.oil}|${e.hp}`;
+        sig += `|${e.constructing}|${e.queue.map((q) => q.type).join(',')}|${e.gold}|${e.oil}|${Math.ceil(e.hp)}`;
         if (e.def.research) sig += `|${JSON.stringify(g.players[e.owner].upgrades)}`;
       }
     }

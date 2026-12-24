@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Controller } from '../src/controller.js';
-import { T, TILE } from '../src/config.js';
+import { FACTIONS, T, TILE } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { lineOfTiles } from '../src/util.js';
 import { MAX_PLANS } from '../src/unit.js';
@@ -45,7 +45,7 @@ test('a line of tiles has no gap a unit could slip through', () => {
 });
 
 test('dragging lays a line, which the workers share out and raise', () => {
-  for (const faction of ['human', 'orc']) {
+  for (const faction of Object.keys(FACTIONS)) {
     const { g, x, y, c, crew, at } = mason(faction);
     c.mode = { type: 'place', btype: 'wall' };
     at(x - 4, y);

@@ -34,7 +34,7 @@ test('the days differ, and all of them can be played', () => {
   const battles = days(90).map(battleOf);
   for (const key of ['faction', 'map', 'season', 'opponents', 'heroes', 'stock']) {
     const kinds = new Set(battles.map((b) => b.choices[key]));
-    assert.ok(kinds.size >= { map: 6, season: 3, opponents: 3 }[key] || (kinds.size === 2 && !['map', 'season', 'opponents'].includes(key)), `${key}: ${[...kinds]}`);
+    assert.ok(kinds.size >= ({ faction: 3, map: 6, season: 3, opponents: 3 }[key] || 2), `${key}: ${[...kinds]}`);
   }
   assert.equal(new Set(battles.map((b) => b.seed)).size, 90);
   for (const { about } of battles) assert.doesNotMatch(about, /undefined/);

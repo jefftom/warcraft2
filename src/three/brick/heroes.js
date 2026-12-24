@@ -364,7 +364,7 @@ function mog(tc) {
   };
 }
 
-const HEROES = { human: { champion: thorne, captain: wren }, orc: { champion: gorra, captain: mog } };
+const HEROES = { human: { champion: thorne, captain: wren }, orc: { champion: gorra, captain: mog }, elf: { champion: thorne, captain: wren } };
 export const isHero = (type) => type in HEROES.human;
 
 const cache = new Map();

@@ -78,6 +78,8 @@ export class Building {
       if (this.progress >= 1) game.completeConstruction(this);
       return;
     }
+    // What the elves build is alive, and heals.
+    if (this.def.mends && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + this.def.mends * dt);
     if (this.queue.length) {
       const item = this.queue[0];
       item.elapsed = Math.min(item.time, item.elapsed + dt);

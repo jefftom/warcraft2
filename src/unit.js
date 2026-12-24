@@ -1,7 +1,7 @@
 // Units move tile-to-tile (one unit per tile, like the classics) and run a
 // small state machine driven by their current order.
 
-import { T, TILE, defsOf, MINE_TIME, PUMP_TIME, CHOP_TIME, KNOCK_TIME, DEPOSIT_TIME, CARRY_AMOUNT, MANA_REGEN, LORE_MANA, SPELLS } from './config.js';
+import { T, TILE, defsOf, MINE_TIME, PUMP_TIME, CHOP_TIME, KNOCK_TIME, DEPOSIT_TIME, CARRY_AMOUNT, MANA_REGEN, LORE_MANA, BLOOM_HEAL, SPELLS } from './config.js';
 import { length2, rectDist, rectRectDist, sq } from './util.js';
 
 export const NAV = {
@@ -72,7 +72,7 @@ export class Unit {
     this.hidden = false;
     this.inside = 0;
     this.cargo = []; // ids of the units on board a transport
-    this.buff = null; // { kind: 'guard' | 'warcry' | 'duck' | 'mire', t: seconds left }
+    this.buff = null; // { kind: 'guard' | 'warcry' | 'duck' | 'mire' | 'sleep' | 'hush' | 'bloom', t: seconds left }
     this.recharge = 0; // seconds until a hero's ability, or a caster, is ready
     this.mana = this.def.mana ? this.def.mana / 2 : 0;
     this.castTimer = 0;
@@ -133,8 +133,24 @@ export class Unit {
     return !!this.buff && this.buff.kind === 'duck';
   }
 
+  /** Sung to sleep: does nothing at all until it is hurt, or has slept enough. */
+  get isAsleep() {
+    return !!this.buff && this.buff.kind === 'sleep';
+  }
+
+  /** Enemies don't see it, unless something that spots is near (see `game.makesOut`). */
+  get isHushed() {
+    return !!this.buff && this.buff.kind === 'hush';
+  }
+
+  /** Whoever strikes is seen again. */
+  showItself() {
+    if (this.def.submerged) this.surfaced = this.def.surface;
+    if (this.isHushed) this.buff = null;
+  }
+
   canAttack() {
-    return this.def.damage > 0 && !this.peaceful && !this.isDuck;
+    return this.def.damage > 0 && !this.peaceful && !this.isDuck && !this.isAsleep;
   }
 
   isIdle() {
@@ -207,6 +223,7 @@ export class Unit {
       if (this.buff.t <= 0) this.buff = null;
       else if (this.buff.kind === 'warcry' && this.cooldown > 0) this.cooldown -= dt * 0.5;
       else if (this.buff.kind === 'mire' && this.cooldown > 0) this.cooldown += dt * 0.5;
+      else if (this.buff.kind === 'bloom') this.hp = Math.min(this.maxHp, this.hp + BLOOM_HEAL * dt);
     }
     if (this.def.mana) {
       const more = game.players[this.owner].upgrades.lore >= 2 ? LORE_MANA : 1;
@@ -229,6 +246,10 @@ export class Unit {
       if (this.moving) return;
     }
 
+    if (this.isAsleep) {
+      this.leftover = 0;
+      return;
+    }
     const o = this.order;
     // A duck can waddle off, but it can't fight. It remembers that it wanted to.
     if (this.isDuck && o && FIGHTING.includes(o.type)) {
@@ -483,10 +504,10 @@ export class Unit {
     this.attackAnim = 0.3;
     if (this.def.projectile) {
       game.spawnProjectile(this, t, this.def.projectile);
-      if (this.def.submerged) this.surfaced = this.def.surface;
     } else {
       game.dealDamage(this, t);
     }
+    this.showItself();
   }
 
   // ---- harvesting --------------------------------------------------------

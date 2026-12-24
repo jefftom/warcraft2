@@ -329,16 +329,21 @@ export class Game {
     return false;
   }
 
-  /** Whether `owner` can make out `e`, which matters for boats under water. (Fog is another thing.) */
+  /** Under water, or under the elves' Hush: only seen near something that spots. */
+  isConcealed(e) {
+    return (!!e.def.submerged && !(e.surfaced > 0)) || !!e.isHushed;
+  }
+
+  /** Whether `owner` can make out `e`, which matters for boats under water and the hushed. (Fog is another thing.) */
   makesOut(owner, e) {
-    if (!e.def.submerged || e.surfaced > 0 || owner < 0 || this.isAlly(owner, e.owner)) return true;
+    if (!this.isConcealed(e) || owner < 0 || this.isAlly(owner, e.owner)) return true;
     return !!(e.spotted & (1 << owner)) || this.isExposed(e.owner);
   }
 
-  /** Notes for every boat under water which players have somebody close enough to spot it. */
-  spotDivers() {
+  /** Notes for everyone concealed which players have somebody close enough to spot them. */
+  spotConcealed() {
     for (const u of this.units) {
-      if (!u.def.submerged || u.dead) continue;
+      if ((!u.def.submerged && !u.isHushed) || u.dead) continue;
       u.spotted = 0;
       const r = u.rect();
       const look = (e) => {
@@ -1060,11 +1065,12 @@ export class Game {
     if (!ability || hero.recharge > 0) return false;
     hero.recharge = ability.cooldown;
     hero.attackAnim = 0.3;
+    if (ability.damage) hero.showItself();
     const aimed = ability.range !== undefined;
     const cx = aimed ? (x + 0.5) * TILE : hero.x;
     const cy = aimed ? (y + 0.5) * TILE : hero.y;
     const inside = (u) => !u.dead && !u.hidden && length2(u.x - cx, u.y - cy) <= ability.radius * TILE;
-    const effect = { guard: 'heal', warcry: 'warcry', powder: 'powder', storm: 'lightning' }[ability.id];
+    const effect = { guard: 'heal', warcry: 'warcry', powder: 'powder', storm: 'lightning', bloom: 'bloom', volley: 'volley' }[ability.id];
     this.addEffect({ type: effect, x: cx, y: cy, size: ability.radius, life: 1.2 });
     this.emit({ type: 'sound', name: ability.id, x: cx, y: cy, owner: hero.owner });
     if (ability.damage) {
@@ -1104,11 +1110,20 @@ export class Game {
     return true;
   }
 
+  /** Whether a spell on the ground does something to `e`. */
+  spellTakes(u, s, e) {
+    if (e.dead || e.hidden || e.isDuck) return false;
+    if (s.friends) return this.isAlly(u.owner, e.owner);
+    if (s.buff === 'sleep' && (e.moves !== 'land' || e.def.hero || e.def.siege)) return false;
+    return this.isHostile(u, e);
+  }
+
   castSpell(u, id, x, y, target) {
     const s = SPELLS[id];
     u.mana -= s.mana;
     u.recharge = 1;
     u.attackAnim = 0.3;
+    if (s.target !== 'friend' && !s.friends) u.showItself();
     const cx = target ? target.x : (x + 0.5) * TILE;
     const cy = target ? target.y : (y + 0.5) * TILE;
     this.addEffect({ type: id, x: cx, y: cy, size: s.radius || 0.6, life: s.buff === 'mire' ? s.time : 1.2 });
@@ -1125,11 +1140,10 @@ export class Game {
       if (s.buff) target.buff = { kind: s.buff, t: s.time };
       return;
     }
-    const inside = (e) => !e.dead && !e.hidden && length2(e.x - cx, e.y - cy) <= s.radius * TILE;
     for (const e of [...this.units]) {
-      if (!inside(e) || !this.isHostile(u, e)) continue;
-      if (s.damage) this.applyHit(e, { damage: s.damage, pierce: 0 }, u.id, u.owner);
-      if (s.buff && !e.dead && !e.isDuck) e.buff = { kind: s.buff, t: s.time };
+      if (length2(e.x - cx, e.y - cy) > s.radius * TILE) continue;
+      if (s.damage && !e.dead && !e.hidden && this.isHostile(u, e)) this.applyHit(e, { damage: s.damage, pierce: 0 }, u.id, u.owner);
+      if (s.buff && this.spellTakes(u, s, e)) e.buff = { kind: s.buff, t: s.time };
     }
     if (!s.damage) return;
     for (const b of [...this.buildings]) {
@@ -1173,8 +1187,9 @@ export class Game {
       }
       return best && { x: best.tx, y: best.ty, target: best };
     }
+    if (s.friends) return this.pickHideout(u, s);
     // Where the most enemies stand together, or right in front of the first one.
-    const foes = this.units.filter((e) => near(e, s.range) && this.isHostile(u, e) && !(s.buff && e.buff));
+    const foes = this.units.filter((e) => near(e, s.range) && this.isHostile(u, e) && !(s.buff && (e.buff || !this.spellTakes(u, s, e))));
     if (s.summon) {
       const foe = foes.find((e) => e.moves === 'land'); // they have nothing but their hands
       return foe ? { x: foe.tx, y: foe.ty, target: null } : null;
@@ -1189,6 +1204,15 @@ export class Game {
       }
     }
     return best && { x: best.tx, y: best.ty, target: null };
+  }
+
+  /** The computer hushes a troop on its way to somebody's town, as long as nobody there has noticed it. */
+  pickHideout(u, s) {
+    if (u.order?.type !== 'attackMove') return null;
+    if (this.units.some((e) => !e.dead && !e.hidden && this.isHostile(u, e) && rectDist(u.tx, u.ty, e.rect()) <= 7)) return null;
+    if (!this.buildings.some((b) => !b.dead && !b.def.wall && this.isHostile(u, b) && rectDist(u.tx, u.ty, b.rect()) <= 14)) return null;
+    const troop = this.units.filter((e) => !e.buff && e.isMilitary && this.spellTakes(u, s, e) && length2(e.x - u.x, e.y - u.y) <= s.radius * TILE);
+    return troop.length >= 4 ? { x: u.tx, y: u.ty, target: null } : null;
   }
 
   attackStats(src) {
@@ -1217,6 +1241,7 @@ export class Game {
     const dmg = Math.max(1, Math.round(base * guarded * might * (0.5 + this.rng() * 0.5)));
     target.hp -= dmg;
     target.flash = 0.12;
+    if (target.isAsleep) target.buff = null;
     const px = target.kind === 'building' ? target.px : target.x;
     const py = target.kind === 'building' ? target.py : target.y;
     this.addEffect({ type: 'hit', x: px + (this.rng() - 0.5) * 10, y: py + (this.rng() - 0.5) * 10, life: 0.3 });
@@ -2060,7 +2085,7 @@ export class Game {
     this.updatePlayers();
     for (const ai of this.ai) ai.update(dt);
     if (this.triggers) this.triggers.update();
-    if (this.tick % 12 === 6) this.spotDivers();
+    if (this.tick % 12 === 6) this.spotConcealed();
     if (this.tick % 12 === 0) this.updateFog();
     if (this.tick % 30 === 0) this.checkVictory();
     if (this.tick % (HISTORY_EVERY * 60) === 0) this.keepHistory();

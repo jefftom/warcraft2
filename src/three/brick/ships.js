@@ -290,6 +290,7 @@ export const SHIPS = {
   human: { tanker, transport: ferry, destroyer: frigate, battleship: shipOfTheLine },
   orc: { tanker: tarBarge, transport: warRaft, destroyer: longship, battleship: ironjaw },
 };
+SHIPS.elf = SHIPS.human;
 
 const cache = new Map();
 /** The shared geometry of a ship: one set per faction, type and team. */

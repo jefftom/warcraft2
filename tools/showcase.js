@@ -9,6 +9,7 @@ import { SEA_PRESETS, seaScene } from './showcase-sea.js';
 import { MAGIC_PRESETS, magicScene } from './showcase-magic.js';
 import { POWDER_PRESETS, powderScene } from './showcase-powder.js';
 import { SEASON_PRESETS, seasonScene } from './showcase-seasons.js';
+import { ELF_PRESETS, elfScene } from './showcase-elf.js';
 
 const params = new URLSearchParams(location.search);
 const focus = params.get('focus') || 'overview';
@@ -60,6 +61,8 @@ export const PRESETS = {
   ...POWDER_PRESETS,
   // A valley to look at in every season, in showcase-seasons.js.
   ...SEASON_PRESETS,
+  // The elves, in showcase-elf.js.
+  ...ELF_PRESETS,
 };
 const room = params.get('style') === 'bedroom';
 const style = room || params.get('style') === 'brick' ? 'brick' : 'standard';
@@ -267,7 +270,7 @@ if (focus === 'warband' || focus === 'siege') {
   }
 }
 
-const sea = SEA_PRESETS[focus] ? seaScene(focus, params) : MAGIC_PRESETS[focus] ? magicScene(focus) : POWDER_PRESETS[focus] ? powderScene(focus, params) : SEASON_PRESETS[focus] ? seasonScene(params) : null;
+const sea = SEA_PRESETS[focus] ? seaScene(focus, params) : MAGIC_PRESETS[focus] ? magicScene(focus) : POWDER_PRESETS[focus] ? powderScene(focus, params) : SEASON_PRESETS[focus] ? seasonScene(params) : ELF_PRESETS[focus] ? elfScene(focus) : null;
 if (sea) {
   game = sea.game;
   walkers.length = 0;

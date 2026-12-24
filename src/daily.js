@@ -35,6 +35,7 @@ export function battleOf(id) {
     mapSize: 'medium',
     stock: rng.pick(['low', 'low', 'medium']),
   };
+  choices.foe = rng.pick(Object.keys(FACTIONS).filter((side) => side !== choices.faction));
   const [, month, day] = id.slice(PREFIX.length).split('-').map(Number);
   const about = `${FACTIONS[choices.faction].name} ${AGAINST[choices.opponents]} ${WHERE[choices.map]}, ${WHEN[choices.season]}${choices.heroes ? ', with heroes' : ''}`;
   return { seed: rng.int(1, 2 ** 31 - 2), choices, date: `${MONTHS[month - 1]} ${day}`, about };

@@ -49,9 +49,9 @@ export const TEAM_COLORS = {
   [NEUTRAL]: { main: '#b8a36a', dark: '#6d5f3a', light: '#e8d9a8', name: 'Neutral' },
 };
 
-// `peasant`, `footman`, `townhall` and so on are roles that both factions
+// `peasant`, `footman`, `townhall` and so on are roles that all factions
 // share, so the rules and the AI treat them alike. UNITS and BUILDINGS hold the
-// human versions; FACTIONS below lists what the orcs do differently.
+// human versions; FACTIONS below lists what the orcs and the elves do differently.
 export const UNITS = {
   peasant: {
     name: 'Peasant',
@@ -668,6 +668,9 @@ export const PROJECTILES = {
   storm: { speed: 480, sound: 'storm' },
   spark: { speed: 420, sound: 'spark' },
   torpedo: { speed: 170, sound: 'torpedo' },
+  acorn: { speed: 210, sound: 'catapult', splash: 1.2 },
+  thistle: { speed: 220, sound: 'catapult', splash: 1.4 },
+  lantern: { speed: 250, sound: 'fire', splash: 1.3 },
 };
 
 // What peasants can build, in the order the two menus show it. Tankers only
@@ -712,10 +715,14 @@ export const RESEARCH = {
  *   radius    how wide, for those on the ground
  *   auto      whether casters use it unasked
  *   lore      the level of research it takes
- *   buff      what it does to whoever it hits, for `time` seconds: 'warcry'
- *             (see the heroes), 'duck' (harmless, slow and unarmored) or
- *             'mire' (half as fast, on foot and in a fight)
+ *   buff      what it does to whoever it hits, for `time` seconds: 'warcry' or
+ *             'guard' (see the heroes), 'duck' (harmless, slow and unarmored),
+ *             'mire' (half as fast, on foot and in a fight), 'sleep' (does
+ *             nothing at all, until it is hurt) or 'hush' (see `game.makesOut`)
+ *   friends   an area that is good for one's own side rather than bad for the other
  */
+export const BLOOM_HEAL = 6; // health a second, for those with the buff 'bloom' (see the elves' queen)
+
 export const SPELLS = {
   mend: { name: 'Mend', hotkey: 'E', target: 'friend', mana: 20, range: 5, heal: 30, auto: true, desc: 'Closes 30 health worth of wounds. Lamplighters also do this on their own.' },
   duck: { name: 'Rubber Duck', hotkey: 'D', target: 'foe', mana: 70, range: 5, buff: 'duck', time: 10, desc: 'Turns an enemy on land into a rubber duck for 10 seconds. Heroes are too proud for it.' },
@@ -723,6 +730,9 @@ export const SPELLS = {
   frenzy: { name: 'Frenzy', hotkey: 'E', target: 'friend', mana: 30, range: 5, buff: 'warcry', time: 15, auto: true, desc: 'A friend moves faster and strikes half again as often for 15 seconds. Bog Witches also do this on their own.' },
   bones: { name: 'Raise Bones', hotkey: 'D', target: 'ground', mana: 60, range: 4, radius: 1, summon: 'bones', count: 2, desc: 'Calls two Bone Brawlers out of the ground. They fall apart after 45 seconds.' },
   mire: { name: 'Mire', hotkey: 'T', target: 'ground', mana: 80, range: 6, radius: 2.5, buff: 'mire', time: 8, lore: 1, desc: 'Every enemy in the area moves and fights at half speed for 8 seconds.' },
+  bark: { name: 'Barkskin', hotkey: 'E', target: 'friend', mana: 25, range: 5, buff: 'guard', time: 12, auto: true, desc: 'A friend grows bark and takes half damage for 12 seconds. Songstresses also do this on their own.' },
+  lullaby: { name: 'Lullaby', hotkey: 'D', target: 'ground', mana: 75, range: 5, radius: 2, buff: 'sleep', time: 8, desc: 'Every enemy on foot in the area falls asleep for 8 seconds, or until somebody hurts them. Heroes have trouble sleeping.' },
+  hush: { name: 'Hush', hotkey: 'T', target: 'ground', mana: 90, range: 5, radius: 2.5, buff: 'hush', time: 25, friends: true, lore: 1, desc: 'Friends in the area vanish from sight for 25 seconds, until they strike or come near a tower, a scout or a flyer.' },
 };
 export const MANA_REGEN = 1; // a second
 export const LORE_MANA = 1.5; // the second level of lore: this much more mana, and faster
@@ -854,6 +864,154 @@ export const FACTIONS = {
       weapons: { name: 'Jagged Edges' },
       armor: { name: 'Thick Hides' },
       lore: { name: 'Deep Mud', desc: 'First the Mire spell, then half as much mana again for every Bog Witch.' },
+    },
+  },
+  // Light, quick and far-sighted, and short of armor. What they build is alive: it
+  // is weaker, but `mends` itself (health a second).
+  elf: {
+    name: 'Elves',
+    units: {
+      peasant: { name: 'Forager', hotkey: 'F', desc: 'Pans for gold, asks trees for lumber and plants buildings.' },
+      footman: {
+        name: 'Briar Guard',
+        hp: 57,
+        armor: 1,
+        damage: 6,
+        pierce: 4,
+        speed: 2.5,
+        cost: { gold: 80, wood: 0 },
+        time: 13,
+        hotkey: 'G',
+        desc: 'Quick on her feet, with a long spear and a shield shaped like a leaf. Cheaper than others of her trade.',
+      },
+      archer: {
+        name: 'Longbow',
+        hp: 36,
+        range: 5,
+        cooldown: 1.35,
+        speed: 2.3,
+        sight: 7,
+        cost: { gold: 80, wood: 35 },
+        hotkey: 'L',
+        desc: 'Shoots farther than anybody else on foot. Keep somebody in front of her. Requires a Bowyer.',
+      },
+      knight: {
+        name: 'Stag Rider',
+        hp: 90,
+        armor: 3,
+        damage: 8,
+        pierce: 5,
+        speed: 3.9,
+        hotkey: 'S',
+        desc: 'Nothing on land is faster, or minds its antlers less. Requires a Silversmith.',
+      },
+      catapult: { name: 'Acorn Slinger', hp: 78, damage: 34, speed: 1.7, projectile: 'acorn', hotkey: 'A', desc: 'Lobs acorns the size of a farm hand. Slow, and helpless up close. Requires a Glasshouse.' },
+      barrow: { name: 'Puffball Cart', hp: 40, speed: 2.5, bomb: { radius: 1.8, walls: 3.5 }, desc: 'One very ripe mushroom. Do not sneeze. Blows holes in buildings, woods and rocks, and in whoever stands there. Requires a Glasshouse.' },
+      scout: { name: 'Dandelion Drifter', hp: 45, sight: 10, spots: 10, hotkey: 'D', desc: 'Hangs on to a seed and hopes for wind. Unarmed, but sees farther than anybody, also what swims under water. Can explore the map by itself.' },
+      flyer: {
+        name: 'Moth Rider',
+        hp: 70,
+        armor: 1,
+        damage: 5,
+        pierce: 9,
+        range: 4,
+        speed: 4.6,
+        projectile: 'arrow',
+        hotkey: 'M',
+        desc: 'Silent, soft and fond of lamps. Only arrows, towers and swan sloops can reach it.',
+      },
+      caster: {
+        name: 'Songstress',
+        hp: 42,
+        spells: ['bark', 'lullaby', 'hush'],
+        hotkey: 'S',
+        desc: 'Sings bark onto friends without being asked, and enemies to sleep when told to.',
+      },
+      tanker: { name: 'Lily Barge', desc: 'Builds reed pumps on oil patches and carries the oil home.' },
+      transport: { name: 'Leafboat', speed: 3.2, hp: 125, hotkey: 'L' },
+      destroyer: { name: 'Swan Sloop', hp: 108, armor: 5, damage: 11, pierce: 6, range: 5, speed: 3.4, projectile: 'spear', hotkey: 'S', desc: 'Quick, graceful and bad-tempered. Her bolts also reach flyers.' },
+      battleship: { name: 'Great Heron', hp: 185, damage: 40, speed: 2.1, projectile: 'lantern', hotkey: 'H', desc: 'Slow and mighty. Its burning lanterns outrange every tower. Requires a Glasshouse.' },
+      diver: { name: 'Nautilus', hp: 65, speed: 2.4, hotkey: 'U', desc: 'A spiral shell with a crew of two, both of them holding their breath. Only towers, flyers and others of its kind can spot it, until it fires. Sinks ships and rigs; no use against land. Requires a Glasshouse.' },
+      champion: {
+        name: 'Queen Ilsabet Larkspur',
+        title: 'Queen',
+        hotkey: 'Q',
+        hp: 245,
+        armor: 4,
+        damage: 13,
+        pierce: 7,
+        speed: 3,
+        ability: {
+          id: 'bloom',
+          name: 'Second Spring',
+          hotkey: 'F',
+          cooldown: 40,
+          radius: 4.5,
+          time: 10,
+          desc: 'Friends close by recover 6 health a second for 10 seconds.',
+        },
+        desc: 'Has ruled the Evergreen for three hundred years, and has yet to raise her voice.',
+      },
+      captain: {
+        name: 'Nettle Quickwood',
+        title: 'Ranger',
+        hotkey: 'K',
+        hp: 165,
+        armor: 1,
+        damage: 7,
+        pierce: 11,
+        range: 6,
+        sight: 8,
+        projectile: 'arrow',
+        ability: {
+          id: 'volley',
+          name: 'Needle Rain',
+          hotkey: 'F',
+          cooldown: 26,
+          range: 7,
+          radius: 2.5,
+          damage: 45,
+          desc: 'Fills the air with arrows. They come down on everything hostile in the area.',
+        },
+        desc: 'Can hit a gnat at two hundred paces, and has a list of gnats.',
+      },
+    },
+    buildings: {
+      townhall: {
+        name: 'Hollow Oak',
+        hp: 1080,
+        mends: 1.5,
+        hotkey: 'O',
+        desc: 'Trains Foragers. Gold and lumber are delivered here.',
+        keep: { ...BUILDINGS.townhall.keep, name: 'Crown Oak', hp: 1530, hotkey: 'C', desc: 'Stronger walls, a fifth more gold from every load, and room for Singing Stones.' },
+      },
+      farm: { name: 'Berry Garden', hp: 360, mends: 1, hotkey: 'G', desc: 'Provides food for 4 more units.' },
+      barracks: { name: 'Muster Glade', hp: 720, mends: 1, hotkey: 'M', desc: 'Trains Briar Guards, Longbows, Stag Riders, Acorn Slingers and Puffball Carts.' },
+      lumbermill: { name: 'Bowyer', hp: 540, mends: 1, hotkey: 'B', desc: 'Lumber can be delivered here. Unlocks Longbows and Watch Trees.' },
+      blacksmith: { name: 'Silversmith', hp: 630, mends: 1, hotkey: 'S', desc: 'Researches upgrades. Unlocks Stag Riders.' },
+      tower: {
+        name: 'Watch Tree',
+        hp: 450,
+        armor: 7,
+        mends: 1,
+        attack: { damage: 3, pierce: 8, range: 7, cooldown: 1.7, antiAir: true, projectile: 'arrow' },
+        hotkey: 'T',
+        desc: 'A tree full of archers. Shoots far, and spots what swims under water.',
+        keep: { ...BUILDINGS.tower.keep, name: 'Thistle Tree', hp: 585, armor: 9, attack: { ...BUILDINGS.tower.keep.attack, projectile: 'thistle' }, hotkey: 'T', desc: 'Its thistles hurt every enemy near where they burst. Useless against flyers. Requires a Glasshouse.' },
+      },
+      shipyard: { name: 'Willow Dock', hp: 810, mends: 1, hotkey: 'W', desc: 'Grows ships and takes in oil. Goes on the coast, half in the water.' },
+      foundry: { name: 'Glasshouse', hp: 630, mends: 1, hotkey: 'G', desc: 'Grows things that ought to be smaller. Unlocks Acorn Slingers, Puffball Carts, Thistle Trees, Great Herons, Nautiluses and the Moth Loft.' },
+      roost: { name: 'Moth Loft', hp: 540, mends: 1, hotkey: 'M', desc: 'Trains Moth Riders. There is one lamp, and nobody may touch it.' },
+      sanctum: { name: 'Singing Stones', hp: 585, mends: 1, hotkey: 'S', desc: 'Trains Songstresses, who guard, lull and hide. Requires a Crown Oak.' },
+      wall: { name: 'Hedge', hp: 220, armor: 4, mends: 2, hotkey: 'H', desc: 'Keeps everyone out on foot, your own people too: leave a gap. Grows back when it is cut. Drag to lay a whole line.' },
+      oilplatform: { name: 'Reed Pump', hp: 585, mends: 1, hotkey: 'P', desc: 'Pumps oil from a patch at sea. Lily Barges fill up here.' },
+      goldmine: { desc: 'Send Foragers here to mine gold.' },
+      oilpatch: { desc: 'A Lily Barge can build a pump here.' },
+    },
+    research: {
+      weapons: { name: 'Silver Edges' },
+      armor: { name: 'Woven Bark' },
+      lore: { name: 'Old Songs', desc: 'First the Hush spell, then half as much mana again for every Songstress.' },
     },
   },
 };
