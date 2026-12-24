@@ -26,6 +26,9 @@ export const CHOP_TIME = 3.2;
 export const KNOCK_TIME = 0.55;
 export const REPAIR_HP = 3;
 export const REPAIR_PRICE = 0.4;
+// Any town hall buys lumber and oil, in lots, at a poor price: when the mines
+// are empty it is the only gold left.
+export const TRADE = { lot: 200, gold: { wood: 80, oil: 100 } };
 export const DEPOSIT_TIME = 0.35;
 export const MAX_FOOD = 100;
 export const MAX_QUEUE = 5;

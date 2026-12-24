@@ -3,7 +3,7 @@
 // enemy lives across the water it takes up seafaring: oil, warships and
 // landings (the second half of this file).
 
-import { DIFFICULTY, MAX_FOOD, RESEARCH } from './config.js';
+import { DIFFICULTY, MAX_FOOD, RESEARCH, TRADE } from './config.js';
 import { length2, rectDist, rectRectDist } from './util.js';
 
 export class AIController {
@@ -80,7 +80,11 @@ export class AIController {
     const buildings = g.buildings.filter((b) => !b.dead && b.owner === owner);
     const halls = buildings.filter((b) => b.type === 'townhall' && !b.constructing);
     if (halls.length) this.home = g.centerTile(halls[0]);
-    const ctx = { units, workers, army, buildings, halls, mines: [] };
+    // A hall is an even number of tiles wide: its middle lies between them. Rounding
+    // that would favour whoever has the woods to the south-east.
+    const [main] = halls;
+    const middle = main ? { x: main.x + (main.size - 1) / 2, y: main.y + (main.size - 1) / 2 } : this.home;
+    const ctx = { units, workers, army, buildings, halls, middle, mines: [] };
     ctx.mines = this.activeMines(ctx);
     this.overseas = !this.canWalkToEnemy();
 
@@ -90,6 +94,7 @@ export class AIController {
     this.manageResearch(ctx);
     this.manageArmy(ctx);
     this.manageRepairs(ctx);
+    this.manageTrade(ctx);
     this.manageSea(ctx);
   }
 
@@ -108,6 +113,21 @@ export class AIController {
   }
 
   // ---- economy ----------------------------------------------------------
+
+  /** Sells what is left over. With no gold to be mined, that has to pay for everything. */
+  manageTrade(ctx) {
+    const g = this.game;
+    const p = g.players[this.owner];
+    const [hall] = ctx.halls;
+    const dry = !ctx.mines.length && !ctx.workers.some((u) => u.order?.type === 'harvest' && u.order.res === 'gold');
+    // The last worker is worth any price.
+    const alone = !ctx.workers.length && p.gold < g.defs(this.owner).units.peasant.cost.gold;
+    if (!hall || p.gold > 600 || (!dry && !alone && this.cfg.label === 'Easy')) return;
+    const keep = alone ? { wood: 0, oil: 0 } : dry ? { wood: 400, oil: this.overseas ? 400 : 0 } : { wood: 1500, oil: 1500 };
+    for (const res of ['oil', 'wood']) {
+      if (p[res] >= keep[res] + TRADE.lot) return void g.trade(hall, res);
+    }
+  }
 
   /** Once the fighting is over, a few workers mend what is left. */
   manageRepairs(ctx) {
@@ -152,7 +172,7 @@ export class AIController {
     // And the other way round when there is gold but nothing to build with.
     if (p.wood < 200 && p.gold > 1000 && gold > 3) {
       const miner = ctx.workers.find((u) => !u.hidden && !u.carry && u.order && u.order.type === 'harvest' && u.order.res === 'gold');
-      const tree = miner && g.findTreeNear(this.home.x, this.home.y, miner, null, null, 18);
+      const tree = miner && g.findTreeNear(ctx.middle.x, ctx.middle.y, miner, null, null, 18);
       if (tree) {
         g.commandHarvestWood([miner], tree.x, tree.y);
         gold--;
@@ -173,7 +193,7 @@ export class AIController {
         g.commandHarvestGold([u], mine);
         gold++;
       } else {
-        const tree = g.findTreeNear(this.home.x, this.home.y, u, null, null, 18);
+        const tree = g.findTreeNear(ctx.middle.x, ctx.middle.y, u, null, null, 18);
         if (tree) {
           g.commandHarvestWood([u], tree.x, tree.y);
           wood++;
@@ -346,7 +366,7 @@ export class AIController {
     const g = this.game;
     const p = g.players[this.owner];
     if ((cost.gold || 0) > p.gold && !this.pickMine(ctx)) return false;
-    return (cost.wood || 0) <= p.wood || (ctx.workers.length > 0 && !!g.findTreeNear(this.home.x, this.home.y, ctx.workers[0], null, null, 18));
+    return (cost.wood || 0) <= p.wood || (ctx.workers.length > 0 && !!g.findTreeNear(ctx.middle.x, ctx.middle.y, ctx.workers[0], null, null, 18));
   }
 
   nextBuilding(ctx) {
@@ -637,11 +657,12 @@ export class AIController {
     }
   }
 
-  // Waves grow, until there is no more gold to be had: then whoever is left goes.
+  // Waves grow. Without a mine, gold is slow to come and they stay smaller; when
+  // there is nobody left to earn any, whoever is left goes.
   waveSize(ctx) {
     const size = this.cfg.wave + this.wave * this.cfg.waveGrowth;
     const spent = this.game.players[this.owner].gold < 400 && !this.pickMine(ctx);
-    return spent ? Math.min(size, 3) : Math.min(size, 40);
+    return Math.min(size, !spent ? 40 : ctx.workers.length > 3 ? 14 : 3);
   }
 
   // ---- at sea -------------------------------------------------------------

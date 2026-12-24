@@ -19,6 +19,7 @@ import {
   SPELLS,
   START_RESOURCES,
   TILE,
+  TRADE,
   defsOf,
 } from './config.js';
 import { length2, mulberry32, rectDist, rectRectDist } from './util.js';
@@ -564,14 +565,15 @@ export class Game {
     return false;
   }
 
+  /** The best tree for `unit` near a point, which may lie between tiles. */
   findTreeNear(cx, cy, unit, bad = null, avoid = null, maxR = 14) {
     const ux = unit ? unit.tx : cx;
     const uy = unit ? unit.ty : cy;
     const region = unit ? this.map.region(ux, uy) : 0;
     let best = null;
     let bestScore = Infinity;
-    for (let y = cy - maxR; y <= cy + maxR; y++) {
-      for (let x = cx - maxR; x <= cx + maxR; x++) {
+    for (let y = Math.ceil(cy - maxR); y <= cy + maxR; y++) {
+      for (let x = Math.ceil(cx - maxR); x <= cx + maxR; x++) {
         if (!this.map.isTree(x, y)) continue;
         const i = y * this.map.w + x;
         if (bad && bad.includes(i)) continue;
@@ -1671,6 +1673,20 @@ export class Game {
   }
 
   /** Starts turning a town hall into a keep. */
+  refuseTrade(b, res) {
+    if (b.type !== 'townhall' || !b.complete) return ['Only a finished town hall trades.'];
+    return this.players[b.owner][res] < TRADE.lot ? [`Not enough ${res === 'wood' ? 'lumber' : 'oil'} to sell.`] : null;
+  }
+
+  trade(b, res) {
+    if (this.refused(b.owner, this.refuseTrade(b, res))) return false;
+    const p = this.players[b.owner];
+    p[res] -= TRADE.lot;
+    p.gold += TRADE.gold[res];
+    this.emit({ type: 'sound', name: 'gold', x: b.px, y: b.py, owner: b.owner });
+    return true;
+  }
+
   startKeep(b) {
     if (this.refused(b.owner, this.refuseKeep(b))) return false;
     const { cost, time } = b.def.keep;

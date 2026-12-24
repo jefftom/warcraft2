@@ -154,6 +154,28 @@ function drawGlyph(ctx, type, S, owner) {
       ctx.fillRect(-11, -5, 22, 10);
       ctx.restore();
       break;
+    case 'sell-wood':
+    case 'sell-oil':
+      if (type === 'sell-wood') {
+        line([6, 14, 26, 14], wood, 7);
+        line([10, 22, 30, 22], '#a9743c', 7);
+      } else {
+        ctx.fillStyle = '#2b2f38';
+        ctx.fillRect(9, 7, 18, 20);
+        line([9, 12, 27, 12], steel, 2);
+        line([9, 22, 27, 22], steel, 2);
+      }
+      for (const [x, y] of [[24, 39], [35, 39], [30, 33]]) {
+        ctx.fillStyle = '#8a5e14';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 2, 7, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = gold;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 7, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
     case 'repair':
       // A wrench over a cracked plank.
       line([8, 38, 40, 38], wood, 7);

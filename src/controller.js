@@ -1,7 +1,7 @@
 // Player input: camera, selection, control groups, the command card and
 // turning clicks into game commands.
 
-import { TILE, NEUTRAL, BUILD_MENU, BUILD_MENU_2, SPELLS } from './config.js';
+import { TILE, NEUTRAL, BUILD_MENU, BUILD_MENU_2, SPELLS, TRADE } from './config.js';
 import { refuseCommand } from './commands.js';
 import { SIGNAL } from './colors.js';
 import { TouchInput } from './touch.js';
@@ -998,6 +998,23 @@ export class Controller {
           if (this.order({ t: 'keep', id: b.id })) this.audio.play('ack');
         },
       });
+    }
+    if (b.type === 'townhall') {
+      const p = g.players[this.me];
+      for (const [res, name, hotkey, slot] of [['wood', 'Lumber', 'L', 3], ['oil', 'Oil', 'O', 4]]) {
+        if (res === 'oil' && !p.oil) continue;
+        cmds.push({
+          id: `sell-${res}`,
+          hotkey,
+          label: `Sell ${name}`,
+          icon: glyph(`sell-${res}`),
+          desc: `Trade ${TRADE.lot} ${name.toLowerCase()} for ${TRADE.gold[res]} gold.${res === 'wood' ? ' A poor price, but it is all there is when the mines are empty.' : ''}`,
+          enabled: p[res] >= TRADE.lot,
+          reason: `You need ${TRADE.lot} ${name.toLowerCase()} for that.`,
+          action: () => this.order({ t: 'trade', id: b.id, res }),
+          slot,
+        });
+      }
     }
     if (b.def.trains) {
       cmds.push({ id: 'rally', hotkey: 'Y', label: 'Set Rally Point', icon: glyph('rally'), enabled: true, action: target('rally'), desc: 'New units will head here. You can also right-click.', slot: 6 });

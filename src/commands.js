@@ -3,7 +3,7 @@
 // travel to every player and run on the same tick everywhere. They may come
 // from another computer, so nothing in them is trusted.
 
-import { SPELLS } from './config.js';
+import { SPELLS, TRADE } from './config.js';
 
 const MAX_UNITS = 200;
 
@@ -109,6 +109,11 @@ const HANDLERS = {
     const b = ownBuilding(game, owner, c.id);
     return !!b && game.startKeep(b);
   },
+  // Sells a lot of lumber or oil.
+  trade(game, owner, c) {
+    const b = ownBuilding(game, owner, c.id);
+    return !!b && Object.hasOwn(TRADE.gold, String(c.res)) && game.trade(b, c.res);
+  },
   return(game, owner, c) {
     game.commandReturn(ownUnits(game, owner, c.ids).filter((u) => u.isWorker || u.isTanker));
     return true;
@@ -160,9 +165,10 @@ export function refuseCommand(game, owner, cmd) {
     const u = game.get(cmd.ids[0]);
     return u ? game.refuseSpell(u, cmd.spell) : null;
   }
-  const b = ['train', 'research', 'keep'].includes(cmd.t) ? game.get(cmd.id) : null;
+  const b = ['train', 'research', 'keep', 'trade'].includes(cmd.t) ? game.get(cmd.id) : null;
   if (!b) return null;
   if (cmd.t === 'keep') return game.refuseKeep(b);
+  if (cmd.t === 'trade') return game.refuseTrade(b, cmd.res);
   return cmd.t === 'train' ? game.refuseTrain(b, cmd.type) : game.refuseResearch(b, cmd.type);
 }
 

@@ -1,7 +1,7 @@
 // Mending, patrols and orders that wait for their turn.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, PLAYER, ENEMY, REPAIR_PRICE, UNITS } from '../src/config.js';
+import { BUILDINGS, PLAYER, ENEMY, REPAIR_PRICE, TRADE, UNITS } from '../src/config.js';
 import { checksum, loadGame, saveGame } from '../src/save.js';
 import { field, run, runUntil } from './helpers.js';
 
@@ -167,4 +167,23 @@ test('plans, patrols and hammers survive saving', () => {
   run(g, 40);
   run(copy, 40);
   assert.equal(checksum(copy), checksum(g));
+});
+
+test('a town hall buys lumber and oil, in lots', () => {
+  const { g, x, y } = field();
+  const hall = g.addBuilding('townhall', PLAYER, x, y);
+  const p = g.players[PLAYER];
+  Object.assign(p, { gold: 0, wood: TRADE.lot + 50, oil: TRADE.lot });
+  const sell = (res, id = hall.id, who = PLAYER) => g.issue(who, { t: 'trade', id, res });
+  assert.equal(sell('wood'), true);
+  assert.equal(sell('wood'), false, 'not enough for another lot');
+  assert.deepEqual([p.gold, p.wood], [TRADE.gold.wood, 50]);
+  assert.equal(sell('oil'), true);
+  assert.deepEqual([p.gold, p.oil], [TRADE.gold.wood + TRADE.gold.oil, 0]);
+  Object.assign(p, { wood: 1000 });
+  for (const res of ['gold', 'food', 'constructor', undefined, 5]) assert.equal(sell(res), false, String(res));
+  assert.equal(sell('wood', hall.id, ENEMY), false, 'not with other people\'s goods');
+  assert.equal(sell('wood', g.addBuilding('farm', PLAYER, x + 6, y).id), false);
+  hall.constructing = true;
+  assert.equal(sell('wood'), false);
 });

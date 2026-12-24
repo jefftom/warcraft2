@@ -127,7 +127,8 @@ Spells cost mana, which comes back slowly.
 - **Buildings:** town hall, farm, barracks, lumber mill, blacksmith, tower,
   shipyard, foundry, a loft for flyers and a hall for spellcasters, with a tech
   tree and two levels each of weapon, armor and magic research. Workers repair
-  buildings, ships and siege engines for less than half the price of new ones.
+  buildings, ships and siege engines for less than half the price of new ones, and a
+  town hall buys spare lumber and oil.
 - **Maps:** a new map every game, on a mainland or on islands, in three sizes, for
   two to four players. Everyone starts on equal terms, with a little or with riches.
 - **Computer opponents** (Easy, Normal, Hard) gather, build, expand, defend, and

@@ -41,6 +41,13 @@ test('a computer player mends its town, but the easy one does not', () => {
   }
 });
 
+test('a computer player with nothing but lumber sells it for a new worker', () => {
+  const g = new Game({ seed: 5, players: ['human', 'orc'].map((faction) => ({ faction, controller: 'ai', difficulty: 'easy' })) });
+  for (const u of g.units.filter((u) => u.owner === PLAYER)) g.kill(u);
+  Object.assign(g.players[PLAYER], { gold: 0, wood: 600 });
+  assert.ok(runUntil(g, () => g.units.some((u) => u.owner === PLAYER && u.isWorker), 40));
+});
+
 test('a computer player settles at the next mine before its own runs dry, and shares out the miners', () => {
   const g = new Game({ seed: 5, players: ['human', 'orc'].map((faction) => ({ faction, controller: 'ai', difficulty: 'hard' })) });
   const hall = g.buildings.find((b) => b.owner === PLAYER && b.type === 'townhall');
