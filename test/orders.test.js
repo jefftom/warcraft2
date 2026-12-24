@@ -187,3 +187,29 @@ test('a town hall buys lumber and oil, in lots', () => {
   hall.constructing = true;
   assert.equal(sell('wood'), false);
 });
+
+test('mending costs the same however often the order is given', () => {
+  const { g, x, y } = field();
+  rich(g);
+  const b = g.addBuilding('barracks', PLAYER, x, y);
+  b.hp = b.maxHp / 2;
+  const u = g.addUnit('peasant', PLAYER, x - 1, y);
+  let { hp } = b;
+  while (b.hp < b.maxHp && g.time < 200) {
+    if (!u.order || b.hp !== hp) smart(g, [u], x, y, b);
+    hp = b.hp;
+    run(g, 1 / 60);
+  }
+  const price = (BUILDINGS.barracks.cost.gold * REPAIR_PRICE) / 2;
+  assert.ok(b.hp === b.maxHp && Math.abs(5000 - g.players[PLAYER].gold - price) <= 2, `${5000 - g.players[PLAYER].gold} gold`);
+});
+
+test('a patrol that waits for its turn goes to and fro from where it begins', () => {
+  const { g, x, y } = field();
+  const u = g.addUnit('footman', PLAYER, x, y);
+  g.issue(PLAYER, { t: 'move', ids: [u.id], x: x + 5, y });
+  g.issue(PLAYER, { t: 'patrol', ids: [u.id], x: x + 5, y: y + 5, queue: true });
+  assert.ok(runUntil(g, () => u.ty === y + 5, 30));
+  assert.ok(runUntil(g, () => u.ty === y, 30));
+  assert.equal(u.tx, x + 5);
+});

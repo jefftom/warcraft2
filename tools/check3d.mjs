@@ -84,8 +84,16 @@ try {
           });
       });
 
-    // 1. Click a peasant where it is drawn.
+    // The bedroom opens with a flight of the camera: wait until it has landed.
     let us = await unitScreen();
+    for (let i = 0, still = false; i < 40 && !still; i++) {
+      await page.waitForTimeout(300 * pace);
+      const now = await unitScreen();
+      still = now.every((u, k) => Math.abs(u.x - us[k].x) + Math.abs(u.y - us[k].y) < 1);
+      us = now;
+    }
+
+    // 1. Click a peasant where it is drawn.
     await page.mouse.click(stage.x + us[0].x, stage.y + us[0].y);
     await page.waitForTimeout(200 * pace);
     let sel = await page.evaluate(() => window.__ironvale.session.controller.selection);

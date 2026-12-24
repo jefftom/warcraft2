@@ -332,6 +332,7 @@ export class Unit {
 
   // Back and forth between two places, until told otherwise.
   updatePatrol(game, dt, o) {
+    if (o.backX === undefined) Object.assign(o, { backX: this.tx, backY: this.ty });
     if (this.spotEnemy(game, dt, o)) return;
     const rect = { x: o.x, y: o.y, w: 1, h: 1 };
     const r = this.navigate(game, dt, rect, 0);
@@ -669,6 +670,15 @@ export class Unit {
 
   updateUnload(game, dt, o) {
     if (!this.cargo.length) return this.finishOrder();
+    if (o.look) {
+      o.look = false;
+      const berth = game.berth(this, o.x, o.y);
+      if (!berth) {
+        game.message(this.owner, 'No ship can land there.');
+        return this.finishOrder();
+      }
+      o.sail = berth.sail;
+    }
     if (o.sail) {
       const r = this.navigate(game, dt, { x: o.sail.x, y: o.sail.y, w: 1, h: 1 }, 0);
       if (r === NAV.UNREACHABLE) return this.finishOrder();
@@ -751,7 +761,7 @@ export class Unit {
     o.wait -= dt;
     if (o.wait > 0) return;
     o.wait += KNOCK_TIME;
-    if (!game.repair(this, t, o)) this.finishOrder();
+    if (!game.repair(this, t)) this.finishOrder();
   }
 
   failBuild(game, o, message) {

@@ -43,7 +43,8 @@ input, views or the controller; screenshots after visual changes.
   `Math.random`, no clock, no locale, and no `Math.hypot`, `sin`, `cos` or `pow`,
   whose last digits differ between browsers: use `length2` and `sq` from `util.js`.
 - Players' orders reach the simulation only through `game.issue(player, command)`
-  (`src/commands.js`), which checks them: they may come from another computer.
+  (`src/commands.js`), which checks them: they may come from another computer. An
+  order keeps only the fields listed in `FIELDS` there, so a new one has to be added.
 - Units, buildings and players are saved and sent to other computers as JSON, whole
   (`src/save.js`). Keep only plain data on them, and refer to other units by id,
   never by reference. The AI and the triggers list what they save in their own

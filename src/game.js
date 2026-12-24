@@ -31,7 +31,7 @@ import { Building } from './building.js';
 import { Fog } from './fog.js';
 import { AIController } from './ai.js';
 import { buildScenario } from './scenario.js';
-import { runCommand } from './commands.js';
+import { cleanCommand, LEFT, runCommand } from './commands.js';
 
 export class Player {
   /** @param opts name, faction, team, controller ('human', 'ai' or 'idle'), gold, wood */
@@ -202,8 +202,10 @@ export class Game {
    * here as plain data, so it can also be sent over the network.
    */
   issue(owner, cmd) {
-    this.recorder?.add(this, owner, cmd);
-    return runCommand(this, owner, cmd);
+    const clean = cleanCommand(cmd);
+    if (!clean) return false;
+    this.recorder?.add(this, owner, clean);
+    return runCommand(this, owner, clean);
   }
 
   /**
@@ -212,7 +214,7 @@ export class Game {
    */
   leave(owner) {
     if (this.players[owner].defeated) return false;
-    this.recorder?.add(this, owner, { t: 'left' });
+    this.recorder?.add(this, owner, LEFT);
     if (this.elimination) this.addAI(owner, 'normal');
     else this.defeat(owner);
     return true;
@@ -898,6 +900,8 @@ export class Game {
       e.cargo = [];
       this.needsCleanup = true;
       if (e.hidden) {
+        const ship = this.get(e.inside);
+        if (ship?.cargo?.includes(e.id)) ship.cargo = ship.cargo.filter((id) => id !== e.id);
         if (e.owner >= 0) this.players[e.owner].stats.unitsLost++;
         if (killerOwner !== null && killerOwner >= 0) this.players[killerOwner].stats.kills++;
         return;
@@ -1015,7 +1019,7 @@ export class Game {
     }
     for (const u of this.units) {
       if (!inside(u) || !this.isAlly(hero.owner, u.owner)) continue;
-      u.buff = { kind: ability.id, t: ability.time };
+      if (!u.isDuck) u.buff = { kind: ability.id, t: ability.time };
       if (ability.heal) u.hp = Math.min(u.maxHp, u.hp + ability.heal);
     }
     return true;
@@ -1067,7 +1071,7 @@ export class Game {
     for (const e of [...this.units]) {
       if (!inside(e) || !this.isHostile(u, e)) continue;
       if (s.damage) this.applyHit(e, { damage: s.damage, pierce: 0 }, u.id, u.owner);
-      if (s.buff && !e.dead) e.buff = { kind: s.buff, t: s.time };
+      if (s.buff && !e.dead && !e.isDuck) e.buff = { kind: s.buff, t: s.time };
     }
     if (!s.damage) return;
     for (const b of [...this.buildings]) {
@@ -1085,7 +1089,7 @@ export class Game {
       const s = SPELLS[id];
       if ((!s.auto && !clever) || this.refuseSpell(u, id)) continue;
       const at = this.pickSpellTarget(u, s);
-      if (!at) continue;
+      if (!at || (u.peaceful && s.target !== 'friend')) continue;
       this.castSpell(u, id, at.x, at.y, at.target);
       return true;
     }
@@ -1113,7 +1117,10 @@ export class Game {
     }
     // Where the most enemies stand together, or right in front of the first one.
     const foes = this.units.filter((e) => near(e, s.range) && this.isHostile(u, e) && !(s.buff && e.buff));
-    if (s.summon) return foes.length ? { x: foes[0].tx, y: foes[0].ty, target: null } : null;
+    if (s.summon) {
+      const foe = foes.find((e) => e.moves === 'land'); // they have nothing but their hands
+      return foe ? { x: foe.tx, y: foe.ty, target: null } : null;
+    }
     let best = null;
     let most = 2;
     for (const e of foes) {
@@ -1372,7 +1379,7 @@ export class Game {
   commandPatrol(units, x, y) {
     for (const moves of new Set(units.map((u) => u.moves))) {
       const list = units.filter((u) => u.moves === moves);
-      this.sendTo(list, x, y, (u, tx, ty) => ({ type: 'patrol', x: tx, y: ty, backX: u.tx, backY: u.ty }));
+      this.sendTo(list, x, y, (u, tx, ty) => ({ type: 'patrol', x: tx, y: ty, ...(this.queueing && u.order ? {} : { backX: u.tx, backY: u.ty }) }));
     }
   }
 
@@ -1510,16 +1517,23 @@ export class Game {
   commandUnload(ships, x, y, only = 0) {
     for (const ship of ships) {
       if (!ship.cargo.length) continue;
-      const close = this.hasShore(ship.tx, ship.ty, this.map.isWalkable(x, y) ? this.map.region(x, y) : 0) && rectDist(x, y, ship.rect()) <= 2;
-      const foot = this.map.isSea(x, y) ? null : this.footing(x, y);
-      const ground = foot && this.onFoot(foot.x, foot.y);
-      const sail = close ? null : this.findLanding(ship, x, y, 0, 24, ground) || this.findLanding(ship, x, y);
-      if (!close && !sail) {
+      const berth = this.berth(ship, x, y);
+      if (!berth) {
         this.message(ship.owner, 'No ship can land there.');
         continue;
       }
-      ship.setOrder(this, { type: 'unload', x, y, sail, only });
+      // A ship that has something else to do first will look again from where it is by then.
+      ship.setOrder(this, { type: 'unload', x, y, only, sail: this.queueing && ship.order ? null : berth.sail, look: this.queueing && !!ship.order });
     }
+  }
+
+  /** Where `ship` lands its passengers near a spot: { sail }, a tile or null for right here. Null if nowhere. */
+  berth(ship, x, y) {
+    if (this.hasShore(ship.tx, ship.ty, this.map.isWalkable(x, y) ? this.map.region(x, y) : 0) && rectDist(x, y, ship.rect()) <= 2) return { sail: null };
+    const foot = this.map.isSea(x, y) ? null : this.footing(x, y);
+    const ground = foot && this.onFoot(foot.x, foot.y);
+    const sail = this.findLanding(ship, x, y, 0, 24, ground) || this.findLanding(ship, x, y);
+    return sail && { sail };
   }
 
   commandCast(hero, x, y) {
@@ -1534,10 +1548,10 @@ export class Game {
     for (const u of workers) if (u !== target) u.setOrder(this, { type: 'repair', target: target.id, phase: 'walking' });
   }
 
-  /** One knock with the hammer. Order `o` keeps the pennies. False if the owner can't pay. */
-  repair(worker, t, o) {
+  /** One knock with the hammer. The worker remembers the pennies. False if the owner can't pay. */
+  repair(worker, t) {
     const hp = Math.min(REPAIR_HP, t.maxHp - t.hp);
-    const owed = o.owed || (o.owed = { gold: 0, wood: 0, oil: 0 });
+    const owed = worker.owed || (worker.owed = { gold: 0, wood: 0, oil: 0 });
     const bill = {};
     for (const k of ['gold', 'wood', 'oil']) {
       owed[k] += ((t.def.cost[k] || 0) * REPAIR_PRICE * hp) / t.maxHp;

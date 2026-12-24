@@ -329,3 +329,28 @@ test('people see boats under water only where the rules let them', () => {
   run(g, 1);
   assert.equal(isEntityVisible(g, boat), true);
 });
+
+test('a ferry with more than one thing to do lands its passengers where it was told', () => {
+  const g = strait([at('transport', 0, 16, 20), ...squad(3, 11, 20), EAST]);
+  const [ship] = of(g, 'transport');
+  const men = of(g, 'footman');
+  const order = (o) => g.issue(0, { ids: [ship.id], ...o });
+  g.issue(0, { t: 'board', ids: men.map((u) => u.id), target: ship.id });
+  assert.ok(runUntil(g, () => ship.cargo.length === 3, 30));
+  order({ t: 'move', x: 31, y: 20 });
+  order({ t: 'unload', x: 14, y: 20, queue: true }); // back home, where it still is
+  assert.ok(runUntil(g, () => ship.tx > 28, 30));
+  assert.ok(runUntil(g, () => !ship.cargo.length, 30));
+  assert.ok(men.every((u) => !u.hidden && u.tx < 16), men.map((u) => u.tx).join());
+});
+
+test('raised bones that fall apart on board leave room for others', () => {
+  const g = strait([at('transport', 0, 16, 20), ...squad(6, 10, 20, 'bones'), at('footman', 0, 14, 24), at('farm', 0, 2, 2), EAST]);
+  const [ship] = of(g, 'transport');
+  g.issue(0, { t: 'board', ids: of(g, 'bones').map((u) => u.id), target: ship.id });
+  assert.ok(runUntil(g, () => ship.cargo.length === 6, 20));
+  assert.ok(runUntil(g, () => !of(g, 'bones').length, 60));
+  assert.deepEqual(ship.cargo, []);
+  assert.ok(g.issue(0, { t: 'board', ids: [of(g, 'footman')[0].id], target: ship.id }));
+  assert.ok(runUntil(g, () => ship.cargo.length === 1, 20));
+});

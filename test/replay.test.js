@@ -30,7 +30,7 @@ function played(seconds = 150) {
 
 test('a replay plays out exactly like the game', () => {
   const { g, data } = played();
-  assert.ok(data.log.length === 4 && data.sums.length >= 8);
+  assert.ok(data.log.length === 3 && data.sums.length >= 8);
   const r = new Replay(data);
   while (r.step());
   assert.equal(r.game.tick, g.tick);
@@ -117,4 +117,41 @@ test('files that are no good are turned down', () => {
   const r = new Replay(wrong);
   while (r.step());
   assert.equal(r.drifted, true);
+});
+
+test('nothing that a player sends can spoil the replay of the others', () => {
+  for (const evil of [null, 7, 'left', { t: 'left' }, [['left']], { t: 'stop', ids: 'x'.repeat(9999) }, { t: 'trade', id: 1, res: { toString: 1 } }]) {
+    const g = new Game({ seed: 5, ai: false, players: [{ name: 'A' }, { name: 'B', faction: 'orc', controller: 'human' }] });
+    const rec = new Recorder(g);
+    run(g, 2);
+    assert.equal(g.issue(1, evil), false);
+    run(g, 32);
+    const data = copy(rec.finish(g));
+    assert.equal(data.log.length, 0);
+    const r = new Replay(data);
+    while (r.step());
+    assert.equal(checksum(r.game), checksum(g));
+    assert.equal(r.game.players[1].controller, 'human');
+  }
+  // What an order doesn't need is left out.
+  const g = new Game({ seed: 5, ai: false });
+  const rec = new Recorder(g);
+  g.issue(0, { t: 'stop', ids: [1], junk: 'x'.repeat(9999), constructor: 1 });
+  assert.deepEqual(rec.log, [[0, 0, { t: 'stop', ids: [1] }]]);
+});
+
+test('a replay shows who left, and who gave up in the last moment', () => {
+  const g = new Game({ seed: 5, ai: false, players: [{ name: 'A' }, { name: 'B', faction: 'orc', controller: 'human' }, { name: 'C', controller: 'human' }] });
+  const rec = new Recorder(g);
+  run(g, 5);
+  g.leave(2);
+  run(g, 30);
+  g.issue(0, { t: 'surrender' });
+  const r = new Replay(copy(rec.finish(g)));
+  while (r.step());
+  assert.equal(r.drifted, false);
+  assert.deepEqual(r.game.players.map((p) => [p.controller, p.defeated]), g.players.map((p) => [p.controller, p.defeated]));
+  assert.equal(g.players[2].controller, 'ai');
+  assert.equal(r.game.players[0].defeated, true);
+  assert.equal(checksum(r.game), checksum(g));
 });

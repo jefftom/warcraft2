@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
 import { PLAYER, ENEMY } from '../src/config.js';
+import { skirmish } from '../src/skirmish.js';
 import { run, runUntil, checkOccupancy } from './helpers.js';
 
 test('the AI builds an economy and an army', () => {
@@ -63,4 +64,27 @@ test('a computer player settles at the next mine before its own runs dry, and sh
   const n = g.centerTile(halls()[1]);
   const second = g.nearestMine(n.x, n.y);
   assert.ok(runUntil(g, () => at(second) >= 3, 90), 'miners at the second mine');
+});
+
+test('a computer player does not try to build in a clearing that nobody can walk to', () => {
+  // Island maps on which the nearest free site is shut in by woods.
+  for (const seed of [14, 23]) {
+    const g = new Game({ ...skirmish({ faction: 'human', opponents: 1, map: 'islands', mapSize: 'medium', stock: 'low', difficulty: 'normal' }), seed });
+    let failed = 0;
+    const { message } = g;
+    g.message = function (owner, text, ...more) {
+      if (text === 'The building site cannot be reached.') failed++;
+      return message.call(this, owner, text, ...more);
+    };
+    run(g, 420);
+    assert.ok(failed <= 3, `${failed} failed on map ${seed}`);
+  }
+});
+
+test('a computer player leaves the mine of an ally alone', () => {
+  const g = new Game({ seed: 9, players: [{ team: 0 }, { faction: 'orc', controller: 'ai', team: 0 }, { faction: 'orc', controller: 'ai', team: 1 }] });
+  const ai = g.ai.find((a) => a.owner === 1);
+  const home = (owner) => g.buildings.find((b) => b.owner === owner && b.type === 'townhall');
+  const near = (owner) => g.nearestMine(home(owner).x, home(owner).y, 14, { moves: 'land', tx: home(owner).x, ty: home(owner).y });
+  assert.ok(ai.isTaken(near(0)) && ai.isTaken(near(2)) && !ai.isTaken(near(1)));
 });

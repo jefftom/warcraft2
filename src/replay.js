@@ -2,6 +2,7 @@
 // orders, so a replay is no more than the game as it began and a list of who
 // ordered what, and when. Watching one plays the game again.
 
+import { LEFT } from './commands.js';
 import { STEP } from './config.js';
 import { checksum, loadGame, saveGame } from './save.js';
 import { PROTOCOL } from './protocol.js';
@@ -21,9 +22,9 @@ export class Recorder {
     game.recorder = this;
   }
 
-  /** Called by the game for every order, before it is carried out. */
+  /** Called by the game for every order, before it is carried out, and with LEFT. */
   add(game, owner, cmd) {
-    this.log.push([game.tick, owner, JSON.parse(JSON.stringify(cmd))]);
+    this.log.push([game.tick, owner, cmd]);
   }
 
   /** Called by the game at the end of every tick. */
@@ -59,7 +60,7 @@ export function checkReplay(raw) {
     start &&
     count(start.tick, ticks) &&
     Array.isArray(log) &&
-    log.every((e, i) => Array.isArray(e) && count(e[0], ticks) && (!i || e[0] >= log[i - 1][0]) && count(e[1], start.players.length - 1) && e[2] && typeof e[2] === 'object') &&
+    log.every((e, i) => Array.isArray(e) && count(e[0], ticks) && (!i || e[0] >= log[i - 1][0]) && count(e[1], start.players.length - 1) && (e[2] === LEFT || (e[2] && typeof e[2] === 'object'))) &&
     Array.isArray(sums);
   if (!sound) throw new Error('This replay is damaged.');
   return raw;
@@ -87,29 +88,37 @@ export class Replay {
     this.game.allFogs = true; // so that one can watch over anybody's shoulder
     for (const p of this.game.players) if (p.controller !== 'human') this.game.fogs[p.id].update(this.game, p.id);
     this.next = mark.next;
+    if (this.done) this.give();
   }
 
   get done() {
     return this.game.tick >= this.ticks;
   }
 
-  /** Runs one tick; false at the end. */
-  step() {
-    if (this.done) return false;
+  /** Hands out the orders of this tick. */
+  give() {
     const { game, log } = this;
     for (; this.next < log.length && log[this.next][0] <= game.tick; this.next++) {
       const [, owner, cmd] = log[this.next];
       try {
-        if (cmd.t === 'left') game.leave(owner);
+        if (cmd === LEFT) game.leave(owner);
         else game.issue(owner, cmd);
       } catch (err) {
         console.error('skipped an order', err); // as it was when it was given
       }
     }
+  }
+
+  /** Runs one tick; false at the end. */
+  step() {
+    if (this.done) return false;
+    const { game } = this;
+    this.give();
     game.update(STEP);
     const { tick } = game;
     if (this.sums.has(tick) && this.sums.get(tick) !== checksum(game)) this.drifted = true;
     if ((tick - this.first) % MARK_EVERY === 0 && tick > this.marks.at(-1).tick) this.marks.push({ tick, next: this.next, data: JSON.stringify(saveGame(game)) });
+    if (this.done) this.give(); // somebody may have given up at the very end
     return true;
   }
 

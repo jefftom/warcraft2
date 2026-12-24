@@ -20,7 +20,7 @@ export class AIController {
     this.nextAttackTime = this.cfg.firstWave;
     this.saving = false;
     this.overseas = false; // nobody to fight can be reached on foot
-    this.noShore = false; // there is nowhere to put a shipyard
+    this.noRoom = {}; // building type -> no use looking for a site before this time
     this.needShips = false;
     this.landing = null; // { phase: 'board' | 'sail', ids, ships, since }
     this.nextRaid = 0;
@@ -37,6 +37,20 @@ export class AIController {
     return { moves: 'land', tx: this.home.x, ty: this.home.y };
   }
 
+  /** Whether one can walk from home to a tile next to `rect` as things stand: woods count as walls. */
+  onFoot(ctx, rect) {
+    const g = this.game;
+    if (ctx.ground === undefined) {
+      const from = g.footing(this.home.x, this.home.y);
+      ctx.ground = from && g.onFoot(from.x, from.y);
+    }
+    if (!ctx.ground) return true;
+    for (let y = rect.y - 1; y <= rect.y + rect.h; y++) {
+      for (let x = rect.x - 1; x <= rect.x + rect.w; x++) if (g.map.inBounds(x, y) && ctx.ground[y * g.map.w + x]) return true;
+    }
+    return false;
+  }
+
   // The nearest spot on the home island.
   dryLand(p) {
     const { map } = this.game;
@@ -51,8 +65,8 @@ export class AIController {
 
   /** Everything a saved game needs to rebuild this controller. */
   save() {
-    const { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat, home, rally, overseas, noShore, needShips, landing, nextRaid } = this;
-    return { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat: !!underThreat, home, rally, overseas, noShore, needShips, landing, nextRaid, waveIds: [...this.waveIds] };
+    const { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat, home, rally, overseas, noRoom, needShips, landing, nextRaid } = this;
+    return { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat: !!underThreat, home, rally, overseas, noRoom: { ...noRoom }, needShips, landing, nextRaid, waveIds: [...this.waveIds] };
   }
 
   static load(game, data) {
@@ -255,7 +269,7 @@ export class AIController {
     let bestD = Infinity;
     if (!ctx.halls.length) return null;
     for (const b of g.buildings) {
-      if (b.dead || b.type !== 'goldmine' || b.gold <= 0 || !g.canReach(this.walker, b.rect()) || this.isGuarded(b)) continue;
+      if (b.dead || b.type !== 'goldmine' || b.gold <= 0 || !this.onFoot(ctx, b.rect()) || this.isTaken(b)) continue;
       const d = rectDist(this.home.x, this.home.y, b.rect());
       if (d < bestD) {
         bestD = d;
@@ -265,9 +279,11 @@ export class AIController {
     return best;
   }
 
-  /** Whether an enemy has settled there. */
-  isGuarded(place) {
-    return this.game.buildings.some((b) => !b.dead && this.game.isHostile(this, b) && rectRectDist(b.rect(), place.rect()) < 10);
+  /** Whether an enemy has settled there, or a friend lives off it. */
+  isTaken(place) {
+    const g = this.game;
+    const settler = (b) => g.isHostile(this, b) || (b.type === 'townhall' && b.owner !== this.owner);
+    return g.buildings.some((b) => !b.dead && settler(b) && rectRectDist(b.rect(), place.rect()) < 10);
   }
 
   manageProduction(ctx) {
@@ -343,8 +359,12 @@ export class AIController {
       this.saving = want.priority && this.canGather(ctx, def.cost);
       return;
     }
-    const spot = want.type === 'shipyard' ? this.findShoreSpot() : want.mine ? this.findHallSpot(want.mine) : this.findBuildSpot(want.type, want.near || this.home);
-    if (!spot) return;
+    const spot = want.type === 'shipyard' ? this.findShoreSpot(ctx) : want.mine ? this.findHallSpot(ctx, want.mine) : this.findBuildSpot(ctx, want.type, want.near || this.home);
+    if (!spot) {
+      // Something else can be built in the meantime, and the woods get thinner.
+      this.noRoom[want.type] = g.time + 60;
+      return;
+    }
     const builder = this.pickBuilder(ctx, spot);
     if (!builder) return;
     g.commandBuild(builder, want.type, spot.x, spot.y);
@@ -376,42 +396,43 @@ export class AIController {
     const p = g.players[this.owner];
     const t = g.time;
     const n = (type) => this.count(ctx, type) + this.pendingBuilds(ctx, type);
+    const room = (type) => !(this.noRoom[type] > t);
     const farmsInProgress = ctx.buildings.filter((b) => b.type === 'farm' && b.constructing).length + this.pendingBuilds(ctx, 'farm');
     const barracksCount = n('barracks');
 
-    if (p.foodCap < MAX_FOOD && p.foodCap - p.food <= 2 + barracksCount && farmsInProgress === 0) {
+    if (p.foodCap < MAX_FOOD && p.foodCap - p.food <= 2 + barracksCount && farmsInProgress === 0 && room('farm')) {
       return { type: 'farm', priority: true };
     }
-    if (barracksCount === 0 && ctx.workers.length >= 5) return { type: 'barracks', priority: true };
-    if (n('lumbermill') === 0 && this.count(ctx, 'barracks') > 0) return { type: 'lumbermill', priority: true };
-    if (this.overseas && !this.noShore && n('shipyard') === 0 && g.requirementsMet(this.owner, ['lumbermill'])) {
+    if (barracksCount === 0 && ctx.workers.length >= 5 && room('barracks')) return { type: 'barracks', priority: true };
+    if (n('lumbermill') === 0 && this.count(ctx, 'barracks') > 0 && room('lumbermill')) return { type: 'lumbermill', priority: true };
+    if (this.overseas && room('shipyard') && n('shipyard') === 0 && g.requirementsMet(this.owner, ['lumbermill'])) {
       return { type: 'shipyard', priority: true };
     }
-    if (n('blacksmith') === 0 && g.requirementsMet(this.owner, ['barracks']) && ctx.army.length >= 4) {
+    if (n('blacksmith') === 0 && room('blacksmith') && g.requirementsMet(this.owner, ['barracks']) && ctx.army.length >= 4) {
       return { type: 'blacksmith', priority: false };
     }
     const towers = this.cfg.label === 'Hard' ? 2 : this.cfg.label === 'Normal' ? 1 : 0;
-    if (n('tower') < towers && t > 200 && g.requirementsMet(this.owner, ['lumbermill'])) {
+    if (n('tower') < towers && room('tower') && t > 200 && g.requirementsMet(this.owner, ['lumbermill'])) {
       return { type: 'tower', priority: false, near: this.rally };
     }
-    if (barracksCount < (ctx.mines.length > 1 ? 3 : 2) && this.cfg.label !== 'Easy' && t > 280 && p.gold > 350) {
+    if (barracksCount < (ctx.mines.length > 1 ? 3 : 2) && room('barracks') && this.cfg.label !== 'Easy' && t > 280 && p.gold > 350) {
       return { type: 'barracks', priority: false };
     }
-    if (n('sanctum') === 0 && ctx.army.length >= 6 && g.requirementsMet(this.owner, ['keep'])) return { type: 'sanctum', priority: true };
+    if (n('sanctum') === 0 && room('sanctum') && ctx.army.length >= 6 && g.requirementsMet(this.owner, ['keep'])) return { type: 'sanctum', priority: true };
     if (this.cfg.label !== 'Easy' && t > 420 && g.requirementsMet(this.owner, ['blacksmith'])) {
       // Oil is good for nothing but ships, and the better ones need a foundry.
-      if (n('foundry') === 0 && this.overseas && p.oil >= 500) return { type: 'foundry', priority: true };
+      if (n('foundry') === 0 && room('foundry') && this.overseas && p.oil >= 500) return { type: 'foundry', priority: true };
     }
     if (this.cfg.label !== 'Easy' && t > 420 && ctx.army.length >= 6 && g.requirementsMet(this.owner, ['blacksmith'])) {
-      if (n('foundry') === 0 && p.gold > 350) return { type: 'foundry', priority: false };
-      if (n('roost') === 0 && t > 600 && p.gold > 450 && g.requirementsMet(this.owner, ['foundry'])) return { type: 'roost', priority: false };
+      if (n('foundry') === 0 && room('foundry') && p.gold > 350) return { type: 'foundry', priority: false };
+      if (n('roost') === 0 && room('roost') && t > 600 && p.gold > 450 && g.requirementsMet(this.owner, ['foundry'])) return { type: 'roost', priority: false };
     }
     // Another mine, before the gold runs out; the ambitious don't wait for that.
     const left = ctx.mines.reduce((sum, m) => sum + m.gold, 0);
     const halls = n('townhall');
     const settling = halls - ctx.halls.length;
     const eager = t > this.cfg.expand && ctx.mines.length < 2 && ctx.army.length >= 6;
-    if ((left < 3500 || eager) && !settling && halls < 6 && t > 300) {
+    if ((left < 3500 || eager) && room('townhall') && !settling && halls < 6 && t > 300) {
       const next = this.findExpansionMine(ctx);
       if (next) return { type: 'townhall', priority: true, mine: next };
     }
@@ -423,8 +444,8 @@ export class AIController {
     let best = null;
     let bestD = Infinity;
     for (const b of g.buildings) {
-      if (b.dead || b.type !== 'goldmine' || b.gold < 3000 || !g.canReach(this.walker, b.rect())) continue;
-      if (ctx.halls.some((h) => rectRectDist(h.rect(), b.rect()) < 10) || this.isGuarded(b)) continue;
+      if (b.dead || b.type !== 'goldmine' || b.gold < 3000 || !this.onFoot(ctx, b.rect())) continue;
+      if (ctx.halls.some((h) => rectRectDist(h.rect(), b.rect()) < 10) || this.isTaken(b)) continue;
       const d = rectDist(this.home.x, this.home.y, b.rect());
       if (d < bestD) {
         bestD = d;
@@ -435,7 +456,7 @@ export class AIController {
   }
 
   /** Where a town hall has the shortest way to `mine`, on foot: there may be woods in between. */
-  findHallSpot(mine) {
+  findHallSpot(ctx, mine) {
     const g = this.game;
     const { w } = g.map;
     const { size } = g.defs(this.owner).buildings.townhall;
@@ -473,7 +494,7 @@ export class AIController {
         const n = ring(rect).reduce((min, [i, j]) => Math.min(min, steps.get(j * w + i) ?? Infinity), Infinity);
         if (n >= fewest) continue;
         const check = g.canPlace('townhall', this.owner, x, y);
-        if ((!check.ok && check.reason !== 'units') || !this.hasMargin(rect)) continue;
+        if ((!check.ok && check.reason !== 'units') || !this.hasMargin(rect) || !this.onFoot(ctx, rect)) continue;
         fewest = n;
         best = { x, y };
       }
@@ -481,7 +502,7 @@ export class AIController {
     return best;
   }
 
-  findBuildSpot(type, near) {
+  findBuildSpot(ctx, type, near) {
     const g = this.game;
     const { size } = g.defs(this.owner).buildings[type];
     const mines = g.buildings.filter((b) => !b.dead && b.type === 'goldmine');
@@ -516,7 +537,7 @@ export class AIController {
         if (!check.ok && check.reason !== 'units') continue;
         if (lanes.some((l) => rectRectDist(l, rect) === 0)) continue;
         if (mines.some((m) => rectRectDist(m.rect(), rect) < 3)) continue;
-        if (!this.hasMargin(rect)) continue;
+        if (!this.hasMargin(rect) || !this.onFoot(ctx, rect)) continue;
         return c;
       }
     }
@@ -704,19 +725,18 @@ export class AIController {
   // ---- at sea -------------------------------------------------------------
 
   // A spot on the home coast with room for ships to leave.
-  findShoreSpot() {
+  findShoreSpot(ctx) {
     const g = this.game;
     for (let r = 4; r <= 26; r++) {
       const fits = [];
       for (let y = this.home.y - r; y <= this.home.y + r; y++) {
         const edge = Math.abs(y - this.home.y) === r;
         for (let x = this.home.x - r; x <= this.home.x + r; x += edge ? 1 : 2 * r) {
-          if (g.canPlace('shipyard', this.owner, x, y).ok && g.canReach(this.walker, { x, y, w: 3, h: 3 })) fits.push({ x, y });
+          if (g.canPlace('shipyard', this.owner, x, y).ok && this.onFoot(ctx, { x, y, w: 3, h: 3 })) fits.push({ x, y });
         }
       }
       if (fits.length) return g.rng.pick(fits);
     }
-    this.noShore = true;
     return null;
   }
 

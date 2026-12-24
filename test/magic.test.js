@@ -147,3 +147,34 @@ test('a computer player gets a keep, a sanctum and casters who use their spells'
   runUntil(g, () => g.winner !== null || seen.size >= 3, 2400);
   assert.ok(seen.size >= 3, `spells cast: ${[...seen]}`);
 });
+
+test('nothing but time turns a duck back', () => {
+  const { g, x, y } = field(['human', 'orc', 'orc']);
+  g.players.forEach((p, i) => (p.team = i === 1 ? 1 : 0));
+  for (const p of g.players) p.upgrades.lore = 1;
+  const [mage, witch] = [g.addUnit('caster', 0, x, y), g.addUnit('caster', 2, x, y + 1)];
+  const [knight, lord] = [g.addUnit('knight', 1, x + 4, y), g.addUnit('champion', 1, x + 5, y + 1)];
+  for (const u of [mage, witch, knight, lord]) Object.assign(u, { peaceful: true, mana: u.def.mana });
+  cast(g, mage, 'duck', x + 4, y, knight);
+  run(g, 0.5);
+  assert.ok(knight.isDuck);
+  cast(g, witch, 'mire', x + 4, y);
+  run(g, 0.5);
+  assert.ok(knight.isDuck);
+  g.issue(1, { t: 'cast', ids: [lord.id], x, y });
+  assert.ok(knight.isDuck && lord.buff);
+});
+
+test('casters that never fight only mend', () => {
+  const { g, x, y } = field(['human', 'orc']);
+  g.players[0].controller = 'idle';
+  g.players[0].upgrades.lore = 2;
+  const mage = g.addUnit('caster', 0, x, y);
+  Object.assign(mage, { peaceful: true, mana: mage.def.mana });
+  const friend = g.addUnit('footman', 0, x, y + 1);
+  friend.hp = 10;
+  const foes = [0, 1, 2, 3].map((i) => g.addUnit('knight', 1, x + 4 + (i % 2), y + (i >> 1)));
+  for (const u of [...foes, friend]) u.peaceful = true;
+  assert.equal(runUntil(g, () => foes.some((u) => u.hp < u.maxHp || u.buff), 20), false);
+  assert.ok(friend.hp > 10);
+});

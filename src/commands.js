@@ -5,6 +5,9 @@
 
 import { SPELLS, TRADE } from './config.js';
 
+/** In place of an order, in a replay: this player left. No order can be the same, as those are objects. */
+export const LEFT = 'left';
+
 const MAX_UNITS = 200;
 
 const isTile = (game, c) => Number.isInteger(c.x) && Number.isInteger(c.y) && game.map.inBounds(c.x, c.y);
@@ -28,6 +31,34 @@ const target = (game, owner, id) => {
 
 // With `queue: true`, these come after what a unit is doing already.
 const QUEUEABLE = new Set(['smart', 'move', 'follow', 'attack', 'patrol', 'repair', 'gold', 'wood', 'oil', 'build', 'unload', 'cast', 'blast']);
+
+const number = (x) => Number.isInteger(x);
+const word = (x) => typeof x === 'string' && x.length <= 40;
+const flag = (x) => typeof x === 'boolean';
+
+// Everything an order may hold.
+const FIELDS = { x: number, y: number, id: number, target: number, only: number, index: number, type: word, spell: word, res: word, attack: flag, queue: flag };
+
+/**
+ * An order with nothing in it but what belongs there, or null if it is none:
+ * what isn't understood must not fill up everybody's replays.
+ */
+export function cleanCommand(cmd) {
+  if (!cmd || typeof cmd.t !== 'string' || !Object.hasOwn(HANDLERS, cmd.t)) return null;
+  const clean = { t: cmd.t };
+  if (cmd.ids !== undefined) {
+    if (!Array.isArray(cmd.ids)) return null;
+    clean.ids = cmd.ids.slice(0, MAX_UNITS);
+    if (!clean.ids.every(number)) return null;
+  }
+  for (const [name, fits] of Object.entries(FIELDS)) {
+    const value = cmd[name];
+    if (value === undefined || value === null) continue;
+    if (!fits(value)) return null;
+    clean[name] = value;
+  }
+  return clean;
+}
 
 const HANDLERS = {
   // Right-click: attack, harvest, deliver or walk, whatever fits.
@@ -107,7 +138,7 @@ const HANDLERS = {
     const [u] = ownUnits(game, owner, c.ids);
     if (!u || !isTile(game, c)) return false;
     if (c.spell === undefined) return game.commandCast(u, c.x, c.y);
-    return typeof c.spell === 'string' && Object.hasOwn(SPELLS, c.spell) && game.commandSpell(u, c.spell, c.x, c.y, target(game, owner, c.target));
+    return Object.hasOwn(SPELLS, c.spell) && game.commandSpell(u, c.spell, c.x, c.y, target(game, owner, c.target));
   },
   // A town hall becomes a keep.
   keep(game, owner, c) {
@@ -117,7 +148,7 @@ const HANDLERS = {
   // Sells a lot of lumber or oil.
   trade(game, owner, c) {
     const b = ownBuilding(game, owner, c.id);
-    return !!b && Object.hasOwn(TRADE.gold, String(c.res)) && game.trade(b, c.res);
+    return !!b && Object.hasOwn(TRADE.gold, c.res) && game.trade(b, c.res);
   },
   return(game, owner, c) {
     game.commandReturn(ownUnits(game, owner, c.ids).filter((u) => u.isWorker || u.isTanker));
@@ -178,15 +209,13 @@ export function refuseCommand(game, owner, cmd) {
 }
 
 /**
- * Runs `cmd` for `owner`. Returns what the order became ('attack', 'harvest',
+ * Runs `cmd`, which has been through cleanCommand(), for `owner`. Returns what the order became ('attack', 'harvest',
  * 'move' and so on) for smart orders, otherwise whether it was accepted.
  */
 export function runCommand(game, owner, cmd) {
   const p = game.players[owner];
-  if (!p || p.defeated || game.winner !== null || !cmd || typeof cmd.t !== 'string' || !Object.hasOwn(HANDLERS, cmd.t)) return false;
-  // Names are looked up in tables, and a list holding one name would pass for it.
-  if (cmd.type !== undefined && typeof cmd.type !== 'string') return false;
-  if (cmd.queue === true && QUEUEABLE.has(cmd.t)) game.queueing = true;
+  if (!p || p.defeated || game.winner !== null) return false;
+  if (cmd.queue && QUEUEABLE.has(cmd.t)) game.queueing = true;
   try {
     return HANDLERS[cmd.t](game, owner, cmd);
   } finally {
