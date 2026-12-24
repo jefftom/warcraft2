@@ -43,8 +43,20 @@ static class Program
     {
         RuleData.Load(File.ReadAllText(Path.Combine(Here(), "../data/rules.json")));
         if (args.Contains("bench")) return Bench.Run();
-        Golden(args.Contains("some") ? "some.json" : "golden.json");
+        if (!args.Contains("maps") && !args.Contains("saves")) Golden(args.Contains("some") ? "some.json" : "golden.json");
         if (args.Contains("some")) return failed;
+        if (args.Contains("saves"))
+        {
+            Saves();
+            return failed;
+        }
+        if (args.Contains("maps"))
+        {
+            Maps(File.Exists(Path.Combine(Here(), "some_maps.json")) && args.Contains("few") ? "some_maps.json" : "golden_maps.json");
+            return failed;
+        }
+        Maps("golden_maps.json");
+        Saves();
         Covered();
         Battle();
         Orders();
@@ -54,13 +66,10 @@ static class Program
         return failed == 0 ? 0 : 1;
     }
 
-    sealed class Timed { public int Tick { get; set; } }
-
     /// <summary>The same battles as the original, order for order, down to the last digit.</summary>
     static void Golden(string file)
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Here(), file)));
-        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         foreach (var kind in doc.RootElement.GetProperty("lands").EnumerateArray().GroupBy(l => l.GetProperty("kind").GetString()))
         {
             int right = kind.Count(l => LandSum(kind.Key, l.GetProperty("seed").GetUInt32(), l.GetProperty("size").GetInt32(), l.GetProperty("players").GetInt32()) == l.GetProperty("sum").GetUInt32());
@@ -75,23 +84,130 @@ static class Program
                 int? I(string k) => p.TryGetProperty(k, out var v) ? v.GetInt32() : null;
                 return new PlayerSetup { Faction = S("faction", "human"), Controller = S("controller", "human") == "ai" ? Controller.Ai : Controller.Human, Difficulty = S("difficulty", "normal"), Gold = I("gold"), Wood = I("wood"), Oil = I("oil"), Team = I("team"), Might = I("might") ?? 100 };
             }).ToArray();
-            var sums = game.GetProperty("sums").EnumerateArray().Select(x => x.GetUInt32()).ToArray();
-            var orders = game.GetProperty("commands").EnumerateArray().Select(c => (c.GetProperty("tick").GetInt32(), c.Deserialize<Command>(options))).ToList();
-            int ticks = game.GetProperty("ticks").GetInt32();
             var g = Game.Battle(seed, setups, game.GetProperty("size").GetInt32(), game.GetProperty("map").GetString(), null, game.GetProperty("heroes").GetBoolean());
-            int next = 0, wrong = g.Checksum() == sums[0] ? -1 : 0;
-            while (g.Tick < ticks && g.Winner == null && wrong < 0)
-            {
-                while (next < orders.Count && orders[next].Item1 == g.Tick) g.Issue(0, orders[next++].Item2);
-                g.Update();
-                lock (seen) foreach (var e in g.Events) if (e.Type is EventType.Effect or EventType.Sound or EventType.Adrift or EventType.Point) seen.Add(e.Type == EventType.Effect ? "*" + e.Name : e.Name ?? e.Type.ToString());
-                if (g.Tick % 60 == 0) lock (seen) foreach (var u in g.Units) { seen.Add("u:" + u.Type); if (u.Order != null) seen.Add("o:" + u.Order.Type); if (u.Buff != null) seen.Add("b:" + u.Buff); }
-                if (g.Tick % 60 == 0) lock (seen) foreach (var b in g.Buildings) seen.Add("h:" + b.Type + b.Tier);
-                g.Events.Clear();
-                if (g.Tick % 120 == 0 && g.Checksum() != sums[g.Tick / 120]) wrong = g.Tick;
-            }
-            Check($"{game.GetProperty("map").GetString()} {seed} is the same as the original", wrong < 0 && g.Tick == ticks, wrong < 0 ? $"{ticks / 3600.0:F1} minutes, {sums.Length} checksums, {orders.Count} orders" : $"parts ways by tick {wrong}");
+            var (wrong, ticks, orders) = Follow(g, game, g.Checksum);
+            Check($"{game.GetProperty("map").GetString()} {seed} is the same as the original", wrong < 0 && g.Tick == ticks, wrong < 0 ? $"{ticks / 3600.0:F1} minutes, {orders} orders" : $"parts ways by tick {wrong}");
         });
+    }
+
+    static Scenario Map(string id) => Scenario.Read(File.ReadAllText(Path.Combine(Here(), id == "extras" ? "extras.json" : $"../data/maps/{id}.json")));
+
+    static void Maps(string file)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Here(), file)));
+        Parallel.ForEach(doc.RootElement.EnumerateArray().ToList(), game =>
+        {
+            var id = game.GetProperty("id").GetString();
+            var seat = game.GetProperty("seat").GetString();
+            var s = Map(id);
+            var seats = s.Seats();
+            seats[0].Controller = seat == "ai" ? Controller.Ai : Controller.Human;
+            seats[0].Might = game.GetProperty("might").GetInt32();
+            if (seat == "human") foreach (var e in s.Entities) if (e.Owner == 0) e.Invincible = true;
+            var g = Game.Play(s, game.GetProperty("seed").GetUInt32(), seats);
+            uint Sum()
+            {
+                uint h = g.Checksum();
+                foreach (var k in g.Triggers.Counters.OrderBy(k => k.Key, StringComparer.Ordinal)) h = unchecked((h ^ (uint)Util.Round(k.Value * 16)) * 16777619);
+                foreach (var p in g.Players) h = unchecked((h ^ (uint)p.Team) * 16777619);
+                return h;
+            }
+            var (wrong, ticks, orders) = Follow(g, game, Sum);
+            Check($"{id}, {seat}: the same as the original", wrong < 0 && g.Tick == ticks, wrong < 0 ? $"{ticks / 3600.0:F1} minutes, {orders} orders" : $"parts ways by tick {wrong}");
+        });
+    }
+
+    static readonly JsonSerializerOptions Loose = new() { PropertyNameCaseInsensitive = true };
+
+    /// <summary>Plays a recorded game with its orders. Tells when it first came to another number, or -1.</summary>
+    static (int Wrong, int Ticks, int Orders) Follow(Game g, JsonElement game, Func<uint> sum)
+    {
+        var sums = game.GetProperty("sums").EnumerateArray().Select(x => x.GetUInt32()).ToArray();
+        var orders = game.GetProperty("commands").EnumerateArray().Select(c => (c.GetProperty("tick").GetInt32(), c.Deserialize<Command>(Loose))).ToList();
+        int ticks = game.GetProperty("ticks").GetInt32();
+        int next = 0, wrong = sum() == sums[0] ? -1 : 0;
+        while (g.Tick < ticks && g.Winner == null && wrong < 0)
+        {
+            while (next < orders.Count && orders[next].Item1 == g.Tick) g.Issue(0, orders[next++].Item2);
+            g.Update();
+            Note(g);
+            g.Events.Clear();
+            if (g.Tick % 120 == 0 && sum() != sums[g.Tick / 120]) wrong = g.Tick;
+        }
+        return (wrong, ticks, orders.Count);
+    }
+
+    static void Note(Game g)
+    {
+        lock (seen)
+        {
+            foreach (var e in g.Events) if (e.Type is EventType.Effect or EventType.Sound or EventType.Adrift or EventType.Point) seen.Add(e.Type == EventType.Effect ? "*" + e.Name : e.Name ?? e.Type.ToString());
+            if (g.Tick % 60 != 0) return;
+            foreach (var u in g.Units)
+            {
+                seen.Add("u:" + u.Type);
+                if (u.Order != null) seen.Add("o:" + u.Order.Type);
+            }
+            foreach (var b in g.Buildings) seen.Add("h:" + b.Type + b.Tier);
+        }
+    }
+
+    /// <summary>A game that is saved and loaded every now and then goes on like one that never was.</summary>
+    static void Saves()
+    {
+        (string, Func<Game>)[] games =
+        [
+            ("islands", () => Game.Battle(12, [Computer("human", "hard"), Computer("elf", "hard")], 96, "islands", "winter", true)),
+            ("mountains", () => Game.Battle(18, [Computer("human", "hard", 9000, 9000), Computer("orc", "hard", 9000, 9000), Computer("elf", "hard", 9000, 9000)], 80, "mountains")),
+            ("long-night", () => { var s = Map("long-night"); var seats = s.MapSeats("easy"); seats[0].Controller = Controller.Ai; return Game.Play(s, 3, seats); }),
+            ("h5", () => { var s = Map("h5"); var seats = s.MissionSeats("hard"); seats[0].Controller = Controller.Ai; return Game.Play(s, 3, seats, "hard"); }),
+        ];
+        Parallel.ForEach(games, entry =>
+        {
+            var (name, make) = entry;
+            Game one = make(), two = make();
+            two.Recorder = null;
+            int bytes = 0;
+            for (int i = 0; i < 24 && one.Winner == null; i++)
+            {
+                Run(one, 37);
+                Run(two, 37);
+                var text = two.Save().ToJsonString();
+                bytes = text.Length;
+                two = Game.Load(System.Text.Json.Nodes.JsonNode.Parse(text));
+            }
+            Run(one, 60);
+            Run(two, 60);
+            Check($"{name}: saved and loaded 24 times, it goes on the same", one.Checksum() == two.Checksum() && one.Tick == two.Tick, $"{one.Tick / 3600.0:F1} minutes, {bytes / 1024} KB");
+        });
+        // A replay: watched to the end, jumped back in, and taken over.
+        var g = Game.Battle(5, [Human(3000, 3000), Computer("elf", "easy")], 80, "river", null, true);
+        var book = new Recorder(g);
+        for (int i = 0; i < 100 && g.Winner == null; i++)
+        {
+            var hall = g.Buildings.FirstOrDefault(b => b.Owner == 0);
+            if (hall == null) break;
+            var army = g.Units.Where(u => u.Owner == 0).Select(u => u.Id).ToArray();
+            g.Issue(0, new Command { T = "train", Id = hall.Id, Type = "peasant" });
+            g.Issue(0, new Command { T = "move", Ids = army, X = 10 + i % 17, Y = 12 + i % 11, Attack = i % 2 == 0 });
+            Run(g, 4);
+        }
+        g.Issue(0, new Command { T = "surrender" });
+        var tape = System.Text.Json.Nodes.JsonNode.Parse(book.Finish("a test", "river").ToJsonString());
+        var r = new Replay(tape);
+        while (r.Step()) r.Game.Events.Clear();
+        Check("a replay ends as the game did", !r.Drifted && r.Game.Checksum() == g.Checksum() && r.Game.Winner == g.Winner, $"{r.Ticks / 60} s, {tape.ToJsonString().Length / 1024} KB");
+        r.Seek(5000);
+        uint there = r.Game.Checksum();
+        r.Seek(r.Ticks);
+        r.Seek(5000);
+        Check("it can be wound back", r.Game.Tick == 5000 && r.Game.Checksum() == there);
+        var mine = r.TakeOver(1);
+        Run(mine, 30);
+        Check("and taken over", mine.Players[1].Controller == Controller.Human && mine.Players[0].Controller == Controller.Ai && mine.Tick == 5000 + 1800);
+        bool refused = false;
+        try { Game.Load(System.Text.Json.Nodes.JsonNode.Parse("{\"version\":0}")); } catch (FormatException) { refused = true; }
+        Check("a save from another version is refused", refused);
     }
 
     /// <summary>The comparison only means something for rules that were used in it.</summary>

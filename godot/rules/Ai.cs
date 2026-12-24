@@ -9,9 +9,10 @@ public sealed partial class Ai
 {
     const double PATIENCE = 480; // seconds a side with nothing left to live on fights on
 
-    readonly Game g;
+    [Skip] readonly Game g;
     public readonly int Owner;
-    public readonly Difficulty Cfg;
+    public readonly string Difficulty;
+    [Skip] public readonly Difficulty Cfg;
     double timer = 1;
     int wave;
     bool attacking, saving, underThreat;
@@ -47,7 +48,8 @@ public sealed partial class Ai
     {
         g = game;
         Owner = owner;
-        Cfg = RuleData.Current.Difficulty.GetValueOrDefault(difficulty) ?? RuleData.Current.Difficulty["normal"];
+        Difficulty = difficulty != null && RuleData.Current.Difficulty.ContainsKey(difficulty) ? difficulty : "normal";
+        Cfg = RuleData.Current.Difficulty[Difficulty];
         NextAttackTime = Cfg.FirstWave;
         home = g.HomeTile(owner);
         double dx = g.Map.W / 2.0 - home.X, dy = g.Map.H / 2.0 - home.Y;

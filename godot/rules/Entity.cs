@@ -8,7 +8,7 @@ public abstract class Entity
 {
     public int Id, Owner;
     public string Type, Faction;
-    public Def Def;
+    [Skip] public Def Def;
     public double Hp;
     public int MaxHp;
     public bool Dead, Hidden;

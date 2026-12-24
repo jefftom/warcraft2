@@ -7,8 +7,9 @@ caught up, and doesn't know about this folder.
 ## How far it is
 
 - [x] The rules, all of them: three sides, six kinds of land, ships, flyers, spells, heroes, walls, powder, the
-      computer player. `tests/` plays 16 battles beside the original and gets the same numbers.
-- [ ] Hand-made maps, triggers, the three stories, saved games, replays
+      computer player. `tests/` plays 16 battles beside the original and gets the same numbers (`-- maps` and `-- saves` run a part of the tests).
+- [x] Hand-made maps, triggers, saved games and replays, as far as the rules go. All 13 missions and 4 special maps are
+      in `data/maps`, and played beside the original they come to the same numbers. They have no screens yet
 - [ ] On screen: only the first units and buildings of humans and orcs. The title page locks the rest (`Main.Locked`)
 - [ ] Menus, all orders in the panels, controllers, deeds
 - [ ] Network games, the map editor, Steam's own things
@@ -34,7 +35,7 @@ dotnet run -c Release --project godot/tests -- bench   # how long the rules take
 | `rules/` | The battle itself, in plain C# that knows nothing of Godot: sixty fixed steps a second, orders only through `Game.Issue`. `src/game.js` is in `Game`, `Sea` and `Magic`, `src/ai.js` in `Ai` and `AiSea`, the lands in `MapMaker`. Exact to the last digit |
 | `view/` | What is seen and heard: `Battle` runs the rules and the layers (`Land`, `Houses`, `Crowd`, `Puffs`, `Marks`), `Controls` the mouse and keys, `Hud` the panels, `Main` the title page |
 | `shaders/` | Ground, water, grass, leaves, building materials, figures, fog of war |
-| `data/` | Written by the tools: `rules.json` is `src/config.js` |
+| `data/` | Written by the tools: `rules.json` is `src/config.js`, `maps/` and `story.json` are the campaign and the special maps |
 | `tests/` | `golden.json` holds checksums of battles played by the original game; the port has to come to the same ones |
 | `tools/` | How the assets were made from what the repository has |
 
@@ -43,6 +44,8 @@ dotnet run -c Release --project godot/tests -- bench   # how long the rules take
 ```sh
 node godot/tools/export_rules.mjs                      # numbers: src/config.js -> data/rules.json
 node godot/tools/golden.mjs                            # checksums of the original game -> tests/golden.json
+node godot/tools/golden_maps.mjs                       # the same for missions and special maps
+node godot/tools/export_maps.mjs                       # missions, special maps and the stories' words -> data/
 node godot/tools/figures.mjs                           # painted figures, in a form that Godot reads
 node godot/tools/sounds.mjs                            # one file for each clip (ffmpeg)
 node godot/tools/export_buildings.mjs <folder>         # the buildings made in code, as triangles

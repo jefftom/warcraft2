@@ -6,7 +6,8 @@ using System.Linq;
 
 namespace Kop.Rules;
 
-public enum Controller { Human, Ai, Idle }
+/// <summary>`None` is a seat of a hand-made map that nobody took.</summary>
+public enum Controller { Human, Ai, Idle, None }
 
 public sealed class PlayerSetup
 {
@@ -54,7 +55,7 @@ public sealed class Projectile
     public bool Dead;
 }
 
-public enum EventType { Sound, Message, Alert, Hit, Corpse, Rubble, Explosion, Dust, Shot, GameOver, Effect, Adrift, Point, Defeated }
+public enum EventType { Sound, Message, Alert, Hit, Corpse, Rubble, Explosion, Dust, Shot, GameOver, Effect, Adrift, Point, Defeated, Talk, Look }
 
 /// <summary>Something the view may want to show or to play. The rules never read these.</summary>
 public struct GameEvent
@@ -111,6 +112,8 @@ public sealed partial class Game
     internal readonly List<Unit> JamRow = [];
     /// <summary>Writes down every order with its tick: a replay is this list and the seed.</summary>
     public Action<int, int, Command> Recorder;
+    /// <summary>Called at the end of every step.</summary>
+    public Action<Game> Ticked;
 
     Unit[] shelves; // the units by the tile they stand on, for finding whoever is near
     bool needsCleanup;
@@ -245,6 +248,9 @@ public sealed partial class Game
     }
 
     public Fog Fog => Fogs[LocalPlayer];
+
+    /// <summary>For the view, after it has changed whose fog is kept.</summary>
+    public void RefreshFog() => UpdateFog();
 
     void UpdateFog()
     {
@@ -1387,7 +1393,7 @@ public sealed partial class Game
 
     // ---- the clock ------------------------------------------------------------------------------------
 
-    void Emit(in GameEvent e) => Events.Add(e);
+    internal void Emit(in GameEvent e) => Events.Add(e);
     public void Sound(string name, double x, double y, int owner) => Events.Add(new GameEvent { Type = EventType.Sound, Name = name, X = x, Y = y, Owner = owner });
 
     public void Message(int owner, string text, string cue = "")
@@ -1512,10 +1518,12 @@ public sealed partial class Game
         Cleanup();
         UpdatePlayers();
         foreach (var ai in Ais.ToArray()) ai.Update(dt);
+        Triggers?.Update(this);
         if (Tick % 12 == 6) SpotConcealed();
         if (Tick % 12 == 0) UpdateFog();
         if (Tick % 30 == 0) CheckVictory();
         if (Tick % (Data.HistoryEvery * 60) == 0) KeepHistory();
+        Ticked?.Invoke(this);
     }
 
     // ---- telling whether two games are the same -----------------------------------------------------------
@@ -1621,6 +1629,13 @@ public sealed class Fog(int w, int h)
         foreach (var b in game.Buildings)
             if (!b.Dead && game.IsAlly(b.Owner, owner)) Reveal(b.X + (b.Size - 1) / 2.0, b.Y + (b.Size - 1) / 2.0, (b.Constructing ? 2 : b.Def.Sight) + b.Size / 2.0);
         foreach (var b in game.Buildings) if ((b.SeenBy & (1 << owner)) == 0 && RectVisible(b.Rect)) b.SeenBy |= 1 << owner;
+        Version++;
+    }
+
+    /// <summary>Marks a rectangle as explored, as if someone had been there.</summary>
+    public void Explore(in Rect r)
+    {
+        for (int y = Math.Max(0, r.Y); y < Math.Min(h, r.Y + r.H); y++) for (int x = Math.Max(0, r.X); x < Math.Min(w, r.X + r.W); x++) Explored[y * w + x] = 1;
         Version++;
     }
 

@@ -66,13 +66,13 @@ function play({ seed, players, minutes, script, map = 'mainland', size = 80, her
   return { seed, players, map, size, heroes, winner: g.winner, ticks: g.tick, sums, commands };
 }
 
-const dice = (seed) => {
+export const dice = (seed) => {
   let s = seed;
   return (n) => (s = (s * 48271) % 2147483647) % n;
 };
 
 // A person who gives every order there is, wisely or not.
-function fidget(g, issue, roll) {
+export function fidget(g, issue, roll) {
   const mine = g.units.filter((u) => u.owner === 0 && !u.dead);
   const workers = mine.filter((u) => u.isWorker);
   const army = mine.filter((u) => !u.isWorker);
@@ -107,7 +107,7 @@ function fidget(g, issue, roll) {
 }
 
 // The same for ships, flyers, spells, heroes, powder, walls and keeps.
-function adventure(g, issue, roll, mine, own, hall) {
+export function adventure(g, issue, roll, mine, own, hall) {
   const near = (x, y, r) => ({ x: x + roll(2 * r + 1) - r, y: y + roll(2 * r + 1) - r });
   const queue = roll(4) === 0;
   const foes = g.units.filter((u) => u.owner === 1 && !u.hidden);

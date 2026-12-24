@@ -198,6 +198,9 @@ public sealed class RuleData
     public int TreeWood, CarryAmount, MineGold, MaxFood, MaxQueue, RepairHp, HistoryEvery, PatchOil;
     public double MineTime, ChopTime, KnockTime, DepositTime, RepairPrice, PumpTime, Adrift, BloomHeal, ManaRegen, LoreMana;
 
+    /// <summary>A number for the balance: only games with the same one understand each other's saves and orders.</summary>
+    public string Hash;
+
     public static RuleData Current { get; private set; }
 
     public static RuleData Load(string json)
@@ -237,6 +240,9 @@ public sealed class RuleData
         d.ManaRegen = N("MANA_REGEN");
         d.LoreMana = N("LORE_MANA");
         if (N("TILE") != Util.TILE) throw new InvalidOperationException("The tile size has changed");
+        uint hash = 5381;
+        foreach (char c in json) if (c > ' ') hash = unchecked(hash * 33 ^ c);
+        d.Hash = hash.ToString("x8");
         Current = d;
         return d;
     }

@@ -92,8 +92,8 @@ public sealed class Unit : Entity
     public double WalkAnim, AttackAnim, WorkAnim;
 
     // Whoever else stands on the same tile: see Game.Shelve.
-    internal Unit shelfNext, shelfPrev;
-    internal int shelf = -1;
+    [Skip] internal Unit shelfNext, shelfPrev;
+    [Skip] internal int shelf = -1;
 
     public Unit(int id, string type, int owner, int tx, int ty, string faction)
     {
