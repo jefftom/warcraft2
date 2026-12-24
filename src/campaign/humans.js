@@ -442,7 +442,7 @@ function h2() {
     show('gull-rock'),
     look('gull-rock'),
     goal('Take Marshal Thorne and her soldiers to Gull Rock in the west, and find Captain Halloway.'),
-    say('A Ferry holds six. Right-click it to board, then right-click a shore to land.'),
+    say('A Ferry holds six. Send troops to it to board, then send it to a shore to land.'),
   ]);
   s.once('North channel', [within(YOU, 'transport', 'north-channel')], [say('A longship guards the north channel. Better keep to the south!')]);
   s.once('Landed', [within(YOU, 'any', 'gull-rock'), is('joined', '=', 0)], [say("The Captain's hut is on the west side of the rock.")]);

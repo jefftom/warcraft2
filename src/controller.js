@@ -4,6 +4,7 @@
 import { TILE, NEUTRAL, BUILD_MENU, BUILD_MENU_2, SPELLS } from './config.js';
 import { refuseCommand } from './commands.js';
 import { SIGNAL } from './colors.js';
+import { TouchInput } from './touch.js';
 import { isEntityVisible } from './visibility.js';
 
 const SCROLL_SPEED = 900;
@@ -43,6 +44,7 @@ export class Controller {
     this.isPaused = () => false; // a menu is open in front of the game
     this.onMessage = () => {};
     this.onMenu = () => {};
+    this.onTouch = () => {};
     this.minimapDrag = false;
     this.panDrag = null; // the middle button drags the map along
     this.options = { keys: 'names', scroll: 1, edges: true };
@@ -158,6 +160,26 @@ export class Controller {
     return this.selected().filter((e) => e.kind === 'unit' && e.owner === this.me && !e.hidden);
   }
 
+  /** The one building of ours that is picked, if new units can come out of it. */
+  ownBuilding() {
+    const [b, ...more] = this.selected();
+    return b && !more.length && b.kind === 'building' && b.owner === this.me && b.def.trains ? b : null;
+  }
+
+  /** Every fighter of ours on the map. */
+  selectArmy() {
+    const army = this.game.units.filter((u) => u.owner === this.me && u.isMilitary && !u.hidden && !u.dead);
+    if (army.length) this.setSelection(army);
+    else this.say('No fighters yet.');
+  }
+
+  /** Takes back whatever is going on: an aim, a page of the command card, the selection. */
+  stepBack() {
+    if (this.mode) this.mode = null;
+    else if (this.menu !== 'main') this.menu = 'main';
+    else this.setSelection([]);
+  }
+
   pruneSelection() {
     const before = this.selection.length;
     this.selection = this.selection.filter((id) => {
@@ -266,6 +288,7 @@ export class Controller {
       opt,
     );
 
+    this.touch = new TouchInput(this, () => this.onTouch());
     window.addEventListener('keydown', (e) => this.onKeyDown(e), opt);
     window.addEventListener('keyup', (e) => this.keys.delete(e.key), opt);
     window.addEventListener('blur', () => this.keys.clear(), opt);
@@ -378,7 +401,6 @@ export class Controller {
   rightClick(sx, sy) {
     if (this.watching) return;
     const g = this.game;
-    const sel = this.selected();
     const w = this.view.screenToWorld(sx, sy);
     if (!w) return;
     const wx = w.x;
@@ -396,8 +418,9 @@ export class Controller {
       this.answer(units, what === 'attack');
       return;
     }
-    if (sel.length === 1 && sel[0].kind === 'building' && sel[0].owner === this.me && sel[0].def.trains) {
-      this.order({ t: 'rally', id: sel[0].id, x: tx, y: ty, target: target ? target.id : 0 });
+    const b = this.ownBuilding();
+    if (b) {
+      this.order({ t: 'rally', id: b.id, x: tx, y: ty, target: target ? target.id : 0 });
       this.addMarker(wx, wy, SIGNAL.go);
       this.audio.play('ack');
     }

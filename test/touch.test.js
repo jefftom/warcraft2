@@ -1,0 +1,162 @@
+import test, { mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { Controller } from '../src/controller.js';
+import { Game } from '../src/game.js';
+import { BUILDINGS, TILE } from '../src/config.js';
+
+// A page with a map of the same size as the world, one pixel for one pixel.
+const target = () => {
+  const on = {};
+  return {
+    style: {},
+    on,
+    addEventListener: (type, f) => (on[type] = f),
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 960, height: 960 }),
+  };
+};
+globalThis.window = target();
+globalThis.document = target();
+
+function setup() {
+  const game = new Game({ seed: 5, players: [{ faction: 'human' }, { controller: 'human' }] });
+  const audio = { play() {}, selected() {}, ordered() {}, unlock() {}, loadVoices() {} };
+  const canvas = target();
+  const minimap = target();
+  const pans = [];
+  const zooms = [];
+  const all = () => [...game.units, ...game.buildings].filter((e) => !e.hidden && !e.dead);
+  const view = {
+    centerOn: (x, y) => (view.at = { x, y }),
+    panBy: (dx, dy) => pans.push([dx, dy]),
+    zoomBy: (d) => zooms.push(d),
+    screenToWorld: (x, y) => ({ x, y }),
+    unitsInRect: (x0, y0, x1, y1) =>
+      game.units.filter((u) => u.x >= Math.min(x0, x1) && u.x <= Math.max(x0, x1) && u.y >= Math.min(y0, y1) && u.y <= Math.max(y0, y1)),
+    pick: (x, y) =>
+      all().find((e) => (e.kind === 'unit' ? Math.abs(e.x - x) < 12 && Math.abs(e.y - y) < 12 : Math.abs(e.px - x) < (e.def.size * TILE) / 2 && Math.abs(e.py - y) < (e.def.size * TILE) / 2)) || null,
+  };
+  const c = new Controller(game, canvas, minimap, audio, view);
+  c.enabled = true;
+  c.setViewSize(960, 960);
+  const orders = [];
+  const issue = c.order.bind(c);
+  c.order = (cmd) => (orders.push(cmd), issue(cmd));
+  const send = (type, points, el = canvas) =>
+    el.on[type]({ type, preventDefault() {}, touches: points.map(([clientX, clientY], identifier) => ({ identifier, clientX, clientY })) });
+  const hall = game.buildings.find((b) => b.owner === 0);
+  const own = game.units.filter((u) => u.owner === 0);
+  const at = (e) => (e.kind === 'unit' ? [e.x, e.y] : [e.px, e.py]);
+  const tap = (p, el) => (send('touchstart', [p], el), send('touchend', [], el));
+  return { game, c, view, pans, zooms, orders, send, tap, hall, own, at, minimap };
+}
+
+test('a tap picks one of ours, and then gives the order that fits', () => {
+  const { game, c, tap, at, own, hall, orders } = setup();
+  tap(at(own[0]));
+  assert.deepEqual(c.selection, [own[0].id]);
+  const mine = game.buildings.find((b) => b.type === 'goldmine');
+  tap(at(mine));
+  assert.equal(orders.at(-1).t, 'smart');
+  assert.equal(orders.at(-1).target, mine.id);
+  assert.deepEqual(c.selection, [own[0].id]);
+  // Another of ours is picked, not followed.
+  tap(at(own[1]));
+  assert.deepEqual(c.selection, [own[1].id]);
+  assert.equal(orders.length, 1);
+  tap(at(hall));
+  assert.deepEqual(c.selection, [hall.id]);
+});
+
+test('a tap on a ferry of ours sends the troops aboard', () => {
+  const { game, tap, at, own, orders } = setup();
+  const ferry = game.addUnit('transport', 0, 25, 25);
+  const man = game.addUnit('footman', 0, own[0].tx + 3, own[0].ty + 3);
+  tap(at(man));
+  tap(at(ferry));
+  assert.equal(orders.at(-1).target, ferry.id);
+});
+
+test('a finger that slides moves the map and gives no order', () => {
+  const { c, send, at, own, pans, orders } = setup();
+  c.setSelection([own[0]]);
+  const [x, y] = at(own[0]);
+  send('touchstart', [[x + 100, y + 100]]);
+  send('touchmove', [[x + 60, y + 90]]);
+  send('touchmove', [[x + 50, y + 90]]);
+  send('touchend', []);
+  assert.deepEqual(pans, [[40, 10], [10, 0]]);
+  assert.equal(orders.length, 0);
+  assert.deepEqual(c.selection, [own[0].id]);
+});
+
+test('two fingers zoom, and lifting them one by one does nothing more', () => {
+  const { send, zooms, orders, c } = setup();
+  send('touchstart', [[400, 400]]);
+  send('touchstart', [[400, 400], [500, 400]]);
+  send('touchmove', [[350, 400], [550, 400]]);
+  assert.ok(zooms[0] < 0, 'fingers apart: closer');
+  send('touchend', [[350, 400]]);
+  send('touchmove', [[380, 420]]);
+  send('touchend', []);
+  assert.equal(zooms.length, 1);
+  assert.equal(orders.length, 0);
+  assert.deepEqual(c.selection, []);
+});
+
+test('a finger held still draws a box, or sets where new units gather', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { c, send, own, hall, at, orders } = setup();
+    const xs = own.map((u) => u.x);
+    const ys = own.map((u) => u.y);
+    send('touchstart', [[Math.min(...xs) - 30, Math.min(...ys) - 14]]);
+    mock.timers.tick(500);
+    send('touchmove', [[Math.max(...xs) + 14, Math.max(...ys) + 14]]);
+    send('touchend', []);
+    assert.deepEqual(new Set(c.selection), new Set(own.map((u) => u.id)));
+
+    c.setSelection([hall]);
+    const [x, y] = at(hall);
+    send('touchstart', [[x, y + 4 * TILE]]);
+    mock.timers.tick(500);
+    send('touchend', []);
+    assert.equal(orders.at(-1).t, 'rally');
+    assert.equal(orders.at(-1).id, hall.id);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a building goes where the finger is lifted', () => {
+  const { game, c, send, own, orders } = setup();
+  Object.assign(game.players[0], { gold: 9999, wood: 9999 });
+  c.setSelection([own[0]]);
+  c.menu = 'build';
+  c.getCommands().find((x) => x.id === 'build-farm').action();
+  let spot = null;
+  for (let r = 3; r < 14 && !spot; r++) {
+    for (let d = -r; d <= r && !spot; d++) {
+      if (!game.canPlace('farm', 0, own[0].tx + d, own[0].ty + r).ok) continue;
+      spot = [own[0].tx + d, own[0].ty + r];
+    }
+  }
+  assert.ok(spot, 'there is room for a farm');
+  const half = (BUILDINGS.farm.size * TILE) / 2 - 5;
+  send('touchstart', [[300, 300]]);
+  send('touchmove', [[spot[0] * TILE + half, spot[1] * TILE + half]]);
+  assert.equal(orders.length, 0);
+  send('touchend', []);
+  assert.equal(orders.at(-1).t, 'build');
+  assert.deepEqual([orders.at(-1).x, orders.at(-1).y], spot);
+});
+
+test('the small map: a tap looks there, or takes an order that is being aimed', () => {
+  const { game, c, view, tap, minimap, own, orders } = setup();
+  tap([480, 480], minimap);
+  assert.deepEqual(view.at, { x: (game.map.w * TILE) / 2, y: (game.map.h * TILE) / 2 });
+  c.setSelection([own[0]]);
+  c.mode = { type: 'target', cmd: 'move' };
+  tap([480, 480], minimap);
+  assert.equal(orders.at(-1).t, 'move');
+  assert.equal(orders.at(-1).x, game.map.w / 2);
+});

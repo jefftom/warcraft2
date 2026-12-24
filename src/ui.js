@@ -410,16 +410,31 @@ export class UI {
     els.commands.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-i]');
       if (!btn) return;
+      if (this.reading) {
+        this.reading = false;
+        return;
+      }
       this.ctl.audio.unlock();
       const cmd = this.cmdList[+btn.dataset.i];
       if (cmd) this.ctl.runCommand(cmd);
     }, opt);
-    els.commands.addEventListener('mouseover', (e) => {
+    const explain = (e) => {
       const btn = e.target.closest('button[data-i]');
-      if (!btn) return;
-      this.showTooltip(this.cmdList[+btn.dataset.i]);
+      if (btn) this.showTooltip(this.cmdList[+btn.dataset.i]);
+      return !!btn;
+    };
+    els.commands.addEventListener('pointerover', (e) => e.pointerType !== 'touch' && explain(e), opt);
+    // A finger can't hover: hold it on a button to read, tap to give the order.
+    els.commands.addEventListener('pointerdown', (e) => {
+      this.reading = false;
+      if (e.pointerType === 'touch') this.readTimer = setTimeout(() => (this.reading = explain(e)), 350);
     }, opt);
-    els.commands.addEventListener('mouseleave', () => this.hideTooltip(), opt);
+    const done = () => {
+      clearTimeout(this.readTimer);
+      this.hideTooltip();
+    };
+    els.commands.addEventListener('pointerleave', done, opt);
+    els.commands.addEventListener('pointercancel', done, opt);
     els.info.addEventListener('click', (e) => this.onInfoClick(e), opt);
   }
 
@@ -497,6 +512,7 @@ export class UI {
       this.els.idle.hidden = !idle;
       this.els.idle.textContent = `${idle} idle`;
     }
+    this.els.stepBack.hidden = !this.ctl.mode && this.ctl.menu === 'main' && !this.ctl.selection.length;
     this.updateInfo();
     this.updateCommands();
     for (const d of this.dyn) d();
@@ -551,7 +567,7 @@ export class UI {
     this.dyn = [];
     const el = this.els.info;
     if (!sel.length) {
-      el.innerHTML = `<div class="info-empty">Select a unit or building.<br><span>${this.ctl.watching ? 'In a replay you can look at everyone, but give no orders.' : 'Drag to select a group. Right-click to command.'}</span></div>`;
+      el.innerHTML = `<div class="info-empty">Select a unit or building.<br><span>${this.ctl.watching ? 'In a replay you can look at everyone, but give no orders.' : this.ctl.touch.seen ? 'Hold a finger still, then draw a box around a group. Tap to command.' : 'Drag to select a group. Right-click to command.'}</span></div>`;
       return;
     }
     if (sel.length > 1) {

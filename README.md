@@ -50,6 +50,11 @@ load when they are needed, so it starts sooner.
 Every button on the command card shows its hotkey. With a building that trains
 units selected, right-clicking the map sets a rally point.
 
+On a touch screen, tap to pick somebody and to give orders, drag to move the map
+and use two fingers to zoom. A finger held still for a moment is the right mouse
+button; if it moves after that, it draws a box around a group. Hold a finger on an
+order to read what it does. Phones have to be held sideways.
+
 ### Settings
 
 - **Order keys:** letters from the names of the orders, or a block of nine keys on
@@ -217,6 +222,7 @@ src/
   three/                 3D view; see src/three/README.md
   three/brick/           the toy-brick style
   controller.js, ui.js   input, selection, command card and side panel
+  touch.js               the same with fingers
   colors.js              team and signal colors, usual or for color-blind players
   audio.js, synth.js     recorded sound, and synthesized stand-ins
   main.js                game loop, screens and session handling

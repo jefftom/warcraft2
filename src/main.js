@@ -32,6 +32,7 @@ const els = {
   messages: $('messages'),
   objective: $('objective'),
   idle: $('btn-idle'),
+  stepBack: $('btn-back-step'),
   gold: $('gold'),
   wood: $('wood'),
   oil: $('oil'),
@@ -57,6 +58,7 @@ const HELP_HTML = `
 <tr><td>I</td><td>Go to a worker with nothing to do</td></tr>
 <tr><td>N</td><td>Look where you were attacked last</td></tr>
 <tr><td>Middle button</td><td>Drag the map along</td></tr>
+<tr><td>Touch screen</td><td>Tap to pick and to give orders, drag to look around, two fingers to zoom. Hold a finger still for the other mouse button, or to draw a box; hold it on an order to read about it</td></tr>
 <tr><td>Enter</td><td>Write to the others in a network game</td></tr>
 <tr><td>Esc</td><td>Cancel an order, or open the menu, where you can also save</td></tr>
 </table>
@@ -153,7 +155,7 @@ function saveCoached(known) {
 }
 
 function makeCoach(game, controller) {
-  const look = { game, controller, me: game.localPlayer, center: viewCenter, zooms: !!Renderer3D && settings.view !== '2d' };
+  const look = { game, controller, me: game.localPlayer, center: viewCenter, zooms: !!Renderer3D && settings.view !== '2d', touch: () => els.app.classList.contains('touch') || matchMedia('(pointer: coarse)').matches };
   return new Coach(look, $('coach'), coached, (id) => saveCoached(id === null ? 'off' : [...new Set([...coached, id])]));
 }
 
@@ -209,6 +211,7 @@ navigator.keyboard?.getLayoutMap?.().then(
 function applySettings() {
   document.documentElement.style.fontSize = settings.size === 1 ? '' : `${settings.size * 100}%`;
   els.app.classList.toggle('low', window.innerHeight < 720 * settings.size);
+  els.app.classList.toggle('flat', window.innerHeight < 480 * settings.size);
   resize();
 }
 
@@ -260,6 +263,7 @@ function createSession(game, opts = {}) {
   controller.onMenu = () => togglePause();
   controller.enabled = !opts.demo;
   controller.isPaused = () => state !== 'playing';
+  controller.onTouch = () => els.app.classList.add('touch');
   if (opts.net) controller.send = (cmd) => opts.net.order(cmd);
   if (opts.replay) controller.watching = () => replayBar.toggle();
   else replayBar.close();
@@ -889,6 +893,8 @@ function showSettings() {
 on('btn-settings', showSettings);
 on('btn-pause-settings', showSettings);
 on('btn-idle', () => session.controller.nextIdle());
+on('btn-back-step', () => session.controller.stepBack());
+on('btn-army', () => session.controller.selectArmy());
 on('btn-watch', () => {
   state = 'playing';
   showScreen(null);

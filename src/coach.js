@@ -19,20 +19,21 @@ const STEPS = [
     id: 'select',
     when: (c) => own(c, (u) => u.isMilitary),
     title: 'Pick your troops',
-    text: () => 'Hold the left mouse button and draw a box around your soldiers. A click picks just one.',
+    text: (c) => (c.touch?.() ? 'Hold a finger still for a moment, then draw a box around your soldiers. A tap picks just one.' : 'Hold the left mouse button and draw a box around your soldiers. A click picks just one.'),
     done: (c) => c.controller.ownSelectedUnits().some((u) => u.isMilitary),
   },
   {
     id: 'move',
     when: (c) => own(c, (u) => u.isMilitary),
     title: 'Send them off',
-    text: () => 'With soldiers picked, right-click the ground to march there. Right-click an enemy to attack.',
+    text: (c) => (c.touch?.() ? 'With soldiers picked, tap the ground to march there. Tap an enemy to attack.' : 'With soldiers picked, right-click the ground to march there. Right-click an enemy to attack.'),
     done: (c) => own(c, (u) => u.isMilitary && u.order),
   },
   {
     id: 'camera',
     title: 'Look around',
     text: (c) => {
+      if (c.touch?.()) return `Drag the ground with a finger. A tap on the small map jumps there${c.zooms ? ', and two fingers zoom' : ''}.`;
       const edge = c.controller.options.edges ? 'Push the pointer against the edge of the screen, or use the arrow keys.' : 'Use the arrow keys, or drag the ground with the middle mouse button.';
       return `${edge} A click on the small map jumps there${c.zooms ? ', and the wheel zooms' : ''}.`;
     },
@@ -47,7 +48,7 @@ const STEPS = [
     when: (c) => own(c, (u) => u.isMilitary),
     title: 'March ready to fight',
     text: (c) => {
-      const key = keyOf(c, 'attack');
+      const key = !c.touch?.() && keyOf(c, 'attack');
       return `${key ? `Press ${key}` : 'Pick some soldiers, choose Attack in the panel'}, then click the ground. Your soldiers go there and fight whoever they meet on the way.`;
     },
     done: (c) => own(c, (u) => u.isMilitary && u.order?.type === 'attackMove'),
@@ -56,7 +57,10 @@ const STEPS = [
     id: 'mine',
     when: (c) => own(c, (u) => u.isWorker) && has(c, 'townhall'),
     title: 'Put people to work',
-    text: (c) => `Pick some ${names(c).units.peasant.name}s, then right-click a gold mine. Right-click a tree to chop wood.`,
+    text: (c) => {
+      const click = c.touch?.() ? 'tap' : 'right-click';
+      return `Pick some ${names(c).units.peasant.name}s, then ${click} a gold mine. ${click === 'tap' ? 'Tap' : 'Right-click'} a tree to chop wood.`;
+    },
     done: (c) => own(c, (u) => u.isWorker && (u.carry || u.order?.type === 'harvest')),
   },
   {
@@ -65,6 +69,7 @@ const STEPS = [
     title: 'Build something',
     text: (c) => {
       const n = names(c);
+      if (pickedWorker(c) && c.touch?.()) return `Tap the hammer in the panel and choose the ${n.buildings.barracks.name}. Then tap a clear spot, or drag to find one.`;
       return pickedWorker(c) ? `Press ${keyOf(c, 'build') || 'the hammer'} and choose the ${n.buildings.barracks.name}, or click it in the panel. Then click a clear spot.` : `Pick one ${n.units.peasant.name}: only they can build.`;
     },
     done: (c) => has(c, 'barracks'),
@@ -73,12 +78,12 @@ const STEPS = [
     id: 'train',
     when: (c) => c.game.buildings.some((b) => b.owner === c.me && b.type === 'barracks' && !b.constructing),
     title: 'Raise an army',
-    text: (c) => `Click your ${names(c).buildings.barracks.name}, then the ${names(c).units.footman.name} in the panel. Right-click the ground to choose where new soldiers gather.`,
+    text: (c) => `Click your ${names(c).buildings.barracks.name}, then the ${names(c).units.footman.name} in the panel. ${c.touch?.() ? 'Hold a finger on' : 'Right-click'} the ground to choose where new soldiers gather.`,
     done: (c) => c.game.buildings.some((b) => b.owner === c.me && b.type === 'barracks' && b.queue.length),
   },
   {
     id: 'groups',
-    when: (c) => c.game.units.filter((u) => u.owner === c.me && u.isMilitary).length >= 5,
+    when: (c) => !c.touch?.() && c.game.units.filter((u) => u.owner === c.me && u.isMilitary).length >= 5,
     title: 'Keep a group together',
     text: () => 'Pick some soldiers and press Ctrl+1. From then on, 1 picks them again, and pressing it twice moves the view to them.',
     done: (c) => c.controller.groups.size > 0,
