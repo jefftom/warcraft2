@@ -1053,6 +1053,7 @@ button.cmd kbd {
   grid-template-columns: 72px minmax(0, 1fr);
   gap: 12px;
   align-items: center;
+  min-height: 84px;
 }
 
 .side header canvas {
