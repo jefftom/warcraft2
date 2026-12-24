@@ -44,6 +44,41 @@ export class Synth {
 
   play(name, v = 1) {
     switch (name) {
+      case 'catapult':
+        this.noise(0.12, { vol: 0.3 * v, freq: 500, q: 1.5 });
+        this.noise(0.4, { vol: 0.12 * v, freq: 900, q: 1, delay: 0.08 });
+        break;
+      case 'fire':
+        this.noise(0.45, { vol: 0.25 * v, freq: 500, q: 0.6, type: 'lowpass' });
+        break;
+      case 'shot':
+        this.noise(0.1, { vol: 0.4 * v, freq: 1800, q: 0.7 });
+        break;
+      case 'splash':
+      case 'board':
+        this.noise(name === 'board' ? 0.1 : 0.35, { vol: 0.22 * v, freq: name === 'board' ? 400 : 1400, q: 0.8 });
+        break;
+      case 'sink':
+      case 'flood':
+        this.noise(0.5, { vol: 0.35 * v, freq: 350, q: 0.6, type: 'lowpass' });
+        this.noise(0.5, { vol: 0.25 * v, freq: 220, q: 0.6, type: 'lowpass', delay: 0.35 });
+        break;
+      case 'powder':
+      case 'storm':
+        this.noise(0.5, { vol: 0.5 * v, freq: 400, q: 0.5, type: 'lowpass' });
+        this.tone(70, 0.5, { type: 'sine', vol: 0.3 * v, slide: -30 });
+        break;
+      case 'guard':
+        this.tone(880, 0.3, { type: 'triangle', vol: 0.15 * v });
+        this.tone(1320, 0.4, { type: 'triangle', vol: 0.12 * v, delay: 0.06 });
+        break;
+      case 'warcry':
+        this.tone(160, 0.5, { type: 'sawtooth', vol: 0.16 * v, slide: -50 });
+        break;
+      case 'bell':
+        this.tone(110, 2.5, { type: 'sine', vol: 0.35 * v });
+        this.tone(277, 1.6, { type: 'sine', vol: 0.12 * v });
+        break;
       case 'select':
         this.tone(660, 0.05, { type: 'triangle', vol: 0.15 * v });
         break;

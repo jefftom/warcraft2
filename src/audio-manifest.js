@@ -1,5 +1,6 @@
 // Written by tools/audio/cut.py. Times are seconds into each file:
 // voices.<speaker>.<category> = [start, duration, words], effects.<name> = [start, duration].
+// music.<track> and story.<line> are the lengths of whole files.
 
 export const AUDIO = {
   "voices": {
@@ -261,6 +262,15 @@ export const AUDIO = {
       ],
       "start": [
         [18.349, 1.93, "The kingdom awaits your orders."]
+      ],
+      "needOil": [
+        [20.399, 1.385, "We need more oil."]
+      ],
+      "rigEmpty": [
+        [21.904, 2.19, "Our oil platform has run dry."]
+      ],
+      "flood": [
+        [24.214, 1.415, "The sea is rising!"]
       ]
     },
     "orc_herald": {
@@ -299,6 +309,285 @@ export const AUDIO = {
       ],
       "start": [
         [18.274, 2.235, "The clan waits, warlord."]
+      ],
+      "needOil": [
+        [20.629, 1.25, "Need more oil."]
+      ],
+      "rigEmpty": [
+        [21.999, 1.76, "The tar rig is dry."]
+      ],
+      "flood": [
+        [23.879, 1.4, "The water comes!"]
+      ]
+    },
+    "human_champion": {
+      "select": [
+        [0.12, 0.85, "Thorne here."],
+        [1.09, 1.36, "The shore holds."],
+        [2.57, 1.455, "Speak plainly."],
+        [4.145, 1.76, "Yes? I'm listening."]
+      ],
+      "ack": [
+        [6.025, 1.805, "Shields up, moving."],
+        [7.95, 0.845, "With me!"],
+        [8.915, 0.83, "At once."],
+        [9.865, 1.505, "Good. We march."]
+      ],
+      "attack": [
+        [11.49, 1.31, "For the Shore Guard!"],
+        [12.92, 2.31, "Hold the line, then break theirs!"],
+        [15.35, 1.115, "No further!"]
+      ],
+      "annoyed": [
+        [16.585, 1.695, "I have a wall to run, you know."],
+        [18.4, 4.655, "My cape is one solid piece. It does not flow. Ask anyone."],
+        [23.175, 2.925, "Eleven quiet years. I miss them."]
+      ],
+      "cast": [
+        [26.22, 2.935, "Stand fast! Not one step back!"]
+      ]
+    },
+    "human_captain": {
+      "select": [
+        [0.12, 1.44, "Aye, that's me."],
+        [1.68, 0.9, "What's the job?"],
+        [2.7, 2.675, "Is it legal? Never mind."],
+        [5.495, 0.87, "Captain's listening."]
+      ],
+      "ack": [
+        [6.485, 1.23, "Tide's with us!"],
+        [7.835, 1.185, "On my way, love."],
+        [9.14, 1.08, "Easy as tea."],
+        [10.34, 1.16, "Hoist and go!"]
+      ],
+      "attack": [
+        [11.62, 1.66, "Let's make some noise!"],
+        [13.4, 1.31, "Nothing personal!"],
+        [14.83, 1.575, "Mind your eyebrows!"]
+      ],
+      "annoyed": [
+        [16.525, 2.42, "If it's about the lace, I know nothing."],
+        [19.065, 3.12, "I've been marooned on better islands than this."],
+        [22.305, 2.99, "Careful. Some of my pockets are ticking."]
+      ],
+      "cast": [
+        [25.415, 2.52, "Fire in the hole! Everybody duck!"]
+      ]
+    },
+    "orc_champion": {
+      "select": [
+        [0.12, 1.615, "Splitoak listens."],
+        [1.855, 1.82, "What is broken now?"],
+        [3.795, 2.08, "Speak. The hogs are hungry."],
+        [5.995, 0.95, "Chief's here."]
+      ],
+      "ack": [
+        [7.065, 0.905, "We move."],
+        [8.09, 1.54, "Clans, with me!"],
+        [9.75, 1.875, "Good ground. We take it."],
+        [11.745, 0.795, "Hrm. Fine."]
+      ],
+      "attack": [
+        [12.659, 1.555, "For the drowned hills!"],
+        [14.334, 0.865, "Split them!"],
+        [15.319, 2.065, "You picked the wrong grandmother!"]
+      ],
+      "annoyed": [
+        [17.504, 4.33, "I chop firewood with this axe. Do not make me un-retire it."],
+        [21.954, 1.63, "Do I look like I have knees?"],
+        [23.704, 2.13, "Poke the sea. It deserves it."]
+      ],
+      "cast": [
+        [25.954, 2.505, "Clans! Louder than the sea!"]
+      ]
+    },
+    "orc_captain": {
+      "select": [
+        [0.12, 3.255, "Hm? Is it going to rain? It is now."],
+        [3.495, 3.34, "Old Mog hears you. So does that cloud."],
+        [6.955, 1.485, "Yes, yes, what?"],
+        [8.56, 2.39, "My elbow says storm."]
+      ],
+      "ack": [
+        [11.07, 2.18, "Walking, walking."],
+        [13.37, 1.88, "The wind goes there too."],
+        [15.37, 2.43, "Coming! Don't rush the weather."],
+        [17.92, 1.98, "Oh, very well."]
+      ],
+      "attack": [
+        [20.02, 1.85, "Down comes the sky!"],
+        [21.99, 1.78, "Thunder has your name!"],
+        [23.89, 2.12, "Say hello to my cloud!"]
+      ],
+      "annoyed": [
+        [26.13, 2.295, "Stop that, or I'll hail on you."],
+        [28.545, 3.82, "Seventy years of weather, and nobody brings a hat."],
+        [32.484, 4.38, "The static in this plastic is terrible. Very useful, though."]
+      ],
+      "cast": [
+        [36.984, 2.74, "Come down, you lazy cloud! Now!"]
+      ]
+    },
+    "human_sailor": {
+      "select": [
+        [0.12, 1.28, "All hands ready!"],
+        [1.52, 1.925, "She floats. Mostly."],
+        [3.565, 1.115, "Where to, skipper?"],
+        [4.8, 1.325, "Decks are swabbed."]
+      ],
+      "ack": [
+        [6.245, 0.885, "Aye aye!"],
+        [7.25, 1.28, "Setting sail!"],
+        [8.65, 1.38, "Wind's behind us!"],
+        [10.15, 0.9, "Full ahead!"]
+      ],
+      "attack": [
+        [11.17, 1.375, "Run out the guns!"],
+        [12.665, 1.44, "Give 'em a broadside!"],
+        [14.225, 1.24, "Sink the lot!"]
+      ],
+      "annoyed": [
+        [15.584, 2.42, "Don't rock the boat. No, really."],
+        [18.124, 2.51, "There's no plug in this hull. We checked twice."],
+        [20.754, 3.575, "I get seasick, me. Nobody asked."]
+      ],
+      "ready": [
+        [24.449, 1.63, "Fresh out of dry dock!"]
+      ]
+    },
+    "orc_sailor": {
+      "select": [
+        [0.12, 2.15, "Raft floats. Is good."],
+        [2.39, 0.95, "Where we row?"],
+        [3.46, 1.43, "Smell that tar."],
+        [5.01, 1.125, "Drum is ready."]
+      ],
+      "ack": [
+        [6.255, 1.555, "Row! Row!"],
+        [7.93, 1.03, "Pull, you lot!"],
+        [9.08, 1.18, "Over the wet bit."],
+        [10.38, 3.19, "Boom, boom, boom. That's rowing."]
+      ],
+      "attack": [
+        [13.69, 0.99, "Ram them!"],
+        [14.8, 1.985, "Set their sails on fire!"],
+        [16.905, 1.57, "Feed them to the fish!"]
+      ],
+      "annoyed": [
+        [18.595, 2.45, "Water is just floor that gave up."],
+        [21.164, 3.125, "Who drew the face on the boat? Is good face."],
+        [24.409, 2.78, "Raft goes in circles if you poke one side."]
+      ],
+      "ready": [
+        [27.309, 2.455, "New boat! Nobody fell off yet!"]
+      ]
+    },
+    "human_catapult": {
+      "select": [
+        [0.12, 1.97, "Loaded and cranky."],
+        [2.21, 2.16, "Big rock, short fuse."],
+        [4.49, 1.52, "Need a hole in something?"],
+        [6.13, 1.2, "Arm's wound."]
+      ],
+      "ack": [
+        [7.45, 1.4, "Wheels turning!"],
+        [8.97, 1.235, "Mind your toes!"],
+        [10.325, 2.345, "Slow and heavy, coming up."],
+        [12.79, 1.05, "Pushing!"]
+      ],
+      "attack": [
+        [13.96, 1.13, "Let fly!"],
+        [15.21, 1.655, "Here comes the heavy post!"],
+        [16.985, 2.26, "Duck! No, not you lot!"]
+      ],
+      "annoyed": [
+        [19.365, 2.28, "Stand in the spoon. Go on."],
+        [21.765, 2.04, "Every rock is hand picked."],
+        [23.925, 2.485, "It's all in the elbow, and I haven't got one."]
+      ],
+      "ready": [
+        [26.53, 2.225, "Catapult's built. Where's the wall?"]
+      ]
+    },
+    "human_flyer": {
+      "select": [
+        [0.12, 1.035, "Wings up!"],
+        [1.275, 1.82, "I can see your house from here."],
+        [3.215, 1.56, "The view's lovely."],
+        [4.895, 0.935, "Feathers ready."]
+      ],
+      "ack": [
+        [5.95, 1.395, "Catching the breeze!"],
+        [7.465, 1.585, "Up and over!"],
+        [9.17, 1.265, "Swooping!"],
+        [10.555, 1.405, "No traffic up here."]
+      ],
+      "attack": [
+        [12.08, 1.0, "Diving!"],
+        [13.2, 1.25, "Talons out!"],
+        [14.57, 1.08, "From above!"]
+      ],
+      "annoyed": [
+        [15.77, 3.775, "Look down? Never. Worst part of the job."],
+        [19.665, 3.4, "He eats forty fish a day. I eat what's left."],
+        [23.185, 3.65, "Strictly speaking, neither of us bends at the waist."]
+      ],
+      "ready": [
+        [26.955, 2.53, "Eagle's saddled. Hold onto your hat."]
+      ]
+    },
+    "orc_catapult": {
+      "select": [
+        [0.12, 1.47, "Rock is ready."],
+        [1.71, 1.02, "What we flatten?"],
+        [2.85, 1.95, "Big spoon, big boom."],
+        [4.92, 1.16, "Who's got the next rock?"]
+      ],
+      "ack": [
+        [6.2, 0.77, "Roll it!"],
+        [7.09, 1.11, "Heave!"],
+        [8.32, 1.545, "Wheels go squeak."],
+        [9.985, 1.025, "Out the way!"]
+      ],
+      "attack": [
+        [11.13, 1.0, "Throw the rock!"],
+        [12.25, 0.875, "Knock knock!"],
+        [13.245, 1.185, "Make it flat!"]
+      ],
+      "annoyed": [
+        [14.55, 2.715, "Rock came from your garden. Sorry."],
+        [17.385, 3.1, "We tried throwing Grubb once. Great distance."],
+        [20.605, 2.31, "Poke the spoon, lose the finger."]
+      ],
+      "ready": [
+        [23.035, 2.48, "Lobber's done! It throws rocks!"]
+      ]
+    },
+    "orc_flyer": {
+      "select": [
+        [0.12, 1.81, "The drake listens."],
+        [2.05, 2.905, "Warm up here. Very warm."],
+        [5.075, 1.3, "What shall we toast?"],
+        [6.495, 1.815, "Smoke and wings."]
+      ],
+      "ack": [
+        [8.43, 1.37, "On hot air."],
+        [9.92, 1.28, "We glide."],
+        [11.32, 0.8, "Higher."],
+        [12.24, 1.9, "The sky makes room."]
+      ],
+      "attack": [
+        [14.26, 0.92, "Burn!"],
+        [15.299, 0.995, "Toast them!"],
+        [16.414, 1.87, "Melt their little studs!"]
+      ],
+      "annoyed": [
+        [18.404, 3.485, "Do not poke the drake. He is a fire hazard."],
+        [22.009, 2.595, "He hiccups, and we lose a tent."],
+        [24.724, 3.53, "Plastic and fire. Nobody thought this through."]
+      ],
+      "ready": [
+        [28.374, 2.745, "A drake is hatched. Move the hay."]
       ]
     }
   },
@@ -363,6 +652,67 @@ export const AUDIO = {
     ],
     "meadow": [
       [24.774, 22.8]
+    ],
+    "catapult": [
+      [47.694, 0.898],
+      [48.712, 0.597],
+      [49.428, 0.835],
+      [50.383, 0.729]
+    ],
+    "fire": [
+      [51.232, 0.827],
+      [52.18, 0.755],
+      [53.055, 0.842],
+      [54.017, 0.808]
+    ],
+    "shot": [
+      [54.945, 0.75],
+      [55.815, 0.75],
+      [56.685, 0.684],
+      [57.49, 0.566]
+    ],
+    "storm": [
+      [58.175, 2.005],
+      [60.3, 2.085],
+      [62.506, 2.302]
+    ],
+    "splash": [
+      [64.928, 1.143],
+      [66.191, 1.15],
+      [67.461, 1.15],
+      [68.731, 0.896]
+    ],
+    "sink": [
+      [69.747, 1.694],
+      [71.561, 1.971],
+      [73.652, 1.839]
+    ],
+    "board": [
+      [75.611, 0.253],
+      [75.984, 0.185],
+      [76.289, 0.322]
+    ],
+    "guard": [
+      [76.731, 0.639],
+      [77.49, 0.733]
+    ],
+    "warcry": [
+      [78.343, 1.634],
+      [80.097, 1.678]
+    ],
+    "powder": [
+      [81.895, 0.482],
+      [82.497, 0.427],
+      [83.043, 0.656]
+    ],
+    "bell": [
+      [83.819, 3.362]
+    ],
+    "flood": [
+      [87.301, 2.845]
+    ],
+    "sea": [
+      [90.266, 22.8]
     ]
   },
   "music": {
@@ -371,6 +721,77 @@ export const AUDIO = {
     "orc": 146.5,
     "battle": 86.9,
     "victory": 6.43,
-    "defeat": 8.26
+    "defeat": 8.26,
+    "sea": 144.86,
+    "story": 71.6
+  },
+  "story": {
+    "h1_1": 6.13,
+    "h1_3": 6.14,
+    "h1_5": 8.11,
+    "h2_1": 8.53,
+    "h2_3": 3.74,
+    "h3_5": 5.89,
+    "h4_1": 6.3,
+    "h4_6": 7.56,
+    "h5_1": 7.27,
+    "h5_6": 4.09,
+    "o2_3": 3.92,
+    "o4_2": 3.72,
+    "o4_4": 3.8,
+    "o4_7": 3.82,
+    "h1_2": 6.08,
+    "h1_4": 6.56,
+    "h3_4": 5.41,
+    "o4_6": 5.68,
+    "h2_2": 5.46,
+    "h2_4": 3.36,
+    "h2_5": 10.46,
+    "h3_1": 6.26,
+    "h3_3": 4.56,
+    "h4_5": 6.26,
+    "h5_4": 4.06,
+    "o5_2": 6.86,
+    "h3_2": 5.46,
+    "h4_2": 5.67,
+    "h5_2": 5.05,
+    "o1_1": 4.22,
+    "o1_3": 5.36,
+    "o1_5": 6.6,
+    "o2_1": 5.17,
+    "o2_4": 6.49,
+    "o2_5": 6.48,
+    "o3_1": 7.74,
+    "o3_3": 1.1,
+    "o4_1": 6.65,
+    "o4_5": 3.81,
+    "o5_6": 7.26,
+    "h4_3": 9.34,
+    "h4_4": 6.95,
+    "h5_3": 7.29,
+    "h5_5": 4.38,
+    "o5_3": 5.82,
+    "o5_5": 4.62,
+    "o1_2": 3.26,
+    "o1_4": 4.73,
+    "o2_2": 5.68,
+    "o3_2": 7.1,
+    "o3_4": 5.66,
+    "o3_5": 11.76,
+    "o4_3": 2.36,
+    "o5_1": 6.16,
+    "o5_4": 6.78,
+    "h1_brief": 22.23,
+    "h2_brief": 21.37,
+    "h3_brief": 18.69,
+    "h4_brief": 20.27,
+    "h5_brief": 23.66,
+    "human_end": 22.14,
+    "o1_brief": 22.16,
+    "o2_brief": 18.57,
+    "o3_brief": 18.15,
+    "o4_brief": 22.64,
+    "o5_brief": 19.43,
+    "orc_end": 25.83
   }
 };

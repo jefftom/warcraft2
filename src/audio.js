@@ -12,7 +12,7 @@ const MASTER = 0.8;
 const DEFAULT_VOLUME = { effects: 0.8, voices: 0.9, music: 0.5 };
 
 // Shortest time between two plays of one sound, in milliseconds.
-const MIN_GAP = { chop: 90, hit: 60, bow: 70, axe: 70, hitBuilding: 90, death: 80, cannon: 80, burst: 70, alert: 4000 };
+const MIN_GAP = { chop: 90, hit: 60, bow: 70, axe: 70, hitBuilding: 90, death: 80, cannon: 80, burst: 70, splash: 90, fire: 90, board: 120, alert: 4000 };
 
 // Game sounds that reuse a recording at another pitch or level.
 const ALIAS = {
@@ -20,6 +20,12 @@ const ALIAS = {
   burst: { use: 'collapse', rate: 1.7, gain: 0.45 },
   complete: { use: 'build', rate: 1.1, gain: 0.7 },
 };
+
+// All ship crews share a voice; everyone else speaks for themselves.
+const CREWS = { tanker: 'sailor', transport: 'sailor', destroyer: 'sailor', battleship: 'sailor' };
+const COMMON = ['herald', 'peasant', 'footman', 'archer', 'knight'];
+const speakerOf = (faction, type) => `${faction}_${CREWS[type] || type}`;
+const STORY = 3; // how much a line of the story matters, next to unit chatter (1) and heralds (2)
 
 const ANNOYED_AFTER = 4; // clicks on the same unit
 const ANNOYED_WITHIN = 3000; // ms between those clicks
@@ -41,12 +47,15 @@ export class Audio {
     this.volume = { ...DEFAULT_VOLUME };
     this.last = {};
     this.buffers = new Map(); // file name -> AudioBuffer, or null while loading
+    this.loads = new Map(); // file name -> when it is done
     this.speaking = null; // { source, gain, priority, until }
     this.lastLine = new Map();
     this.clicks = { id: 0, count: 0, time: 0 };
+    this.around = null; // the ambience playing
+    this.surroundings = null; // the one wanted
+    this.telling = null; // the line of the story being told
     this.track = null;
     this.playing = [];
-    this.quietUntil = 0;
     try {
       this.muted = localStorage.getItem('ironvale.muted') === '1';
       const v = JSON.parse(localStorage.getItem('ironvale.volume') || '{}');
@@ -85,8 +94,8 @@ export class Audio {
     quiet.gain.value = 0.45;
     quiet.connect(this.bus.effects);
     this.synth = new Synth(ctx, quiet);
-    this.load('effects').then(() => this.ambience(!!this.meadowWanted));
-    if (this.wanted) this.loadVoices(this.wanted);
+    this.load('effects').then(() => this.ambience(this.surroundings));
+    if (this.wanted) this.loadVoices(this.wanted.faction, this.wanted.types);
     if (this.track) this.startTrack(this.track);
   }
 
@@ -113,21 +122,30 @@ export class Audio {
 
   // ---- loading -----------------------------------------------------------
 
-  async load(name) {
-    if (!this.ctx || this.buffers.has(name)) return;
+  load(name) {
+    if (!this.ctx) return Promise.resolve();
+    if (!this.loads.has(name) || !this.buffers.has(name)) this.loads.set(name, this.fetch(name));
+    return this.loads.get(name);
+  }
+
+  async fetch(name) {
     this.buffers.set(name, null);
     try {
-      this.buffers.set(name, await this.ctx.decodeAudioData(await loadBytes(`${DIR}${name}.mp3`)));
+      const buffer = await this.ctx.decodeAudioData(await loadBytes(`${DIR}${name}.mp3`));
+      if (this.buffers.has(name)) this.buffers.set(name, buffer);
     } catch (err) {
-      console.warn(`Could not load ${name}.mp3; using the synthesized sounds.`, err);
+      console.warn(`Could not load ${name}.mp3.`, err);
     }
   }
 
-  /** Gets one faction's voices ready (its units and its herald). */
-  loadVoices(faction) {
-    this.wanted = faction;
+  /** Gets a faction's everyday voices ready, and those of the unit types listed. */
+  loadVoices(faction, types = []) {
+    this.wanted = { faction, types };
     if (!this.ctx) return;
-    for (const speaker of Object.keys(AUDIO.voices)) if (speaker.startsWith(`${faction}_`)) this.load(`voice_${speaker}`);
+    for (const type of [...COMMON, ...types]) {
+      const speaker = speakerOf(faction, type);
+      if (AUDIO.voices[speaker]) this.load(`voice_${speaker}`);
+    }
   }
 
   // ---- effects -----------------------------------------------------------
@@ -180,33 +198,90 @@ export class Audio {
     const now = this.ctx.currentTime;
     const busy = this.speaking && this.speaking.until > now;
     if (busy && (this.speaking.priority > priority || (this.speaking.priority === priority && !cut))) return true;
-    if (busy) {
-      this.speaking.gain.gain.setTargetAtTime(0, now, 0.015);
-      this.speaking.source.stop(now + 0.08);
-    }
+    if (busy) this.hush();
     const key = `${speaker}.${category}`;
     const line = pick(lines, this.lastLine.get(key));
     this.lastLine.set(key, line);
     const voice = this.start(buffer, line[0], line[1], this.bus.voices, volume);
     this.speaking = { ...voice, priority, until: now + line[1], speaker, category, words: line[2] };
-    this.duck.gain.setTargetAtTime(0.55, now, 0.05);
-    this.duck.gain.setTargetAtTime(1, now + line[1], 0.4);
+    this.lowerMusic(0.55, line[1]);
     return true;
   }
 
+  // Cuts off whoever is speaking.
+  hush() {
+    const now = this.ctx.currentTime;
+    this.speaking.gain.gain.setTargetAtTime(0, now, 0.015);
+    this.speaking.source.stop(now + 0.08);
+    this.speaking.until = 0;
+  }
+
+  lowerMusic(level, seconds) {
+    const now = this.ctx.currentTime;
+    this.duck.gain.cancelScheduledValues(now);
+    this.duck.gain.setTargetAtTime(level, now, 0.05);
+    this.duck.gain.setTargetAtTime(1, now + seconds, 0.4);
+  }
+
+  // ---- the story -----------------------------------------------------------
+
+  /** How long the recording of a campaign line lasts, or 0 if there is none. */
+  storyLength(line) {
+    return AUDIO.story[line] || 0;
+  }
+
+  /** Gets the recordings of these lines ready and forgets the ones before them. */
+  loadStory(lines) {
+    const names = lines.filter((l) => AUDIO.story[l]).map((l) => `story/${l}`);
+    for (const name of [...this.buffers.keys()]) if (name.startsWith('story/') && !names.includes(name)) this.buffers.delete(name);
+    for (const name of names) this.load(name);
+  }
+
+  /** Plays a line of the campaign over everything else, as soon as it is loaded. */
+  async tell(line) {
+    const name = `story/${line}`;
+    this.telling = line;
+    if (!this.ctx || !AUDIO.story[line]) return;
+    await this.load(name);
+    const buffer = this.buffers.get(name);
+    if (!buffer || this.telling !== line || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (this.speaking?.until > now) this.hush();
+    const voice = this.start(buffer, 0, undefined, this.bus.voices, 1);
+    this.speaking = { ...voice, priority: STORY, until: now + buffer.duration, speaker: 'story', category: line };
+    this.lowerMusic(0.4, buffer.duration);
+  }
+
+  stopTelling() {
+    this.telling = null;
+    if (!this.ctx || this.speaking?.priority !== STORY || this.speaking.until <= this.ctx.currentTime) return;
+    this.hush();
+    this.lowerMusic(1, 0);
+  }
+
   /** A unit was selected: a greeting, or a complaint if it is poked a lot. */
-  selected(faction, unit) {
+  selected(unit) {
     const now = performance.now();
     const c = this.clicks;
     const again = c.id === unit.id && now - c.time < ANNOYED_WITHIN;
     this.clicks = { id: unit.id, count: again ? c.count + 1 : 1, time: now };
     const annoyed = this.clicks.count > ANNOYED_AFTER;
-    if (!this.say(`${faction}_${unit.type}`, annoyed ? 'annoyed' : 'select', { cut: !annoyed })) this.play('select');
+    if (!this.say(speakerOf(unit.faction, unit.type), annoyed ? 'annoyed' : 'select', { cut: !annoyed })) this.play('select');
   }
 
   /** A unit was given an order; `attack` picks the battle cries. */
-  ordered(faction, unit, attack = false) {
-    if (!this.say(`${faction}_${unit.type}`, attack ? 'attack' : 'ack', { cut: true })) this.play('ack');
+  ordered(unit, attack = false) {
+    if (!this.say(speakerOf(unit.faction, unit.type), attack ? 'attack' : 'ack', { cut: true })) this.play('ack');
+  }
+
+  /** A hero is about to use an ability. */
+  casts(hero) {
+    this.say(speakerOf(hero.faction, hero.type), 'cast', { cut: true });
+  }
+
+  /** A unit has finished its training. */
+  trained(unit) {
+    if (!this.say(speakerOf(unit.faction, unit.type), 'ready', { volume: 0.9 })) this.play('ready', 0.5);
   }
 
   /** The herald announces something to the player. */
@@ -214,25 +289,24 @@ export class Audio {
     return this.say(`${faction}_herald`, category, { priority: 2 });
   }
 
-  /** The quiet sound of the countryside, for as long as a game is running. */
-  ambience(on) {
-    this.meadowWanted = on;
+  /** The quiet sound of the surroundings while a game runs: 'meadow', 'sea' or null. */
+  ambience(name) {
+    this.surroundings = name;
     if (!this.ctx) return;
-    if (!on) {
-      this.meadow?.source.stop();
-      this.meadow = null;
-      return;
+    if (this.around && this.around.name !== name) {
+      this.around.source.stop();
+      this.around = null;
     }
     const buffer = this.buffers.get('effects');
-    if (this.meadow || !buffer) return;
-    const [start, length] = AUDIO.effects.meadow[0];
-    this.meadow = this.start(buffer, start, undefined, this.bus.effects, 0.16);
-    Object.assign(this.meadow.source, { loop: true, loopStart: start, loopEnd: start + length });
+    if (!name || this.around || !buffer) return;
+    const [start, length] = AUDIO.effects[name][0];
+    this.around = { name, ...this.start(buffer, start, undefined, this.bus.effects, 0.16) };
+    Object.assign(this.around.source, { loop: true, loopStart: start, loopEnd: start + length });
   }
 
   // ---- music -------------------------------------------------------------
 
-  /** Switches the music: 'title', 'human', 'orc', 'battle' or null for none. */
+  /** Switches the music: 'title', 'human', 'orc', 'sea', 'story', 'battle' or null for none. */
   music(track) {
     if (track === this.track) return;
     this.track = track;

@@ -21,6 +21,7 @@ async function embeddedAssets() {
   for (const [dir, keep, gzip] of [
     ['assets/models', (f) => f.endsWith('.glb'), true],
     ['assets/audio', (f) => f.endsWith('.mp3') && (music || !f.startsWith('music_')), false],
+    ['assets/audio/story', (f) => f.endsWith('.mp3'), false],
   ]) {
     for (const name of (await readdir(join(root, dir))).filter(keep).sort()) {
       const bytes = await readFile(join(root, dir, name));

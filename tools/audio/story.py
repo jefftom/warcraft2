@@ -1,0 +1,334 @@
+"""The recordings for the sea, the heroes and the campaign.
+
+cut.py calls this when it is given a second argument, a folder with one file
+per speaker, effect take and music track:
+
+    units/<speaker>.mp3      the lines of UNITS, at the times listed there
+    story/<speaker>.mp3      the lines of src/campaign/story.js said by that
+                             speaker, in order, with a long pause in between;
+                             narrator_h and narrator_o hold the briefings and
+                             the ending of each campaign
+    fx/<effect>_<take>.mp3   one take each
+    music/<track>.mp3
+
+Campaign lines become files of their own in assets/audio/story/, named after
+the line, so a mission loads only what it needs.
+"""
+import json
+import os
+import subprocess
+
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# speaker -> category -> [(start, end, words)]; heralds add to the ones in cut.py
+UNITS = {
+    'human_champion': {
+        'select': [
+            (0.00, 0.80, 'Thorne here.'),
+            (2.64, 3.92, 'The shore holds.'),
+            (5.20, 6.56, 'Speak plainly.'),
+            (7.28, 8.96, "Yes? I'm listening."),
+        ],
+        'ack': [
+            (9.92, 11.60, 'Shields up, moving.'),
+            (12.24, 12.96, 'With me!'),
+            (13.52, 14.27, 'At once.'),
+            (14.96, 16.37, 'Good. We march.'),
+        ],
+        'attack': [
+            (16.96, 18.19, 'For the Shore Guard!'),
+            (18.88, 21.08, 'Hold the line, then break theirs!'),
+            (21.80, 22.67, 'No further!'),
+        ],
+        'annoyed': [
+            (23.58, 25.18, 'I have a wall to run, you know.'),
+            (25.92, 30.48, 'My cape is one solid piece. It does not flow. Ask anyone.'),
+            (31.84, 34.64, 'Eleven quiet years. I miss them.'),
+        ],
+        'cast': [(35.52, 38.40, 'Stand fast! Not one step back!')],
+    },
+    'human_captain': {
+        'select': [
+            (0.16, 1.52, "Aye, that's me."),
+            (2.80, 3.62, "What's the job?"),
+            (4.80, 7.32, 'Is it legal? Never mind.'),
+            (8.75, 9.54, "Captain's listening."),
+        ],
+        'ack': [
+            (10.48, 11.60, "Tide's with us!"),
+            (12.24, 13.30, 'On my way, love.'),
+            (14.16, 15.16, 'Easy as tea.'),
+            (16.16, 17.24, 'Hoist and go!'),
+        ],
+        'attack': [
+            (18.08, 19.60, "Let's make some noise!"),
+            (20.48, 21.56, 'Nothing personal!'),
+            (22.48, 23.87, 'Mind your eyebrows!'),
+        ],
+        'annoyed': [
+            (24.64, 26.98, "If it's about the lace, I know nothing."),
+            (28.68, 31.76, "I've been marooned on better islands than this."),
+            (31.84, 34.80, 'Careful. Some of my pockets are ticking.'),
+        ],
+        'cast': [(35.04, 37.52, 'Fire in the hole! Everybody duck!')],
+    },
+    'orc_champion': {
+        'select': [
+            (0.24, 1.55, 'Splitoak listens.'),
+            (3.20, 4.72, 'What is broken now?'),
+            (6.00, 7.78, 'Speak. The hogs are hungry.'),
+            (8.84, 9.59, "Chief's here."),
+        ],
+        'ack': [
+            (10.60, 11.23, 'We move.'),
+            (11.84, 13.24, 'Clans, with me!'),
+            (14.00, 15.78, 'Good ground. We take it.'),
+            (17.20, 17.78, 'Hrm. Fine.'),
+        ],
+        'attack': [
+            (18.64, 20.10, 'For the drowned hills!'),
+            (21.05, 21.64, 'Split them!'),
+            (22.48, 24.36, 'You picked the wrong grandmother!'),
+        ],
+        'annoyed': [
+            (25.28, 29.47, 'I chop firewood with this axe. Do not make me un-retire it.'),
+            (30.38, 31.87, 'Do I look like I have knees?'),
+            (33.12, 35.14, 'Poke the sea. It deserves it.'),
+        ],
+        'cast': [(36.40, 38.88, 'Clans! Louder than the sea!')],
+    },
+    'orc_captain': {
+        'select': [
+            (0.08, 3.24, 'Hm? Is it going to rain? It is now.'),
+            (4.40, 7.60, 'Old Mog hears you. So does that cloud.'),
+            (8.72, 10.08, 'Yes, yes, what?'),
+            (11.32, 13.48, 'My elbow says storm.'),
+        ],
+        'ack': [
+            (14.48, 16.36, 'Walking, walking.'),
+            (16.95, 18.72, 'The wind goes there too.'),
+            (19.75, 21.88, "Coming! Don't rush the weather."),
+            (23.04, 24.72, 'Oh, very well.'),
+        ],
+        'attack': [
+            (25.57, 27.12, 'Down comes the sky!'),
+            (27.88, 29.36, 'Thunder has your name!'),
+            (29.76, 31.68, 'Say hello to my cloud!'),
+        ],
+        'annoyed': [
+            (32.08, 34.16, "Stop that, or I'll hail on you."),
+            (34.64, 38.25, 'Seventy years of weather, and nobody brings a hat.'),
+            (38.32, 42.68, 'The static in this plastic is terrible. Very useful, though.'),
+        ],
+        'cast': [(42.88, 45.60, 'Come down, you lazy cloud! Now!')],
+    },
+    'human_sailor': {
+        'select': [
+            (0.08, 1.28, 'All hands ready!'),
+            (2.72, 4.52, 'She floats. Mostly.'),
+            (5.80, 6.76, 'Where to, skipper?'),
+            (8.08, 9.31, 'Decks are swabbed.'),
+        ],
+        'ack': [
+            (10.32, 11.08, 'Aye aye!'),
+            (12.32, 13.40, 'Setting sail!'),
+            (14.48, 15.72, "Wind's behind us!"),
+            (16.80, 17.62, 'Full ahead!'),
+        ],
+        'attack': [(18.72, 19.94, 'Run out the guns!'), (21.02, 22.26, "Give 'em a broadside!"), (23.28, 24.32, 'Sink the lot!')],
+        'annoyed': [
+            (25.76, 28.10, "Don't rock the boat. No, really."),
+            (29.12, 31.55, "There's no plug in this hull. We checked twice."),
+            (33.32, 36.80, 'I get seasick, me. Nobody asked.'),
+        ],
+        'ready': [(37.04, 38.56, 'Fresh out of dry dock!')],
+    },
+    'orc_sailor': {
+        'select': [
+            (0.16, 2.20, 'Raft floats. Is good.'),
+            (3.76, 4.60, 'Where we row?'),
+            (6.59, 7.72, 'Smell that tar.'),
+            (9.04, 10.04, 'Drum is ready.'),
+        ],
+        'ack': [
+            (11.44, 12.84, 'Row! Row!'),
+            (14.35, 15.08, 'Pull, you lot!'),
+            (16.56, 17.60, 'Over the wet bit.'),
+            (19.04, 22.12, "Boom, boom, boom. That's rowing."),
+        ],
+        'attack': [
+            (23.60, 24.36, 'Ram them!'),
+            (25.84, 27.64, 'Set their sails on fire!'),
+            (29.12, 30.52, 'Feed them to the fish!'),
+        ],
+        'annoyed': [
+            (32.08, 34.36, 'Water is just floor that gave up.'),
+            (35.84, 38.84, 'Who drew the face on the boat? Is good face.'),
+            (40.32, 42.96, 'Raft goes in circles if you poke one side.'),
+        ],
+        'ready': [(44.48, 46.88, 'New boat! Nobody fell off yet!')],
+    },
+    'human_catapult': {
+        'select': [
+            (0.00, 1.92, 'Loaded and cranky.'),
+            (3.52, 5.60, 'Big rock, short fuse.'),
+            (6.72, 8.16, 'Need a hole in something?'),
+            (9.04, 10.16, "Arm's wound."),
+        ],
+        'ack': [
+            (11.24, 12.56, 'Wheels turning!'),
+            (13.28, 14.42, 'Mind your toes!'),
+            (15.60, 17.76, 'Slow and heavy, coming up.'),
+            (18.76, 19.52, 'Pushing!'),
+        ],
+        'attack': [
+            (20.48, 21.47, 'Let fly!'),
+            (22.44, 23.94, 'Here comes the heavy post!'),
+            (24.84, 26.99, 'Duck! No, not you lot!'),
+        ],
+        'annoyed': [
+            (27.92, 30.00, 'Stand in the spoon. Go on.'),
+            (31.14, 32.88, 'Every rock is hand picked.'),
+            (33.80, 36.19, "It's all in the elbow, and I haven't got one."),
+        ],
+        'ready': [(37.32, 39.52, "Catapult's built. Where's the wall?")],
+    },
+    'human_flyer': {
+        'select': [
+            (0.16, 1.04, 'Wings up!'),
+            (2.69, 4.28, 'I can see your house from here.'),
+            (5.04, 6.52, "The view's lovely."),
+            (7.52, 8.36, 'Feathers ready.'),
+        ],
+        'ack': [
+            (9.04, 10.34, 'Catching the breeze!'),
+            (11.04, 12.50, 'Up and over!'),
+            (13.41, 14.36, 'Swooping!'),
+            (15.12, 16.34, 'No traffic up here.'),
+        ],
+        'attack': [(17.04, 17.96, 'Diving!'), (18.64, 19.78, 'Talons out!'), (20.32, 21.32, 'From above!')],
+        'annoyed': [
+            (22.16, 25.72, 'Look down? Never. Worst part of the job.'),
+            (26.08, 29.40, "He eats forty fish a day. I eat what's left."),
+            (30.42, 33.85, 'Strictly speaking, neither of us bends at the waist.'),
+        ],
+        'ready': [(33.92, 36.56, "Eagle's saddled. Hold onto your hat.")],
+    },
+    'orc_catapult': {
+        'select': [
+            (0.16, 1.52, 'Rock is ready.'),
+            (3.12, 4.00, 'What we flatten?'),
+            (5.47, 7.12, 'Big spoon, big boom.'),
+            (8.28, 9.36, "Who's got the next rock?"),
+        ],
+        'ack': [
+            (10.51, 10.98, 'Roll it!'),
+            (12.26, 13.04, 'Heave!'),
+            (14.16, 15.55, 'Wheels go squeak.'),
+            (16.56, 17.46, 'Out the way!'),
+        ],
+        'attack': [(18.56, 19.48, 'Throw the rock!'), (20.56, 21.28, 'Knock knock!'), (22.32, 23.32, 'Make it flat!')],
+        'annoyed': [
+            (24.48, 27.04, 'Rock came from your garden. Sorry.'),
+            (28.08, 31.07, 'We tried throwing Grubb once. Great distance.'),
+            (31.90, 34.07, 'Poke the spoon, lose the finger.'),
+        ],
+        'ready': [(35.03, 37.44, "Lobber's done! It throws rocks!")],
+    },
+    'orc_flyer': {
+        'select': [
+            (0.08, 1.72, 'The drake listens.'),
+            (2.88, 5.60, 'Warm up here. Very warm.'),
+            (6.72, 7.88, 'What shall we toast?'),
+            (9.16, 10.66, 'Smoke and wings.'),
+        ],
+        'ack': [
+            (11.44, 12.64, 'On hot air.'),
+            (13.64, 14.66, 'We glide.'),
+            (15.44, 16.10, 'Higher.'),
+            (16.80, 18.59, 'The sky makes room.'),
+        ],
+        'attack': [(19.44, 20.16, 'Burn!'), (20.88, 21.72, 'Toast them!'), (22.40, 24.04, 'Melt their little studs!')],
+        'annoyed': [
+            (24.99, 28.20, 'Do not poke the drake. He is a fire hazard.'),
+            (29.32, 31.60, 'He hiccups, and we lose a tent.'),
+            (32.61, 35.88, 'Plastic and fire. Nobody thought this through.'),
+        ],
+        'ready': [(36.80, 39.44, 'A drake is hatched. Move the hay.')],
+    },
+    'human_herald': {
+        'needOil': [(0.00, 1.32, 'We need more oil.')],
+        'rigEmpty': [(3.20, 5.31, 'Our oil platform has run dry.')],
+        'flood': [(6.45, 7.84, 'The sea is rising!')],
+    },
+    'orc_herald': {
+        'needOil': [(0.00, 1.20, 'Need more oil.')],
+        'rigEmpty': [(2.80, 4.48, 'The tar rig is dry.')],
+        'flood': [(5.73, 7.12, 'The water comes!')],
+    },
+}
+
+# effect -> (longest useful length, peak level, the takes worth keeping)
+EFFECTS = {
+    'catapult': (1.25, 0.70, (1, 2, 3, 4)),
+    'fire': (0.95, 0.60, (1, 2, 3, 4)),
+    'shot': (0.75, 0.60, (1, 2, 3, 4)),
+    'storm': (2.45, 0.90, (1, 2, 3)),
+    'splash': (1.15, 0.60, (1, 2, 3, 4)),
+    'sink': (2.50, 0.80, (1, 2, 3)),
+    'board': (0.65, 0.50, (1, 2, 3)),
+    'guard': (1.55, 0.70, (1, 2)),
+    'warcry': (1.95, 0.85, (1, 2)),
+    'powder': (1.95, 0.95, (1, 2, 3)),
+    'bell': (5.00, 0.85, (1,)),
+    'flood': (3.45, 0.90, (1,)),
+}
+# Campaign speakers who pause longer inside a line than between two of them.
+SPLITS = {
+    'wren': [(0.1, 5.4), (6.4, 9.6), (10.6, 20.9), (21.9, 28.0), (29.0, 33.4), (34.3, 40.4), (40.4, 44.3), (44.4, 51.2)],
+    'mog': [(0.0, 7.0), (7.9, 13.4), (14.5, 26.1), (27.3, 29.5), (30.3, 36.3), (37.2, 43.9)],
+}
+
+AMBIENCE = {'sea': 'sea_1'}
+MUSIC = ('sea', 'story')
+
+
+def script():
+    """speaker file -> [(line, words)] from the campaign's own script."""
+    code = ("import('./src/campaign/story.js').then((m) => console.log(JSON.stringify("
+            "{ lines: m.LINES, campaigns: m.CAMPAIGNS })))")
+    data = json.loads(subprocess.run(['node', '-e', code], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+    out = {}
+    for name, (who, words) in data['lines'].items():
+        out.setdefault(who, []).append((name, words))
+    for campaign, file in (('human', 'narrator_h'), ('orc', 'narrator_o')):
+        c = data['campaigns'][campaign]
+        out[file] = [(f"{m['id']}_brief", m['brief']) for m in c['missions']] + [(f'{campaign}_end', c['end'])]
+    return out
+
+
+def pauses(x, rate):
+    """[(start, end)] of every silence inside the recording, in seconds."""
+    n = int(0.02 * rate)
+    env = np.sqrt(np.convolve(x ** 2, np.ones(n) / n, 'same'))[::rate // 100]
+    quiet = env < np.percentile(env, 90) * 0.04
+    out, start = [], None
+    for i, q in enumerate(quiet):
+        if q and start is None:
+            start = i
+        elif not q and start is not None:
+            if start > 5 and i - start > 25:
+                out.append((start / 100, i / 100))
+            start = None
+    return out
+
+
+def split(who, x, count, rate):
+    """[(start, end)] of each line: cut at the longest pauses, unless listed."""
+    if who in SPLITS:
+        return SPLITS[who]
+    longest = sorted(pauses(x, rate), key=lambda p: p[0] - p[1])[:count - 1]
+    cuts = sorted(longest)
+    return list(zip([0] + [c[1] for c in cuts], [c[0] for c in cuts] + [len(x) / rate]))

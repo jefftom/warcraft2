@@ -11,9 +11,10 @@ their loudness, and writes
 
 Usage (needs ffmpeg and numpy):
 
-  python tools/audio/cut.py path/to/pack.mp3
+  python tools/audio/cut.py path/to/pack.mp3 [path/to/recordings]
 
-The pack itself is not in the repository (27 MB). To change a line, record it
+The optional folder holds the later recordings (the sea, the heroes and the
+campaign), one file each; story.py describes them. The pack itself is not in the repository (27 MB). To change a line, record it
 again, put it in a new pack and update the times below.
 """
 
@@ -23,6 +24,8 @@ import subprocess
 import sys
 
 import numpy as np
+
+import story
 
 RATE = 44100
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -212,24 +215,57 @@ def pack_sprite(clips):
     return np.concatenate(parts), table
 
 
-def main(pack):
+def speech(x):
+    """Brings a line to the common loudness, softly limiting its peaks."""
+    gain = min(0.16 / loudness(x), 0.95 / np.abs(x).max() * 1.6)
+    return np.tanh(x * gain * 1.05) / 1.05
+
+
+def effect(x, length, peak):
+    env = envelope(x, 4)
+    s = max(0, int(np.argmax(env > env.max() * 0.06)) - int(0.008 * RATE))
+    e = np.where(env > env.max() * 0.015)[0][-1] + int(0.02 * RATE)
+    x = x[s:min(e, s + int(length * RATE))]
+    return fade(x * (peak / np.abs(x).max()), 0.002, 0.05)
+
+
+def looped(x):
+    k = RATE  # one-second crossfade makes the end run into the start
+    ramp = np.linspace(0, 1, k)
+    x = np.concatenate([x[-k:] * np.sqrt(1 - ramp) + x[:k] * np.sqrt(ramp), x[k:-k]])
+    return (x * 0.05 / np.sqrt((x ** 2).mean())).astype('float32')
+
+
+def track(x):
+    env = envelope(x.mean(axis=1), 200)
+    x = x[:np.where(env > env.max() * 0.02)[0][-1]]
+    return np.tanh(x * (0.15 / np.sqrt((x ** 2).mean())))
+
+
+def main(pack, folder=None):
     os.makedirs(OUT, exist_ok=True)
     stereo = decode(pack, 2)
     mono = stereo.mean(axis=1)
-    manifest = {'voices': {}, 'effects': {}, 'music': {}}
+    manifest = {'voices': {}, 'effects': {}, 'music': {}, 'story': {}}
 
-    for speaker, cats in VOICES.items():
-        spans = sorted((s, e) for lines in cats.values() for s, e, _ in lines)
+    # speaker -> [(recording, category -> lines)]
+    sources = {speaker: [(mono, cats)] for speaker, cats in VOICES.items()}
+    if folder:
+        for speaker, cats in story.UNITS.items():
+            file = f'{speaker}2' if speaker in VOICES else speaker
+            sources.setdefault(speaker, []).append((decode(os.path.join(folder, 'units', f'{file}.mp3'), 1), cats))
+
+    for speaker, parts in sources.items():
         clips, text = [], {}
-        for cat, lines in cats.items():
-            for start, end, words in lines:
-                i = spans.index((start, end))
-                lo = spans[i - 1][1] + 0.1 if i else 0
-                hi = spans[i + 1][0] - 0.1 if i + 1 < len(spans) else end + 1
-                x = voice_line(mono, start, end, lo, hi)
-                gain = min(0.16 / loudness(x), 0.95 / np.abs(x).max() * 1.6)
-                clips.append((cat, np.tanh(x * gain * 1.05) / 1.05))
-                text.setdefault(cat, []).append(words)
+        for source, cats in parts:
+            spans = sorted((s, e) for lines in cats.values() for s, e, _ in lines)
+            for cat, lines in cats.items():
+                for start, end, words in lines:
+                    i = spans.index((start, end))
+                    lo = spans[i - 1][1] + 0.1 if i else 0
+                    hi = spans[i + 1][0] - 0.1 if i + 1 < len(spans) else end + 1
+                    clips.append((cat, speech(voice_line(source, start, end, lo, hi))))
+                    text.setdefault(cat, []).append(words)
         x, table = pack_sprite(clips)
         encode(x, os.path.join(OUT, f'voice_{speaker}.mp3'), 32000, '64k')
         manifest['voices'][speaker] = {c: [[*span, text[c][i]] for i, span in enumerate(v)] for c, v in table.items()}
@@ -239,38 +275,45 @@ def main(pack):
     for name, (first, length, peak, takes) in EFFECTS.items():
         for take in takes:
             a = int((first + 3 * (take - 1)) * RATE)
-            x = mono[a:a + int(2.9 * RATE)]
-            env = envelope(x, 4)
-            s = max(0, int(np.argmax(env > env.max() * 0.06)) - int(0.008 * RATE))
-            e = np.where(env > env.max() * 0.015)[0][-1] + int(0.02 * RATE)
-            x = x[s:min(e, s + int(length * RATE))]
-            clips.append((name, fade(x * (peak / np.abs(x).max()), 0.002, 0.05)))
+            clips.append((name, effect(mono[a:a + int(2.9 * RATE)], length, peak)))
     a, n = AMBIENCE
-    loop = stereo[a * RATE + 4410:(a + n) * RATE - 4410].mean(axis=1)
-    k = RATE  # one-second crossfade makes the end run into the start
-    ramp = np.linspace(0, 1, k)
-    loop = np.concatenate([loop[-k:] * np.sqrt(1 - ramp) + loop[:k] * np.sqrt(ramp), loop[k:-k]])
-    clips.append(('meadow', (loop * 0.05 / np.sqrt((loop ** 2).mean())).astype('float32')))
+    clips.append(('meadow', looped(mono[a * RATE + 4410:(a + n) * RATE - 4410])))
+    if folder:
+        for name, (length, peak, takes) in story.EFFECTS.items():
+            for take in takes:
+                clips.append((name, effect(decode(os.path.join(folder, 'fx', f'{name}_{take}.mp3'), 1), length, peak)))
+        for name, file in story.AMBIENCE.items():
+            clips.append((name, looped(decode(os.path.join(folder, 'fx', f'{file}.mp3'), 1)[4410:-4410])))
     x, table = pack_sprite(clips)
     encode(x, os.path.join(OUT, 'effects.mp3'), 44100, '96k')
     manifest['effects'] = table
     print(f'effects: {len(clips)} clips, {len(x) / RATE:.1f} s')
 
-    for name, (a, n) in MUSIC.items():
-        x = stereo[int(a * RATE):int((a + n) * RATE)]
-        env = envelope(x.mean(axis=1), 200)
-        last = np.where(env > env.max() * 0.02)[0][-1]
-        x = x[:last]
-        rms = np.sqrt((x ** 2).mean())
-        x = np.tanh(x * (0.15 / rms))
+    tracks = {name: stereo[int(a * RATE):int((a + n) * RATE)] for name, (a, n) in MUSIC.items()}
+    if folder:
+        tracks |= {name: decode(os.path.join(folder, 'music', f'{name}.mp3'), 2) for name in story.MUSIC}
+    for name, x in tracks.items():
+        x = track(x)
         encode(x, os.path.join(OUT, f'music_{name}.mp3'), 44100, '96k')
         manifest['music'][name] = round(len(x) / RATE, 2)
         print(f'music {name}: {len(x) / RATE:.1f} s')
 
+    if folder:
+        os.makedirs(os.path.join(OUT, 'story'), exist_ok=True)
+        for who, lines in story.script().items():
+            source = decode(os.path.join(folder, 'story', f'{who}.mp3'), 1)
+            cuts = story.split(who, source, len(lines), RATE)
+            for (name, words), (start, end) in zip(lines, cuts):
+                x = speech(fade(source[int(max(0, start - 0.06) * RATE):int((end + 0.1) * RATE)], 0.005, 0.05))
+                encode(x, os.path.join(OUT, 'story', f'{name}.mp3'), 24000, '48k')
+                manifest['story'][name] = round(len(x) / RATE, 2)
+                print(f'  {name:10} {len(words) / (end - start):5.1f} letters/s')
+
     rows = json.dumps(manifest, ensure_ascii=False, indent=2)
     with open(os.path.join(ROOT, 'src', 'audio-manifest.js'), 'w') as f:
         f.write('// Written by tools/audio/cut.py. Times are seconds into each file:\n'
-                '// voices.<speaker>.<category> = [start, duration, words], effects.<name> = [start, duration].\n\n'
+                '// voices.<speaker>.<category> = [start, duration, words], effects.<name> = [start, duration].\n'
+                '// music.<track> and story.<line> are the lengths of whole files.\n\n'
                 f'export const AUDIO = {compact(rows)};\n')
 
 
@@ -282,4 +325,4 @@ def compact(text):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(*sys.argv[1:3])
