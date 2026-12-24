@@ -211,7 +211,7 @@ export const ACTIONS = {
 const inside = (r, x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 
 export class Triggers {
-  constructor(game, { triggers = [], regions = [] }) {
+  constructor(game, { triggers = [], regions = [], score = null }) {
     this.game = game;
     this.list = triggers;
     this.regions = regions;
@@ -219,11 +219,12 @@ export class Triggers {
     this.objectives = game.players.map(() => '');
     this.countdown = null; // { at: game time, text }
     this.runs = {}; // "<trigger>.<player>" -> { done, next }
+    this.score = score; // { counter, label } or null
   }
 
   save() {
-    const { list, regions, counters, objectives, countdown, runs } = this;
-    return { list, regions, counters, objectives, countdown, runs };
+    const { list, regions, counters, objectives, countdown, runs, score } = this;
+    return { list, regions, counters, objectives, countdown, runs, score };
   }
 
   static load(game, data) {
@@ -382,6 +383,12 @@ export class Triggers {
       if (n === 'player') return this.game.players[me]?.name ?? '';
       return String(this.counters[n.replace('#', String(me + 1))] ?? 0);
     });
+  }
+
+  /** How well a player did, on maps that count something: { label, value } or null. */
+  result(player) {
+    const { score } = this;
+    return score && { label: score.label, value: this.counters[this.name(score.counter, player)] || 0 };
   }
 
   /** What the objective panel shows: { text, countdown: { text, left } | null }. */

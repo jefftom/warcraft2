@@ -24,7 +24,7 @@ function wasBehind({ game, me }) {
  *   goal         done when `count(id)` was called so many times, over all battles
  * A deed with none of them is given by hand, with `earn(id)`.
  *
- * Facts: { game, me, won, kind, view, foes, allies }. `kind` is 'mission', 'quick',
+ * Facts: { game, me, won, kind, view, foes, allies, map, result }. `kind` is 'mission', 'quick',
  * 'net' or 'map'; `foes` and `allies` are the players on either side.
  */
 export const DEEDS = [
@@ -42,6 +42,8 @@ export const DEEDS = [
   { id: 'odds', group: 'Battles', name: 'Against the odds', text: "Win a quick battle after an enemy's army was worth twice as much as yours.", end: (f) => quick(f) && wasBehind(f) },
   { id: 'supper', group: 'Battles', name: 'All home for supper', text: 'Win a battle or a mission without losing anybody.', end: (f) => f.won && f.kind !== 'map' && !f.game.players[f.me].stats.unitsLost },
   { id: 'bed', group: 'Battles', name: 'Under the bed', text: 'Win a quick battle on the bedroom floor.', end: (f) => quick(f) && f.view === 'bedroom' },
+  { id: 'halfnight', group: 'Battles', name: 'Still awake', text: 'Hold off 15 waves in The Long Night.', end: (f) => f.map === 'long-night' && f.result >= 15 },
+  { id: 'dawn', group: 'Battles', name: 'Good morning', text: 'See the dawn in The Long Night.', end: (f) => f.map === 'long-night' && f.won },
   { id: 'friends', group: 'Battles', name: 'Good company', text: 'See a battle against or with a friend through to the end.', end: (f) => f.kind === 'net' },
 
   { id: 'pockets', group: 'Along the way', name: 'Deep pockets', text: 'Mine 15,000 gold in one battle.', now: (f) => f.game.players[f.me].stats.goldMined >= 15000 },
@@ -60,7 +62,7 @@ const BY_ID = Object.fromEntries(DEEDS.map((d) => [d.id, d]));
 const STORE = 'ironvale.deeds';
 
 /** What a deed may want to know about a battle. */
-export function factsOf(game, me, { won = false, mission, net, view, islands = false } = {}) {
+export function factsOf(game, me, { won = false, mission, net, view, islands = false, map = null } = {}) {
   const own = game.players[me];
   const others = game.players.filter((p) => p.id !== me && p.controller !== 'none' && p.controller !== 'idle');
   return {
@@ -69,6 +71,8 @@ export function factsOf(game, me, { won = false, mission, net, view, islands = f
     won,
     view,
     islands,
+    map, // the id of a special map
+    result: game.triggers?.result(me)?.value ?? 0,
     kind: mission ? 'mission' : net ? 'net' : game.triggers ? 'map' : 'quick',
     foes: others.filter((p) => p.team !== own.team),
     allies: others.filter((p) => p.team === own.team),

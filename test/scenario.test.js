@@ -7,6 +7,7 @@ import { checkScenario, SCENARIO_FORMAT } from '../src/scenario.js';
 import { checksum, loadGame, saveGame } from '../src/save.js';
 import { cannonRun } from '../src/maps/cannon-run.js';
 import { lastStand } from '../src/maps/last-stand.js';
+import { longNight } from '../src/maps/long-night.js';
 
 const SIZE = 32;
 const grass = () => packBytes(new Uint8Array(SIZE * SIZE).fill(T.GRASS));
@@ -128,7 +129,7 @@ test('a scripted game continues exactly after loading', () => {
   assert.deepEqual(b.triggers.runs, a.triggers.runs);
 });
 
-for (const m of [cannonRun, lastStand]) {
+for (const m of [cannonRun, lastStand, longNight]) {
   test(`${m.name} is a sound map`, () => {
     const { scenario, problems } = checkScenario(m.make());
     assert.deepEqual(problems, []);
@@ -210,4 +211,53 @@ test('Last Stand: an undefended town falls and the game ends', () => {
   run(g, 700);
   assert.equal(g.players[0].defeated, true);
   assert.equal(g.winner, g.players[4].team);
+});
+
+const alone = (scenario) => scenario.players.map((p, i) => (i && p.controller === 'human' ? { controller: 'none' } : {}));
+
+test('The Long Night: an undefended town falls, and the waves are counted', () => {
+  const { scenario } = checkScenario(longNight.make());
+  const g = new Game({ scenario, seed: 3, players: alone(scenario) });
+  assert.deepEqual(g.triggers.result(0), { label: 'Waves held off', value: 0 });
+  run(g, 260);
+  assert.equal(g.winner, null, 'the first waves are small');
+  assert.equal(g.triggers.result(0).value, 3);
+  const copy = loadGame(JSON.parse(JSON.stringify(saveGame(g))));
+  assert.deepEqual(copy.triggers.result(0), g.triggers.result(0), 'saved with the game');
+  for (let i = 0; i < 20 && g.winner === null; i++) run(g, 30);
+  assert.equal(g.winner, g.players[4].team);
+  const { value } = g.triggers.result(0);
+  assert.ok(value >= 4 && value <= 10, `${value} waves`);
+});
+
+test('The Long Night: whoever still has a hall at dawn has won, and everybody has the same corner', () => {
+  const { scenario } = checkScenario(longNight.make());
+  const g = new Game({ scenario, seed: 3 });
+  const tiles = (p) => {
+    const hall = g.buildings.find((b) => b.owner === p && b.type === 'townhall');
+    const near = (list) => list.filter((e) => Math.max(Math.abs((e.tx ?? e.x) - hall.x), Math.abs((e.ty ?? e.y) - hall.y)) < 18).length;
+    return [near(g.units), near(g.buildings)];
+  };
+  for (const p of [1, 2, 3]) assert.deepEqual(tiles(p), tiles(0), `player ${p + 1}`);
+  // Four gates, each six tiles wide.
+  const { map } = g;
+  const open = (at) => Array.from({ length: 6 }, (_, i) => at(45 + i)).every(([x, y]) => map.isWalkable(x, y));
+  for (let d = 4; d < 30; d++) for (const at of [(k) => [d, k], (k) => [k, d], (k) => [95 - d, k], (k) => [k, 95 - d]]) assert.ok(open(at), `${at(45)}`);
+  // Nobody can hurt the halls: straight on to the morning.
+  for (const b of g.buildings) b.invincible = true;
+  for (const t of g.triggers.list) if (t.name.startsWith('Raiders')) t.then = [];
+  run(g, 100 + 31 * 50 + 2);
+  assert.equal(g.winner, 0);
+  assert.equal(g.triggers.result(2).value, 30);
+});
+
+test('a map can say which counter is its result', () => {
+  const s = longNight.make();
+  assert.equal(checkScenario({ ...s, score: undefined }).scenario.score, null);
+  assert.equal(checkScenario({ ...s, score: { counter: '' } }).scenario.score, null);
+  assert.deepEqual(checkScenario({ ...s, score: { counter: 'waves', label: 7, more: 1 } }).scenario.score, { counter: 'waves', label: 'Result' });
+  const { scenario } = checkScenario({ ...s, score: { counter: 'hits-{p}', label: 'Hits' } });
+  const g = new Game({ scenario, seed: 1 });
+  g.triggers.counters['hits-2'] = 4;
+  assert.deepEqual([g.triggers.result(0).value, g.triggers.result(1).value], [0, 4]);
 });

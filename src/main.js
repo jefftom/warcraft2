@@ -22,6 +22,7 @@ import { startOffline } from './offline.js';
 import { listReplays, readReplay, removeReplay, writeReplay } from './replays.js';
 import { checkScenario } from './scenario.js';
 import { allMaps, forgetMap, keepMap } from './maps.js';
+import { bestOf, noteResult } from './bests.js';
 import { Lobby } from './lobby.js';
 import { CampaignPages, Conversation, campaignDone, markDone, missionLabel, missionMap, nextMission } from './campaign/screens.js';
 import { findMission } from './campaign/story.js';
@@ -379,11 +380,11 @@ function createSession(game, opts = {}) {
 
 /** Goes on with the same game in another view, or with a new copy of the game in the same one. */
 function moveOver(game = session.game) {
-  const { demo, net, replay, testing, again, fresh, label, mission, began, lastSaved, keptAt, newDeeds, controller, coach } = session;
+  const { demo, net, replay, testing, again, fresh, label, mission, map, level, began, lastSaved, keptAt, newDeeds, controller, coach } = session;
   const { selection, groups, lastAlarm } = controller;
   const { turned } = session.renderer;
   const at = viewCenter();
-  createSession(game, { demo, net, replay, testing, again, fresh, label, mission, ...(game === session.game ? { began, lastSaved, keptAt, newDeeds } : {}) });
+  createSession(game, { demo, net, replay, testing, again, fresh, label, mission, map, level, ...(game === session.game ? { began, lastSaved, keptAt, newDeeds } : {}) });
   Object.assign(session.controller, { selection, groups, lastAlarm });
   if (at && !demo) session.renderer.centerOn(at.x, at.y);
   if (turned) session.renderer.turnBy(turned);
@@ -440,11 +441,12 @@ function startGame(faction = settings.faction) {
   setTimeout(() => audio.herald(session.faction, 'start'), 900);
 }
 
-function startMap(scenario, testing = false) {
+/** Plays a special map; `level` says how hard its raiders hit, if it can be played on several. */
+function startMap(scenario, { testing = false, map = null, level } = {}) {
   // The first seat meant for a person is yours; the others stay empty.
   const me = scenario.players.findIndex((p) => p.controller === 'human');
-  const players = scenario.players.map((p, i) => (p.controller === 'human' && i !== me ? { controller: 'none' } : {}));
-  play(new Game({ scenario, players, localPlayer: me }), { again: () => startMap(scenario, testing), label: scenario.name, testing });
+  const players = scenario.players.map((p, i) => (p.controller !== 'human' ? { might: TALE_LEVELS[level]?.might ?? 100 } : i !== me ? { controller: 'none' } : {}));
+  play(new Game({ scenario, players, localPlayer: me, difficulty: level }), { again: () => startMap(scenario, { testing, map, level }), label: scenario.name, testing, map, level });
 }
 
 function startMission(id) {
@@ -475,10 +477,11 @@ function resumeSave(slot) {
   const { label, mission } = listSaves().find((s) => s.slot === slot) || {};
   // A special map is saved under its name.
   const map = game.triggers && !mission && allMaps().find((m) => m.name === label);
+  const level = map?.levels ? game.difficulty : undefined;
   let again = () => startGame(game.players[game.localPlayer].faction);
   if (findMission(mission)) again = () => startMission(mission);
-  else if (map) again = () => startMap(checkScenario(map.make()).scenario);
-  play(game, { again, fresh: !map && !findMission(mission), label, mission });
+  else if (map) again = () => startMap(checkScenario(map.make()).scenario, { map: map.id, level });
+  play(game, { again, fresh: !map && !findMission(mission), label, mission, map: map?.id, level });
   session.ui.message('Game loaded.');
 }
 
@@ -828,7 +831,9 @@ function showMaps() {
   note('maps-note', '');
   $('maps-list').replaceChildren(
     ...allMaps().map((m) => {
-      const buttons = [['Play', () => tryMap(() => startMap(checkScenario(m.make()).scenario))]];
+      const start = (level) => () => tryMap(() => startMap(checkScenario(m.make()).scenario, { map: m.id, level }));
+      const levels = m.levels ? Object.entries(DIFFICULTY) : [];
+      const buttons = levels.length ? levels.map(([level, { label }]) => [label, start(level)]) : [['Play', start()]];
       if (m.own) {
         buttons.push(['Edit', () => openEditor(m)]);
         buttons.push([
@@ -839,7 +844,11 @@ function showMaps() {
           }),
         ]);
       } else buttons.push(['Edit a copy', () => openEditor({ id: null, make: () => ({ ...m.make(), name: `${m.name} (my copy)` }) })]);
-      return row(m.name, m.description, buttons);
+      const bests = (levels.length ? levels : [[undefined, { label: '' }]])
+        .map(([level, { label }]) => [bestOf(m.id, level), label])
+        .filter(([n]) => n !== null)
+        .map(([n, label]) => (label ? `${n} on ${label}` : n));
+      return row(m.name, m.description + (bests.length ? ` Your best: ${bests.join(', ')}.` : ''), buttons);
     }),
   );
   showScreen('maps');
@@ -876,7 +885,7 @@ async function openEditor(map = null) {
     ({ Editor }) =>
       new Editor(els.app, {
         onPlay: (scenario) => {
-          startMap(scenario, true);
+          startMap(scenario, { testing: true });
           deeds.earn('maker');
         },
         onClose: () => showScreen('title'),
@@ -909,6 +918,14 @@ function endGame(won) {
   $('end-eyebrow').textContent = `${session.label || 'Battle'} · ${formatTime(g.time)}`;
   $('end-title').textContent = won ? 'Victory' : 'Defeat';
   $('end-text').textContent = g.elimination ? (won ? WIN_TEXT : LOSE_TEXT) : g.triggers.status(session.me).text;
+  const result = g.triggers?.result(session.me);
+  $('end-result').hidden = !result;
+  if (result) {
+    const alone = !net && !session.testing && session.map;
+    const before = alone ? noteResult(session.map, result.value, session.level) : null;
+    const best = before === null ? '' : result.value > before ? ` Your best yet; it was ${before}.` : ` Your best: ${before}.`;
+    $('end-result').textContent = `${result.label}: ${result.value}.${best}`;
+  }
   $('btn-again').hidden = !!net;
   $('btn-again').textContent = mission && !won ? 'Try again' : 'Play again';
   $('btn-again').classList.toggle('primary', !(won && mission));
@@ -966,7 +983,7 @@ function deedsCount() {
 
 function facts(won = false) {
   const { game, me, mission, net, tune } = session;
-  return factsOf(game, me, { won, mission, net, view: Renderer3D ? settings.view : '2d', islands: tune === 'sea' });
+  return factsOf(game, me, { won, mission, net, view: Renderer3D ? settings.view : '2d', islands: tune === 'sea', map: session.map });
 }
 
 function storyDeeds(quiet = false) {

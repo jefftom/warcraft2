@@ -154,6 +154,10 @@ stumps and rocks into dirt: views must handle `T.ROCK` in `map.dirty` changing t
   with a stand-in for a middling player, who should win on easy always, on normal most of
   the time and on hard now and then. A new mission needs a script there.
 
+- A map with `score: { counter, label }` shows that counter at the end; `src/bests.js` keeps
+  the best in the browser. The Long Night (`src/maps/long-night.js`) is one: an undefended town
+  there should fall after 5 or 6 waves, and dawn should stay hard to reach.
+
 ## Animals
 
 The sheep, penguins and boars (`src/critters.js`) are for the eye only. They live outside the

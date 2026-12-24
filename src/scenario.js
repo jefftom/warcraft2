@@ -11,6 +11,7 @@
 //   triggers     see triggers.js
 //   elimination  whether a player with nothing left has lost
 //   reveal       no fog of war
+//   score        { counter, label } of the trigger counter that says how well it went; the best is remembered
 
 import { T, NEUTRAL, MAX_PEOPLE, MAX_PLAYERS, MINE_GOLD, PATCH_OIL, FACTIONS, DIFFICULTY, UNITS, BUILDINGS, SEASONS, TREE_WOOD } from './config.js';
 import { GameMap } from './map.js';
@@ -53,7 +54,7 @@ export function buildScenario(game, s) {
       if (OILY.includes(e.type)) b.oil = e.oil ?? PATCH_OIL;
     }
   }
-  game.triggers = new Triggers(game, { triggers: s.triggers, regions: s.regions });
+  game.triggers = new Triggers(game, { triggers: s.triggers, regions: s.regions, score: s.score });
 }
 
 const OILY = ['oilpatch', 'oilplatform'];
@@ -173,6 +174,7 @@ export function checkScenario(raw, { unfinished = false } = {}) {
     triggers,
     elimination: raw.elimination !== false,
     reveal: !!raw.reveal,
+    score: raw.score && typeof raw.score === 'object' && text(raw.score.counter, 40) ? { counter: text(raw.score.counter, 40), label: text(raw.score.label, 40, 'Result') || 'Result' } : null,
   };
   if (scenario.elimination) {
     players.forEach((p, i) => {

@@ -3,12 +3,14 @@
 
 import { cannonRun } from './maps/cannon-run.js';
 import { lastStand } from './maps/last-stand.js';
+import { longNight } from './maps/long-night.js';
 
 const KEY = 'ironvale.maps';
 
 const BUILT_IN = [
   { id: 'cannon-run', ...cannonRun },
   { id: 'last-stand', ...lastStand },
+  { id: 'long-night', ...longNight },
 ];
 
 function own() {
@@ -29,7 +31,7 @@ function store(list) {
   }
 }
 
-/** Every map as { id, name, description, own, make() -> scenario }. */
+/** Every map as { id, name, description, own, levels, make() -> scenario }; with `levels` it can be played on each of them. */
 export function allMaps() {
   return [
     ...BUILT_IN,

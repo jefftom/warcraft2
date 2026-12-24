@@ -386,6 +386,8 @@ export class Editor {
       this.choiceField('Season', doc, 'season', Object.entries(SEASONS)),
       this.flagField('Whoever has nothing left has lost', doc, 'elimination'),
       this.flagField('No fog of war', doc, 'reveal'),
+      this.textField('Counter that is the result (or empty)', doc.score, 'counter', { max: 40 }),
+      this.textField('What the result is called', doc.score, 'label', { max: 40 }),
       el('p.ed-note', { textContent: `${doc.size} × ${doc.size} tiles, ${doc.entities.length} units and buildings, ${doc.regions.length} regions, ${doc.triggers.length} triggers.` }),
       problems.length ? el('h3', { textContent: 'To look at' }) : null,
       problems.length ? el('ul.ed-problems', {}, ...problems.slice(0, 12).map((p) => el('li', { textContent: p }))) : null,

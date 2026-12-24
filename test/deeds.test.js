@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
 import { HISTORY_EVERY } from '../src/config.js';
 import { DEEDS, DeedBook, factsOf } from '../src/deeds.js';
+import { Triggers } from '../src/triggers.js';
 
 const storage = (start = {}) => {
   const data = { ...start };
@@ -75,7 +76,7 @@ test('deeds along the way are seen while the battle goes on, but not on hand-mad
   game.players[0].stats.goldMined = 15000;
   game.buildings.find((b) => b.owner === 0 && b.type === 'townhall').tier = 2;
   for (const type of ['footman', 'archer', 'knight', 'catapult', 'barrow', 'flyer']) game.addUnit(type, 0, 40, 40);
-  game.triggers = {};
+  game.triggers = new Triggers(game, {});
   book.look(factsOf(game, 0));
   assert.deepEqual(heard, []);
   game.triggers = null;
@@ -101,4 +102,19 @@ test('counts and deeds last, and damaged ones do no harm', () => {
     assert.equal(b.total, 0);
     assert.deepEqual(b.counts, {});
   }
+});
+
+test('The Long Night has two deeds, and only the real one', () => {
+  const { game, book, heard } = setUp();
+  game.triggers = new Triggers(game, { score: { counter: 'waves', label: 'Waves' } });
+  game.triggers.counters.waves = 14;
+  book.finish(factsOf(game, 0, { map: 'long-night' }));
+  assert.deepEqual(heard, []);
+  game.triggers.counters.waves = 30;
+  book.finish(factsOf(game, 0, { map: 'own-1', won: true }));
+  assert.deepEqual(heard, []);
+  book.finish(factsOf(game, 0, { map: 'long-night' }));
+  assert.deepEqual(heard, ['halfnight']);
+  book.finish(factsOf(game, 0, { map: 'long-night', won: true }));
+  assert.deepEqual(heard, ['halfnight', 'dawn']);
 });

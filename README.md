@@ -207,13 +207,16 @@ version of the game.
 
 ### Special maps and the map editor
 
-Two maps come with their own rules: **Cannon Run**, a race under cannon fire, and
-**Last Stand**, waves of raiders to hold off. Both take one to four players.
+Three maps come with their own rules: **Cannon Run**, a race under cannon fire,
+**Last Stand**, twelve minutes of raiders to hold off, and **The Long Night**, thirty
+waves against a snowy valley, on three levels. Few see the dawn there, so the game
+remembers how many waves you held off. All take one to four players.
 
 The map editor, on the title screen, can make more of the same. Paint the land, place
 units and buildings for up to four players, mark regions, and add triggers that say
 *when this happens, do that*: spawn a wave, show an objective, open a gate, sink a beach,
-let somebody talk, win or lose. Test the map right from the editor, and save it to a
+let somebody talk, win or lose. A counter can be the map's result, and the best is
+remembered. Test the map right from the editor, and save it to a
 file to share it. Maps you keep appear next to the built-in ones and can be
 played with friends.
 

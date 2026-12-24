@@ -72,13 +72,14 @@ export class EditorDoc {
   load(s) {
     const { tiles, ...rest } = JSON.parse(JSON.stringify(s));
     Object.assign(this, { season: 'summer' }, rest);
+    this.score = { counter: '', label: '', ...rest.score };
     this.tiles = unpackBytes(tiles, s.size * s.size);
   }
 
   /** The map as a scenario, just as it stands. */
   toScenario() {
-    const { name, description, size, season, players, entities, regions, triggers, elimination, reveal } = this;
-    return JSON.parse(JSON.stringify({ format: SCENARIO_FORMAT, name, description, size, season, tiles: packBytes(this.tiles), players, entities, regions, triggers, elimination, reveal }));
+    const { name, description, size, season, players, entities, regions, triggers, elimination, reveal, score } = this;
+    return JSON.parse(JSON.stringify({ format: SCENARIO_FORMAT, name, description, size, season, tiles: packBytes(this.tiles), players, entities, regions, triggers, elimination, reveal, score }));
   }
 
   /** Tidied for playing, with a list of things the author should look at. */
