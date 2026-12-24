@@ -40,6 +40,7 @@ const els = {
   objective: $('objective'),
   idle: $('btn-idle'),
   hero: $('btn-hero'),
+  point: $('btn-point'),
   stepBack: $('btn-back-step'),
   gold: $('gold'),
   wood: $('wood'),
@@ -66,7 +67,8 @@ const HELP_HTML = `
 <tr><td>Space</td><td>Center on the selection</td></tr>
 <tr><td>I</td><td>Go to a worker with nothing to do</td></tr>
 <tr><td>J</td><td>Go to your hero, or to the next one</td></tr>
-<tr><td>N</td><td>Look where you were attacked last</td></tr>
+<tr><td>N</td><td>Look where you were attacked last, or where an ally points</td></tr>
+<tr><td>Alt + click</td><td>Show your allies a spot, on the map or the minimap. A computer ally sends its army there. Or press Z first, then click</td></tr>
 <tr><td>Middle button</td><td>Drag the map along. With Ctrl, turn it (3D view)</td></tr>
 <tr><td>, and .</td><td>Turn the map by an eighth (3D view). Home turns it back</td></tr>
 <tr><td>Touch screen</td><td>Tap to pick and to give orders, drag to look around, two fingers to zoom, or twist them to turn the map. Hold a finger still for the other mouse button, or to draw a box; hold it on an order to read about it</td></tr>
@@ -655,7 +657,7 @@ function playHidden(net) {
   while (net.step());
   // Nobody hears what went on meanwhile, but how it ended still matters.
   const { game } = net;
-  if (game.events.length > 500) game.events = game.events.filter((e) => e.type !== 'sound' && e.type !== 'alert');
+  if (game.events.length > 500) game.events = game.events.filter((e) => !['sound', 'alert', 'point'].includes(e.type));
 }
 
 function playNet(net) {
@@ -1141,6 +1143,7 @@ on('btn-settings', showSettings);
 on('btn-pause-settings', showSettings);
 on('btn-idle', () => session.controller.nextIdle());
 on('btn-hero', () => session.controller.nextHero());
+on('btn-point', () => session.controller.startPointing());
 on('btn-back-step', () => session.controller.stepBack());
 on('btn-army', () => session.controller.selectArmy());
 on('btn-watch', () => {
@@ -1220,6 +1223,10 @@ function handleEvents() {
       audio.play('alert', 0.6);
       controller.alerts.push({ x: e.x, y: e.y, t: 0 });
       controller.lastAlarm = { x: e.x, y: e.y };
+    } else if (e.type === 'point' && game.isAlly(e.owner, me)) {
+      audio.play('guard');
+      controller.showPoint(e);
+      if (e.owner !== me) ui.message(`${game.players[e.owner].name} points at something. Press N to look.`);
     } else if (e.type === 'talk' && e.owner === me) {
       talk.add(e);
     } else if (e.type === 'look' && e.owner === me) {

@@ -28,6 +28,7 @@ export class AIController {
     this.nextRaid = 0;
     this.colony = null; // { phase: 'board' | 'sail' | 'found', mine, ship, ids, since }
     this.nextColony = 0;
+    this.call = null; // an ally's call for help: { ids, until }
     this.stuckSince = 0; // since when there has been nothing left to live on
     this.home = game.homeTile(owner);
     const c = { x: game.map.w / 2, y: game.map.h / 2 };
@@ -70,8 +71,8 @@ export class AIController {
 
   /** Everything a saved game needs to rebuild this controller. */
   save() {
-    const { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat, home, rally, overseas, noRoom, needShips, landing, nextRaid, stuckSince, colony, nextColony } = this;
-    return { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat: !!underThreat, home, rally, overseas, noRoom: { ...noRoom }, needShips, landing, nextRaid, stuckSince, colony, nextColony, waveIds: [...this.waveIds] };
+    const { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat, home, rally, overseas, noRoom, needShips, landing, nextRaid, stuckSince, colony, nextColony, call } = this;
+    return { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat: !!underThreat, home, rally, overseas, noRoom: { ...noRoom }, needShips, landing, nextRaid, stuckSince, colony, nextColony, call, waveIds: [...this.waveIds] };
   }
 
   static load(game, data) {
@@ -779,10 +780,11 @@ export class AIController {
       this.wave++;
       this.nextAttackTime = g.time + 45;
     }
+    const helping = this.helping();
     if (this.attacking) {
       for (const id of this.waveIds) {
         const u = g.get(id);
-        if (!u || u.hidden || !u.isIdle()) continue;
+        if (!u || u.hidden || !u.isIdle() || helping.has(id)) continue;
         const target = this.pickAttackTarget({ x: u.tx, y: u.ty }, u);
         if (target) g.commandMove([u], target.x, target.y, true);
         else this.waveIds.delete(id); // done here
@@ -792,7 +794,7 @@ export class AIController {
     if (threat) return;
     const island = g.map.region(this.home.x, this.home.y);
     const boarding = new Set(this.landing ? [...this.landing.ids, ...this.landing.flyers] : []);
-    const home = visible.filter((u) => !this.waveIds.has(u.id) && !boarding.has(u.id) && (u.moves === 'air' || g.map.region(u.tx, u.ty) === island));
+    const home = visible.filter((u) => !this.waveIds.has(u.id) && !boarding.has(u.id) && !helping.has(u.id) && (u.moves === 'air' || g.map.region(u.tx, u.ty) === island));
     for (const u of home) {
       if (u.isIdle() && length2(u.tx - this.rally.x, u.ty - this.rally.y) > 5) {
         g.commandMove([u], this.rally.x, this.rally.y);
@@ -801,7 +803,7 @@ export class AIController {
     if (!ctx.halls.length && !ctx.workers.length) {
       // The town is gone and won't come back: everyone goes down fighting.
       for (const u of visible) {
-        if (!u.isIdle() || boarding.has(u.id)) continue;
+        if (!u.isIdle() || boarding.has(u.id) || helping.has(u.id)) continue;
         const target = this.pickAttackTarget({ x: u.tx, y: u.ty }, u);
         if (target) g.commandMove([u], target.x, target.y, true);
       }
@@ -875,6 +877,35 @@ export class AIController {
       if (fits.length) return g.rng.pick(fits);
     }
     return null;
+  }
+
+  // ---- helping an ally --------------------------------------------------------
+
+  /** An ally points at a spot: whoever can get there goes, and stays for a while. */
+  answer(from, x, y) {
+    const g = this.game;
+    this.call = null;
+    const helpers = this.helpers(x, y);
+    const { name } = g.players[this.owner];
+    if (this.underThreat) return g.message(from, `${name}: We are under attack ourselves!`);
+    if (!helpers.length) return g.message(from, `${name}: We have nobody who could get there.`);
+    this.call = { ids: helpers.map((u) => u.id), until: g.time + 90 };
+    g.commandMove(helpers, x, y, true);
+    return g.message(from, `${name}: On our way!`);
+  }
+
+  /** Soldiers and ships that aren't busy with a landing and can get close to a spot. */
+  helpers(x, y) {
+    const g = this.game;
+    const away = new Set(this.landing ? [...this.landing.ids, ...this.landing.flyers] : []);
+    const spot = { x, y, w: 1, h: 1 };
+    return g.units.filter((u) => u.owner === this.owner && !u.dead && !u.hidden && u.isMilitary && !u.isBomb && !away.has(u.id) && g.canReach(u, spot, u.moves === 'sea' ? 6 : 3));
+  }
+
+  /** Whoever went to help. They are free again when the time is up or the town at home needs them. */
+  helping() {
+    if (this.call && (this.game.time > this.call.until || this.underThreat)) this.call = null;
+    return new Set(this.call?.ids);
   }
 
   manageSea(ctx) {
@@ -1106,7 +1137,8 @@ export class AIController {
       g.commandMove(free, threat.tx, threat.ty, true);
       return;
     }
-    const idle = warships.filter((u) => u.isIdle());
+    const helping = this.helping();
+    const idle = warships.filter((u) => u.isIdle() && !helping.has(u.id));
     if (idle.length >= (ctx.halls.length ? Math.max(2, this.fleetWanted() - 1) : 1) && g.time >= this.nextRaid) {
       const target = this.pickSeaTarget(idle.find((u) => !u.def.afloat) || idle[0]);
       this.nextRaid = g.time + 60;

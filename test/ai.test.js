@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
 import { PLAYER, ENEMY } from '../src/config.js';
+import { loadGame, saveGame } from '../src/save.js';
 import { skirmish } from '../src/skirmish.js';
 import { run, runUntil, checkOccupancy } from './helpers.js';
 
@@ -87,4 +88,42 @@ test('a computer player leaves the mine of an ally alone', () => {
   const home = (owner) => g.buildings.find((b) => b.owner === owner && b.type === 'townhall');
   const near = (owner) => g.nearestMine(home(owner).x, home(owner).y, 14, { moves: 'land', tx: home(owner).x, ty: home(owner).y });
   assert.ok(ai.isTaken(near(0)) && ai.isTaken(near(2)) && !ai.isTaken(near(1)));
+});
+
+test('a computer player goes where an ally points, stays for a while, and carries on', () => {
+  const ally = { faction: 'orc', controller: 'ai', team: 0 };
+  const g = new Game({ seed: 9, players: [{ team: 0 }, ally, { faction: 'orc', controller: 'human', team: 1 }] });
+  const ai = g.ai.find((a) => a.owner === 1);
+  const { home } = ai;
+  const grunts = [0, 1, 2, 3].map((i) => g.addUnit('footman', 1, home.x + 5 + i, home.y + 6));
+  const said = [];
+  const { message } = g;
+  g.message = function (owner, text, ...more) {
+    said.push([owner, text]);
+    return message.call(this, owner, text, ...more);
+  };
+  const hall = g.buildings.find((b) => b.owner === 0 && b.type === 'townhall');
+  const spot = g.footing(hall.x + 6, hall.y + 6);
+  const near = () => grunts.filter((u) => Math.abs(u.tx - spot.x) + Math.abs(u.ty - spot.y) < 8).length;
+  assert.ok(g.issue(0, { t: 'point', x: spot.x, y: spot.y }));
+  assert.deepEqual(g.events.filter((e) => e.type === 'point').map((e) => e.owner), [0]);
+  assert.match(said.at(-1)[1], /On our way/);
+  assert.equal(said.at(-1)[0], 0);
+  assert.equal(g.issue(0, { t: 'point', x: spot.x, y: spot.y }), false, 'not twice in the same second');
+  assert.ok(runUntil(g, () => near() === 4, 80), 'they come');
+  const copy = loadGame(JSON.parse(JSON.stringify(saveGame(g))));
+  assert.deepEqual(copy.ai.find((a) => a.owner === 1).call, ai.call);
+  assert.ok(runUntil(g, () => near() === 0, 200), 'and go home again');
+  // The other side is not told, and nobody of theirs can be called.
+  g.issue(2, { t: 'point', x: spot.x, y: spot.y });
+  assert.equal(ai.call, null);
+});
+
+test('a computer player says so when it can not help', () => {
+  const ally = { faction: 'orc', controller: 'ai', team: 0 };
+  const g = new Game({ seed: 9, players: [{ team: 0 }, ally, { controller: 'human', team: 1 }] });
+  const last = () => g.events.filter((e) => e.type === 'message' && e.owner === 0).at(-1)?.text;
+  g.issue(0, { t: 'point', x: 40, y: 40 });
+  assert.match(last(), /nobody who could get there/);
+  assert.equal(g.issue(0, { t: 'point', x: -1, y: 40 }), false);
 });

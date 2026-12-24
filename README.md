@@ -68,7 +68,8 @@ enter `ws://<your computer's address>:8080/play` as the server.
 | Space | Center on the selection |
 | I, or the *idle* button | Go to the next worker with nothing to do |
 | J, or the *★* button | Go to your hero, or to the next one |
-| N | Look where you were attacked last |
+| N | Look where you were attacked last, or where an ally points |
+| Alt + click | Show your allies a spot, on the map or the minimap; a computer ally sends its army there. Or press Z, then click |
 | Enter | Write to the others in a network game |
 | Esc | Cancel the current order, or open the menu |
 

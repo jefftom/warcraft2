@@ -1932,6 +1932,16 @@ export class Game {
   }
 
   /** Takes a player out of the game, along with everything they still own. */
+  /** Shows a spot to a player's allies. Those who are computers go there. */
+  point(owner, x, y) {
+    const p = this.players[owner];
+    if (this.time < (p.pointAgain || 0)) return false;
+    p.pointAgain = this.time + 1;
+    this.emit({ type: 'point', owner, x: (x + 0.5) * TILE, y: (y + 0.5) * TILE });
+    for (const ai of this.ai) if (ai.owner !== owner && this.isAlly(ai.owner, owner)) ai.answer(owner, x, y);
+    return true;
+  }
+
   defeat(owner) {
     const p = this.players[owner];
     if (p.defeated || this.winner !== null) return;

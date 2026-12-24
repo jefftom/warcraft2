@@ -184,6 +184,10 @@ const HANDLERS = {
     game.setRally(b, c.x, c.y, target(game, owner, c.target));
     return true;
   },
+  // Shows a spot to everybody on the same side.
+  point(game, owner, c) {
+    return isTile(game, c) && game.point(owner, c.x, c.y);
+  },
   surrender(game, owner) {
     game.defeat(owner);
     game.checkVictory();

@@ -605,6 +605,11 @@ export class UI {
       this.els.hero.ariaLabel = `Hero: ${worst}% health`;
       this.els.hero.classList.toggle('low', worst <= 40);
     }
+    const friends = this.ctl.friends().length > 0;
+    if (friends !== this.friends) {
+      this.friends = friends;
+      this.els.point.hidden = !friends;
+    }
     this.els.stepBack.hidden = !this.ctl.mode && this.ctl.menu === 'main' && !this.ctl.selection.length;
     this.updateInfo();
     this.updateCommands();

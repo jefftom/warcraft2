@@ -151,3 +151,27 @@ test('the view turns by key, and with Ctrl and the middle button', () => {
   c.onMouseMove(at(80));
   assert.deepEqual([view.turned, panned], [0, 20]);
 });
+
+test('Alt and a click, or Z, shows allies a spot', () => {
+  const { game, c, view, press } = setup();
+  view.pick = () => null;
+  const sent = [];
+  c.send = (cmd) => sent.push(cmd);
+  c.enabled = true;
+  const click = (more) => c.onMouseDown({ button: 0, clientX: 10 * TILE + 3, clientY: 12 * TILE + 3, ...more });
+  click({ altKey: true });
+  press('z');
+  assert.equal(c.mode, null, 'nobody is on our side');
+  assert.deepEqual(sent, []);
+  c.drag = null;
+  game.players[1].team = game.players[0].team;
+  click({ altKey: true });
+  assert.equal(c.drag, null);
+  press('z');
+  assert.equal(c.mode.cmd, 'point');
+  click();
+  assert.equal(c.mode, null);
+  assert.deepEqual(sent, [{ t: 'point', x: 10, y: 12 }, { t: 'point', x: 10, y: 12 }]);
+  c.showPoint({ owner: 1, x: 100, y: 200 });
+  assert.deepEqual(c.lastAlarm, { x: 100, y: 200 });
+});

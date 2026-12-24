@@ -460,12 +460,14 @@ export class Renderer {
 
     // Click markers.
     for (const m of view.markers) {
+      if (m.t < 0) continue;
       const k = m.t / m.life;
+      const size = (m.size || 1) * (1 - k * 0.6);
       ctx.strokeStyle = m.color;
       ctx.globalAlpha = 1 - k;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = m.size ? 3 : 2;
       ctx.beginPath();
-      ctx.ellipse(m.x, m.y, 10 * (1 - k * 0.6), 6 * (1 - k * 0.6), 0, 0, Math.PI * 2);
+      ctx.ellipse(m.x, m.y, 10 * size, 6 * size, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.lineWidth = 1;
       ctx.globalAlpha = 1;
@@ -791,11 +793,13 @@ export class Minimap {
     ctx.drawImage(this.fogCanvas, 0, 0, W, H);
     for (const a of view.alerts) {
       const k = (a.t % 1);
-      ctx.strokeStyle = `rgba(255,60,40,${1 - k})`;
+      ctx.strokeStyle = a.color || SIGNAL.foe;
+      ctx.globalAlpha = 1 - k;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc((a.x / TILE) * sx, (a.y / TILE) * sy, 4 + k * 10, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.globalAlpha = 1;
       ctx.lineWidth = 1;
     }
     // What the camera can see, as a polygon (a trapezoid in 3D).

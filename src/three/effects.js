@@ -1128,7 +1128,7 @@ export class EffectsLayer {
 
   syncMarkers(frame) {
     const { surfaceAt } = this.ctx;
-    const list = frame.markers || [];
+    const list = (frame.markers || []).filter((m) => m.t >= 0);
     for (let i = 0; i < list.length; i++) {
       const mk = list[i];
       let mesh = this.markerPool[i];
@@ -1142,7 +1142,7 @@ export class EffectsLayer {
       const k = Math.min(1, mk.t / mk.life);
       const x = mk.x / TILE;
       const z = mk.y / TILE;
-      const r = 0.55 * (1 - k * 0.65);
+      const r = 0.55 * (mk.size || 1) * (1 - k * 0.65);
       mesh.scale.set(r, 1, r);
       mesh.position.set(x, surfaceAt(x, z) + 0.06, z);
       mesh.material.color.set(mk.color);

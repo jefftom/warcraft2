@@ -1,7 +1,7 @@
 // Player input: camera, selection, control groups, the command card and
 // turning clicks into game commands.
 
-import { TILE, NEUTRAL, BUILD_MENU, BUILD_MENU_2, SPELLS, TRADE } from './config.js';
+import { TILE, NEUTRAL, BUILD_MENU, BUILD_MENU_2, SPELLS, TEAM_COLORS, TRADE } from './config.js';
 import { refuseCommand } from './commands.js';
 import { SIGNAL } from './colors.js';
 import { herdOf } from './critters.js';
@@ -303,6 +303,10 @@ export class Controller {
           this.executeTarget(p.x, p.y, null, e.shiftKey);
           return;
         }
+        if (e.altKey && this.friends().length) {
+          this.point(p.x, p.y);
+          return;
+        }
         this.minimapDrag = true;
         this.centerOn(p.x, p.y);
       },
@@ -356,6 +360,11 @@ export class Controller {
     if (this.mode && this.mode.type === 'target') {
       const w = this.view.screenToWorld(p.x, p.y);
       if (w) this.executeTarget(w.x, w.y, this.pickAt(p.x, p.y), e.shiftKey);
+      return;
+    }
+    if (e.altKey && this.friends().length) {
+      const w = this.view.screenToWorld(p.x, p.y);
+      if (w) this.point(w.x, w.y);
       return;
     }
     this.drag = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
@@ -457,6 +466,33 @@ export class Controller {
     this.markers.push({ x, y, color, t: 0, life: 0.6 });
   }
 
+  /** Everybody else on our side who is still in the game. */
+  friends() {
+    const { players } = this.game;
+    return this.watching ? [] : players.filter((p) => p.id !== this.me && p.team === players[this.me].team && !p.defeated && (p.controller === 'ai' || p.controller === 'human'));
+  }
+
+  /** The next click shows our allies a spot. */
+  startPointing() {
+    if (this.watching) return;
+    if (this.friends().length) this.mode = { type: 'target', cmd: 'point' };
+    else this.say('There is nobody on your side to show it to.');
+  }
+
+  point(wx, wy) {
+    const x = Math.floor(wx / TILE);
+    const y = Math.floor(wy / TILE);
+    if (this.game.map.inBounds(x, y)) this.order({ t: 'point', x, y });
+  }
+
+  /** A spot that somebody on our side points at. */
+  showPoint(e) {
+    const color = TEAM_COLORS[e.owner].light;
+    for (let i = 0; i < 4; i++) this.markers.push({ x: e.x, y: e.y, color, t: -0.7 * i, life: 1.1, size: 3 });
+    this.alerts.push({ x: e.x, y: e.y, t: 0, color });
+    this.lastAlarm = { x: e.x, y: e.y };
+  }
+
   cancelMode() {
     this.mode = null;
   }
@@ -466,6 +502,11 @@ export class Controller {
     const tx = Math.floor(wx / TILE);
     const ty = Math.floor(wy / TILE);
     if (!g.map.inBounds(tx, ty)) return;
+    if (this.mode.cmd === 'point') {
+      this.point(wx, wy);
+      if (!keep) this.mode = null;
+      return;
+    }
     const units = this.ownSelectedUnits();
     const ids = units.map((u) => u.id);
     const at = { x: tx, y: ty, target: target ? target.id : 0, queue: !!keep };
@@ -698,6 +739,7 @@ export class Controller {
     } else if (letter === 'I') this.nextIdle();
     else if (letter === 'J') this.nextHero();
     else if (letter === 'N') this.lookAtAlarm();
+    else if (letter === 'Z') this.startPointing();
   }
 
   /** Workers of ours with nothing to do. */
