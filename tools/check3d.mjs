@@ -214,7 +214,7 @@ try {
       s.renderer.centerOn(u.x, u.y);
       s.renderer.rig.yaw = s.renderer.rig.wish; // no need to watch it turn
       s.controller.selection = [];
-      return s.renderer.turned;
+      return s.renderer.pose.yaw;
     });
     await page.waitForTimeout(600 * pace);
     check('a key turns the view', Math.abs(turned - (Math.PI * 3) / 4) < 0.01, String(turned));

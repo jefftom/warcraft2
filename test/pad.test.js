@@ -244,6 +244,18 @@ test('on a page, the buttons press what is there and go back', () => {
   assert.equal(page.pointer.hidden, true);
 });
 
+test('a button that is held when the mouse takes over is let go, not pressed', () => {
+  const { page, hand, set, step } = setup();
+  page.front = target();
+  page.front.closest = () => page.front;
+  page.front.matches = () => false;
+  step();
+  set('a', true);
+  window.on.pointermove({ isTrusted: true, movementX: 3 });
+  assert.equal(hand.on, false);
+  assert.deepEqual(page.front.sent.filter((t) => t.startsWith('pointer') === false), ['mousedown', 'mouseup']);
+});
+
 test('a wheel or a worn stick at rest leaves the mouse alone', () => {
   const { page, step } = setup();
   const nudge = () => window.on.pointermove({ isTrusted: true, movementX: 2, type: 'pointermove' });

@@ -49,7 +49,8 @@ const GLOW = {
 };
 
 export class Renderer {
-  constructor(canvas, game) {
+  /** `animals: false` leaves out the sheep, for the map editor. */
+  constructor(canvas, game, { animals = true } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.game = game;
@@ -69,7 +70,8 @@ export class Renderer {
     this.headings = new WeakMap(); // likewise for ships, flyers and catapults
     this.heights = new WeakMap(); // projectile -> the heights it flies from and to
     this.sea = new Sea(game.map);
-    this.herd = herdOf(game);
+    this.herd = animals ? herdOf(game) : null;
+    this.pose = null; // only kept, for a 3D view that takes over again
     this.buildTerrain();
   }
 
@@ -341,8 +343,8 @@ export class Renderer {
       if (!inView(u.x, u.y, 96) || !isEntityVisible(game, u)) continue;
       (isFlyer(u) ? flyers : list).push(u);
     }
-    this.herd.update();
-    for (const c of this.herd.seen()) if (inView(c.x, c.y)) list.push(c);
+    this.herd?.update();
+    for (const c of this.herd?.seen() || []) if (inView(c.x, c.y)) list.push(c);
     list.sort((a, b) => sortY(a) - sortY(b));
     flyers.sort((a, b) => a.y - b.y);
 

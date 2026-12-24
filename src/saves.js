@@ -7,7 +7,7 @@ import { dropOldestReplay } from './replays.js';
 const PREFIX = 'ironvale.save.';
 export const SLOTS = ['1', '2', '3', '4', '5'];
 
-/** { slot, when, label, time, mission } for each saved game, newest first. */
+/** { slot, when, label, time, mission, map } for each saved game, newest first. */
 export function listSaves() {
   const out = [];
   for (const slot of ['auto', ...SLOTS]) {
@@ -24,9 +24,12 @@ export function listSaves() {
   return out.sort((a, b) => b.when - a.when);
 }
 
-/** Returns false if the browser refused, for example because storage is full. */
-export function writeSave(slot, game, label, mission) {
-  const text = `${JSON.stringify({ when: Date.now(), label, time: game.time, mission })}\n${JSON.stringify(saveGame(game))}`;
+/**
+ * Keeps a game along with its name and the id of its mission or special map.
+ * Returns false if the browser refused, for example because storage is full.
+ */
+export function writeSave(slot, game, { label, mission, map }) {
+  const text = `${JSON.stringify({ when: Date.now(), label, time: game.time, mission, map })}\n${JSON.stringify(saveGame(game))}`;
   do {
     try {
       localStorage.setItem(PREFIX + slot, text);

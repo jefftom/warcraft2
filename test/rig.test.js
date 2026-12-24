@@ -77,3 +77,24 @@ test('every corner of the map can be brought into view from every side', () => {
     }
   }
 });
+
+test('a new view takes over the camera as it was held, without swinging round', () => {
+  const old = setup();
+  old.turnStep(1);
+  old.turnStep(1);
+  old.zoomBy(-300);
+  settle(old);
+  old.centerOn(20, 40);
+  const rig = new CameraRig(64, 64);
+  rig.setSize(1000, 700);
+  rig.pose = old.pose;
+  rig.centerOn(old.target.x, old.target.z);
+  near(rig.yaw, QUARTER);
+  near(rig.distance, old.distance, 0.01);
+  const { x, z } = rig.camera.position;
+  settle(rig);
+  near(rig.camera.position.x, x);
+  near(rig.camera.position.z, z);
+  rig.pose = { yaw: 0, distance: 1e6 };
+  assert.equal(rig.distance, rig.maxDistance);
+});

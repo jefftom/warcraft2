@@ -652,7 +652,7 @@ export class Editor {
     const scenario = { ...EditorDoc.blank(doc.size), season: doc.season, tiles: doc.toScenario().tiles, players, reveal: true };
     this.game = new Game({ scenario, seed: 1, revealMap: true });
     const { camX, camY } = this.view || {};
-    this.view = new Renderer(this.canvas, this.game);
+    this.view = new Renderer(this.canvas, this.game, { animals: false });
     this.minimap = new Minimap(this.mini, this.game);
     if (camX !== undefined) Object.assign(this.view, { camX, camY });
     this.resize();

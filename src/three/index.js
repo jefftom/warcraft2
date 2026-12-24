@@ -364,9 +364,13 @@ export class Renderer3D {
     this.rig.turnStep(way);
   }
 
-  /** How far the view is turned to the left, for a view that takes over from this one. */
-  get turned() {
-    return this.rig.goalYaw;
+  /** How the camera is held, for a view that takes over from this one. */
+  get pose() {
+    return this.rig.pose;
+  }
+
+  set pose(pose) {
+    this.rig.pose = pose;
   }
 
   screenToWorld(sx, sy) {

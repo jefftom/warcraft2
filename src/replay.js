@@ -32,7 +32,7 @@ export class Recorder {
     if (game.tick % SUM_EVERY === 0) this.sums.push(game.tick, checksum(game));
   }
 
-  /** The replay so far, ready for JSON.stringify. `about` holds { label, mission, when }. */
+  /** The replay so far, ready for JSON.stringify. `about` holds { label, mission, map, when }. */
   finish(game, about = {}) {
     return {
       format: REPLAY_FORMAT,
@@ -69,13 +69,14 @@ export function checkReplay(raw) {
 /** Plays a recorded game again. `game` is the game as it stands; a jump back replaces it. */
 export class Replay {
   constructor(data) {
-    const { ticks, log, sums, start, label, mission } = checkReplay(data);
+    const { ticks, log, sums, start, label, mission, map } = checkReplay(data);
     this.ticks = ticks;
     this.log = log;
     this.sums = new Map();
     for (let i = 0; i < sums.length; i += 2) this.sums.set(sums[i], sums[i + 1]);
     this.label = typeof label === 'string' ? label.slice(0, 120) : '';
     this.mission = typeof mission === 'string' ? mission : undefined;
+    this.map = typeof map === 'string' ? map : undefined;
     this.first = start.tick;
     this.next = 0; // the first order that has not been given yet
     this.drifted = false;

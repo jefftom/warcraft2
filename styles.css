@@ -1322,6 +1322,12 @@ button.cmd kbd {
   bottom: 112px;
 }
 
+.pad #replay:not([hidden]) ~ #chat,
+.pad #stage:has(#replay:not([hidden])) #talk,
+.pad #stage:has(#replay:not([hidden])) #tooltip {
+  bottom: 154px;
+}
+
 #coach {
   position: absolute;
   right: 12px;

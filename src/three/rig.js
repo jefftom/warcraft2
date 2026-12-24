@@ -68,6 +68,18 @@ export class CameraRig {
     return Math.abs(this.wish - main) < CATCH ? main : this.wish;
   }
 
+  /** How far the view is turned and zoomed, or soon will be. Setting it takes effect at once. */
+  get pose() {
+    return { yaw: this.goalYaw, distance: this.goalDistance };
+  }
+
+  set pose({ yaw, distance }) {
+    this.yaw = this.wish = yaw;
+    this.distance = this.goalDistance = THREE.MathUtils.clamp(distance, this.minDistance, this.maxDistance);
+    this.clamp();
+    this.apply();
+  }
+
   /** Turns the view around the middle: to the left if `angle` is positive. */
   turnBy(angle) {
     this.arrival = null;

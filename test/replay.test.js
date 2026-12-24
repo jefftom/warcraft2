@@ -73,7 +73,9 @@ test('a recording can start from a saved game, and missions can be recorded', ()
   const g = loadGame(copy(saveGame(first)));
   const rec = new Recorder(g);
   run(g, 40);
-  const r = new Replay(copy(rec.finish(g)));
+  const r = new Replay(copy(rec.finish(g, { label: 'Mine', mission: 'h3', map: { not: 'text' } })));
+  assert.deepEqual([r.label, r.mission, r.map], ['Mine', 'h3', undefined]);
+  assert.equal(new Replay(copy(rec.finish(g, { map: 'long-night' }))).map, 'long-night');
   assert.equal(r.first, first.tick);
   while (r.step());
   assert.equal(checksum(r.game), checksum(g));

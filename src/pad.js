@@ -127,7 +127,7 @@ export class GamePad {
 
   /** The mouse is back, or the controller is gone. */
   sleep() {
-    this.release();
+    this.release(true);
     this.dropBox();
     this.leaveCard();
     this.look(null);
@@ -143,7 +143,7 @@ export class GamePad {
 
   /** Another page is in front: start at its main button. On the field, in the middle. */
   arrive(root) {
-    this.release();
+    this.release(true);
     this.dropBox();
     this.leaveCard();
     this.root = root;
@@ -403,12 +403,14 @@ export class GamePad {
     this.fire(el, 'mousedown', { shiftKey });
   }
 
-  release() {
+  /** Lets go of what was pressed. With `off`, nothing comes of it. */
+  release(off = false) {
     const el = this.down;
     if (!el) return;
     this.down = null;
     this.fire(el, 'pointerup');
     this.fire(el, 'mouseup');
+    if (off) return;
     const now = document.elementFromPoint(this.x, this.y);
     const it = el.closest(PRESSABLE);
     if (now !== el && now?.closest(PRESSABLE) !== it) return;

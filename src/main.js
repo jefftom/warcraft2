@@ -382,12 +382,12 @@ function createSession(game, opts = {}) {
 function moveOver(game = session.game) {
   const { demo, net, replay, testing, again, fresh, label, mission, map, level, began, lastSaved, keptAt, newDeeds, controller, coach } = session;
   const { selection, groups, lastAlarm } = controller;
-  const { turned } = session.renderer;
+  const { pose } = session.renderer;
   const at = viewCenter();
   createSession(game, { demo, net, replay, testing, again, fresh, label, mission, map, level, ...(game === session.game ? { began, lastSaved, keptAt, newDeeds } : {}) });
   Object.assign(session.controller, { selection, groups, lastAlarm });
+  if (pose && !demo) session.renderer.pose = pose;
   if (at && !demo) session.renderer.centerOn(at.x, at.y);
-  if (turned) session.renderer.turnBy(turned);
   if (coach && coached !== 'off' && game === session.game) session.coach = makeCoach(game, session.controller);
   if (replay) watchAs(replayBar.eyes);
 }
@@ -465,6 +465,17 @@ function startMission(id) {
   lookAround();
 }
 
+/** What a game from a save or a replay is about, and how to start the same thing again. */
+function whatItWas(game, { label, mission, map: id }) {
+  if (findMission(mission)) return { label, mission, again: () => startMission(mission) };
+  // Before saves told the map's id, its name had to do.
+  const map = game.triggers && (allMaps().find((m) => m.id === id) || allMaps().find((m) => m.name === label));
+  const { faction } = game.players[game.localPlayer];
+  if (!map) return { label, fresh: true, again: () => startGame(faction) };
+  const level = map.levels ? game.difficulty : undefined;
+  return { label, map: map.id, level, again: () => startMap(checkScenario(map.make()).scenario, { map: map.id, level }) };
+}
+
 function resumeSave(slot) {
   let game;
   try {
@@ -474,14 +485,7 @@ function resumeSave(slot) {
     note('saves-note', err.message, true);
     return;
   }
-  const { label, mission } = listSaves().find((s) => s.slot === slot) || {};
-  // A special map is saved under its name.
-  const map = game.triggers && !mission && allMaps().find((m) => m.name === label);
-  const level = map?.levels ? game.difficulty : undefined;
-  let again = () => startGame(game.players[game.localPlayer].faction);
-  if (findMission(mission)) again = () => startMission(mission);
-  else if (map) again = () => startMap(checkScenario(map.make()).scenario, { map: map.id, level });
-  play(game, { again, fresh: !map && !findMission(mission), label, mission, map: map?.id, level });
+  play(game, whatItWas(game, listSaves().find((s) => s.slot === slot) || {}));
   session.ui.message('Game loaded.');
 }
 
@@ -490,17 +494,17 @@ function autosave() {
   if (!session || session.demo || session.net || session.testing || session.replay || session.game.winner !== null) return;
   if (session.game.time - session.lastSaved < 5) return;
   session.lastSaved = session.game.time;
-  writeSave('auto', session.game, session.label, session.mission);
+  writeSave('auto', session.game, session);
 }
 
 // ---- replays ----------------------------------------------------------------
 
 /** Keeps the game that is being played as a replay, unless it has hardly begun. */
 function keepReplay() {
-  const { game, label, mission, began, me } = session;
+  const { game, label, mission, map, began, me } = session;
   const { recorder } = game;
   if (!recorder || game.time < 60 || session.keptAt === game.tick) return;
-  const about = { label: label || 'Battle', mission, when: Date.now() };
+  const about = { label: label || 'Battle', mission, map, when: Date.now() };
   const result = game.winner === null ? (game.players[me].defeated ? 'lost' : '') : game.winner === game.players[me].team ? 'won' : 'lost';
   if (writeReplay(began.toString(36), { ...about, time: game.time, result }, recorder.finish(game, about))) session.keptAt = game.tick;
 }
@@ -513,12 +517,12 @@ const replayBar = new ReplayBar($('replay'), {
   },
   see: watchAs,
   takeOver() {
-    const { replay, label, mission, me } = session;
+    const { replay, me } = session;
     const at = viewCenter();
-    const story = !!findMission(mission);
-    const { faction } = replay.game.players[me];
-    const again = story ? () => startMission(mission) : () => startGame(faction);
-    play(replay.takeOver(me), { label, mission: story ? mission : undefined, again, fresh: !story });
+    const { pose } = session.renderer;
+    const game = replay.takeOver(me);
+    play(game, whatItWas(game, replay));
+    if (pose) session.renderer.pose = pose;
     if (at) session.renderer.centerOn(at.x, at.y);
     session.ui.message(`You are now playing for ${session.game.players[session.me].name}.`);
   },
@@ -803,7 +807,7 @@ function showSaves(saving) {
           [
             s ? 'Overwrite' : 'Save',
             () => {
-              const ok = writeSave(slot, session.game, session.label, session.mission);
+              const ok = writeSave(slot, session.game, session);
               if (ok) showSaves(true);
               note('saves-note', ok ? 'Saved.' : 'The browser has no room for this game. Delete an old one first.', !ok);
             },
