@@ -133,6 +133,7 @@ if (style === 'brick') {
   for (const b of [...game.buildings]) if (b.x + b.size > 14 && b.x < 41 && b.y + b.size > 34 && b.y < 49) game.removeBuilding(b);
   for (const u of [...game.units]) if (u.tx >= 14 && u.tx < 41 && u.ty >= 34 && u.ty < 49) game.kill(u);
   game.cleanup();
+  game.effects.length = 0;
   for (let x = 15; x < 40; x++) map.set(x, 38, T.DIRT);
   for (let y = 43; y < 47; y++) for (let x = 16; x < 20; x++) if ((x - 17.5) ** 2 + (y - 44.8) ** 2 < 4.2) map.set(x, y, T.WATER);
   for (let y = 40; y < 47; y++) for (let x = 33; x < 39; x++) if ((x - 35.5) ** 2 + (y - 43) ** 2 < 9) map.set(x, y, T.TREE);

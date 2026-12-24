@@ -1,5 +1,6 @@
-// Minifigure units for the brick style. Proportions follow the real toy
-// (about four bricks tall); arms and legs swing stiffly on their hinges.
+// Units for the brick style. The models come from Blender (figures.js); the
+// block figures built here are the stand-ins while those load, or if they
+// can't. Arms and legs swing stiffly on their hinges.
 // Models face +Z and stand on y = 0; one Group per unit with hinged parts.
 
 import * as THREE from 'three';
@@ -326,7 +327,7 @@ export class BrickUnitLayer {
   createFigure(u) {
     const key = `${factionOf(this.ctx.game, u.owner)}:${u.type}`;
     const asset = this.assets[key];
-    if (asset) return new GltfFigure(asset, key, u, this.mat);
+    if (asset) return new GltfFigure(asset, key, u, this.mat, sack);
     const f = new Minifig(this, key, u);
     f.carryMat = this.mat;
     f.yaw = Math.atan2(u.dirX || 0, u.dirY || 1);

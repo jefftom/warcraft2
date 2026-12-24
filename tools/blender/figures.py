@@ -1,16 +1,20 @@
-"""Builds the toy soldiers of Kingdoms of Plastic in Blender: model, rig,
+"""Builds the toy figures of Kingdoms of Plastic in Blender: model, rig,
 animations, glTF export and preview renders.
 
 Run with Blender's Python module (headless):
-    python tools/blender/figures.py --out assets/models --renders .shots/blender
+    python tools/blender/figures.py --out assets/models --only human_peasant,orc_peon
+    python tools/blender/figures.py --out .shots/models --poses .shots/blender
 
-Two factions, glossy toy-soldier style:
-  human_footman.glb   bearded footman: nasal helm, breastplate, tabard, kite shield, longsword
-  orc_grunt.glb       hulking grunt: tusks, horned helm, spiked pauldrons, harness, great axe
+Without --only every figure is rebuilt. Glossy toy style, two factions:
+  human_footman, orc_grunt          this file
+  human_peasant, orc_peon           workers.py
+  human_archer, orc_axethrower      ranged.py
+  human_knight, orc_wolfrider       riders.py
 
-Each figure is one skinned mesh with vertex colours, rigidly bound to a small
-skeleton (hips, torso, head, arms, legs). Team colour is painted pure magenta;
-the game swaps it for the owner's colour. Clips: Idle, Walk, Attack.
+Each figure is one skinned mesh with vertex colours, every part rigidly bound to
+one bone of a small skeleton. Team colour is painted pure magenta; the game swaps
+it for the owner's colour. Clips: Idle, Walk, Attack, and Work for the workers.
+kit.py holds the shared helpers, bodies.py the shared faces and limbs.
 """
 
 import argparse
@@ -18,154 +22,18 @@ import math
 import os
 import sys
 
-import bpy  # must come first: it makes bmesh and mathutils importable
-import bmesh
-from mathutils import Matrix, Vector
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-TEAM = '#ff00ff'
-C = {
-    'skin': '#e9b48c',
-    'skinShade': '#c98f68',
-    'hair': '#5b3a22',
-    'black': '#18161a',
-    'white': '#ece8de',
-    'steel': '#b4bac0',
-    'steelDark': '#6f757c',
-    'iron': '#55595f',
-    'gold': '#e2ac2a',
-    'leather': '#6a4129',
-    'leatherDark': '#45291a',
-    'cloth': '#8a7a5c',
-    'orc': '#6f8f3a',
-    'orcDark': '#4f6a28',
-    'tusk': '#f2ead2',
-    'horn': '#e6dcc0',
-    'eyeRed': '#e0442a',
-    'wood': '#7a4e2a',
-}
+import bpy  # noqa: E402  (must come before mathutils)
+from mathutils import Vector  # noqa: E402
 
-
-def srgb_to_linear(c):
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def rgba(hex_color):
-    h = hex_color.lstrip('#')
-    return tuple(srgb_to_linear(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4)) + (1.0,)
-
-
-# ---------------------------------------------------------------------------
-# Part helpers. Blender is Z-up; figures face -Y (glTF export turns that into
-# +Y up, facing +Z, as the game expects). Every part gets a colour attribute
-# and a vertex group naming the bone it rides on.
-
-PARTS = []
-
-
-def finish(obj, color, bone, bevel=0.0, smooth=True, sharp_angle=40):
-    if bevel > 0:
-        mod = obj.modifiers.new('bevel', 'BEVEL')
-        mod.width = bevel
-        mod.segments = 2
-        mod.limit_method = 'ANGLE'
-        bpy.context.view_layer.objects.active = obj
-        bpy.ops.object.modifier_apply(modifier=mod.name)
-    mesh = obj.data
-    if smooth:
-        for p in mesh.polygons:
-            p.use_smooth = True
-        mesh.set_sharp_from_angle(angle=math.radians(sharp_angle))
-    attr = mesh.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
-    c = rgba(color)
-    for d in attr.data:
-        d.color = c
-    vg = obj.vertex_groups.new(name=bone)
-    vg.add(list(range(len(mesh.vertices))), 1.0, 'REPLACE')
-    PARTS.append(obj)
-    return obj
-
-
-def place(obj, loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1)):
-    obj.location = loc
-    obj.rotation_euler = [math.radians(a) for a in rot]
-    obj.scale = scale
-    bpy.context.view_layer.objects.active = obj
-    obj.select_set(True)
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    obj.select_set(False)
-    return obj
-
-
-def cube(size, loc, color, bone, bevel=0.015, rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    return finish(place(bpy.context.active_object, loc, rot, size), color, bone, bevel=bevel)
-
-
-def sphere(r, loc, color, bone, scale=(1, 1, 1), seg=20, rings=12, rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=r, segments=seg, ring_count=rings)
-    return finish(place(bpy.context.active_object, loc, rot, scale), color, bone)
-
-
-def cylinder(r, depth, loc, color, bone, rot=(0, 0, 0), seg=18, bevel=0.008, scale=(1, 1, 1)):
-    bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=depth, vertices=seg)
-    return finish(place(bpy.context.active_object, loc, rot, scale), color, bone, bevel=bevel)
-
-
-def cone(r1, r2, depth, loc, color, bone, rot=(0, 0, 0), seg=12, scale=(1, 1, 1)):
-    bpy.ops.mesh.primitive_cone_add(radius1=r1, radius2=r2, depth=depth, vertices=seg)
-    return finish(place(bpy.context.active_object, loc, rot, scale), color, bone)
-
-
-def torus(major, minor, loc, color, bone, rot=(0, 0, 0), keep=None, scale=(1, 1, 1)):
-    bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor, major_segments=24, minor_segments=8)
-    o = bpy.context.active_object
-    if keep:
-        bm = bmesh.new()
-        bm.from_mesh(o.data)
-        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not keep(v.co)], context='VERTS')
-        bm.to_mesh(o.data)
-        bm.free()
-    return finish(place(o, loc, rot, scale), color, bone)
-
-
-def slab(outline, thickness, loc, color, bone, rot=(0, 0, 0), bevel=0.01):
-    """A flat plate cut from a 2D outline [(x, z), ...], extruded along Y."""
-    mesh = bpy.data.meshes.new('slab')
-    bm = bmesh.new()
-    verts = [bm.verts.new((x, -thickness / 2, z)) for x, z in outline]
-    face = bm.faces.new(verts)
-    ext = bmesh.ops.extrude_face_region(bm, geom=[face])
-    moved = [e for e in ext['geom'] if isinstance(e, bmesh.types.BMVert)]
-    bmesh.ops.translate(bm, vec=(0, thickness, 0), verts=moved)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(mesh)
-    bm.free()
-    obj = bpy.data.objects.new('slab', mesh)
-    bpy.context.collection.objects.link(obj)
-    return finish(place(obj, loc, rot), color, bone, bevel=bevel, sharp_angle=30)
-
-
-def join(name):
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in PARTS:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = PARTS[0]
-    bpy.ops.object.join()
-    body = bpy.context.active_object
-    body.name = name
-    PARTS.clear()
-    return body
-
-
-def held(hand, pitch_deg):
-    """Returns a function placing points along a weapon held in `hand`, angled by pitch."""
-    d = Matrix.Rotation(math.radians(pitch_deg), 4, 'X') @ Vector((0, 0, 1))
-
-    def along(t, side=0.0):
-        p = Vector(hand) + d * t + Vector((side, 0, 0))
-        return (p.x, p.y, p.z)
-
-    return along, (pitch_deg, 0, 0)
+import ranged  # noqa: E402
+import riders  # noqa: E402
+import workers  # noqa: E402
+from kit import (  # noqa: E402
+    C, TEAM, bind, build_rig, cone, cube, cull_hidden, cylinder, held, join,
+    make_action, rgba, slab, sphere, torus,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -317,59 +185,7 @@ def build_orc(team=TEAM):
 
 
 # ---------------------------------------------------------------------------
-# Rig and animation (shared by both factions; proportions come from the rig dict).
-
-def build_rig(p):
-    bpy.ops.object.armature_add(enter_editmode=True, location=(0, 0, 0))
-    arm = bpy.context.active_object
-    arm.name = 'Rig'
-    eb = arm.data.edit_bones
-    root = eb[0]
-    root.name = 'root'
-    root.head, root.tail = (0, 0, 0), (0, 0, 0.1)
-
-    def bone(name, head, tail, parent):
-        b = eb.new(name)
-        b.head, b.tail = head, tail
-        b.parent = eb[parent]
-        b.roll = 0
-        return b
-
-    sx, sz = p['shoulder']
-    bone('hips', (0, 0, p['hips']), (0, 0, p['hips'] + 0.1), 'root')
-    bone('torso', (0, 0, p['hips'] + 0.06), (0, 0, p['neck']), 'hips')
-    bone('head', (0, 0, p['neck']), (0, 0, p['top']), 'torso')
-    for side, n in ((-1, 'L'), (1, 'R')):
-        bone(f'arm.{n}', (side * sx, 0, sz), (side * sx * 1.07, 0, p['hand']), 'torso')
-        bone(f'leg.{n}', (side * p['hipX'], 0, p['hips']), (side * p['hipX'], 0, 0.02), 'hips')
-    bpy.ops.object.mode_set(mode='OBJECT')
-    return arm
-
-
-def bind(body, arm):
-    body.parent = arm
-    mod = body.modifiers.new('rig', 'ARMATURE')
-    mod.object = arm
-
-
-def make_action(arm, name, frames, keys):
-    """keys: {frame: {bone: (rx, ry, rz, lift)}}, degrees; lift raises the hips."""
-    arm.animation_data_create()
-    action = bpy.data.actions.new(name)
-    action.use_fake_user = True
-    arm.animation_data.action = action
-    for pb in arm.pose.bones:
-        pb.rotation_mode = 'XYZ'
-    for f, pose in sorted(keys.items()):
-        for pb in arm.pose.bones:
-            rx, ry, rz, lift = pose.get(pb.name, (0, 0, 0, 0))
-            pb.rotation_euler = (math.radians(rx), math.radians(ry), math.radians(rz))
-            pb.location = (0, lift, 0) if pb.name == 'hips' else (0, 0, 0)
-            pb.keyframe_insert('rotation_euler', frame=f)
-            pb.keyframe_insert('location', frame=f)
-    action.frame_range = (1, frames)
-    return action
-
+# The soldiers' clips (shared by both factions).
 
 def build_actions(arm, heavy=False):
     stride = 26 if heavy else 32
@@ -411,8 +227,20 @@ FACTIONS = {
     'orc_grunt': (build_orc, ORC_RIG, True),
 }
 
+# The other figures: kind -> (mesh builder, rig builder, clip builder).
+FIGURES = {**workers.FIGURES, **ranged.FIGURES, **riders.FIGURES}
+KINDS = [*FACTIONS, *FIGURES]
+
 
 def build(kind, team=TEAM):
+    if kind in FIGURES:
+        model, rig, clips = FIGURES[kind]
+        model(team)
+        cull_hidden()
+        body = join(''.join(word.capitalize() for word in kind.split('_')))
+        arm = rig()
+        bind(body, arm)
+        return body, arm, clips(arm)
     builder, rig, heavy = FACTIONS[kind]
     body = builder(team)
     arm = build_rig(rig)
@@ -460,7 +288,7 @@ def export_glb(path):
     )
 
 
-def setup_studio(res):
+def setup_studio(res, studs=True):
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
@@ -480,17 +308,18 @@ def setup_studio(res):
     gb.inputs['Roughness'].default_value = 0.5
     bpy.ops.mesh.primitive_plane_add(size=8, location=(0, 0, 0))
     bpy.context.active_object.data.materials.append(gm)
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.06, depth=0.04, vertices=16, location=(-3.9, -3.9, 0.02))
-    stud = bpy.context.active_object
-    stud.data.materials.append(gm)
-    for p in stud.data.polygons:
-        p.use_smooth = True
-    for axis in (0, 1):
-        m = stud.modifiers.new(f'array{axis}', 'ARRAY')
-        m.count = 40
-        m.use_relative_offset = False
-        m.use_constant_offset = True
-        m.constant_offset_displace = (0.2, 0, 0) if axis == 0 else (0, 0.2, 0)
+    if studs:
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.06, depth=0.04, vertices=16, location=(-3.9, -3.9, 0.02))
+        stud = bpy.context.active_object
+        stud.data.materials.append(gm)
+        for p in stud.data.polygons:
+            p.use_smooth = True
+        for axis in (0, 1):
+            m = stud.modifiers.new(f'array{axis}', 'ARRAY')
+            m.count = 40
+            m.use_relative_offset = False
+            m.use_constant_offset = True
+            m.constant_offset_displace = (0.2, 0, 0) if axis == 0 else (0, 0.2, 0)
     for loc, energy, size, rot in (
         ((-2.4, -2.8, 3.4), 560, 2.4, (42, 0, -40)),
         ((2.8, -1.6, 1.8), 140, 3.0, (60, 0, 55)),
@@ -523,27 +352,8 @@ def render(path):
     bpy.ops.render.render(write_still=True)
 
 
-def main():
-    argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--out', default='assets/models')
-    ap.add_argument('--renders', default='')
-    args = ap.parse_args(argv)
-    os.makedirs(args.out, exist_ok=True)
-
-    for kind in FACTIONS:
-        clear_scene()
-        body, arm, _ = build(kind)
-        body.data.materials.append(plastic_material())
-        path = os.path.join(os.path.abspath(args.out), f'{kind}.glb')
-        tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
-        export_glb(path)
-        print(f'EXPORTED {path} triangles~{tris}')
-
-    if not args.renders:
-        return
-    out = os.path.abspath(args.renders)
-    os.makedirs(out, exist_ok=True)
+def face_off(out):
+    """The footman and the grunt side by side, from the front and from the game's camera."""
     clear_scene()
     setup_studio((1280, 860))
     mat = plastic_material()
@@ -563,6 +373,105 @@ def main():
     pose(figs[1][0], figs[1][1][1], 16)
     camera((0.0, -2.2, 2.9), (0, 0, 0.35), lens=48)
     render(os.path.join(out, 'factions_game_angle.png'))
+
+
+# Pose sheets: one figure, a row of poses given as (clip, phase); None is the rest pose.
+def sheet_poses(kind):
+    strike = 0.0 if kind in ranged.FIGURES else 0.38  # archers loose at the start of the clip
+    work = [('Work', 0.6), ('Work', 0.86)] if kind in workers.FIGURES else []
+    return [None, ('Idle', 0.0), ('Walk', 0.0), ('Attack', strike), *work]
+
+
+VIEWS = {  # name: (camera elevation in degrees, how far the figures turn to +X)
+    'front': (14, 32),
+    'game': (56, 32),
+    'side': (8, 90),
+    'back': (30, 212),
+}
+
+
+def pose_sheet(kind, poses, view, path, team=None, cell=360, samples=16):
+    clear_scene()
+    mounted = kind in riders.FIGURES
+    step, height = (1.5, 1.75) if mounted else (0.95, 1.35)
+    setup_studio((cell * len(poses), round(cell * height / step)), studs=False)
+    scene = bpy.context.scene
+    scene.cycles.samples = samples
+    team = team or ('#2f6fdb' if kind.startswith('human') else '#c8322b')
+    body, arm, acts = build(kind, team)
+    body.data.materials.append(plastic_material())
+    clips = {a.name: a for a in acts}
+    elevation, yaw = VIEWS[view]
+    for i, p in enumerate(poses):
+        a, b = arm, body
+        if i:
+            a, b = arm.copy(), body.copy()
+            bpy.context.collection.objects.link(a)
+            bpy.context.collection.objects.link(b)
+            b.parent = a
+            b.modifiers[0].object = a
+        a.location.x = (i - (len(poses) - 1) / 2) * step
+        a.rotation_euler = (0, 0, math.radians(yaw))
+        for pb in a.pose.bones:
+            pb.matrix_basis.identity()
+        if p:
+            first, last = clips[p[0]].frame_range
+            hold_pose(a, clips[p[0]], round(first + (last - first) * p[1]))
+    e = math.radians(elevation)
+    mid = Vector((0, 0, height * 0.42))
+    bpy.ops.object.camera_add(location=mid + Vector((0, -math.cos(e), math.sin(e))) * 6)
+    cam = bpy.context.active_object
+    cam.data.type = 'ORTHO'
+    cam.data.ortho_scale = max(step * len(poses), height)
+    cam.rotation_euler = (math.pi / 2 - e, 0, 0)
+    scene.camera = cam
+    render(path)
+
+
+def hold_pose(arm, action, frame):
+    """Freezes an armature copy in one frame of a clip."""
+    arm.animation_data_create()
+    pose(arm, action, frame)
+    held_pose = [pb.matrix_basis.copy() for pb in arm.pose.bones]
+    arm.animation_data_clear()
+    for pb, m in zip(arm.pose.bones, held_pose):
+        pb.matrix_basis = m
+
+
+def main():
+    argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--out', default='assets/models')
+    ap.add_argument('--only', default='', help='comma-separated figure names; default all')
+    ap.add_argument('--renders', default='', help='folder for the footman/grunt face-off renders')
+    ap.add_argument('--poses', default='', help='folder for a pose sheet per figure (front and game camera)')
+    args = ap.parse_args(argv)
+    kinds = [k.strip() for k in args.only.split(',') if k.strip()] or KINDS
+    unknown = [k for k in kinds if k not in KINDS]
+    if unknown:
+        ap.error(f'unknown figure {", ".join(unknown)}; choose from {", ".join(KINDS)}')
+    os.makedirs(args.out, exist_ok=True)
+
+    for kind in kinds:
+        clear_scene()
+        body, arm, _ = build(kind)
+        body.data.materials.append(plastic_material())
+        path = os.path.join(os.path.abspath(args.out), f'{kind}.glb')
+        tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
+        export_glb(path)
+        print(f'EXPORTED {path} triangles~{tris}')
+
+    if args.poses:
+        out = os.path.abspath(args.poses)
+        os.makedirs(out, exist_ok=True)
+        for kind in kinds:
+            for view in ('front', 'game'):
+                pose_sheet(kind, sheet_poses(kind), view, os.path.join(out, f'{kind}_{view}.png'))
+
+    if args.renders:
+        out = os.path.abspath(args.renders)
+        os.makedirs(out, exist_ok=True)
+        face_off(out)
 
 
 if __name__ == '__main__':

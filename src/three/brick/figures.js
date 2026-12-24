@@ -1,7 +1,7 @@
 // Toy soldiers modelled and animated in Blender (tools/blender/figures.py)
 // and loaded as glTF. Each figure is one skinned mesh with vertex colours;
 // parts painted pure magenta take the owner's team colour. Clips: Idle, Walk,
-// Attack.
+// Attack, and Work for the workers' chopping.
 
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -9,9 +9,22 @@ import { loadModel } from '../assets.js';
 import { teamColors } from '../palette.js';
 
 const MODELS = {
+  'human:peasant': 'assets/models/human_peasant.glb',
   'human:footman': 'assets/models/human_footman.glb',
+  'human:archer': 'assets/models/human_archer.glb',
+  'human:knight': 'assets/models/human_knight.glb',
+  'orc:peasant': 'assets/models/orc_peon.glb',
   'orc:footman': 'assets/models/orc_grunt.glb',
+  'orc:archer': 'assets/models/orc_axethrower.glb',
+  'orc:knight': 'assets/models/orc_wolfrider.glb',
 };
+
+// Tiles covered by one cycle of the Walk clip.
+const STRIDE = { knight: 1.6 };
+const STRIDE_ON_FOOT = 0.9;
+const SWING_TIME = 0.42; // seconds an Attack clip is squeezed into
+const CHOP_CYCLE = 0.55; // seconds per axe blow; the game plays its sound at the end of each
+const CHOP_IMPACT = 0.86; // where in the Work clip the blow lands
 
 export const factionOf = (game, owner) => game.players[owner]?.faction ?? 'human';
 
@@ -71,8 +84,12 @@ export async function loadFigures(base = '') {
 
 /** One animated instance of a figure in the world. */
 export class GltfFigure {
-  constructor(asset, key, u, material) {
+  /** `carryGeo(kind)` gives the geometry of a carried load ('gold' or 'wood'). */
+  constructor(asset, key, u, material, carryGeo) {
     this.asset = asset;
+    this.material = material;
+    this.carryGeo = carryGeo;
+    this.carryKind = null;
     this.type = u.type;
     this.key = key;
     this.root = new THREE.Group();
@@ -88,6 +105,8 @@ export class GltfFigure {
       }
     });
     this.root.add(model);
+    this.carry = model.getObjectByName('carry') || null;
+    this.stride = STRIDE[u.type] || STRIDE_ON_FOOT;
     this.mixer = new THREE.AnimationMixer(model);
     this.actions = {};
     for (const [name, clip] of Object.entries(asset.clips)) this.actions[name] = this.mixer.clipAction(clip);
@@ -116,7 +135,20 @@ export class GltfFigure {
     this.current = next;
   }
 
+  setCarry(kind) {
+    if (kind === this.carryKind || !this.carry) return;
+    this.carryKind = kind;
+    this.carry.clear();
+    if (!kind) return;
+    const load = new THREE.Mesh(this.carryGeo(kind), this.material);
+    load.castShadow = true;
+    // The bone sits on the surface of the back; the load hangs behind it.
+    load.position.set(0, -0.06, kind === 'gold' ? -0.12 : -0.08);
+    this.carry.add(load);
+  }
+
   update(u, dt) {
+    this.setCarry(u.carry ? u.carry.type : null);
     // A new swing starts whenever the game resets attackAnim upward.
     const swinging = u.attackAnim > 0;
     if (swinging && u.attackAnim > this.lastAttackAnim + 0.01) {
@@ -124,7 +156,7 @@ export class GltfFigure {
       if (a) {
         if (this.current === a) a.reset();
         this.play('Attack', 0.06);
-        a.timeScale = a.getClip().duration / 0.42;
+        a.timeScale = a.getClip().duration / SWING_TIME;
       }
     }
     this.lastAttackAnim = u.attackAnim;
@@ -132,8 +164,16 @@ export class GltfFigure {
     if (!attacking) {
       if (u.moving) {
         this.play('Walk');
-        // Match the stride to the unit's speed (one cycle is about 0.9 tiles).
-        if (this.actions.Walk) this.actions.Walk.timeScale = (u.def.speed / 0.9) * this.actions.Walk.getClip().duration;
+        // Match the stride to the unit's speed.
+        const walk = this.actions.Walk;
+        if (walk) walk.timeScale = (u.def.speed / this.stride) * walk.getClip().duration;
+      } else if (this.actions.Work && u.order && u.order.type === 'harvest' && u.order.phase === 'chopping') {
+        this.play('Work', 0.1);
+        // Follow the game's own clock so the axe lands on the chop sound.
+        const work = this.actions.Work;
+        const length = work.getClip().duration;
+        work.timeScale = 0;
+        work.time = (((u.workAnim / CHOP_CYCLE + CHOP_IMPACT) % 1) * length) || 0;
       } else {
         this.play('Idle', 0.25);
       }
