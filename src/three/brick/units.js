@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { TILE } from '../../config.js';
 import { teamColors } from '../palette.js';
 import { BRICK_COLORS, BRICK, PLATE, PITCH, brick, cyl, merge, part, plastic, rbox, roundBrick, sphere, torus } from './kit.js';
-import { GltfFigure, figureKey, loadFigures } from './figures.js';
+import { GltfFigure, factionOf, loadFigures } from './figures.js';
 
 const MM = 0.025; // world units per millimetre at this scale
 const SKIN = BRICK_COLORS.yellow;
@@ -214,11 +214,11 @@ function sack(kind) {
 }
 
 class Minifig {
-  constructor(layer, u) {
+  constructor(layer, key, u) {
     const k = kit(u.type, u.owner);
     const mat = layer.mat;
     this.type = u.type;
-    this.key = figureKey(u);
+    this.key = key;
     this.root = new THREE.Group();
     this.rider = new THREE.Group();
     this.root.add(this.rider);
@@ -322,6 +322,17 @@ export class BrickUnitLayer {
     return u.type === 'knight' ? { height: 1.5, radius: 0.48 } : { height: 1.0, radius: 0.26 };
   }
 
+  /** A posable figure for `u` ({ type, owner, id, dirX, dirY }). */
+  createFigure(u) {
+    const key = `${factionOf(this.ctx.game, u.owner)}:${u.type}`;
+    const asset = this.assets[key];
+    if (asset) return new GltfFigure(asset, key, u, this.mat);
+    const f = new Minifig(this, key, u);
+    f.carryMat = this.mat;
+    f.yaw = Math.atan2(u.dirX || 0, u.dirY || 1);
+    return f;
+  }
+
   sync(frame, clock) {
     const { game, heightAt } = this.ctx;
     const dt = Math.min(0.1, frame.dt || 0);
@@ -331,13 +342,7 @@ export class BrickUnitLayer {
       seen.add(u.id);
       let f = this.figs.get(u.id);
       if (!f) {
-        const asset = this.assets[figureKey(u)];
-        if (asset) f = new GltfFigure(asset, u, this.mat);
-        else {
-          f = new Minifig(this, u);
-          f.carryMat = this.mat;
-          f.yaw = Math.atan2(u.dirX || 0, u.dirY || 1);
-        }
+        f = this.createFigure(u);
         this.figs.set(u.id, f);
         this.group.add(f.root);
       }

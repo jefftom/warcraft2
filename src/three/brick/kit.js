@@ -37,6 +37,10 @@ export const BRICK_COLORS = {
   transClear: '#cfe8f4',
   orange: '#f07c1b',
   steel: '#c9cdd2',
+  bone: '#e6dcc0',
+  darkRed: '#6e1a16',
+  pink: '#e8a0a0',
+  olive: '#6f7a35',
 };
 
 const _m = new THREE.Matrix4();
@@ -123,7 +127,7 @@ export function roundBrick(plates, color, x = 0, y = 0, z = 0, opts = {}) {
  * A 45-degree slope brick `w` studs wide and `d` studs deep, one brick tall,
  * sloping down toward +Z (rotate with ry). Base centred on (x, y, z).
  */
-export function slope(w, d, color, x = 0, y = 0, z = 0, ry = 0) {
+export function slope(w, d, color, x = 0, y = 0, z = 0, ry = 0, opts = {}) {
   const D = d * PITCH - GAP;
   const H = BRICK - GAP / 2;
   const lip = PLATE * 0.6;
@@ -140,8 +144,36 @@ export function slope(w, d, color, x = 0, y = 0, z = 0, ry = 0) {
   g.translate(0, 0, -(w * PITCH - GAP) / 2);
   g.rotateY(-Math.PI / 2);
   const parts = [part(g, color)];
-  if (d > 1) {
+  if (d > 1 && opts.studs !== false) {
     for (let i = 0; i < w; i++) parts.push(stud(color, (i - (w - 1) / 2) * PITCH, H, -D / 2 + back / 2));
+  }
+  const out = merge(parts);
+  out.applyMatrix4(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(0, ry, 0)), _s.set(1, 1, 1)));
+  return out;
+}
+
+/**
+ * A ridge piece `w` studs wide and `d` studs deep that slopes down on both
+ * sides (+Z and -Z), leaving `d - 2` studs flat on top. Rotate with ry.
+ */
+export function ridge(w, d, color, x = 0, y = 0, z = 0, ry = 0) {
+  const D = d * PITCH - GAP;
+  const H = BRICK - GAP / 2;
+  const lip = PLATE * 0.6;
+  const shape = new THREE.Shape();
+  shape.moveTo(-D / 2, 0);
+  shape.lineTo(D / 2, 0);
+  shape.lineTo(D / 2, lip);
+  shape.lineTo(D / 2 - PITCH, H);
+  shape.lineTo(-D / 2 + PITCH, H);
+  shape.lineTo(-D / 2, lip);
+  shape.lineTo(-D / 2, 0);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: w * PITCH - GAP, bevelEnabled: false });
+  g.translate(0, 0, -(w * PITCH - GAP) / 2);
+  g.rotateY(-Math.PI / 2);
+  const parts = [part(g, color)];
+  for (let i = 0; i < w; i++) {
+    for (let j = 0; j < d - 2; j++) parts.push(stud(color, (i - (w - 1) / 2) * PITCH, H, (j - (d - 3) / 2) * PITCH));
   }
   const out = merge(parts);
   out.applyMatrix4(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(0, ry, 0)), _s.set(1, 1, 1)));

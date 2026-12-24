@@ -25,9 +25,10 @@ import { Fog } from './fog.js';
 import { AIController } from './ai.js';
 
 class Player {
-  constructor(id, name) {
+  constructor(id, name, faction = 'human') {
     this.id = id;
     this.name = name;
+    this.faction = faction;
     this.gold = START_RESOURCES.gold;
     this.wood = START_RESOURCES.wood;
     this.food = 0;
@@ -73,7 +74,8 @@ export class Game {
     this.projectiles = [];
     this.effects = [];
     this.events = [];
-    this.players = [new Player(PLAYER, 'You'), new Player(ENEMY, 'Enemy')];
+    const factions = opts.factions || ['human', 'orc'];
+    this.players = [new Player(PLAYER, 'You', factions[PLAYER]), new Player(ENEMY, 'Enemy', factions[ENEMY])];
     this.fog = new Fog(this.map.w, this.map.h);
     this.winner = null;
     this.needsCleanup = false;
@@ -475,8 +477,8 @@ export class Game {
       if (e.seen) this.message(PLAYER, 'A gold mine has collapsed.');
       return;
     }
-    this.addEffect({ type: 'explosion', x: e.px, y: e.py, size: e.size, life: 1.2 });
-    this.addEffect({ type: 'rubble', x: e.px, y: e.py, size: e.size, life: 60 });
+    this.addEffect({ type: 'explosion', x: e.px, y: e.py, size: e.size, owner: e.owner, life: 1.2 });
+    this.addEffect({ type: 'rubble', x: e.px, y: e.py, size: e.size, owner: e.owner, life: 60 });
     this.emit({ type: 'sound', name: 'collapse', x: e.px, y: e.py, owner: e.owner });
     this.players[e.owner].stats.buildingsLost++;
     if (killerOwner !== null && killerOwner >= 0) this.players[killerOwner].stats.razed++;

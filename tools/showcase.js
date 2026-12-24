@@ -28,6 +28,15 @@ export const PRESETS = {
   brickwide: { x: 28, z: 41, d: 22 },
   brickunits: { x: 22.5, z: 37.2, d: 5.5 },
   brickarmies: { x: 26.5, z: 36.6, d: 8.5 },
+  // Every brick building, human row above, orc row below (?style=brick).
+  bricktown: { x: 32.5, z: 46, d: 23 },
+  bricktown1: { x: 23.5, z: 42, d: 9.5 },
+  bricktown2: { x: 33, z: 42, d: 9.5 },
+  bricktown3: { x: 42, z: 42.5, d: 9.5 },
+  bricktown4: { x: 23.5, z: 48.5, d: 9.5 },
+  bricktown5: { x: 33, z: 48.5, d: 9.5 },
+  bricktown6: { x: 42, z: 48, d: 9.5 },
+  brickbuild: { x: 33, z: 54, d: 14 },
 };
 const style = params.get('style') === 'brick' ? 'brick' : 'standard';
 
@@ -151,6 +160,29 @@ if (style === 'brick') {
     game.commandAttack(reds.slice(0, 3), blues[0]);
     game.commandMove([blues[4]], 33, 39);
   }, 300);
+}
+
+if (focus.startsWith('bricktown') || focus === 'brickbuild') {
+  for (const b of [...game.buildings]) if (b.x + b.size > 14 && b.x < 68 && b.y + b.size > 22 && b.y < 62) game.removeBuilding(b);
+  for (const u of [...game.units]) if (u.tx >= 14 && u.tx < 68 && u.ty >= 22 && u.ty < 62) game.kill(u);
+  game.cleanup();
+  game.effects.length = 0;
+  for (let y = 36; y < 60; y++) for (let x = 15; x < 50; x++) map.set(x, y, T.GRASS);
+  const town = [['townhall', 20], ['barracks', 25], ['lumbermill', 29], ['blacksmith', 33], ['tower', 37], ['farm', 40]];
+  for (const [type, x] of town) {
+    game.addBuilding(type, PLAYER, x, 40);
+    game.addBuilding(type, ENEMY, x, 46);
+  }
+  game.addBuilding('goldmine', -1, 43, 41).gold = 9000;
+  game.addUnit('footman', PLAYER, 24, 44);
+  game.addUnit('footman', ENEMY, 24, 50);
+  [['townhall', 20, 0.35], ['barracks', 25, 0.55], ['lumbermill', 29, 0.7], ['blacksmith', 33, 0.45], ['tower', 37, 0.6]].forEach(([type, x, k], i) => {
+    const b = game.addBuilding(type, i % 2 ? ENEMY : PLAYER, x, 53);
+    b.constructing = true;
+    b.progress = k;
+    b.hp = b.maxHp * k;
+  });
+  game.addEffect({ type: 'rubble', x: 42 * TILE, y: 54 * TILE, size: 3, owner: ENEMY, life: 999 });
 }
 
 const stage = document.getElementById('stage');

@@ -75,7 +75,7 @@ function loadSettings() {
     return {
       difficulty: DIFFICULTY[s.difficulty] ? s.difficulty : fallback.difficulty,
       speed: [0.75, 1, 1.5].includes(s.speed) ? s.speed : fallback.speed,
-      view: s.view === '2d' || s.view === '3d' ? s.view : fallback.view,
+      view: ['brick', '3d', '2d'].includes(s.view) ? s.view : fallback.view,
     };
   } catch {
     return fallback;
@@ -129,9 +129,9 @@ function freshCanvas() {
 }
 
 function makeRenderer(game) {
-  if (settings.view === '3d' && Renderer3D) {
+  if (settings.view !== '2d' && Renderer3D) {
     try {
-      return new Renderer3D(freshCanvas(), game, els.stage);
+      return new Renderer3D(freshCanvas(), game, els.stage, { style: settings.view === 'brick' ? 'brick' : 'standard' });
     } catch (err) {
       renderer3dError = err;
       console.warn('3D view unavailable; using the classic view.', err);

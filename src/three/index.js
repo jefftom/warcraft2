@@ -32,6 +32,7 @@ import { BrickTerrain } from './brick/terrain.js';
 import { BrickFoliage } from './brick/foliage.js';
 import { BrickBuildingLayer } from './brick/buildings.js';
 import { BrickUnitLayer } from './brick/units.js';
+import { BrickEffectsLayer } from './brick/effects.js';
 import { DioramaPost } from './post.js';
 
 /**
@@ -53,8 +54,7 @@ import { DioramaPost } from './post.js';
 export class Renderer3D {
   /**
    * @param {{style?: 'standard'|'brick'}} [opts] `brick` swaps every model for
-   *   toy bricks and minifigures and renders like a photographed diorama
-   *   (prototype: minifigures, farms, trees and the baseplate).
+   *   toy bricks and figures and renders like a photographed diorama.
    */
   constructor(canvas, game, stage, opts = {}) {
     this.canvas = canvas;
@@ -135,7 +135,7 @@ export class Renderer3D {
     ctx.layers.foliage = brick ? new BrickFoliage(ctx) : new FoliageLayer(ctx);
     ctx.layers.buildings = brick ? new BrickBuildingLayer(ctx) : new BuildingLayer(ctx);
     ctx.layers.units = brick ? new BrickUnitLayer(ctx) : new UnitLayer(ctx);
-    ctx.layers.effects = new EffectsLayer(ctx);
+    ctx.layers.effects = brick ? new BrickEffectsLayer(ctx) : new EffectsLayer(ctx);
     this.layers = ctx.layers;
 
     this.overlay = new Overlay(stage, canvas);
@@ -211,6 +211,9 @@ export class Renderer3D {
       sc.updateProjectionMatrix();
     }
 
+    // Count the whole frame, not just the last post-processing pass.
+    this.renderer.info.autoReset = false;
+    this.renderer.info.reset();
     if (this.post) this.post.render();
     else this.renderer.render(this.scene, this.rig.camera);
     this.overlay.draw(this.healthBars(frame), frame.dragRect);

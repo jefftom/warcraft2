@@ -1,11 +1,14 @@
 // Brick-built buildings. Each model is an ordered list of pieces, foundation
 // first and roof last, so a building under construction assembles itself
-// brick by brick as progress rises. Prototype: the farm.
+// brick by brick as progress rises. The human farm is here; every other
+// design lives in architecture.js.
 
 import * as THREE from 'three';
 import { teamColors } from '../palette.js';
 import { hash } from '../geo.js';
 import { BRICK, BRICK_COLORS, PITCH, PLATE, brick, cyl, merge, plastic, rbox, roundBrick, slope, sphere } from './kit.js';
+import { design } from './architecture.js';
+import { factionOf } from './figures.js';
 
 // Stud index (0..n-1 across a footprint of n studs) to a local coordinate.
 const at = (i, n) => (i - (n - 1) / 2) * PITCH;
@@ -121,21 +124,31 @@ function farmPieces(owner) {
   return pieces;
 }
 
-const PIECES = {};
-function pieces(type, owner) {
-  const key = `${type}:${owner}`;
-  if (!PIECES[key]) PIECES[key] = type === 'farm' ? farmPieces(owner) : null;
-  return PIECES[key];
+// Every model as one merged geometry whose vertices run in building order, so
+// drawing only the first `ends[n - 1]` vertices shows the first n pieces.
+const MODELS = {};
+function model(type, faction, owner) {
+  const key = `${type}:${faction}:${owner}`;
+  if (!(key in MODELS)) {
+    const d = type === 'farm' && faction === 'human' ? { pieces: farmPieces(owner), height: PLATE + 6 * BRICK, smoke: [[at(8, 10), PLATE + 7.2 * BRICK, at(1, 10)]] } : design(type, faction, owner);
+    if (d) {
+      let n = 0;
+      const ends = d.pieces.map((g) => (n += g.attributes.position.count));
+      const geometry = merge(d.pieces);
+      geometry.computeBoundingSphere();
+      for (const g of d.pieces) if (g !== geometry) g.dispose();
+      MODELS[key] = { geometry, ends, height: d.height, smoke: d.smoke };
+    } else MODELS[key] = null;
+  }
+  return MODELS[key];
 }
 
-const FULL = {};
-function fullGeometry(type, owner) {
-  const key = `${type}:${owner}`;
-  if (!FULL[key]) {
-    const list = pieces(type, owner);
-    FULL[key] = list ? merge(list.map((g) => g.clone())) : null;
-  }
-  return FULL[key];
+// The geometry with only its first pieces drawn; shares the vertex buffers.
+function partialGeometry(m) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(m.geometry.attributes)) g.setAttribute(name, attr);
+  g.boundingSphere = m.geometry.boundingSphere;
+  return g;
 }
 
 export class BrickBuildingLayer {
@@ -147,57 +160,88 @@ export class BrickBuildingLayer {
     this.models = new Map();
   }
 
-  metrics(b) {
-    return { height: b.type === 'farm' ? PLATE + 6 * BRICK : 1.5 };
+  modelOf(b) {
+    return model(b.type, factionOf(this.ctx.game, b.owner), b.owner);
   }
 
-  sync(frame) {
+  metrics(b) {
+    return { height: this.modelOf(b)?.height ?? 1.5 };
+  }
+
+  /** A see-through copy for the placement preview. */
+  ghostGeometry(type, owner) {
+    return model(type, factionOf(this.ctx.game, owner), owner)?.geometry ?? null;
+  }
+
+  sync(frame, clock) {
     const { game } = this.ctx;
+    const dt = Math.min(0.1, frame.dt || 0);
     const seen = new Set();
     for (const b of game.buildings) {
-      if (!this.ctx.visible(b) || !pieces(b.type, b.owner)) continue;
+      if (!this.ctx.visible(b)) continue;
+      const m = this.modelOf(b);
+      if (!m) continue;
       seen.add(b.id);
       let rec = this.models.get(b.id);
       if (!rec) {
-        rec = { mesh: new THREE.Mesh(undefined, this.mat), shown: -1 };
+        rec = { mesh: new THREE.Mesh(m.geometry, this.mat), shown: m.ends.length };
         rec.mesh.castShadow = true;
         rec.mesh.receiveShadow = true;
-        rec.mesh.position.set(b.x + b.size / 2, 0, b.y + b.size / 2);
+        const cx = b.x + b.size / 2;
+        const cz = b.y + b.size / 2;
+        rec.mesh.position.set(cx, this.ctx.heightAt(cx, cz), cz);
         this.group.add(rec.mesh);
         this.models.set(b.id, rec);
       }
       // Assemble: show as many pieces as construction allows.
-      const list = pieces(b.type, b.owner);
-      const want = b.constructing ? Math.max(1, Math.floor(list.length * b.progress)) : list.length;
+      const all = m.ends.length;
+      const want = b.constructing ? Math.max(1, Math.floor(all * b.progress)) : all;
       if (want !== rec.shown) {
-        if (rec.partial) rec.partial.dispose();
-        rec.partial = null;
-        if (want >= list.length) rec.mesh.geometry = fullGeometry(b.type, b.owner);
+        if (want >= all) rec.mesh.geometry = m.geometry;
         else {
-          rec.partial = merge(list.slice(0, want).map((g) => g.clone()));
+          rec.partial ??= partialGeometry(m);
+          rec.partial.setDrawRange(0, m.ends[want - 1]);
           rec.mesh.geometry = rec.partial;
         }
+        // Each new piece lands with a tiny hop of the whole model.
+        rec.hop = 1;
         rec.shown = want;
       }
-      // Burning when badly damaged.
-      if (!b.constructing && b.hp < b.maxHp * 0.5 && Math.random() < 0.5 * (frame.dt || 0) * 60 * 0.25) {
-        const cx = b.x + b.size / 2 + (Math.random() - 0.5) * b.size * 0.6;
-        const cz = b.y + b.size / 2 + (Math.random() - 0.5) * b.size * 0.6;
-        this.ctx.particles.glow.emit({ x: cx, y: 1.2, z: cz, vy: 1.2, life: 0.6, size: 0.5, size1: 0.1, color: [1, 0.6, 0.2, 1], color1: [1, 0.2, 0.05, 0] });
-        this.ctx.particles.smoke.emit({ x: cx, y: 1.5, z: cz, vy: 0.8, life: 2, size: 0.4, size1: 1.2, color: [0.2, 0.2, 0.2, 0.6], color1: [0.35, 0.35, 0.35, 0] });
-      }
+      rec.hop = Math.max(0, (rec.hop || 0) - dt * 6);
+      rec.mesh.scale.y = 1 + rec.hop * 0.012;
+      this.emitSmoke(b, m, rec.mesh.position.y, dt);
     }
     for (const [id, rec] of this.models) {
       if (seen.has(id)) continue;
       rec.mesh.removeFromParent();
-      if (rec.partial) rec.partial.dispose();
       this.models.delete(id);
+    }
+  }
+
+  emitSmoke(b, m, ground, dt) {
+    if (b.constructing || !dt) return;
+    const { smoke, glow } = this.ctx.particles;
+    const cx = b.x + b.size / 2;
+    const cz = b.y + b.size / 2;
+    // Chimneys puff harder while the building is busy.
+    const rate = b.queue.length ? 3.2 : 1.1;
+    for (const [x, y, z] of m.smoke || []) {
+      if (Math.random() < rate * dt) {
+        smoke.emit({ x: cx + x, y: ground + y, z: cz + z, vx: 0.12, vy: 0.55, life: 2.6, size: 0.18, size1: 0.6, color: [0.85, 0.85, 0.85, 0.5], color1: [0.9, 0.9, 0.9, 0], drag: 0.2 });
+      }
+    }
+    // Burning when badly damaged.
+    if (b.owner >= 0 && b.hp < b.maxHp * 0.5 && Math.random() < 9 * dt) {
+      const x = cx + (Math.random() - 0.5) * b.size * 0.6;
+      const z = cz + (Math.random() - 0.5) * b.size * 0.6;
+      const y = ground + m.height * 0.55;
+      glow.emit({ x, y, z, vy: 1.2, life: 0.6, size: 0.5, size1: 0.1, color: [1, 0.6, 0.2, 1], color1: [1, 0.2, 0.05, 0] });
+      smoke.emit({ x, y: y + 0.3, z, vy: 0.8, life: 2, size: 0.4, size1: 1.2, color: [0.2, 0.2, 0.2, 0.6], color1: [0.35, 0.35, 0.35, 0] });
     }
   }
 
   dispose() {
     this.group.removeFromParent();
-    for (const rec of this.models.values()) if (rec.partial) rec.partial.dispose();
     this.mat.dispose();
   }
 }

@@ -3,6 +3,7 @@
 //   node tools/shot.mjs --focus units [--out DIR] [--wait 3000] [--fog]
 //   node tools/shot.mjs --page game [--view 3d|2d] [--out DIR]
 //   node tools/shot.mjs --focus all            (every showcase preset)
+//   --frames 4 shoots a showcase after 4 frames instead of waiting --wait ms
 //   node tools/shot.mjs --url /.shots/x/test.html --name test   (any page in the repo)
 //
 // Prints console errors and renderer stats (draw calls, triangles) as JSON.
@@ -68,7 +69,9 @@ async function shoot(url, name, prepare) {
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message} ${e.stack?.split('\n')[1] || ''}`));
   await page.goto(url);
   if (prepare) await prepare(page);
-  await page.waitForTimeout(wait);
+  // A showcase is ready after a few frames; anything else gets a fixed wait.
+  if (args.frames) await page.waitForFunction((n) => window.__showcase?.frames >= n, Number(args.frames), { timeout: 120000 });
+  else await page.waitForTimeout(wait);
   const file = join(out, `${name}.png`);
   await page.screenshot({ path: file, timeout: 180000 });
   const stats = await page.evaluate(() => window.__showcase || null).catch(() => null);

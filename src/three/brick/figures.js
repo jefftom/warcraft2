@@ -1,22 +1,19 @@
 // Toy soldiers modelled and animated in Blender (tools/blender/figures.py)
 // and loaded as glTF. Each figure is one skinned mesh with vertex colours;
 // parts painted pure magenta take the owner's team colour. Clips: Idle, Walk,
-// Attack. The player fields humans; the enemy fields orcs.
+// Attack.
 
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { loadModel } from '../assets.js';
 import { teamColors } from '../palette.js';
-
-import { PLAYER } from '../../config.js';
 
 const MODELS = {
   'human:footman': 'assets/models/human_footman.glb',
   'orc:footman': 'assets/models/orc_grunt.glb',
 };
 
-export const factionOf = (owner) => (owner === PLAYER ? 'human' : 'orc');
-export const figureKey = (u) => `${factionOf(u.owner)}:${u.type}`;
+export const factionOf = (game, owner) => game.players[owner]?.faction ?? 'human';
 
 class FigureAsset {
   constructor(gltf) {
@@ -58,31 +55,26 @@ class FigureAsset {
 }
 
 /** Loads every Blender figure; resolves to { 'faction:unitType': FigureAsset }. */
-export function loadFigures(base = '') {
-  const loader = new GLTFLoader();
-  const entries = Object.entries(MODELS).map(
-    ([type, path]) =>
-      new Promise((resolve) => {
-        loader.load(
-          base + path,
-          (gltf) => resolve([type, new FigureAsset(gltf)]),
-          undefined,
-          (err) => {
-            console.warn(`Could not load ${path}; using the built-in figure.`, err);
-            resolve(null);
-          },
-        );
-      }),
+export async function loadFigures(base = '') {
+  const list = await Promise.all(
+    Object.entries(MODELS).map(async ([type, path]) => {
+      try {
+        return [type, new FigureAsset(await loadModel(path, base))];
+      } catch (err) {
+        console.warn(`Could not load ${path}; using the built-in figure.`, err);
+        return null;
+      }
+    }),
   );
-  return Promise.all(entries).then((list) => Object.fromEntries(list.filter(Boolean)));
+  return Object.fromEntries(list.filter(Boolean));
 }
 
 /** One animated instance of a figure in the world. */
 export class GltfFigure {
-  constructor(asset, u, material) {
+  constructor(asset, key, u, material) {
     this.asset = asset;
     this.type = u.type;
-    this.key = figureKey(u);
+    this.key = key;
     this.root = new THREE.Group();
     const model = cloneSkinned(asset.scene);
     model.traverse((o) => {

@@ -80,7 +80,17 @@ export class BrickFoliage {
     const s = new THREE.Vector3();
     const p = new THREE.Vector3();
     const col = new THREE.Color();
-    const make = (list, geo, kind) => {
+    // One mesh per 16x16-tile block, so forests off screen aren't drawn.
+    const make = (all, geo, kind) => {
+      const blocks = new Map();
+      for (const k of all) {
+        const key = ((k % map.w) >> 4) + (((k / map.w) | 0) >> 4) * 64;
+        if (!blocks.has(key)) blocks.set(key, []);
+        blocks.get(key).push(k);
+      }
+      for (const list of blocks.values()) makeBlock(list, geo, kind);
+    };
+    const makeBlock = (list, geo, kind) => {
       const mesh = new THREE.InstancedMesh(geo, this.mat, Math.max(1, list.length));
       mesh.count = list.length;
       list.forEach((k, i) => {
@@ -99,8 +109,8 @@ export class BrickFoliage {
       });
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
       this.group.add(mesh);
-      return mesh;
     };
     make(pines, pineGeo, 'tree');
     make(leaves, leafGeo, 'tree');

@@ -3,12 +3,24 @@
 // Also writes dist/ironvale.fragment.html (the same page without the
 // <html>/<head>/<body> wrapper) for hosts that supply their own.
 
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { build as esbuild } from 'esbuild';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
+
+// A page opened from disk can't fetch the .glb models, so they travel inside
+// the script; src/three/assets.js unpacks them.
+async function embeddedAssets() {
+  const dir = 'assets/models';
+  const out = {};
+  for (const name of (await readdir(join(root, dir))).filter((f) => f.endsWith('.glb')).sort()) {
+    out[`${dir}/${name}`] = gzipSync(await readFile(join(root, dir, name)), { level: 9 }).toString('base64');
+  }
+  return `globalThis.__KOP_ASSETS__=${JSON.stringify(out)};`;
+}
 
 async function build() {
   const result = await esbuild({
@@ -21,7 +33,7 @@ async function build() {
     write: false,
     logLevel: 'warning',
   });
-  const js = result.outputFiles[0].text;
+  const js = `${await embeddedAssets()}\n${result.outputFiles[0].text}`;
   const css = await readFile(join(root, 'styles.css'), 'utf8');
   const html = await readFile(join(root, 'index.html'), 'utf8');
   const head = html.match(/<!-- BUILD:HEAD -->([\s\S]*?)<!-- \/BUILD:HEAD -->/)[1].trim();
