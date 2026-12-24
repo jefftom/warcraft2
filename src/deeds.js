@@ -44,6 +44,8 @@ export const DEEDS = [
   { id: 'bed', group: 'Battles', name: 'Under the bed', text: 'Win a quick battle on the bedroom floor.', end: (f) => quick(f) && f.view === 'bedroom' },
   { id: 'halfnight', group: 'Battles', name: 'Still awake', text: 'Hold off 15 waves in The Long Night.', end: (f) => f.map === 'long-night' && f.result >= 15 },
   { id: 'dawn', group: 'Battles', name: 'Good morning', text: 'See the dawn in The Long Night.', end: (f) => f.map === 'long-night' && f.won },
+  { id: 'siege', group: 'Battles', name: 'Nobody home', text: 'Take the Stronghold in The Siege.', end: (f) => f.map === 'siege' && f.won },
+  { id: 'spare', group: 'Battles', name: 'Before the tea gets cold', text: 'Take the Stronghold in The Siege on Normal or Hard with 18 minutes to spare.', end: (f) => f.map === 'siege' && f.won && f.game.difficulty !== 'easy' && f.result >= 18 },
   { id: 'daily', group: 'Battles', name: 'Fresh every morning', text: 'Win a battle of the day.', end: (f) => quick(f) && !!f.map?.startsWith('day-') },
   { id: 'friends', group: 'Battles', name: 'Good company', text: 'See a battle against or with a friend through to the end.', end: (f) => f.kind === 'net' },
 

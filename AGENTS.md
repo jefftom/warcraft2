@@ -175,7 +175,9 @@ stumps and rocks into dirt: views must handle `T.ROCK` in `map.dirty` changing t
 
 - A map with `score: { counter, label }` shows that counter at the end; `src/bests.js` keeps
   the best in the browser. The Long Night (`src/maps/long-night.js`) is one: an undefended town
-  there should fall after 5 or 6 waves, and dawn should stay hard to reach.
+  there should fall after 5 or 6 waves, and dawn should stay hard to reach. The Siege
+  (`src/maps/siege.js`) is another: its wall has to be shut, and an idle camp should fall.
+- `grown: true` on a building of a map makes it a keep or a tower with its gun from the start.
 
 ## Animals
 

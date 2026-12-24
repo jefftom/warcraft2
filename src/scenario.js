@@ -6,7 +6,8 @@
 //   players      1 to 5, people in the first four places, of { name, faction, team, controller, difficulty, gold, wood, oil, optional, locked, calm }
 //                controller: human, ai, or idle (nobody plays it, but its towers shoot)
 //                locked: units and buildings it can't have ('sanctum' also means no keep); calm: seconds before a computer player's first attack
-//   entities     { type, owner (-1 for neutral), x, y, invincible, hold, peaceful, gold, oil }
+//   entities     { type, owner (-1 for neutral), x, y, invincible, hold, peaceful, gold, oil, grown }
+//                grown: a keep instead of a town hall, a tower with its gun
 //   regions      { name, x, y, w, h } rectangles for the triggers
 //   triggers     see triggers.js
 //   elimination  whether a player with nothing left has lost
@@ -49,6 +50,7 @@ export function buildScenario(game, s) {
     } else {
       if (!canHold(map, game, e)) continue;
       const b = game.addBuilding(e.type, e.owner, e.x, e.y);
+      if (e.grown) b.promote();
       if (e.invincible) b.invincible = true;
       if (e.type === 'goldmine') b.gold = e.gold ?? MINE_GOLD;
       if (OILY.includes(e.type)) b.oil = e.oil ?? PATCH_OIL;
@@ -145,6 +147,7 @@ export function checkScenario(raw, { unfinished = false } = {}) {
     if (e.invincible) out.invincible = true;
     if (e.hold && isUnit) out.hold = true;
     if (e.peaceful && isUnit) out.peaceful = true;
+    if (e.grown && !isUnit && BUILDINGS[e.type].keep) out.grown = true;
     if (e.type === 'goldmine') out.gold = int(e.gold, 10, 1000000, MINE_GOLD);
     if (OILY.includes(e.type)) out.oil = int(e.oil, 10, 1000000, PATCH_OIL);
     entities.push(out);

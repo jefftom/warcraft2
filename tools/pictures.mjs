@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { Game } from '../src/game.js';
 import { ENEMY, PLAYER, STEP, T, TILE } from '../src/config.js';
 import { longNight } from '../src/maps/long-night.js';
+import { siege } from '../src/maps/siege.js';
 import { saveGame } from '../src/save.js';
 import { checkScenario } from '../src/scenario.js';
 
@@ -94,6 +95,20 @@ const SCENES = {
       troop(game, 4, many({ footman: 9, archer: 5, knight: 5, catapult: 1 }), 12, 45, [24, 47], 4);
       run(game, 4);
       return { game, at: [17, 47], zoom: -100 };
+    },
+  },
+  // Through the wall of The Siege.
+  stronghold: {
+    looks: ['3d'],
+    make() {
+      const { scenario } = checkScenario(siege.make());
+      const game = new Game({ scenario, seed: 4, players: scenario.players.map(() => ({})) });
+      game.revealMap = true;
+      run(game, 1);
+      for (const b of game.buildings.filter((x) => x.type === 'wall' && x.y === 27 && x.x > 36 && x.x < 40)) game.kill(b);
+      troop(game, 0, many({ knight: 4, footman: 9, archer: 7, catapult: 2 }), 38, 22, [38, 31], 4);
+      run(game, 5);
+      return { game, at: [38, 27], zoom: -100 };
     },
   },
 };

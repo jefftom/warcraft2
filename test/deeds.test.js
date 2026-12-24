@@ -118,3 +118,17 @@ test('The Long Night has two deeds, and only the real one', () => {
   book.finish(factsOf(game, 0, { map: 'long-night', won: true }));
   assert.deepEqual(heard, ['halfnight', 'dawn']);
 });
+
+test('The Siege has two deeds, and the hurried one is not for Easy', () => {
+  const { game, book, heard } = setUp();
+  game.triggers = new Triggers(game, { score: { counter: 'spare', label: 'Minutes to spare' } });
+  game.triggers.counters.spare = 20;
+  book.finish(factsOf(game, 0, { map: 'siege' }));
+  assert.deepEqual(heard, [], 'lost');
+  game.difficulty = 'easy';
+  book.finish(factsOf(game, 0, { map: 'siege', won: true }));
+  assert.deepEqual(heard, ['siege']);
+  game.difficulty = 'normal';
+  book.finish(factsOf(game, 0, { map: 'siege', won: true }));
+  assert.deepEqual(heard, ['siege', 'spare']);
+});

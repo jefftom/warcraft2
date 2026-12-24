@@ -8,6 +8,7 @@ import { checksum, loadGame, saveGame } from '../src/save.js';
 import { cannonRun } from '../src/maps/cannon-run.js';
 import { lastStand } from '../src/maps/last-stand.js';
 import { longNight } from '../src/maps/long-night.js';
+import { siege } from '../src/maps/siege.js';
 
 const SIZE = 32;
 const grass = () => packBytes(new Uint8Array(SIZE * SIZE).fill(T.GRASS));
@@ -129,7 +130,7 @@ test('a scripted game continues exactly after loading', () => {
   assert.deepEqual(b.triggers.runs, a.triggers.runs);
 });
 
-for (const m of [cannonRun, lastStand, longNight]) {
+for (const m of [cannonRun, lastStand, longNight, siege]) {
   test(`${m.name} is a sound map`, () => {
     const { scenario, problems } = checkScenario(m.make());
     assert.deepEqual(problems, []);
@@ -260,4 +261,38 @@ test('a map can say which counter is its result', () => {
   const g = new Game({ scenario, seed: 1 });
   g.triggers.counters['hits-2'] = 4;
   assert.deepEqual([g.triggers.result(0).value, g.triggers.result(1).value], [0, 4]);
+});
+
+test('The Siege: the stronghold is shut, and its fall ends it with the minutes that are left', () => {
+  const { scenario } = checkScenario(siege.make());
+  const g = new Game({ scenario, seed: 3 });
+  const hall = g.buildings.find((b) => b.owner === 4 && b.type === 'townhall');
+  assert.equal(hall.tier, 2, 'a keep');
+  const guns = g.buildings.filter((b) => b.owner === 4 && b.type === 'tower' && b.tier === 2);
+  assert.equal(guns.length, 4);
+  assert.ok(guns.every((b) => b.hp === b.maxHp && b.maxHp === b.def.hp));
+  // Nobody can walk in.
+  const men = g.units.filter((u) => u.owner === 0 && u.isMilitary);
+  const res = g.findPath(men[0], hall.rect(), 1, false);
+  assert.equal(res.reached, false);
+  // The same for every corner.
+  const near = (p) => {
+    const h = g.buildings.find((b) => b.owner === p && b.type === 'townhall');
+    return [...g.units, ...g.buildings].filter((e) => e.owner === p && Math.max(Math.abs((e.tx ?? e.x) - h.x), Math.abs((e.ty ?? e.y) - h.y)) < 14).length;
+  };
+  for (const p of [1, 2, 3]) assert.equal(near(p), near(0));
+  run(g, 130);
+  const copy = loadGame(JSON.parse(JSON.stringify(saveGame(g))));
+  copy.kill(copy.get(hall.id));
+  run(copy, 1);
+  assert.equal(copy.winner, 0);
+  assert.equal(copy.triggers.result(0).value, 28);
+});
+
+test('The Siege: an idle camp falls, with nothing to spare', () => {
+  const { scenario } = checkScenario(siege.make());
+  const g = new Game({ scenario, seed: 3, players: alone(scenario) });
+  for (let i = 0; i < 40 && g.winner === null; i++) run(g, 30);
+  assert.equal(g.winner, 4);
+  assert.equal(g.triggers.result(0).value, 0);
 });

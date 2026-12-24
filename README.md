@@ -89,7 +89,7 @@ full list is under **How to play**. Any key or mouse still works alongside.
 
 ### Deeds
 
-Two dozen small feats, from winning a first battle to coming back from half the enemy's
+Some thirty small feats, from winning a first battle to coming back from half the enemy's
 strength, are listed under **Deeds** on the title screen. They are kept in the browser.
 
 ### Settings
@@ -230,12 +230,18 @@ day & maps** on the title screen.
 
 ### Special maps and the map editor
 
-Three maps come with their own rules: **Cannon Run**, a race under cannon fire,
-**Last Stand**, twelve minutes of raiders to hold off, and **The Long Night**, thirty
-waves against a snowy valley, on three levels. Few see the dawn there, so the game
-remembers how many waves you held off. All take one to four players.
+Four maps come with their own rules, each for one to four players:
 
-![A gate of The Long Night](docs/night.jpg)
+- **Cannon Run**: a race under cannon fire.
+- **Last Stand**: twelve minutes of raiders to hold off.
+- **The Long Night**: thirty waves against a snowy valley, on three levels. Few see the
+  dawn there, so the game remembers how many waves you held off.
+- **The Siege**: break into a walled stronghold before its relief army arrives, on three
+  levels. The game remembers how many minutes you had to spare.
+
+| | |
+| --- | --- |
+| ![A gate of The Long Night](docs/night.jpg) | ![Through the wall of The Siege](docs/stronghold.jpg) |
 
 The map editor, on the title screen, can make more of the same. Paint the land, place
 units and buildings for up to four players, mark regions, and add triggers that say

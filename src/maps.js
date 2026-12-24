@@ -4,6 +4,7 @@
 import { cannonRun } from './maps/cannon-run.js';
 import { lastStand } from './maps/last-stand.js';
 import { longNight } from './maps/long-night.js';
+import { siege } from './maps/siege.js';
 
 const KEY = 'ironvale.maps';
 
@@ -11,6 +12,7 @@ const BUILT_IN = [
   { id: 'cannon-run', ...cannonRun },
   { id: 'last-stand', ...lastStand },
   { id: 'long-night', ...longNight },
+  { id: 'siege', ...siege },
 ];
 
 function own() {

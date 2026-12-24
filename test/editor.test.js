@@ -126,6 +126,19 @@ test('undoing across two maps also brings back where the map is saved', () => {
   assert.deepEqual([d.name, d.origin.id], ['Second', 'own-2']);
 });
 
+test('a town hall can be a keep and a tower can have a gun from the start', () => {
+  const d = new EditorDoc(EditorDoc.blank());
+  const hall = d.place('townhall', 0, 5, 5);
+  const tower = d.place('tower', 1, 20, 20);
+  const farm = d.place('farm', 1, 25, 25);
+  for (const e of [hall, tower, farm]) e.grown = true;
+  const { scenario } = checkScenario(JSON.parse(JSON.stringify(d.toScenario())));
+  assert.deepEqual(scenario.entities.map((e) => !!e.grown), [true, true, false], 'a farm has nothing to grow into');
+  const g = new Game({ scenario, seed: 1 });
+  assert.deepEqual(g.buildings.map((b) => b.tier), [2, 2, 1]);
+  assert.ok(g.requirementsMet(0, ['keep']));
+});
+
 test('a map nobody can play yet can be worked on, but not started', () => {
   const d = new EditorDoc(EditorDoc.blank());
   for (const p of d.players) p.controller = 'ai';

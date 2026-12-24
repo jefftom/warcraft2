@@ -363,6 +363,7 @@ export class Editor {
         !wild && this.flagField('Cannot be hurt', e, 'invincible'),
         UNITS[e.type] && this.flagField('Holds its ground', e, 'hold'),
         UNITS[e.type] && this.flagField('Never fights', e, 'peaceful'),
+        BUILDINGS[e.type]?.keep && this.flagField(e.type === 'tower' ? 'Has a gun' : 'Is a keep', e, 'grown'),
         button('Remove', () => this.removePicked()),
       ),
     ];
@@ -642,6 +643,7 @@ export class Editor {
     this.ids = new Map();
     for (const e of doc.entities) {
       const made = UNITS[e.type] ? game.addUnit(e.type, e.owner, e.x, e.y) : game.addBuilding(e.type, e.owner, e.x, e.y);
+      if (e.grown) made.promote();
       this.ids.set(e, made.id);
     }
   }
