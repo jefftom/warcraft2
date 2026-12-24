@@ -1,10 +1,11 @@
 // Entry point: owns the game loop, the screens and the session lifecycle.
 
 import { Game } from './game.js';
-import { STEP, T, TILE, DIFFICULTY, FACTIONS, TEAM_COLORS } from './config.js';
+import { STEP, T, TILE, DIFFICULTY, FACTIONS, TALE_LEVELS, TEAM_COLORS } from './config.js';
 import { Renderer, Minimap } from './renderer.js';
 import { Controller } from './controller.js';
 import { UI } from './ui.js';
+import { Coach, STEP_IDS } from './coach.js';
 import { Audio } from './audio.js';
 import { formatTime, length2 } from './util.js';
 import { NetGame } from './net.js';
@@ -87,6 +88,7 @@ let state = 'title'; // title, playing, paused, over
 let acc = 0;
 let last = performance.now();
 let demoClock = 0;
+let coached = loadCoached();
 let ending = null;
 
 // The 3D renderer pulls in three.js; it is loaded lazily so the classic view
@@ -109,6 +111,30 @@ function loadSettings() {
   } catch {
     return fallback;
   }
+}
+
+// What the coach has already taught here, or 'off'.
+function loadCoached() {
+  try {
+    const known = JSON.parse(localStorage.getItem('ironvale.coach') || '[]');
+    return known === 'off' ? 'off' : STEP_IDS.filter((id) => Array.isArray(known) && known.includes(id));
+  } catch {
+    return [];
+  }
+}
+
+function saveCoached(known) {
+  coached = known;
+  try {
+    localStorage.setItem('ironvale.coach', JSON.stringify(known));
+  } catch {
+    // The same hints will come again next time.
+  }
+}
+
+function makeCoach(game, controller) {
+  const look = { game, controller, me: game.localPlayer, center: viewCenter };
+  return new Coach(look, $('coach'), coached, (id) => saveCoached(id === null ? 'off' : [...new Set([...coached, id])]));
 }
 
 function saveSettings() {
@@ -203,6 +229,7 @@ function createSession(game, opts = {}) {
     lastSaved: game.time,
     dispose() {
       controller.dispose();
+      session.coach?.dispose();
       ui.dispose();
       renderer.dispose();
     },
@@ -235,6 +262,7 @@ function play(game, opts) {
   state = 'playing';
   els.app.classList.remove('attract');
   showScreen(null);
+  if (!opts.net && !opts.testing && coached !== 'off' && coached.length < STEP_IDS.length) session.coach = makeCoach(game, session.controller);
   const own = game.units.filter((u) => u.owner === session.me);
   audio.loadVoices(session.faction, [...new Set(own.map((u) => u.type))]);
   audio.loadStory(game.triggers ? game.triggers.recordings() : []);
@@ -267,17 +295,17 @@ function startMap(scenario, testing = false) {
   play(new Game({ scenario, players, localPlayer: me }), { again: () => startMap(scenario, testing), label: scenario.name, testing });
 }
 
-// The difficulty chosen on the title screen shifts the one a mission was made for.
-const SHIFT = { easy: -1, normal: 0, hard: 1 };
-
 function startMission(id) {
   const { scenario } = checkScenario(missionMap(id));
   const levels = Object.keys(DIFFICULTY);
   const me = scenario.players.findIndex((p) => p.controller === 'human');
+  const tale = TALE_LEVELS[settings.difficulty];
   const players = scenario.players.map((p) => {
-    if (p.controller !== 'ai') return {};
-    const level = levels.indexOf(p.difficulty) + SHIFT[settings.difficulty];
-    return { difficulty: levels[Math.max(0, Math.min(levels.length - 1, level))] };
+    const level = levels.indexOf(p.difficulty) + tale.shift;
+    return {
+      difficulty: levels[Math.max(0, Math.min(levels.length - 1, level))],
+      might: p.team === scenario.players[me].team ? 100 : tale.might,
+    };
   });
   play(new Game({ scenario, players, localPlayer: me, difficulty: settings.difficulty }), { again: () => startMission(id), label: missionLabel(id), mission: id });
 }
@@ -603,6 +631,10 @@ const on = (id, fn) => $(id).addEventListener('click', fn);
 on('btn-start', startGame);
 on('btn-continue', () => resumeSave(listSaves()[0].slot));
 on('btn-campaign', openCampaign);
+on('btn-hints', () => {
+  saveCoached([]);
+  $('btn-hints').textContent = 'The hints will come back in your next game.';
+});
 on('btn-next', () => {
   const { mission } = session;
   startDemo();
@@ -702,7 +734,8 @@ function handleEvents() {
     } else if (e.type === 'talk' && e.owner === me) {
       talk.add(e);
     } else if (e.type === 'look' && e.owner === me) {
-      session.glance = { from: session.glance?.from || viewCenter() };
+      // What the map shows at the very start is where the game begins: stay there.
+      session.glance = { from: session.game.time < 1 ? null : session.glance?.from || viewCenter() };
       session.renderer.centerOn(e.x, e.y);
       // With a single unit to command, have it ready.
       const own = game.units.filter((u) => u.owner === me && !u.dead);
@@ -818,8 +851,9 @@ function endGlance() {
   }
   if (talk.busy) return;
   session.glance = null;
+  if (!glance.from) return;
   const now = viewCenter();
-  if (glance.from && glance.at && now && length2(now.x - glance.at.x, now.y - glance.at.y) < TILE * 0.5) session.renderer.centerOn(glance.from.x, glance.from.y);
+  if (glance.at && now && length2(now.x - glance.at.x, now.y - glance.at.y) < TILE * 0.5) session.renderer.centerOn(glance.from.x, glance.from.y);
 }
 
 function showObjective() {
@@ -863,6 +897,7 @@ function frame(now) {
       talk.update(dt);
       endGlance();
       scoreMusic(dt);
+      session.coach?.update(dt, talk.busy);
       if (game.time - session.lastSaved > AUTOSAVE_EVERY) autosave();
     }
   }

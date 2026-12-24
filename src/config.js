@@ -635,4 +635,12 @@ export const DIFFICULTY = {
   hard: { label: 'Hard', think: 0.6, workers: 13, firstWave: 210, wave: 6, waveGrowth: 2, gatherBonus: 1.25 },
 };
 
+// What a difficulty does to a campaign mission: it shifts the computer players'
+// own level, and changes how hard your enemies hit (in percent).
+export const TALE_LEVELS = {
+  easy: { shift: -1, might: 65 },
+  normal: { shift: 0, might: 100 },
+  hard: { shift: 1, might: 130 },
+};
+
 export const START_RESOURCES = { gold: 500, wood: 250, oil: 0 };

@@ -35,6 +35,7 @@
       <canvas id="game" aria-label="Battlefield"></canvas>
       <div id="objective" aria-live="polite" hidden></div>
       <div id="messages" aria-live="polite"></div>
+      <div id="coach" aria-live="polite" hidden><b></b><p></p><button type="button">No more hints</button></div>
       <div id="talk" role="button" tabindex="-1" aria-live="polite" title="Click for the next line" hidden>
         <canvas id="talk-face" width="176" height="176" aria-hidden="true"></canvas>
         <div><b id="talk-name"></b><p id="talk-text"></p></div>
@@ -115,6 +116,7 @@
         <details class="help">
           <summary>How to play</summary>
           <div class="help-body"></div>
+          <button id="btn-hints" class="text" type="button">Show the hints for beginners again</button>
         </details>
       </div>
     </div>
@@ -154,6 +156,14 @@
       <div class="sheet">
         <h2>Campaign</h2>
         <p class="lede">Two peoples, one rising sea. Play the story from both shores, in either order.</p>
+        <div class="opt inline">
+          <span class="opt-label" id="lbl-tale">Difficulty</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lbl-tale" data-setting="difficulty">
+            <button type="button" data-v="easy">Easy</button>
+            <button type="button" data-v="normal">Normal</button>
+            <button type="button" data-v="hard">Hard</button>
+          </div>
+        </div>
         <div id="campaign-sides" class="sides"></div>
         <div class="stack"><button class="btn-back" type="button">Back</button></div>
       </div>

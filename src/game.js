@@ -41,6 +41,7 @@ export class Player {
     this.team = opts.team ?? id;
     this.controller = opts.controller || 'human';
     this.gatherBonus = 1;
+    this.might = opts.might ?? 100; // the damage this player deals, in percent
     this.defeated = false;
     this.gold = opts.gold ?? START_RESOURCES.gold;
     this.wood = opts.wood ?? START_RESOURCES.wood;
@@ -956,7 +957,8 @@ export class Game {
     if (target.dead || target.invincible) return;
     const base = Math.max(0, stats.damage - this.armorOf(target)) + stats.pierce;
     const guarded = target.buff && target.buff.kind === 'guard' ? 0.5 : 1;
-    const dmg = Math.max(1, Math.round(base * guarded * (0.5 + this.rng() * 0.5)));
+    const might = attackerOwner >= 0 ? this.players[attackerOwner].might / 100 : 1;
+    const dmg = Math.max(1, Math.round(base * guarded * might * (0.5 + this.rng() * 0.5)));
     target.hp -= dmg;
     target.flash = 0.12;
     const px = target.kind === 'building' ? target.px : target.x;
