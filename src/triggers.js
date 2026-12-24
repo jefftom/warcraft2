@@ -295,7 +295,7 @@ export class Triggers {
     const { units, buildings } = this.game;
     const n = (list) => list.reduce((k, e) => k + (!e.dead && e.owner === id && (type === 'any' || e.type === type) ? 1 : 0), 0);
     if (type === 'units') return units.reduce((k, u) => k + (!u.dead && u.owner === id ? 1 : 0), 0);
-    if (type === 'buildings') return buildings.reduce((k, b) => k + (!b.dead && b.owner === id ? 1 : 0), 0);
+    if (type === 'buildings') return buildings.reduce((k, b) => k + (!b.dead && !b.def.wall && b.owner === id ? 1 : 0), 0);
     return n(units) + n(buildings);
   }
 

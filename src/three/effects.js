@@ -321,7 +321,7 @@ export class EffectsLayer {
     this.ghostMat = own(
       new THREE.MeshStandardMaterial({ color: 0x9dffb4, emissive: 0x2a8a3e, transparent: true, opacity: 0.55, depthWrite: true, roughness: 0.8 }),
     );
-    this.tileQuads = new THREE.InstancedMesh(own(new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2)), own(overlayMaterial(0xffffff, 0.45)), 16);
+    this.tileQuads = new THREE.InstancedMesh(own(new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2)), own(overlayMaterial(0xffffff, 0.45)), 64);
     this.tileQuads.count = 0;
     this.tileQuads.frustumCulled = false;
     this.group.add(this.tileQuads);
@@ -1233,8 +1233,10 @@ export class EffectsLayer {
     let bad = false;
     let n = 0;
     const m = this._m;
-    for (let ty = pl.y; ty < pl.y + size; ty++) {
-      for (let tx = pl.x; tx < pl.x + size; tx++) {
+    for (const { x, y } of pl.cells || [pl]) {
+      for (let i = 0; i < size * size; i++) {
+        const tx = x + (i % size);
+        const ty = y + Math.floor(i / size);
         const ok = pl.tileOk(tx, ty);
         if (!ok) bad = true;
         m.makeTranslation(tx + 0.5, surfaceAt(tx + 0.5, ty + 0.5) + 0.05, ty + 0.5);

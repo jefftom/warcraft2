@@ -77,6 +77,7 @@ export class TouchInput {
       const p = this.point(t, true);
       this.one = { id: t.identifier, x0: p.x, y0: p.y, x: p.x, y: p.y, how: this.ctl.mode ? 'aim' : 'tap' };
       clearTimeout(this.timer);
+      this.ctl.startWall();
       if (!this.ctl.mode) this.timer = setTimeout(() => this.hold(), HOLD);
     } else if (e.targetTouches.length === 2) {
       this.forget();
@@ -150,6 +151,7 @@ export class TouchInput {
     clearTimeout(this.timer);
     this.one = this.two = null;
     this.ctl.drag = null;
+    this.ctl.wallFrom = null;
     this.ctl.mouse.inside = false;
   }
 

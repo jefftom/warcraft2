@@ -2,7 +2,7 @@
 // small state machine driven by their current order.
 
 import { T, TILE, defsOf, MINE_TIME, PUMP_TIME, CHOP_TIME, KNOCK_TIME, DEPOSIT_TIME, CARRY_AMOUNT, MANA_REGEN, LORE_MANA, SPELLS } from './config.js';
-import { length2, rectDist, sq } from './util.js';
+import { length2, rectDist, rectRectDist, sq } from './util.js';
 
 export const NAV = {
   ARRIVED: 'arrived',
@@ -14,7 +14,8 @@ export const NAV = {
 
 const PACE = { warcry: 1.25, duck: 0.6, mire: 0.5 };
 const FIGHTING = ['attack', 'attackMove', 'patrol', 'hold', 'blast'];
-const MAX_PLANS = 12;
+export const MAX_PLANS = 12;
+const BREACH = 6; // tiles to a wall that is taken for the one in the way
 // Work that never ends by itself: nothing can come "after" it.
 const ENDLESS = ['harvest', 'patrol', 'hold'];
 const endless = (o) => !!o && (ENDLESS.includes(o.type) || !!o.leash || endless(o.next));
@@ -333,10 +334,33 @@ export class Unit {
     if (this.spotEnemy(game, dt, o)) return;
     const rect = { x: o.x, y: o.y, w: 1, h: 1 };
     const r = this.navigate(game, dt, rect, o.range || 0);
+    // Those behind the first ones at a wall find another piece of it.
+    if ((r === NAV.UNREACHABLE || (r === NAV.BLOCKED && this.pathFinal && this.blockedTime > 1)) && this.breach(game, rect, o)) return;
     if (r === NAV.ARRIVED || r === NAV.UNREACHABLE) return this.finishOrder();
     if (r === NAV.BLOCKED) {
       if ((rectDist(this.tx, this.ty, rect) <= 3 && this.blockedTime > 0.6) || this.blockedTime > 6) this.finishOrder();
     }
+  }
+
+  /** No way through to `rect`, for order `o`: turns on the enemy's wall in between, if there is one. */
+  breach(game, rect, o) {
+    if (this.moves !== 'land') return false;
+    let best = null;
+    let bestD = Infinity;
+    for (const b of game.buildings) {
+      if (b.dead || b.invincible || !b.def.wall || !game.isHostile(this, b)) continue;
+      const near = rectDist(this.tx, this.ty, b.rect());
+      if (near > BREACH || near < (this.def.minRange || 0)) continue;
+      const d = near + rectRectDist(b.rect(), rect);
+      if (d < bestD) {
+        bestD = d;
+        best = b;
+      }
+    }
+    if (!best) return false;
+    this.order = { type: 'attack', target: best.id, next: o };
+    this.resetNav();
+    return true;
   }
 
   // Back and forth between two places, until told otherwise.
@@ -394,6 +418,7 @@ export class Unit {
       }
     }
     const r = this.navigate(game, dt, tr, range);
+    if ((r === NAV.UNREACHABLE || (r === NAV.BLOCKED && this.pathFinal && this.blockedTime > 1)) && !t.def.wall && this.breach(game, tr, o)) return;
     if (r === NAV.UNREACHABLE || (r === NAV.BLOCKED && this.blockedTime > 4)) this.finishOrder();
   }
 

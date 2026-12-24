@@ -77,6 +77,21 @@ export function getBuildingSprite(type, owner, faction = 'human', tier = 1) {
 }
 
 const BUILDING_DRAW = {
+  // Fills its tile, so that a line of them joins up whichever way it runs.
+  wall(ctx, S, tc) {
+    rect(ctx, 0, -8, S, S, '#aaa498');
+    rect(ctx, 5, -3, S - 10, S - 10, '#989185');
+    for (const [x, y] of [[9, 1], [18, 4], [12, 11], [21, 13]]) rect(ctx, x, y, 5, 1, 'rgba(0,0,0,0.14)');
+    stoneWall(ctx, 0, S - 9, S, 9, '#857f73');
+    for (const x of [0, S - 7]) {
+      for (const y of [-14, S - 15]) {
+        rect(ctx, x, y, 7, 7, '#bdb7aa');
+        stoneWall(ctx, x, y + 6, 7, 5, '#8f897d');
+      }
+    }
+    poly(ctx, [S / 2 - 4, S - 9, S / 2 + 4, S - 9, S / 2 + 4, S - 4, S / 2, S - 1, S / 2 - 4, S - 4], tc.main, 'rgba(0,0,0,0.45)');
+  },
+
   townhall(ctx, S, tc) {
     shadowBox(ctx, S);
     stoneWall(ctx, 8, 56, S - 16, S - 62);
@@ -265,6 +280,14 @@ function pig(ctx, x, y, dir) {
 }
 
 const ORC_BUILDING_DRAW = {
+  wall(ctx, S, tc) {
+    rect(ctx, 0, -4, S, S + 4, '#3b2a1a');
+    for (const [k, y] of [-13, -5, 4].entries()) logWall(ctx, 0, y, S, y === 4 ? S - 4 : 20, k === 1 ? '#74522f' : '#7d5a38', 8);
+    rect(ctx, 0, S - 13, S, 4, tc.main);
+    rect(ctx, 0, S - 10, S, 1, tc.dark);
+    for (let x = 4; x < S; x += 8) rect(ctx, x - 0.5, S - 12, 1.5, 2, '#d8c9a4');
+  },
+
   townhall(ctx, S, tc) {
     const c = S / 2;
     shadowBox(ctx, S);

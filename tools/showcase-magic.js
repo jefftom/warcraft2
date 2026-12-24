@@ -10,6 +10,8 @@ export const MAGIC_PRESETS = {
   sanctums: { x: 28, z: 25, d: 17 },
   keeps: { x: 28, z: 18, d: 17 },
   guntowers: { x: 28, z: 11.5, d: 12 },
+  walls: { x: 45, z: 20.5, d: 13 },
+  wallsclose: { x: 44.5, z: 17, d: 5 },
   sanctumbuild: { x: 28, z: 49, d: 17 },
   bewitched: { x: 26, z: 41, d: 9 },
   spells: { x: 28, z: 57, d: 15 },
@@ -41,6 +43,17 @@ export function magicScene(focus) {
     build('sanctum', who, x + 6, 24, { queue: [{ kind: 'unit', type: 'caster', time: 1e9, elapsed: 1 }] });
     build('sanctum', who, x, 48, { constructing: true, progress: 0.35, hp: 300 });
     build('sanctum', who, x + 6, 48, { constructing: true, progress: 0.75, hp: 500 });
+  }
+  // A corner of a town behind its wall, with a gap for a gate, one piece half done and one half gone.
+  for (const [who, y] of [[PLAYER, 13], [ENEMY, 21]]) {
+    for (let i = 0; i < 9; i++) if (i !== 4 && i !== 5) build('wall', who, 41 + i, y + 5);
+    for (let j = 0; j < 5; j++) build('wall', who, 41, y + j);
+    build('wall', who, 45, y + 5, { constructing: true, progress: 0.6, hp: 100 });
+    build('wall', who, 43, y + 2);
+    build('wall', who, 48, y + 2, { hp: 60 });
+    build('farm', who, 45, y + 1);
+    put('footman', who, 46, y + 6);
+    put('archer', who, 43, y + 4);
   }
   // Towers with and without a gun. The guns follow somebody who walks up and down.
   const guns = [];

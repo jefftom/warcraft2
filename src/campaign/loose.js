@@ -131,7 +131,7 @@ function l1() {
     season: 'wastes',
     elimination: false,
     players: [
-      { name: 'Shore Guard', faction: 'human', team: 0, controller: 'human', gold: 0, wood: 0, locked: ['farm', 'barracks', 'townhall', 'tower', 'lumbermill', 'blacksmith', 'shipyard', 'foundry', 'roost', 'sanctum', 'oilplatform'] },
+      { name: 'Shore Guard', faction: 'human', team: 0, controller: 'human', gold: 0, wood: 0, locked: ['farm', 'barracks', 'townhall', 'tower', 'lumbermill', 'blacksmith', 'shipyard', 'foundry', 'roost', 'sanctum', 'wall', 'oilplatform'] },
       nobody('Nobody'),
       { name: 'The diggers', faction: 'human', team: 0, controller: 'idle' },
       nobody('No one'),

@@ -23,7 +23,7 @@ const BLADE = mix(C.steel, '#ffffff', 0.45);
 export const EMBER = '#c2581a';
 
 // Overrides the human heights where the orc building differs.
-export const ORC_HEIGHT = { townhall: 3.4, farm: 1.45, barracks: 2.25, lumbermill: 2.0, blacksmith: 2.4, tower: 3.3 };
+export const ORC_HEIGHT = { wall: 1.05, townhall: 3.4, farm: 1.45, barracks: 2.25, lumbermill: 2.0, blacksmith: 2.4, tower: 3.3 };
 
 // ---- geometry helpers ------------------------------------------------------
 
@@ -848,7 +848,27 @@ function buildSpikeTower(p) {
   p.core = { x0: -0.46, x1: 0.46, z0: -0.46, z1: 0.46, top: deck, round: 0.42 };
 }
 
+/** Sharpened logs that fill the tile, lashed together. */
+function buildPalisade(p) {
+  p.body.push(box(0.94, 0.9, 0.94, GLOOM, { y: 0.1 }));
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      const x = -0.375 + i * 0.25;
+      const z = -0.375 + j * 0.25;
+      const lean = () => (p.rnd() - 0.5) * 0.05;
+      log(p.body, [x, -0.3, z], [x + lean(), 0.68 + p.rnd() * 0.16, z + lean()], 0.125, 0.11, [LOG, LOG_DARK, LOG_PALE][Math.floor(p.rnd() * 2.4)], { point: 0.19, tip: '#cfae7c', segs: 7 });
+    }
+  }
+  for (const [y, color] of [[0.52, p.tc.main], [0.18, BONE]]) {
+    const h = y > 0.3 ? 0.1 : 0.035;
+    for (const s of [-1, 1]) p.body.push(box(1, h, 0.03, color, { y, z: s * 0.505 }), box(0.03, h, 1, color, { y, x: s * 0.505 }));
+  }
+  p.fx.fires.push([0, 0.8, 0]);
+  p.core = { x0: -0.45, x1: 0.45, z0: -0.45, z1: 0.45, top: 0.8 };
+}
+
 export const ORC_BUILDERS = {
+  wall: buildPalisade,
   townhall: buildHall,
   farm: buildPen,
   barracks: buildWarCamp,

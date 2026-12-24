@@ -580,6 +580,20 @@ export const BUILDINGS = {
     hotkey: 'L',
     desc: 'Trains Lamplighters, who mend, bewitch and burn. Requires a Keep.',
   },
+  // One tile each, laid in a line. Without a gate, and no reason to count a side as standing.
+  wall: {
+    name: 'Wall',
+    size: 1,
+    hp: 260,
+    armor: 5,
+    sight: 1,
+    cost: { gold: 15, wood: 10 },
+    time: 5,
+    requires: ['lumbermill'],
+    wall: true,
+    hotkey: 'W',
+    desc: 'Keeps everyone out on foot, your own men too: leave a gap. Drag to lay a whole line.',
+  },
   oilplatform: {
     name: 'Oil Platform',
     size: 3,
@@ -659,7 +673,7 @@ export const PROJECTILES = {
 // What peasants can build, in the order the two menus show it. Tankers only
 // build platforms.
 export const BUILD_MENU = ['farm', 'barracks', 'lumbermill', 'blacksmith', 'tower', 'townhall'];
-export const BUILD_MENU_2 = ['shipyard', 'foundry', 'roost', 'sanctum'];
+export const BUILD_MENU_2 = ['shipyard', 'foundry', 'roost', 'sanctum', 'wall'];
 
 export const RESEARCH = {
   weapons: {
@@ -831,6 +845,7 @@ export const FACTIONS = {
       foundry: { name: 'Smelter', hotkey: 'S', desc: 'Casts heavy guns and stitches kites. Unlocks Rock Lobbers, Keg Rollers, Boom Towers, Ironjaws, Deep Anglers and the Drake Roost.' },
       roost: { name: 'Drake Roost', hotkey: 'D', desc: 'Hatches Drakes, and feeds them, which is the hard part.' },
       sanctum: { name: 'Witch Hut', hotkey: 'W', desc: 'Trains Bog Witches, who goad, raise and bog down. Requires a Stronghold.' },
+      wall: { name: 'Palisade', hotkey: 'P', desc: 'Keeps everyone out on foot, your own warriors too: leave a gap. Drag to lay a whole line.' },
       oilplatform: { name: 'Tar Rig', hotkey: 'T', desc: 'Pumps oil from a patch at sea. Tar Barges fill up here.' },
       goldmine: { desc: 'Send Peons here to mine gold.' },
       oilpatch: { desc: 'A Tar Barge can build a rig here.' },

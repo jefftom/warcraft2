@@ -60,6 +60,7 @@ const HELP_HTML = `
 <tr><td>Right-click</td><td>Move, attack, mine, chop or deliver, depending on what you click</td></tr>
 <tr><td>Shift + right-click</td><td>Do this after what they are doing now. Shift also queues attacks, spells and buildings</td></tr>
 <tr><td>Shift + click</td><td>Add or remove a unit from the selection</td></tr>
+<tr><td>Drag with a wall</td><td>Lays a whole line of it. The picked workers share the work</td></tr>
 <tr><td>Double-click</td><td>Select every unit of that type on screen</td></tr>
 <tr><td>Ctrl + 1 to 9</td><td>Save a control group. Press the number to recall it, twice to jump there</td></tr>
 <tr><td>Arrows or screen edges</td><td>Scroll the map</td></tr>

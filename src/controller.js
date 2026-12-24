@@ -6,12 +6,15 @@ import { refuseCommand } from './commands.js';
 import { SIGNAL } from './colors.js';
 import { herdOf } from './critters.js';
 import { TouchInput } from './touch.js';
+import { MAX_PLANS } from './unit.js';
+import { lineOfTiles } from './util.js';
 import { isEntityVisible } from './visibility.js';
 
 const SCROLL_SPEED = 900;
 export const GRID = ['KeyQ', 'KeyW', 'KeyE', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyX', 'KeyC']; // the key for each place on the command card
 const EDGE = 10;
 const TURN = 0.006; // radians for a pixel of the mouse
+const MAX_LINE = 48; // tiles of wall in one go
 export const RESEARCH_GLYPHS = { weapons: 'upWeapons', armor: 'upArmor', lore: 'upLore' };
 
 // What a right-click turns into -> the colour of the marker where it lands.
@@ -29,6 +32,7 @@ export class Controller {
     this.audio = audio;
     this.selection = [];
     this.mode = null; // { type: 'target', cmd } | { type: 'place', btype }
+    this.wallFrom = null; // where a line of wall being laid begins
     this.menu = 'main';
     this.groups = new Map();
     this.lastGroupKey = { key: null, time: 0 };
@@ -181,6 +185,11 @@ export class Controller {
     return this.selected().filter((e) => e.kind === 'unit' && e.owner === this.me && !e.hidden);
   }
 
+  /** Workers stay picked while they raise a piece of wall: the next line may follow at once. */
+  atWall(u) {
+    return u.owner === this.me && u.order?.type === 'construct' && !!this.game.get(u.inside)?.def.wall;
+  }
+
   /** The one building of ours that is picked, if new units can come out of it. */
   ownBuilding() {
     const [b, ...more] = this.selected();
@@ -205,7 +214,7 @@ export class Controller {
     const before = this.selection.length;
     this.selection = this.selection.filter((id) => {
       const e = this.game.get(id);
-      return e && !e.dead && !e.hidden && (e.owner === this.me || isEntityVisible(this.game, e));
+      return e && !e.dead && (!e.hidden || this.atWall(e)) && (e.owner === this.me || isEntityVisible(this.game, e));
     });
     if (before !== this.selection.length && this.selection.length === 0) {
       this.menu = 'main';
@@ -354,7 +363,7 @@ export class Controller {
     }
     if (e.button !== 0) return;
     if (this.mode && this.mode.type === 'place') {
-      this.tryPlace(e.shiftKey);
+      if (!this.startWall()) this.tryPlace(e.shiftKey);
       return;
     }
     if (this.mode && this.mode.type === 'target') {
@@ -397,6 +406,7 @@ export class Controller {
   onMouseUp(e) {
     this.minimapDrag = false;
     if (e.button === 1) this.panDrag = null;
+    if (this.wallFrom && e.button === 0) return void this.tryPlace();
     if (!this.drag || e.button !== 0) return;
     const d = this.drag;
     this.drag = null;
@@ -495,6 +505,7 @@ export class Controller {
 
   cancelMode() {
     this.mode = null;
+    this.wallFrom = null;
   }
 
   executeTarget(wx, wy, target, keep) {
@@ -624,7 +635,52 @@ export class Controller {
       const coast = at.ok || at.reason !== 'site';
       return { type: this.mode.btype, x, y, tileOk: (tx, ty) => coast && clear(tx, ty) && (g.map.isSea(tx, ty) || g.map.isBuildable(tx, ty)) };
     }
-    return { type: this.mode.btype, x, y, tileOk: (tx, ty) => clear(tx, ty) && g.map.isBuildable(tx, ty) };
+    const tileOk = (tx, ty) => clear(tx, ty) && g.map.isBuildable(tx, ty);
+    if (!def.wall) return { type: this.mode.btype, x, y, tileOk };
+    return { type: this.mode.btype, x, y, tileOk, cells: lineOfTiles(this.wallFrom || { x, y }, { x, y }).slice(0, MAX_LINE) };
+  }
+
+  /** While a wall is being placed: the line begins here and is laid by `tryPlace`. */
+  startWall() {
+    if (this.mode?.type !== 'place' || !this.defs.buildings[this.mode.btype].wall) return false;
+    const pl = this.placementPreview();
+    this.wallFrom = pl && { x: pl.x, y: pl.y };
+    return true;
+  }
+
+  /**
+   * Shares a line of wall out among the workers: each takes a stretch of it and begins at
+   * the end that is closer. The mode stays on, for the next line.
+   */
+  layWall({ type, cells, tileOk }, workers) {
+    const { me, game } = this;
+    const { cost } = this.defs.buildings[type];
+    const planned = new Set(game.units.filter((u) => u.owner === me).flatMap((u) => [u.order, ...u.plans]).filter((o) => o?.type === 'build').map((o) => `${o.x},${o.y}`));
+    const fits = cells.filter((c) => tileOk(c.x, c.y));
+    const open = fits.filter((c) => !planned.has(`${c.x},${c.y}`));
+    if (fits.length && !open.length) return true; // all of it is planned
+    const { gold, wood } = game.players[me];
+    const crew = workers.filter((u) => u.plans.length < MAX_PLANS);
+    const most = Math.min(Math.floor(gold / cost.gold), Math.floor(wood / cost.wood), crew.reduce((n, u) => n + MAX_PLANS - u.plans.length, 0));
+    // Asked for one all the same, the rules say what is wrong.
+    if (!open.length || most < 1) return this.order({ t: 'build', ids: [workers[0].id], type, ...(open[0] || cells.at(-1)), queue: true });
+    const line = open.slice(0, most);
+    const far = (u, c) => Math.hypot(u.tx - c.x, u.ty - c.y);
+    const busy = [];
+    for (let at = 0; at < line.length && crew.length; ) {
+      const share = Math.ceil((line.length - at) / crew.length);
+      const [a, b] = [line[at], line[Math.min(line.length, at + share) - 1]];
+      crew.sort((u, v) => Math.min(far(u, a), far(u, b)) - Math.min(far(v, a), far(v, b)));
+      const u = crew.shift();
+      const stretch = line.slice(at, at + Math.min(share, MAX_PLANS - u.plans.length));
+      at += stretch.length;
+      if (far(u, b) < far(u, a)) stretch.reverse();
+      for (const c of stretch) if (!this.order({ t: 'build', ids: [u.id], type, x: c.x, y: c.y, queue: true })) break;
+      busy.push(u);
+    }
+    this.answer(busy);
+    for (const c of [line[0], line.at(-1)]) this.addMarker((c.x + 0.5) * TILE, (c.y + 0.5) * TILE, SIGNAL.go);
+    return true;
   }
 
   // Tankers build platforms, workers everything else.
@@ -634,9 +690,15 @@ export class Controller {
 
   tryPlace(keep) {
     const pl = this.placementPreview();
-    const workers = this.ownSelectedUnits().filter((u) => this.canBuild(u, this.mode.btype));
+    const able = (u) => u.kind === 'unit' && u.owner === this.me && (!u.hidden || this.atWall(u)) && this.canBuild(u, this.mode.btype);
+    const workers = this.watching ? [] : this.selected().filter(able);
     if (!pl || !workers.length) {
-      this.mode = null;
+      this.cancelMode();
+      return;
+    }
+    if (pl.cells) {
+      this.wallFrom = null;
+      this.layWall(pl, workers);
       return;
     }
     const { size } = this.defs.buildings[pl.type];
@@ -646,7 +708,7 @@ export class Controller {
     // Whoever has the least to build already; with Shift, it can wait its turn.
     const jobs = (u) => [u.order, ...u.plans].filter((o) => o?.type === 'build').length;
     const builder = workers.reduce((a, b) => (jobs(b) < jobs(a) ? b : a));
-    if (this.order({ t: 'build', ids: [builder.id], type: pl.type, x: pl.x, y: pl.y, queue: !!keep })) {
+    if (this.order({ t: 'build', ids: [builder.id], type: pl.type, x: pl.x, y: pl.y, queue: !!keep || builder.hidden })) {
       this.answer([builder]);
       this.addMarker((pl.x + size / 2) * TILE, (pl.y + size / 2) * TILE, SIGNAL.go);
       if (!keep) {
@@ -872,7 +934,7 @@ export class Controller {
     const g = this.game;
     const sel = this.selected();
     if (!sel.length || sel[0].owner !== this.me || this.watching) return [];
-    const units = sel.filter((e) => e.kind === 'unit' && !e.hidden);
+    const units = sel.filter((e) => e.kind === 'unit' && (!e.hidden || this.atWall(e)));
     const ids = units.map((u) => u.id);
     const cmds = [];
     const target = (cmd) => () => {
@@ -1025,7 +1087,7 @@ export class Controller {
       if (workers.length) {
         cmds.push({ id: 'build', hotkey: 'B', label: 'Build Structure', icon: glyph('build'), enabled: true, action: () => (this.menu = 'build') });
         if (BUILD_MENU_2.some((t) => !locked.includes(t))) {
-          cmds.push({ id: 'build2', hotkey: 'V', label: 'Build Advanced Structure', icon: glyph('build2'), enabled: true, action: () => (this.menu = 'build2'), desc: 'Shipyards, foundries and lofts.' });
+          cmds.push({ id: 'build2', hotkey: 'V', label: 'Build Advanced Structure', icon: glyph('build2'), enabled: true, action: () => (this.menu = 'build2'), desc: 'Shipyards, foundries, lofts and walls.' });
         }
         cmds.push({
           id: 'repair',
@@ -1069,6 +1131,19 @@ export class Controller {
         desc: 'Refunds 75% of the cost.',
         enabled: true,
         action: () => this.order({ t: 'abort', id: b.id }),
+        slot: 8,
+      });
+      return cmds;
+    }
+    if (b.def.wall) {
+      cmds.push({
+        id: 'raze',
+        hotkey: 'X',
+        label: 'Take Down',
+        icon: glyph('cancel'),
+        desc: 'Makes way here. Nothing is paid back.',
+        enabled: true,
+        action: () => this.order({ t: 'raze', id: b.id }),
         slot: 8,
       });
       return cmds;

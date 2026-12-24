@@ -161,7 +161,12 @@ const HANDLERS = {
     return true;
   },
   build(game, owner, c) {
-    const [u] = ownUnits(game, owner, c.ids);
+    let [u] = ownUnits(game, owner, c.ids);
+    if (!u && c.queue && Array.isArray(c.ids)) {
+      // Somebody at work inside a building site can still take on the next one.
+      const at = game.get(c.ids[0]);
+      if (at?.kind === 'unit' && !at.dead && at.owner === owner && at.order?.type === 'construct') u = at;
+    }
     return !!u && isTile(game, c) && Object.hasOwn(game.defs(owner).buildings, c.type) && game.commandBuild(u, c.type, c.x, c.y);
   },
   abort(game, owner, c) {
@@ -177,6 +182,12 @@ const HANDLERS = {
   research(game, owner, c) {
     const b = ownBuilding(game, owner, c.id);
     return !!b && Object.hasOwn(game.defs(owner).research, c.type) && game.research(b, c.type);
+  },
+  raze(game, owner, c) {
+    const b = ownBuilding(game, owner, c.id);
+    if (!b?.def.wall || b.constructing) return false;
+    game.razeWall(b);
+    return true;
   },
   cancel(game, owner, c) {
     const b = ownBuilding(game, owner, c.id);

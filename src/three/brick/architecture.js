@@ -618,9 +618,41 @@ function boomTower(tc) {
   return { ...s.done(2.35), gun: gunOn(tc, rim) };
 }
 
+/** Fills its tile, so that a line of them joins up whichever way it runs. */
+function humanWall(tc) {
+  const s = new Site(1);
+  for (let c = 0; c < 3; c++) {
+    const y = c * BRICK;
+    const tone = (k) => ((c + k) % 3 ? C.lightGrey : C.darkGrey);
+    const w = c % 2 ? 2 : 3;
+    s.block(0, 0, w, 5, 3, tone(0), y, false).block(w, 0, 5 - w, 5, 3, tone(1), y, false);
+  }
+  const top = 3 * BRICK;
+  s.block(0, 0, 5, 5, 1, C.lightGrey, top);
+  for (const [x, z] of [[0, 0], [4, 0], [0, 4], [4, 4]]) s.block(x, z, 1, 1, 3, C.darkGrey, top + PLATE);
+  s.add(rbox(0.3, 0.34, 0.03, C.yellow, { y: 0.4, z: 0.508 }, 0.02), rbox(0.24, 0.28, 0.04, tc.main, { y: 0.4, z: 0.512 }, 0.02));
+  return s.done(top + PLATE + BRICK);
+}
+
+function orcWall(tc) {
+  const s = new Site(1);
+  s.block(0, 0, 5, 5, 1, C.reddishBrown, 0, false);
+  for (let i = 0; i < 5; i++) {
+    for (let j = 0; j < 5; j++) {
+      // Only the outer logs can be seen below the points.
+      const h = 0.66 + hash(i * 7 + j * 3) * 0.16;
+      const x = s.at(i);
+      const z = s.at(j);
+      s.add(cyl(PITCH / 2 - 0.004, PITCH / 2 - 0.004, h, 8, (i + j) % 3 ? C.reddishBrown : C.brown, { x, y: PLATE + h / 2, z }), cyl(0.012, PITCH / 2 - 0.006, 0.16, 8, C.tan, { x, y: PLATE + h + 0.08, z }));
+    }
+  }
+  for (const k of [-1, 1]) s.add(rbox(1, 0.11, 0.03, tc.main, { y: 0.5, z: k * 0.5 }, 0.01), rbox(0.03, 0.11, 1, tc.main, { x: k * 0.5, y: 0.5 }, 0.01));
+  return s.done(1.0);
+}
+
 const DESIGNS = {
-  human: { townhall: humanTownhall, barracks: humanBarracks, lumbermill: humanLumbermill, blacksmith: humanBlacksmith, tower: humanTower, ...harbour.human, ...sanctum.human },
-  orc: { townhall: orcTownhall, farm: orcFarm, barracks: orcBarracks, lumbermill: orcLumbermill, blacksmith: orcBlacksmith, tower: orcTower, ...harbour.orc, ...sanctum.orc },
+  human: { wall: humanWall, townhall: humanTownhall, barracks: humanBarracks, lumbermill: humanLumbermill, blacksmith: humanBlacksmith, tower: humanTower, ...harbour.human, ...sanctum.human },
+  orc: { wall: orcWall, townhall: orcTownhall, farm: orcFarm, barracks: orcBarracks, lumbermill: orcLumbermill, blacksmith: orcBlacksmith, tower: orcTower, ...harbour.orc, ...sanctum.orc },
 };
 // The same whoever owns them.
 const COMMON = { goldmine, piggybank: piggyBank, cannon, belltower: harbour.belltower, oilpatch: harbour.oilpatch };

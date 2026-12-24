@@ -68,7 +68,7 @@ const ORC_BUILDERS = { ...ORC_LAND, ...SEA_ORC_BUILDERS, ...WAR_ORC_BUILDERS, ..
 const ORC_HEIGHT = { ...ORC_LAND_HEIGHT, ...SEA_ORC_HEIGHT, ...WAR_ORC_HEIGHT, ...MAGIC_ORC_HEIGHT };
 
 // Top of the roof, spire or flag, for picking and health bars.
-const HEIGHT = { townhall: 3.25, farm: 1.45, barracks: 2.15, lumbermill: 2.0, blacksmith: 2.35, tower: 3.15, cannon: 1.2, goldmine: 1.45, ...SEA_HEIGHT, ...WAR_HEIGHT, ...MAGIC_HEIGHT, ...GUN_HEIGHT };
+const HEIGHT = { wall: 0.95, townhall: 3.25, farm: 1.45, barracks: 2.15, lumbermill: 2.0, blacksmith: 2.35, tower: 3.15, cannon: 1.2, goldmine: 1.45, ...SEA_HEIGHT, ...WAR_HEIGHT, ...MAGIC_HEIGHT, ...GUN_HEIGHT };
 // A town hall that has been made a keep is drawn as a design of its own, and so is a tower with a gun.
 const GROWN = { townhall: 'keep', tower: 'guntower' };
 const lookOf = (b) => (b.tier === 2 && GROWN[b.type]) || b.type;
@@ -771,7 +771,33 @@ function buildGoldmine(p) {
   p.core = { x0: -1, x1: 1, z0: -1, z1: 0.6, top: 1.2 };
 }
 
+/** Fills its tile, so that a line of them joins up whichever way it runs. */
+function buildWall(p) {
+  const h = 0.68;
+  p.body.push(box(1, h + 0.4, 1, C.stone, { y: h / 2 - 0.2 }));
+  p.body.push(box(1.0, 0.07, 1.0, C.stoneLight, { y: h + 0.035, shade: -0.04 }));
+  p.body.push(box(0.5, 0.02, 0.5, C.stoneDark, { y: h + 0.075, shade: 0.12 }));
+  for (const x of [-0.375, 0.375]) for (const z of [-0.375, 0.375]) p.body.push(box(0.25, 0.2, 0.25, C.stoneLight, { x, y: h + 0.17, z, shade: -0.08 }));
+  // Courses of blocks on all four sides; those facing the next piece are hidden.
+  for (let side = 0; side < 4; side++) {
+    const ry = (side * Math.PI) / 2;
+    const [s, c] = [Math.sin(ry), Math.cos(ry)];
+    for (let row = 0; row < 4; row++) {
+      for (let k = 0; k < 3; k++) {
+        if (p.rnd() > 0.62) continue;
+        const u = -0.33 + k * 0.32 + (row % 2) * 0.06 - 0.03;
+        p.body.push(box(0.24 + p.rnd() * 0.04, 0.13, 0.03, C.stone, { x: c * u + s * 0.495, y: 0.1 + row * 0.165, z: -s * u + c * 0.495, ry, shade: (p.rnd() - 0.5) * 0.26 }));
+      }
+    }
+  }
+  p.body.push(prism(shieldShape(0.22, 0.27), 0.03, p.tc.main, { x: 0, y: 0.42, z: 0.525 }));
+  p.body.push(prism(shieldShape(0.27, 0.32), 0.02, C.gold, { x: 0, y: 0.42, z: 0.515 }));
+  p.fx.fires.push([0, 0.75, 0]);
+  p.core = { x0: -0.45, x1: 0.45, z0: -0.45, z1: 0.45, top: h };
+}
+
 const BUILDERS = {
+  wall: buildWall,
   townhall: buildTownhall,
   farm: buildFarm,
   barracks: buildBarracks,

@@ -543,7 +543,8 @@ export class Game {
       }
     }
     for (const b of this.buildings) {
-      if (b.dead || b.invincible || !this.isHostile(src, b) || !this.canHit(src, b)) continue;
+      // Walls are only in the way: see `breach` in unit.js.
+      if (b.dead || b.invincible || b.def.wall || !this.isHostile(src, b) || !this.canHit(src, b)) continue;
       const d = rectRectDist(sr, b.rect());
       if (d > radius) continue;
       const score = d + (b.canAttack() ? 2 : src.def.siege ? 3 : 6);
@@ -882,7 +883,7 @@ export class Game {
     b.constructing = false;
     b.progress = 1;
     b.hp = Math.min(b.maxHp, b.hp + 1); // the crumbs lost to rounding, but not damage
-    this.players[b.owner].stats.buildingsBuilt++;
+    if (!b.def.wall) this.players[b.owner].stats.buildingsBuilt++;
     const u = this.get(b.builder);
     if (u && u.hidden && u.inside === b.id) {
       const c = this.centerTile(b);
@@ -892,14 +893,22 @@ export class Game {
         if (u.isTanker && !u.order) this.commandHarvestOil([u], b);
       }
     }
-    this.emit({ type: 'sound', name: 'complete', x: b.px, y: b.py, owner: b.owner });
-    this.message(b.owner, `${b.def.name} complete.`, 'built');
+    if (!b.def.wall) {
+      this.emit({ type: 'sound', name: 'complete', x: b.px, y: b.py, owner: b.owner });
+      this.message(b.owner, `${b.def.name} complete.`, 'built');
+    }
     this.addEffect({ type: 'dust', x: b.px, y: b.py, size: b.size, life: 0.8 });
   }
 
   cancelConstruction(b) {
     if (!b.constructing || b.dead) return;
     this.refund(b.owner, b.def.cost, 0.75);
+    this.removeBuilding(b);
+    this.addEffect({ type: 'dust', x: b.px, y: b.py, size: b.size, life: 0.8 });
+  }
+
+  /** Takes down one's own wall, to get out or to start over. */
+  razeWall(b) {
     this.removeBuilding(b);
     this.addEffect({ type: 'dust', x: b.px, y: b.py, size: b.size, life: 0.8 });
   }
@@ -965,6 +974,7 @@ export class Game {
     this.addEffect({ type: 'explosion', x: e.px, y: e.py, size: e.size, owner: e.owner, life: 1.2 });
     this.addEffect({ type: 'rubble', x: e.px, y: e.py, size: e.size, owner: e.owner, life: 60 });
     this.emit({ type: 'sound', name: 'collapse', x: e.px, y: e.py, owner: e.owner });
+    if (e.def.wall) return;
     this.players[e.owner].stats.buildingsLost++;
     if (killerOwner !== null && killerOwner >= 0) this.players[killerOwner].stats.razed++;
   }
@@ -1923,7 +1933,7 @@ export class Game {
     for (const b of this.buildings) {
       if (b.dead || b.owner < 0) continue;
       const p = this.players[b.owner];
-      p.buildingCount++;
+      if (!b.def.wall) p.buildingCount++;
       if (!b.constructing && b.def.food) p.foodCap += b.def.food;
       for (const q of b.queue) if (q.kind === 'unit') p.food += this.defs(b.owner).units[q.type].food;
     }
@@ -1949,7 +1959,7 @@ export class Game {
       if (u.dead || u.owner < 0 || u.isTanker || u.isTransport || u.def.scout) continue;
       (u.moves === 'sea' ? afloat : alive)[u.owner] = true;
     }
-    for (const b of this.buildings) if (!b.dead && b.owner >= 0 && b.def.site !== 'oil') alive[b.owner] = true;
+    for (const b of this.buildings) if (!b.dead && b.owner >= 0 && b.def.site !== 'oil' && !b.def.wall) alive[b.owner] = true;
     const holding = new Set(this.players.filter((p) => alive[p.id]).map((p) => p.team));
     for (const p of this.players) {
       if (p.defeated) continue;

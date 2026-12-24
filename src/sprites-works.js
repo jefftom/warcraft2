@@ -7,7 +7,7 @@ import {
 } from './sprite-kit.js';
 
 // Room above the footprint for buildings taller than most.
-export const TOPS = { shipyard: 34, foundry: 42, roost: 56, oilplatform: 56, belltower: 66, sanctum: 50, keep: 80, guntower: 48 };
+export const TOPS = { wall: 14, shipyard: 34, foundry: 42, roost: 56, oilplatform: 56, belltower: 66, sanctum: 50, keep: 80, guntower: 48 };
 
 function line(ctx, x0, y0, x1, y1, w, color) {
   ctx.strokeStyle = color;

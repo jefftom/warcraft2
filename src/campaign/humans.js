@@ -118,7 +118,7 @@ function h1() {
     name: 'Smoke over Pebble Cove',
     elimination: false,
     players: [
-      { name: 'Shore Guard', faction: 'human', team: 0, controller: 'human', gold: 0, wood: 0, locked: ['blacksmith', 'shipyard', 'foundry', 'roost', 'sanctum', 'knight', 'catapult'] },
+      { name: 'Shore Guard', faction: 'human', team: 0, controller: 'human', gold: 0, wood: 0, locked: ['blacksmith', 'shipyard', 'foundry', 'roost', 'sanctum', 'wall', 'knight', 'catapult'] },
       { name: 'Raiders', faction: 'orc', team: 1, controller: 'idle' },
       { name: 'Pebble Cove', faction: 'human', team: 0, controller: 'idle' },
     ],
@@ -248,7 +248,7 @@ function h2() {
     name: 'The Smuggler of Gull Rock',
     elimination: false,
     players: [
-      { name: 'Shore Guard', faction: 'human', team: 0, controller: 'human', gold: 400, wood: 200, locked: ['blacksmith', 'foundry', 'roost', 'sanctum', 'knight', 'catapult', 'tanker', 'destroyer', 'battleship', 'oilplatform'] },
+      { name: 'Shore Guard', faction: 'human', team: 0, controller: 'human', gold: 400, wood: 200, locked: ['blacksmith', 'foundry', 'roost', 'sanctum', 'wall', 'knight', 'catapult', 'tanker', 'destroyer', 'battleship', 'oilplatform'] },
       { name: 'Raiders', faction: 'orc', team: 1, controller: 'idle' },
       { name: 'Gull Rock', faction: 'human', team: 0, controller: 'idle' },
     ],

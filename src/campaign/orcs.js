@@ -387,7 +387,7 @@ function o2() {
     name: 'Hungry Shore',
     description: 'Collect gold and lumber for the crossing while the Shore Guard tries to get its beach back.',
     elimination: false,
-    players: [clans({ gold: 350, wood: 200, locked: ['shipyard', 'foundry', 'roost', 'sanctum', 'knight', 'catapult', 'flyer'] }), { name: 'Shore Guard', faction: 'human', team: BLUE, controller: 'idle' }],
+    players: [clans({ gold: 350, wood: 200, locked: ['shipyard', 'foundry', 'roost', 'sanctum', 'wall', 'knight', 'catapult', 'flyer'] }), { name: 'Shore Guard', faction: 'human', team: BLUE, controller: 'idle' }],
   });
 }
 

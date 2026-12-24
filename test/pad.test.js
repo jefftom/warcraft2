@@ -360,3 +360,20 @@ test('the pointer can be set to be slower or faster', () => {
   assert.ok(usual > 0);
   assert.ok(Math.abs(way(1.5) - usual * 1.5) < 1e-6 && Math.abs(way(0.6) - usual * 0.6) < 1e-6);
 });
+
+test('A held down draws a line of wall', () => {
+  const { game, ctl, to, set, own } = setup();
+  Object.assign(game.players[0], { gold: 5000, wood: 5000 });
+  game.fog.explored.fill(1);
+  const { w, h } = game.map;
+  let spot = null;
+  for (let y = 2; y < h - 2 && !spot; y++) for (let x = 2; x < w - 8 && !spot; x++) if ([0, 1, 2, 3, 4].every((i) => game.canPlace('wall', 0, x + i, y).ok)) spot = { x, y };
+  game.addBuilding('lumbermill', 0, 40, 40);
+  ctl.setSelection(own);
+  ctl.mode = { type: 'place', btype: 'wall' };
+  to((spot.x + 0.5) * TILE, (spot.y + 0.5) * TILE);
+  set('a', true);
+  to((spot.x + 4.5) * TILE, (spot.y + 0.5) * TILE);
+  set('a', false);
+  assert.equal(game.units.flatMap((u) => [u.order, ...u.plans]).filter((o) => o?.btype === 'wall').length, 5);
+});

@@ -676,11 +676,14 @@ export class Renderer {
     const s = def.size;
     const me = this.game.localPlayer;
     const sprite = getBuildingSprite(pl.type, me, this.game.players[me].faction);
+    const spots = pl.cells || [pl];
     ctx.globalAlpha = 0.55;
-    ctx.drawImage(sprite, pl.x * TILE, pl.y * TILE - topOf(pl.type));
+    for (const { x, y } of [...spots].sort((a, b) => a.y - b.y)) ctx.drawImage(sprite, x * TILE, y * TILE - topOf(pl.type));
     ctx.globalAlpha = 1;
-    for (let ty = pl.y; ty < pl.y + s; ty++) {
-      for (let tx = pl.x; tx < pl.x + s; tx++) {
+    for (const { x, y } of spots) {
+      for (let i = 0; i < s * s; i++) {
+        const tx = x + (i % s);
+        const ty = y + Math.floor(i / s);
         const ok = pl.tileOk(tx, ty);
         ctx.fillStyle = ok ? `rgba(${SIGNAL.good},0.28)` : `rgba(${SIGNAL.bad},0.45)`;
         ctx.fillRect(tx * TILE + 1, ty * TILE + 1, TILE - 2, TILE - 2);

@@ -204,6 +204,7 @@ export class GamePad {
     for (const name of hit) {
       if (name === 'a') {
         if (!field) this.press(el, queue);
+        else if (ctl.startWall()) continue; // laid when the button is let go
         else if (ctl.mode) ctl.touch.aim(p, queue);
         else ctl.drag = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, shift: queue, ctrl: false };
       } else if (name === 'x') {
@@ -226,6 +227,7 @@ export class GamePad {
 
   letGo(ctl) {
     const d = ctl.drag;
+    if (ctl.wallFrom) return ctl.tryPlace();
     if (!d) return this.release();
     // A stick is not as exact as a mouse: take what is next to the pointer.
     if (Math.abs(d.x1 - d.x0) <= SLACK && Math.abs(d.y1 - d.y0) <= SLACK) {

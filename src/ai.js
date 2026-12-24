@@ -150,7 +150,7 @@ export class AIController {
 
   canWalkToEnemy() {
     const g = this.game;
-    const near = (e) => !e.dead && !e.hidden && e.moves !== 'air' && e.moves !== 'sea' && g.isHostile(this, e) && g.canReach(this.walker, e.rect());
+    const near = (e) => !e.dead && !e.hidden && !e.def.wall && e.moves !== 'air' && e.moves !== 'sea' && g.isHostile(this, e) && g.canReach(this.walker, e.rect());
     return g.buildings.some(near) || g.units.some(near);
   }
 
@@ -204,6 +204,7 @@ export class AIController {
     let busy = ctx.workers.filter((u) => u.order?.type === 'repair').length;
     for (const b of ctx.buildings) {
       if (busy >= menders) return;
+      if (b.def.wall) continue;
       if (b.hp > b.maxHp * 0.8 || !g.canRepair(this.owner, b) || ctx.workers.some((u) => u.order?.type === 'repair' && u.order.target === b.id)) continue;
       const free = ctx.workers.filter((u) => !u.hidden && !u.carry && (!u.order || u.order.type === 'harvest') && g.canReach(u, b.rect()));
       free.sort((u, v) => rectDist(u.tx, u.ty, b.rect()) - rectDist(v.tx, v.ty, b.rect()) || u.id - v.id);
@@ -738,6 +739,8 @@ export class AIController {
     let best = null;
     let bestD = Infinity;
     for (const b of g.buildings) {
+      // Walls are no goal, unless somebody shuts us in with them.
+      if (b.def.wall && rectDist(this.home.x, this.home.y, b.rect()) > 14) continue;
       if (b.dead || b.invincible || !g.isHostile(this, b) || (unit && !g.canReach(unit, b.rect(), range))) continue;
       const d = rectDist(from.x, from.y, b.rect());
       if (d < bestD) {
@@ -835,7 +838,7 @@ export class AIController {
       let best = null;
       let bestScore = Infinity;
       for (const b of g.buildings) {
-        if (b.dead || b.invincible || !g.isHostile(this, b)) continue;
+        if (b.dead || b.invincible || b.def.wall || !g.isHostile(this, b)) continue;
         const d = rectDist(u.tx, u.ty, b.rect());
         const score = d + (b.canAttack() ? 0 : b.type === 'farm' ? 6 : 3);
         if (d > 11 || score >= bestScore || !g.canReach(u, b.rect())) continue;
@@ -1184,7 +1187,7 @@ export class AIController {
     let best = null;
     let bestD = Infinity;
     for (const e of [...g.buildings, ...g.units]) {
-      if (e.dead || e.hidden || e.invincible || !g.isHostile(this, e) || (e.kind === 'unit' && e.moves !== 'sea')) continue;
+      if (e.dead || e.hidden || e.invincible || e.def.wall || !g.isHostile(this, e) || (e.kind === 'unit' && e.moves !== 'sea')) continue;
       if (!g.canHit(ship, e) || !g.makesOut(this.owner, e)) continue;
       if (!g.canReach(ship, e.rect(), ship.def.range)) continue;
       const d = rectDist(ship.tx, ship.ty, e.rect()) + (e.kind === 'unit' || e.def.site ? 0 : 15) + (e.canAttack() ? 10 : 0);
@@ -1202,7 +1205,7 @@ export class AIController {
     let best = null;
     let bestD = Infinity;
     for (const e of [...g.buildings, ...g.units]) {
-      if (e.dead || e.hidden || !g.isHostile(this, e) || e.def.site || (e.kind === 'unit' && e.moves !== 'land')) continue;
+      if (e.dead || e.hidden || e.def.wall || !g.isHostile(this, e) || e.def.site || (e.kind === 'unit' && e.moves !== 'land')) continue;
       const d = rectDist(this.home.x, this.home.y, e.rect()) + (e.kind === 'unit' ? 1000 : 0);
       if (d < bestD) {
         bestD = d;

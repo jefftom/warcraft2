@@ -165,7 +165,9 @@ Spells cost mana, which comes back slowly.
 - With a foundry, a **Guard Tower** (**Spike Tower**) can be given a gun and become a
   **Cannon Tower** (**Boom Tower**). Its shells hurt every enemy near where they land,
   but it can't shoot at flyers any more. Catapults and big warships still outrange it.
-
+- With a lumber mill, workers raise **Walls** (**Palisades**). Drag to lay a whole line,
+  which the picked workers share out. Leave a gap to walk through: there is no gate. Armies
+  go around, and break through only when there is no other way in.
 - **Powder Barrows** (**Keg Rollers**) blow up once, and hurt every enemy close by.
   Buildings take four times the damage. Light the fuse (F) at a tree or
   a rock to open a way through the woods.
@@ -181,7 +183,7 @@ Spells cost mana, which comes back slowly.
 - **Economy:** workers mine gold and chop trees, which run out. Tankers build
   platforms on oil patches and bring the oil home. Farms and town halls feed
   the army.
-- **Buildings:** town hall, farm, barracks, lumber mill, blacksmith, tower,
+- **Buildings:** town hall, farm, barracks, lumber mill, blacksmith, tower, wall,
   shipyard, foundry, a loft for flyers and a hall for spellcasters, with a tech
   tree and two levels each of weapon, armor and magic research. Workers repair
   buildings, ships, siege engines and scouts for less than half the price of new ones, and a

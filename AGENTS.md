@@ -24,7 +24,7 @@ node tools/pictures.mjs                      # takes the README's pictures again
 node tools/shot.mjs --page game --view 3d    # headless screenshots into .shots/
 node tools/shot.mjs --focus brickarmies --style brick  # or --style bedroom
 node tools/shot.mjs --focus island,fleet,heroes      # scenes from tools/showcase-sea.js
-node tools/shot.mjs --focus casters,keeps,spells,guntowers  # scenes from tools/showcase-magic.js
+node tools/shot.mjs --focus casters,keeps,spells,guntowers,walls  # scenes from tools/showcase-magic.js
 ```
 
 The two tools in `tools/` need Playwright with Chromium
@@ -139,6 +139,14 @@ is built in code.
 `def.keep` says what a building can be turned into: a town hall into a keep, a tower into one
 with a gun. `building.promote()` sets `tier` to 2 and `def` to `def.keep`. So `tier === 2` alone
 doesn't make a keep; ask for the type as well, or for `requirementsMet(owner, ['keep'])`.
+
+## Walls
+
+`def.wall` marks the one-tile wall. Nobody aims at one by themselves: `findTarget` skips them,
+and `breach()` in `unit.js` turns on one when the way to a goal is blocked. They count
+for nothing (deeds, razed buildings, still being in the war), and `raze` takes down one's own.
+Computer players build none. The controller lays them in lines (`startWall`, `layWall`); a
+preview with `cells` has more than one spot, which every view must draw.
 
 ## Heroes
 

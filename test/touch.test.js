@@ -205,3 +205,30 @@ test('two fingers that turn take the map with them, but not at the first tremble
   send('touchmove', pair(0.1));
   assert.deepEqual(turns, [], 'the next pinch starts anew');
 });
+
+test('a finger draws a line of wall, and a second finger calls it off', () => {
+  const { game, c, own, send, tap } = setup();
+  Object.assign(game.players[0], { gold: 5000, wood: 5000 });
+  game.fog.explored.fill(1);
+  const { w, h } = game.map;
+  let spot = null;
+  for (let y = 2; y < h - 2 && !spot; y++) for (let x = 2; x < w - 8 && !spot; x++) if ([0, 1, 2, 3, 4, 5].every((i) => game.canPlace('wall', 0, x + i, y).ok)) spot = { x, y };
+  game.addBuilding('lumbermill', 0, 40, 40);
+  c.setSelection(own);
+  c.mode = { type: 'place', btype: 'wall' };
+  const p = (i) => [(spot.x + i + 0.5) * TILE, (spot.y + 0.5) * TILE];
+  const walls = () => game.units.flatMap((u) => [u.order, ...u.plans]).filter((o) => o?.btype === 'wall').length;
+  send('touchstart', [p(0)]);
+  send('touchmove', [p(3)]);
+  send('touchstart', [p(3), p(5)]);
+  send('touchend', []);
+  assert.equal(walls(), 0);
+  assert.equal(c.wallFrom, null);
+  send('touchstart', [p(0)]);
+  send('touchmove', [p(4)]);
+  assert.equal(c.placementPreview().cells.length, 5);
+  send('touchend', []);
+  assert.equal(walls(), 5);
+  tap(p(5));
+  assert.equal(walls(), 6, 'a tap is a line of one');
+});
