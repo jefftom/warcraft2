@@ -210,7 +210,10 @@ try {
     await page.keyboard.press(',');
     const turned = await page.evaluate(() => {
       const s = window.__ironvale.session;
-      const u = s.game.units.find((v) => v.owner === 0 && !v.hidden);
+      const own = s.game.units.filter((v) => v.owner === 0 && !v.hidden);
+      const [u] = own;
+      // Frames are slow here, and people would walk away from under the mouse.
+      s.game.issue(0, { t: 'stop', ids: own.map((v) => v.id) });
       s.renderer.centerOn(u.x, u.y);
       s.renderer.rig.yaw = s.renderer.rig.wish; // no need to watch it turn
       s.controller.selection = [];

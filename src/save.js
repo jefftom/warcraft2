@@ -45,6 +45,7 @@ export function saveGame(game) {
     tick: game.tick,
     nextId: game.nextId,
     elimination: game.elimination,
+    heroes: game.heroes,
     winner: game.winner,
     revealMap: game.revealMap,
     localPlayer: game.localPlayer,
@@ -78,6 +79,7 @@ export function loadGame(data) {
   const game = new Game({ seed: s.seed, difficulty: s.difficulty, revealMap: s.revealMap, localPlayer: s.localPlayer, restoring: true });
   game.rng.state = s.rng;
   for (const k of ['time', 'tick', 'nextId', 'elimination', 'winner', 'needsCleanup', 'projectiles', 'effects']) game[k] = s[k];
+  game.heroes = !!s.heroes;
   game.players = s.players.map((p) => Object.assign(new Player(p.id, p), p));
 
   const { w, h } = s.map;

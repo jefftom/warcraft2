@@ -330,7 +330,8 @@ export const UNITS = {
     lifetime: 45,
     desc: 'Has no skin in the game. Falls apart again after a while.',
   },
-  // Heroes. Only the campaign and hand-made maps have them; nobody trains them.
+  // Heroes. The campaign and hand-made maps put them where they belong. In battles with
+  // `game.heroes`, each side starts with its champion, and a town hall calls them back.
   champion: {
     name: 'Marshal Edda Thorne',
     title: 'Marshal',
@@ -344,9 +345,10 @@ export const UNITS = {
     speed: 2.8,
     sight: 6,
     regen: 1.5,
-    cost: { gold: 0, wood: 0 },
+    cost: { gold: 400, wood: 0 },
     food: 0,
-    time: 1,
+    time: 40,
+    hotkey: 'M',
     special: true,
     ability: {
       id: 'guard',
@@ -373,9 +375,11 @@ export const UNITS = {
     speed: 2.8,
     sight: 7,
     regen: 1.5,
-    cost: { gold: 0, wood: 0 },
+    cost: { gold: 400, wood: 100 },
     food: 0,
-    time: 1,
+    time: 40,
+    hotkey: 'C',
+    requires: ['keep'],
     projectile: 'shot',
     antiAir: true,
     special: true,
@@ -404,7 +408,7 @@ export const BUILDINGS = {
     time: 60,
     food: 5,
     depot: ['gold', 'wood'],
-    trains: ['peasant'],
+    trains: ['peasant', 'champion', 'captain'], // see `game.trains`
     hotkey: 'H',
     desc: 'Trains Peasants. Gold and lumber are delivered here.',
     // What it can be turned into: the same building with a `tier` of 2. `bonus` is the share of extra gold in every load.
@@ -740,11 +744,12 @@ export const FACTIONS = {
       tanker: { name: 'Tar Barge', desc: 'Builds rigs on oil patches and carries the oil home.' },
       transport: { name: 'War Raft', hotkey: 'W' },
       destroyer: { name: 'Longship', hp: 120, armor: 5, damage: 13, range: 3, speed: 3.4, hotkey: 'L' },
-      battleship: { name: 'Ironjaw', hotkey: 'J', desc: 'Slow and mighty. Its guns outrange every tower. Requires a Smelter.' },
+      battleship: { name: 'Ironjaw', hotkey: 'R', desc: 'Slow and mighty. Its guns outrange every tower. Requires a Smelter.' },
       diver: { name: 'Deep Angler', hp: 80, armor: 0, damage: 45, hotkey: 'D', desc: 'A hungry fish with a saddle and an air barrel. Only towers, flyers and others of its kind can spot it, until it spits. Sinks ships and rigs; no use against land. Requires a Smelter.' },
       champion: {
         name: 'Warlord Gorra Splitoak',
         title: 'Warlord',
+        hotkey: 'W',
         hp: 280,
         armor: 4,
         damage: 15,
@@ -762,6 +767,7 @@ export const FACTIONS = {
       captain: {
         name: 'Old Mog the Storm-Caller',
         title: 'Storm-Caller',
+        hotkey: 'M',
         hp: 170,
         armor: 1,
         damage: 9,

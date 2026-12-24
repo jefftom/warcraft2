@@ -67,6 +67,7 @@ enter `ws://<your computer's address>:8080/play` as the server.
 | Minimap | Click to look, right-click to send the selection |
 | Space | Center on the selection |
 | I, or the *idle* button | Go to the next worker with nothing to do |
+| J, or the *★* button | Go to your hero, or to the next one |
 | N | Look where you were attacked last |
 | Enter | Write to the others in a network game |
 | Esc | Cancel the current order, or open the menu |
@@ -139,7 +140,7 @@ the missions too.
 | Light warship | Frigate | Longship |
 | Heavy warship | Ship of the Line | Ironjaw |
 | Under water | Brass Pike | Deep Angler |
-| Heroes (campaign) | Marshal Thorne, Captain Halloway | Warlord Gorra, Old Mog |
+| Heroes | Marshal Thorne, Captain Halloway | Warlord Gorra, Old Mog |
 
 Humans are better armored and outrange the orcs; orcs hit harder and ride
 faster. Each hero has a special ability on F and recovers slowly when left alone.
@@ -185,6 +186,8 @@ Spells cost mana, which comes back slowly.
   mainland, a river with a few fords, a lake to sail on, deep forest, mountains with
   two passes (powder opens a third), or islands. Each comes in summer, in winter and as
   a wasteland. Everyone starts on equal terms, with a little or with riches.
+- **Heroes,** if you like: each side starts with one, a keep makes room for a second,
+  and a town hall calls them back when they fall.
 - **Computer opponents** (Easy, Normal, Hard) gather, build, expand, defend, and
   attack in growing waves. They mend their towns and settle at new mines. On islands
   they build a fleet, land their army and, on normal and hard, settle on other islands.

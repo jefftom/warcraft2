@@ -7,7 +7,7 @@ import { LANDS } from '../src/lands.js';
 import { OPPONENTS, SIZES, STOCKS, skirmish } from '../src/skirmish.js';
 import { niceStep, short } from '../src/chart.js';
 import { loadGame, saveGame } from '../src/save.js';
-import { run } from './helpers.js';
+import { run, runUntil } from './helpers.js';
 
 const usual = { faction: 'human', opponents: 1, map: 'mainland', mapSize: 'medium', stock: 'low', difficulty: 'normal' };
 
@@ -80,4 +80,47 @@ test('the axis of a graph has round steps', () => {
   }
   assert.equal(short(1250), '1,250');
   assert.equal(short(23450), '23.5K');
+});
+
+test('with heroes, everybody starts with one, and can call them back', () => {
+  const { label, ...opts } = skirmish({ ...usual, heroes: true, stock: 'high' });
+  assert.equal(label, 'Humans against one enemy, normal, with heroes');
+  const g = new Game({ seed: 3, ...opts });
+  const hero = (owner, type = 'champion') => g.units.find((u) => u.owner === owner && u.type === type && !u.dead);
+  assert.deepEqual([0, 1].map((o) => hero(o)?.def.name), ['Marshal Edda Thorne', 'Warlord Gorra Splitoak']);
+  const hall = g.buildings.find((b) => b.owner === 0 && b.type === 'townhall');
+  const call = (type) => g.issue(0, { t: 'train', id: hall.id, type });
+  const said = () => g.events.filter((e) => e.type === 'message' && e.owner === 0).map((e) => e.text).join(' ');
+  call('champion');
+  assert.match(said(), /already with you/);
+  call('captain');
+  assert.equal(hall.queue.length, 0, 'that takes a keep');
+  g.kill(hero(0));
+  assert.match(said(), /Marshal Edda Thorne has fallen/);
+  call('champion');
+  call('champion');
+  assert.deepEqual(hall.queue.map((q) => q.type), ['champion'], 'once');
+  const copy = loadGame(JSON.parse(JSON.stringify(saveGame(g))));
+  assert.ok(copy.heroes);
+  assert.ok(runUntil(g, () => hero(0), 60));
+  hall.promote();
+  call('captain');
+  assert.ok(runUntil(g, () => hero(0, 'captain'), 60));
+});
+
+test('without heroes, nobody can call one', () => {
+  const { label, ...opts } = skirmish({ ...usual, stock: 'high' });
+  const g = new Game({ seed: 3, ...opts });
+  assert.ok(!g.units.some((u) => u.def.hero));
+  const hall = g.buildings.find((b) => b.owner === 0 && b.type === 'townhall');
+  assert.deepEqual(g.trains(hall), ['peasant']);
+  g.issue(0, { t: 'train', id: hall.id, type: 'champion' });
+  assert.equal(hall.queue.length, 0);
+});
+
+test('a computer player sends its hero along, and calls for another', () => {
+  const { label, ...opts } = skirmish({ ...usual, faction: 'watch', heroes: true, stock: 'medium' });
+  const g = new Game({ seed: 4, ...opts });
+  g.kill(g.units.find((u) => u.owner === 1 && u.type === 'champion'));
+  assert.ok(runUntil(g, () => g.units.some((u) => u.owner === 1 && u.type === 'champion'), 240));
 });

@@ -355,6 +355,12 @@ export class AIController {
     if (thin) g.train(thin, 'peasant');
     else if (free.length && ctx.workers.length + queuedWorkers < this.cfg.workers + settlers) g.train(free[0], 'peasant');
     if (this.saving && !this.underThreat) return;
+    // Heroes lead the army, but somebody has to pay for them first.
+    if (g.heroes && ctx.workers.length >= 6) {
+      const home = free.find((h) => !h.queue.length && g.canReach(this.walker, h.rect()));
+      const type = home && ['champion', 'captain'].find((t) => !g.refuseTrain(home, t));
+      if (type) g.train(home, type);
+    }
     // An army that can't get off its island is no use: ships come first then.
     if (this.overseas && !this.underThreat && this.needShips && ctx.army.length >= this.waveSize(ctx)) return;
     for (const b of ctx.buildings) {

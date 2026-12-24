@@ -81,10 +81,10 @@ test('a mixed group reaches every order, the last ones on a second page', () => 
   }
 });
 
-test('orders by name leave I and N free for finding idle workers and trouble', () => {
+test('orders by name leave I, J and N free for finding idle workers, heroes and trouble', () => {
   for (const faction of ['human', 'orc']) {
     for (const [what, c] of cards(faction)) {
-      const taken = c.getCommands().filter((x) => 'IN'.includes(x.hotkey));
+      const taken = c.getCommands().filter((x) => 'IJN'.includes(x.hotkey));
       assert.deepEqual(taken.map((x) => x.id), [], `${faction} ${what}`);
     }
   }

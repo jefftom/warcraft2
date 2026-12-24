@@ -696,6 +696,7 @@ export class Controller {
       e.preventDefault();
       this.runCommand(cmd);
     } else if (letter === 'I') this.nextIdle();
+    else if (letter === 'J') this.nextHero();
     else if (letter === 'N') this.lookAtAlarm();
   }
 
@@ -712,6 +713,23 @@ export class Controller {
     this.lastIdle = u.id;
     this.setSelection([u]);
     this.centerOn(u.x, u.y);
+    return undefined;
+  }
+
+  heroes() {
+    return this.game.units.filter((u) => u.owner === this.me && u.def.hero && !u.dead);
+  }
+
+  /** Picks the hero who is worst off, and then one after the other. */
+  nextHero() {
+    const heroes = this.heroes();
+    if (!heroes.length) return this.say('No hero is with you.');
+    const held = heroes.findIndex((u) => this.selection.length === 1 && this.selection[0] === u.id);
+    const u = held < 0 ? heroes.reduce((a, b) => (b.hp * a.maxHp < a.hp * b.maxHp ? b : a)) : heroes[(held + 1) % heroes.length];
+    // Whoever is aboard a ship can't be picked, but the ship can.
+    const at = (u.hidden && this.game.get(u.inside)) || u;
+    this.setSelection([at]);
+    this.centerOn(at.x, at.y);
     return undefined;
   }
 
@@ -994,17 +1012,17 @@ export class Controller {
       });
       return cmds;
     }
-    for (const type of b.def.trains || []) {
+    for (const type of g.trains(b)) {
       if (locked.includes(type)) continue;
       const def = this.defs.units[type];
-      const missing = g.requires(this.me, def.requires);
+      const missing = g.requires(this.me, def.requires) || (def.hero && g.heroHere(this.me, type));
       cmds.push({
         id: `train-${type}`,
         hotkey: def.hotkey,
-        label: `${def.moves === 'sea' ? 'Build' : 'Train'} ${def.name}`,
+        label: `${def.hero ? 'Call' : def.moves === 'sea' ? 'Build' : 'Train'} ${def.name}`,
         icon: { kind: 'unit', type },
         cost: { ...def.cost, food: def.food },
-        desc: def.desc,
+        desc: def.hero ? `${def.desc} ${def.ability.name}: ${def.ability.desc}` : def.desc,
         enabled: !missing,
         reason: missing,
         action: () => {

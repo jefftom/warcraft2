@@ -27,6 +27,7 @@
       <div class="spacer"></div>
       <div id="clock" class="clock" title="Game time">0:00</div>
       <button id="btn-idle" class="bar-btn" type="button" title="Go to a worker with nothing to do (I)" hidden></button>
+      <button id="btn-hero" class="bar-btn" type="button" title="Go to your hero (J). The number is their health." hidden><span class="star" aria-hidden="true">★</span> <span></span></button>
       <button id="btn-sound" class="bar-btn" type="button" aria-pressed="false">Sound on</button>
       <button id="btn-menu" class="bar-btn" type="button">Menu</button>
     </header>
@@ -79,6 +80,10 @@
           <div class="opt">
             <span class="opt-label" id="lbl-season">Season</span>
             <div class="seg" role="radiogroup" aria-labelledby="lbl-season" data-setting="season"></div>
+            <div class="seg" role="radiogroup" aria-label="Heroes" data-setting="heroes">
+              <button type="button" data-v="false">Without heroes</button>
+              <button type="button" data-v="true" title="Every side starts with a hero. A town hall calls them back when they fall, and a second one once it is a keep.">With heroes</button>
+            </div>
           </div>
           <div class="opt">
             <span class="opt-label" id="lbl-mapsize">Map size</span>

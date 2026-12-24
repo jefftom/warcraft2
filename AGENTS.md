@@ -136,6 +136,12 @@ is built in code.
 with a gun. `building.promote()` sets `tier` to 2 and `def` to `def.keep`. So `tier === 2` alone
 doesn't make a keep; ask for the type as well, or for `requirementsMet(owner, ['keep'])`.
 
+## Heroes
+
+In missions, heroes are placed and nobody can train them. With `game.heroes` (a choice for quick
+and network battles), each side starts with its champion and `townhall.trains` counts for heroes
+too. So ask `game.trains(b)`, never `b.def.trains`, for what a building can train.
+
 ## Powder
 
 Units with `def.bomb` never attack by themselves. An `attack` order, or `{ t: 'blast', x, y }`

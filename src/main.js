@@ -39,6 +39,7 @@ const els = {
   messages: $('messages'),
   objective: $('objective'),
   idle: $('btn-idle'),
+  hero: $('btn-hero'),
   stepBack: $('btn-back-step'),
   gold: $('gold'),
   wood: $('wood'),
@@ -64,6 +65,7 @@ const HELP_HTML = `
 <tr><td>Minimap</td><td>Click to look; right-click to send the selection</td></tr>
 <tr><td>Space</td><td>Center on the selection</td></tr>
 <tr><td>I</td><td>Go to a worker with nothing to do</td></tr>
+<tr><td>J</td><td>Go to your hero, or to the next one</td></tr>
 <tr><td>N</td><td>Look where you were attacked last</td></tr>
 <tr><td>Middle button</td><td>Drag the map along. With Ctrl, turn it (3D view)</td></tr>
 <tr><td>, and .</td><td>Turn the map by an eighth (3D view). Home turns it back</td></tr>
@@ -120,7 +122,7 @@ const HELP_HTML = `
 </ul>
 <h3>Heroes</h3>
 <ul>
-<li>Heroes in the campaign heal on their own and have a special ability on F. Most missions are lost if they fall.</li>
+<li>Heroes heal on their own and have a special ability on F. Most missions are lost if they fall. In a battle with heroes, a town hall can call them back.</li>
 <li>Click a conversation to skip to the next line.</li>
 </ul>`;
 document.querySelectorAll('.help-body').forEach((el) => {
@@ -146,7 +148,7 @@ let Renderer3D = null;
 let renderer3dError = null;
 
 function loadSettings() {
-  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', opponents: 1, map: 'mainland', season: 'summer', mapSize: 'medium', stock: 'low', quality: 'high', size: 1, scroll: 1, edges: true, keys: 'names', colors: 'usual' };
+  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', opponents: 1, map: 'mainland', season: 'summer', mapSize: 'medium', stock: 'low', heroes: false, quality: 'high', size: 1, scroll: 1, edges: true, keys: 'names', colors: 'usual' };
   try {
     const s = JSON.parse(localStorage.getItem('ironvale.settings') || '{}');
     return {
@@ -159,6 +161,7 @@ function loadSettings() {
       stock: Object.hasOwn(STOCKS, s.stock) ? s.stock : fallback.stock,
       map: Object.hasOwn(LANDS, s.map) ? s.map : fallback.map,
       season: Object.hasOwn(SEASONS, s.season) ? s.season : fallback.season,
+      heroes: s.heroes === true,
       quality: ['low', 'medium', 'high'].includes(s.quality) ? s.quality : fallback.quality,
       size: [0.9, 1, 1.15, 1.3].includes(s.size) ? s.size : fallback.size,
       scroll: [0.6, 1, 1.6].includes(s.scroll) ? s.scroll : fallback.scroll,
@@ -1137,6 +1140,7 @@ on('btn-deeds', showDeeds);
 on('btn-settings', showSettings);
 on('btn-pause-settings', showSettings);
 on('btn-idle', () => session.controller.nextIdle());
+on('btn-hero', () => session.controller.nextHero());
 on('btn-back-step', () => session.controller.stepBack());
 on('btn-army', () => session.controller.selectArmy());
 on('btn-watch', () => {

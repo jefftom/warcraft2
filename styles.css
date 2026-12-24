@@ -487,6 +487,16 @@ button.cmd kbd {
   flex-wrap: wrap;
 }
 
+@media (max-width: 1100px) {
+  #topbar {
+    gap: 9px;
+  }
+
+  #topbar .bar-btn {
+    padding-inline: 9px;
+  }
+}
+
 .res {
   display: flex;
   align-items: center;
@@ -769,6 +779,10 @@ button.cmd kbd {
   display: grid;
   align-content: start;
   gap: 5px;
+}
+
+.opt .seg + .seg {
+  margin-top: 1px;
 }
 
 .opt .seg {
@@ -1147,6 +1161,13 @@ button.cmd kbd {
 #btn-idle {
   color: var(--gold);
   border-color: var(--gold);
+}
+#btn-hero .star {
+  color: var(--gold);
+}
+#btn-hero.low {
+  color: var(--blood);
+  border-color: var(--blood);
 }
 
 /* A game controller: its pointer, and what the buttons do. */

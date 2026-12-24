@@ -23,7 +23,7 @@ const LEADERS = { human: ['Duchess Orla', 'Baron Wick'], orc: ['Chief Grumbold',
  * What the choices come to. With 'watch' in place of a side, the computer plays everybody.
  * @returns {object} options for `new Game()`, and `label`, a name for the battle
  */
-export function skirmish({ faction, opponents, map, mapSize, stock, difficulty, season }) {
+export function skirmish({ faction, opponents, map, mapSize, stock, difficulty, season, heroes = false }) {
   const watch = faction === 'watch';
   if (watch) faction = 'human';
   const other = faction === 'human' ? 'orc' : 'human';
@@ -51,7 +51,8 @@ export function skirmish({ faction, opponents, map, mapSize, stock, difficulty, 
     players,
     map,
     season,
+    heroes: !!heroes,
     mapSize: usual + SIZES[mapSize],
-    label: `${map === 'mainland' ? '' : `${LANDS[map].label}, `}${who}, ${DIFFICULTY[difficulty].label.toLowerCase()}`,
+    label: `${map === 'mainland' ? '' : `${LANDS[map].label}, `}${who}, ${DIFFICULTY[difficulty].label.toLowerCase()}${heroes ? ', with heroes' : ''}`,
   };
 }

@@ -35,7 +35,7 @@ class Room {
     this.code = code;
     this.rules = rules;
     this.host = null;
-    this.setup = { size: 80, land: 'mainland', season: 'summer', speed: 1, level: 'normal', scenario: null };
+    this.setup = { size: 80, land: 'mainland', season: 'summer', heroes: false, speed: 1, level: 'normal', scenario: null };
     this.seats = Array.from({ length: MAX_SEATS }, (_, i) => this.emptySeat(i));
     this.playing = false;
   }
@@ -82,6 +82,7 @@ class Room {
   changeSetup(m) {
     if ('land' in m) this.setup.land = oneOf(m.land, Object.keys(LANDS), 'mainland');
     if ('season' in m) this.setup.season = oneOf(m.season, Object.keys(SEASONS), 'summer');
+    if ('heroes' in m) this.setup.heroes = m.heroes === true;
     if ('size' in m || 'land' in m) {
       const sizes = sizesOf(this.setup.land);
       this.setup.size = oneOf(m.size ?? this.setup.size, sizes, sizes.includes(80) ? 80 : sizes[0]);
@@ -127,7 +128,7 @@ class Room {
   }
 
   start(client) {
-    const { scenario, size, land, season, speed, level } = this.setup;
+    const { scenario, size, land, season, heroes, speed, level } = this.setup;
     const factionOf = (s) => (s.faction === 'random' ? ['human', 'orc'][randomInt(2)] : s.faction);
     let players;
     if (scenario) {
@@ -165,7 +166,7 @@ class Room {
       if (p.seat !== undefined) this.playerOf.set(this.seats[p.seat].client, i);
       delete p.seat;
     });
-    const game = { seed: randomInt(2 ** 31), map: land, season, mapSize: size, scenario, players, ...(scenario ? { difficulty: level } : {}) };
+    const game = { seed: randomInt(2 ** 31), map: land, season, heroes, mapSize: size, scenario, players, ...(scenario ? { difficulty: level } : {}) };
     for (const [c, you] of this.playerOf) c.send({ t: 'start', game: { ...game, localPlayer: you }, speed, host: c === this.host });
   }
 

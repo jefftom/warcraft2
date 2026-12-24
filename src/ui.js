@@ -595,6 +595,16 @@ export class UI {
       this.els.idle.hidden = !idle;
       this.els.idle.textContent = `${idle} idle`;
     }
+    // Nor to hear too late that their hero is in trouble.
+    const hurt = this.ctl.watching ? [] : this.ctl.heroes().map((u) => Math.ceil((100 * u.hp) / u.maxHp));
+    const worst = hurt.length ? Math.min(...hurt) : 0;
+    if (worst !== this.worst) {
+      this.worst = worst;
+      this.els.hero.hidden = !worst;
+      this.els.hero.lastChild.textContent = `${worst}%`;
+      this.els.hero.ariaLabel = `Hero: ${worst}% health`;
+      this.els.hero.classList.toggle('low', worst <= 40);
+    }
     this.els.stepBack.hidden = !this.ctl.mode && this.ctl.menu === 'main' && !this.ctl.selection.length;
     this.updateInfo();
     this.updateCommands();

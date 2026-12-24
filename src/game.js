@@ -22,6 +22,7 @@ import {
   START_RESOURCES,
   TILE,
   TRADE,
+  UNITS,
   defsOf,
 } from './config.js';
 import { length2, mulberry32, rectDist, rectRectDist, sq } from './util.js';
@@ -93,6 +94,7 @@ export class Game {
    *   either `players` (a list of { name, faction, team, controller, difficulty })
    *   or the short form for two sides: factions, ai (false for none), playerAI.
    *   `map` is the kind of random map, `season` what it looks like (config.js).
+   *   With `heroes`, each side has its heroes on a random map, too.
    *   `scenario` starts a hand-made map instead of a random one (scenario.js).
    */
   constructor(opts = {}) {
@@ -113,6 +115,7 @@ export class Game {
     this.triggers = null;
     // With elimination on, a team loses once it has no units or buildings left.
     this.elimination = true;
+    this.heroes = !!opts.heroes && !opts.scenario; // heroes can be called at a town hall
     this.winner = null; // the winning team, or -1 if nobody is left
     this.needsCleanup = false;
     this.revealMap = !!opts.revealMap;
@@ -165,7 +168,14 @@ export class Game {
         const spot = this.findFreeTileAround(hall.rect(), toward.x, toward.y, 4);
         if (spot) this.addUnit('peasant', owner, spot.x, spot.y);
       }
+      const spot = this.heroes && this.findFreeTileAround(hall.rect(), toward.x, toward.y, 4);
+      if (spot) this.addUnit('champion', owner, spot.x, spot.y);
     }
+  }
+
+  /** What a building can train here. */
+  trains(b) {
+    return (b.def.trains || []).filter((type) => this.heroes || !UNITS[type].hero);
   }
 
   /** Hands a player over to the computer. */
@@ -910,6 +920,7 @@ export class Game {
         this.release(e, e.fromX, e.fromY);
         this.release(e, e.toX, e.toY);
       }
+      if (this.heroes && e.def.hero) this.message(e.owner, `${e.def.name} has fallen. A ${this.defs(e.owner).buildings.townhall.name} can call for help again.`);
       // Everyone on board goes down with the ship.
       for (const id of e.cargo) {
         const u = this.get(id);
@@ -1693,16 +1704,25 @@ export class Game {
     const { owner } = b;
     const { units, buildings } = this.defs(owner);
     const def = units[type];
-    if (b.dead || b.constructing || !def || !b.def.trains || !b.def.trains.includes(type)) return ["Can't train that here."];
+    if (b.dead || b.constructing || !def || !this.trains(b).includes(type)) return ["Can't train that here."];
     if (this.players[owner].locked.includes(type)) return ['Not available on this map.'];
     const missing = this.requires(owner, def.requires);
     if (missing) return [missing];
+    const here = def.hero && this.heroHere(owner, type);
+    if (here) return [here];
     if (b.queue.length >= MAX_QUEUE) return ['The training queue is full.'];
     const p = this.players[owner];
     if (p.food + def.food > p.foodCap) {
       return p.foodCap >= MAX_FOOD ? ['Food limit reached.'] : [`Not enough food. Build more ${buildings.farm.name}s.`, 'needFood'];
     }
     return this.canAfford(owner, def.cost) ? null : this.affordMessage(owner, def.cost);
+  }
+
+  /** Why a hero can't be called just now, or null. There is only one of each. */
+  heroHere(owner, type) {
+    const { name } = this.defs(owner).units[type];
+    if (this.units.some((u) => !u.dead && u.owner === owner && u.type === type)) return `${name} is already with you.`;
+    return this.buildings.some((b) => !b.dead && b.owner === owner && b.queue.some((q) => q.type === type)) ? `${name} is on the way.` : null;
   }
 
   refuseResearch(b, type) {

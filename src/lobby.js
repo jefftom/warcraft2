@@ -157,11 +157,11 @@ export class Lobby {
     const field = (label, control) => el('label', {}, label, control);
     $('room-setup').replaceChildren(
       field('Map', select('Map', current, mapOptions, (v) => this.pickMap(v, maps), !host)),
-      ...(setup.map ? [] : [field('Season', select('Season', setup.season, Object.entries(SEASONS), (v) => send({ t: 'setup', season: v }), !host)), field('Size', select('Map size', setup.size, sizesOf(setup.land).map((s) => [s, `${s} × ${s}`]), (v) => send({ t: 'setup', size: Number(v) }), !host))]),
+      ...(setup.map ? [] : [field('Season', select('Season', setup.season, Object.entries(SEASONS), (v) => send({ t: 'setup', season: v }), !host)), field('Size', select('Map size', setup.size, sizesOf(setup.land).map((s) => [s, `${s} × ${s}`]), (v) => send({ t: 'setup', size: Number(v) }), !host)), field('Heroes', select('Heroes', setup.heroes ? 'yes' : 'no', [['no', 'Without'], ['yes', 'With heroes']], (v) => send({ t: 'setup', heroes: v === 'yes' }), !host))]),
       ...(maps.find((x) => x.id === current)?.levels ? [field('Level', select('Level', setup.level, Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label]), (v) => send({ t: 'setup', level: v }), !host))] : []),
       field('Speed', select('Speed', setup.speed, [[0.75, 'Slow'], [1, 'Normal'], [1.5, 'Fast']], (v) => send({ t: 'setup', speed: Number(v) }), !host)),
     );
-    $('room-map').textContent = setup.map ? setup.map.description : `${LANDS[setup.land].about} Everyone starts with a town hall and three workers.`;
+    $('room-map').textContent = setup.map ? setup.map.description : `${LANDS[setup.land].about} Everyone starts with a town hall and three workers${setup.heroes ? ', and a hero to lead them' : ''}.`;
 
     const factions = [...Object.entries(FACTIONS).map(([k, f]) => [k, f.name]), ['random', 'Surprise me']];
     $('room-seats').replaceChildren(
