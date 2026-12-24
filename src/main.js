@@ -415,7 +415,7 @@ function play(game, opts) {
   const own = game.units.filter((u) => u.owner === session.me);
   audio.loadVoices(session.faction, [...new Set(own.map((u) => u.type))]);
   audio.loadStory(game.triggers ? game.triggers.recordings() : []);
-  audio.ambience(session.tune || 'meadow');
+  audio.ambience(session.tune || (game.map.season === 'summer' ? 'meadow' : game.map.season));
   audio.music(session.tune || session.faction);
   els.canvas.focus?.();
 }

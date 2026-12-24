@@ -386,6 +386,7 @@ SPLITS = {
 }
 
 AMBIENCE = {'sea': 'sea_1'}
+LANDS = ('winter', 'wastes')
 MUSIC = ('sea', 'story')
 
 

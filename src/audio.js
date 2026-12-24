@@ -289,17 +289,21 @@ export class Audio {
     return this.say(`${faction}_herald`, category, { priority: 2 });
   }
 
-  /** The quiet sound of the surroundings while a game runs: 'meadow', 'sea' or null. */
-  ambience(name) {
+  /** The quiet sound of the surroundings while a game runs: 'meadow', 'sea', a season with one of its own, or null. */
+  async ambience(name) {
     this.surroundings = name;
     if (!this.ctx) return;
     if (this.around && this.around.name !== name) {
       this.around.source.stop();
       this.around = null;
     }
-    const buffer = this.buffers.get('effects');
-    if (!name || this.around || !buffer) return;
-    const [start, length] = AUDIO.effects[name][0];
+    if (!name || this.around) return;
+    const own = AUDIO.lands[name];
+    const file = own ? `land_${name}` : 'effects';
+    if (own) await this.load(file);
+    const buffer = this.buffers.get(file);
+    if (!buffer || this.around || this.surroundings !== name) return;
+    const [start, length] = own || AUDIO.effects[name][0];
     this.around = { name, ...this.start(buffer, start, undefined, this.bus.effects, 0.16) };
     Object.assign(this.around.source, { loop: true, loopStart: start, loopEnd: start + length });
   }

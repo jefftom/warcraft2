@@ -20,7 +20,8 @@ again, put it in a new pack and update the times below.
   python tools/audio/cut.py --story path/to/recordings
 
 cuts only the campaign's recordings that are in that folder, and leaves the rest
-of the manifest as it is.
+of the manifest as it is. With --lands it is winter.mp3 and wastes.mp3, the quiet
+sound of the surroundings in those seasons.
 """
 
 import json
@@ -323,11 +324,27 @@ def cut_story(folder, manifest, all_speakers=True):
             print(f'  {name:10} {len(words) / (end - start):5.1f} letters/s')
 
 
+def read():
+    code = "import('./src/audio-manifest.js').then((m) => console.log(JSON.stringify(m.AUDIO)))"
+    return json.loads(subprocess.run(['node', '-e', code], cwd=ROOT, check=True, capture_output=True, text=True).stdout, parse_int=float)
+
+
 def add_story(folder):
     """Only the story recordings that are in the folder; everything else stays as it is."""
-    code = "import('./src/audio-manifest.js').then((m) => console.log(JSON.stringify(m.AUDIO)))"
-    manifest = json.loads(subprocess.run(['node', '-e', code], cwd=ROOT, check=True, capture_output=True, text=True).stdout, parse_int=float)
+    manifest = read()
     cut_story(folder, manifest, all_speakers=False)
+    write(manifest)
+
+
+def add_lands(folder):
+    """The quiet sound of a season's land, one looping file each: winter.mp3, wastes.mp3."""
+    manifest = read()
+    for name in story.LANDS:
+        x = looped(decode(os.path.join(folder, f'{name}.mp3'), 1)[2205:-2205])
+        # A little of the other end on both sides: decoders are not exact about where a file starts.
+        k = RATE // 4
+        encode(np.concatenate([x[-k:], x, x[:k]]), os.path.join(OUT, f'land_{name}.mp3'), 32000, '64k')
+        manifest.setdefault('lands', {})[name] = [k / RATE, round(len(x) / RATE, 3)]
     write(manifest)
 
 
@@ -336,7 +353,7 @@ def write(manifest):
     with open(os.path.join(ROOT, 'src', 'audio-manifest.js'), 'w') as f:
         f.write('// Written by tools/audio/cut.py. Times are seconds into each file:\n'
                 '// voices.<speaker>.<category> = [start, duration, words], effects.<name> = [start, duration].\n'
-                '// music.<track> and story.<line> are the lengths of whole files.\n\n'
+                '// lands.<season> = [start, duration] of the part that repeats, music.<track> and story.<line> are the lengths of whole files.\n\n'
                 f'export const AUDIO = {compact(rows)};\n')
 
 
@@ -350,5 +367,7 @@ def compact(text):
 if __name__ == '__main__':
     if sys.argv[1] == '--story':
         add_story(sys.argv[2])
+    elif sys.argv[1] == '--lands':
+        add_lands(sys.argv[2])
     else:
         main(*sys.argv[1:3])
