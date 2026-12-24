@@ -78,6 +78,8 @@ public sealed partial class Battle : Node3D
         AddChild(Marks = new Marks(this, w, h));
         if (!Open) MakeFog(w, h);
         if (Game.Starts != null) Rig.CentreOn(Game.Starts[Me].X + 2, Game.Starts[Me].Y + 3);
+        else if (Game.Buildings.Find(b => b.Owner == Me && b.Type == "townhall") is { } hall) Rig.CentreOn(hall.X + 2, hall.Y + 3);
+        else if (Game.Units.Where(u => u.Owner == Me && !u.Dead).ToList() is { Count: > 0 } own) Rig.CentreOn((float)own.Average(u => u.Tx) + 0.5f, (float)own.Average(u => u.Ty) + 0.5f);
         Crowd.Step();
         Settings.Apply(GetViewport(), Sun, Env);
         Houses.Update(0, 0);
