@@ -24,7 +24,12 @@ for (const name of listed) {
     const node = (n) => gltf.nodes.find((x) => x.name === n);
     // Workers carry tools and loads, and have clips for both.
     const works = new RegExp(`${name.replace('.', '\\.')}'[^}]*works: true`).test(code);
-    assert.deepEqual(gltf.animations.map((a) => a.name).sort(), works ? ['Attack', 'Haul', 'Idle', 'Load', 'Walk', 'Work'] : ['Attack', 'Idle', 'Walk']);
+    // Casters have one for a spell, and something that shines.
+    const glow = new RegExp(`${name.replace('.', '\\.')}'[^}]*glow: \\{ on: '(\\w+)'`).exec(code)?.[1];
+    assert.equal(!!glow, /_caster\.glb$/.test(name));
+    if (glow) assert.ok(gltf.skins[node('Full').skin].joints.includes(gltf.nodes.indexOf(node(glow))), `the bone ${glow}`);
+    const clips = ['Attack', 'Idle', 'Walk', ...(works ? ['Haul', 'Load', 'Work'] : []), ...(glow ? ['Cast'] : [])];
+    assert.deepEqual(gltf.animations.map((a) => a.name).sort(), clips.sort());
     for (const tool of ['pick', 'sack', 'logs']) assert.equal(!!node(tool), works, tool);
     const triangles = (n) => gltf.accessors[gltf.meshes[node(n).mesh].primitives[0].indices].count / 3;
     for (const n of ['Full', 'Light']) assert.equal(gltf.meshes[node(n).mesh].primitives.length, 1, `${n}: one material, so one draw call`);

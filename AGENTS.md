@@ -100,7 +100,8 @@ All of them draw all three sides and every unit and building. A new type needs a
 in each of them, a portrait (`src/portraits.js`) and an icon in the command card,
 which is drawn from the 2D sprites. In the brick style the humans' and orcs' worker,
 foot soldier, ranged soldier and rider are glTF models from Blender. In the standard 3D
-style all three sides' workers, foot soldiers, ranged soldiers, riders and heroes are painted figures from Tripo
+style all three sides' workers, foot soldiers, ranged soldiers, riders, spellcasters and heroes are
+painted figures from Tripo
 (see below). Everything else is built in code.
 
 ### Figure models (`src/three/brick/figures.js`)
@@ -132,6 +133,9 @@ with big armies (the goal is Steam).
 - Heroes come one at a time, so their light mesh may have up to 4,000 triangles. `muzzle` and `sparks` in
   `MODELS` say where a gun smokes and where the storm-caller's bottle glows; measure both again
   if the Attack clip changes.
+- Spellcasters also have `Cast` (1 s), played when a spell takes its mana. `glow` in `MODELS` says what
+  they carry that shines: the bone (`lamp`, which hangs from the staff and swings, or `harp`), its color and
+  how strong it is at `rest`. Its place is found from the points on that bone, so nothing has to be measured.
 - Whatever is strongly red in the texture is cloth and gets the team's color. So keep red
   for the cloth, and off the skin, the leather and the metal.
 - The first 36% of `Attack` is shown while a blow or a shot comes due (the last `lead` seconds of
@@ -280,13 +284,15 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
   mesh, skeleton, soft weights and clips. Then `node tools/blender/pack.mjs <file>`
   shrinks the numbers in the file. Another figure needs an entry in `FIGURES` (where its
   joints are, measured on front and side views of the model); `clips` there names one of the sets
-  in `painted_moves.py`: axe, sword, spear, bow, throw, work, gun, great (an axe for two hands), staff or
-  blade (a long sword, no shield). Look at the poses with `--sheet`.
+  in `painted_moves.py`: axe, sword, spear, bow, throw, work, gun, great (an axe for two hands), staff,
+  blade (a long sword, no shield) or harp. Look at the poses with `--sheet`.
   Figures are right-handed (−X in Blender). What they carry is one model with its parts
   side by side, told apart by `gear`; the human's and the orc's worker share theirs. A bow gets
-  its string there. `turn` and `cut` straighten a part and take off what Tripo added to it.
+  its string there, and a harp its `strings`; a staff may have a `lamp` that hangs by its `hinge`.
+  `turn` and `cut` straighten a part and take off what Tripo added to it.
   A `cape` (or the skirts of a coat) gets two bones of its own, and every clip swings them (`drape`); `own`
-  gives a box of points to a bone where the automatic weights go wrong (a beard, a pauldron, a flap).
+  gives a box of points to a bone where the automatic weights go wrong (a beard, a pauldron, a flap). `even`
+  evens out the weights of a cloak of many loose leaves, which would tear.
   Where Blender's automatic weights fail on a mesh, they are taken from a sealed copy of it.
 - `painted_riders.py` is the part of it for figures with a `mount`: a skeleton with four legs and
   someone in the saddle, which points belong to whom (`settle`), and their clips. How a mount
@@ -300,8 +306,8 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
 ## Next steps
 
 1. **Painted figures for the rest of the standard 3D style.** Workers, foot soldiers,
-   ranged soldiers, riders and heroes of all three sides are done; next would be the casters,
-   then the rest.
+   ranged soldiers, riders, spellcasters and heroes of all three sides are done; next would be the
+   siege engines and the powder carriers, then flyers, ships and buildings.
    What worked: a concept picture of the figure from the front, empty-handed, arms a little
    away from the body (`assets/source/concept/`); Tripo's other three views of
    it; a model from the four views; the weapon (and the shield beside it) as a model of its own. A

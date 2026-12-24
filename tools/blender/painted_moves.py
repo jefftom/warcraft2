@@ -1,6 +1,6 @@
 """How the painted figures move: the clips that painted.py puts into their files.
 
-Every figure has Idle, Walk and Attack. The game shows the first 36% of Attack while a
+Every figure has Idle, Walk and Attack, and casters have Cast, for a spell. The game shows the first 36% of Attack while a
 blow (or a shot) comes due and the rest once it has been struck, so whatever is let go
 leaves the hand right after that. Workers also have Work, one swing of a tool in 0.55
 seconds that lands at its end, and Haul and Load: walking and standing with something
@@ -35,6 +35,7 @@ class Moves:
         self.k = self.H / 1.1  # the clips were drawn at this height
         self.step = spec.get('step', 0.187)
         self.cape = spec.get('cape')
+        self.lines = spec.get('lines')
         self.reach = (self.P['shoulder'] - self.P['elbow']).length + (self.P['elbow'] - self.P['fist']).length
 
     def out(self, x, y, z):
@@ -79,6 +80,8 @@ class Moves:
                 self.drape(1.5 + 1.2 * wave(u), 1 + 1.5 * wave(u, -0.15), 1.5 * wave(u, 0.3))
             elif name == 'Walk':
                 self.drape(15 + 2.5 * math.cos(4 * math.pi * u), 8 + 5 * math.cos(4 * math.pi * u - 1.3), 3 * wave(u))
+            elif name == 'Cast':
+                self.drape(tween(u, (0, 2), (0.3, 12), (0.7, 9), (1, 2)), tween(u, (0, 1), (0.35, 12), (0.7, 6), (1, 1)))
             else:
                 self.drape(
                     tween(u, (0, 2), (0.34, 1), (0.5, 11), (0.64, 16), (0.82, 6), (1, 2)),
@@ -418,25 +421,30 @@ def great_clips(m):
 
 
 def staff_clips(m):
-    """For someone old who leans on a staff, lifts it and hurls what gathers at its end."""
+    """For someone old who leans on a staff, lifts it and hurls what gathers at its end.
+    What hangs from the staff stays upright and swings. With that comes Cast: the staff goes up for a spell."""
     pose, out, turn, hand, H = m.pose, m.out, m.turn, m.hand, m.H
     staff = m.gear['weapon']
     held = (0.5 + staff['grip']) * staff['size']  # so high is the hand when the staff stands on the ground
-    spot = Vector((0.315 * RIGHT, -0.20, held + 0.004)) * H
+    x, y, aside = staff.get('stands', (0.315, -0.20, 0))
+    spot = Vector((x * RIGHT, y, held + 0.004)) * H
+    hangs = 'lamp' in staff
 
-    def lean_on(at, rx, ry=0.0):
+    def lean_on(at, rx, ry=0.0, swing=0.0, rz=aside):
         pose.limb('arm.R', 'fore.R', at, pole=(RIGHT * 0.8, 0.8, -0.3))
-        m.hold(rx, ry, 0)
+        m.hold(rx, ry, rz)
+        if hangs:
+            m.aim('lamp', (swing, 0, rz), FORWARD)
 
     def idle(_, u):
         s, b = m.stand(u, lean=8)
-        lean_on(spot, 1.5 * s, 2)
+        lean_on(spot, 1.5 * s, 2, 4 * wave(u, 0.2))
         hand('L', *out(0.20, -0.42 + 0.015 * s, -0.60 + 0.02 * b))
 
     def walk(_, u):
         c, _s = m.stride(u, lean=13, sway=0.5)
         lift = max(0.0, math.sin(2 * math.pi * (u - 0.5)))  # it stands while the left foot does
-        lean_on(spot + Vector((0, -0.03 + 0.03 * c, 0.035 * lift)) * H, -13 * c, 2)
+        lean_on(spot + Vector((0, -0.03 + 0.03 * c, 0.035 * lift)) * H, -13 * c, 2, 13 * wave(u, 0.1))
         hand('L', *out(0.30, -0.30 - 0.22 * c, -0.58 + 0.05 * abs(c)))
 
     def attack(_, u):
@@ -450,11 +458,88 @@ def staff_clips(m):
         rest = pose.carried('torso').inverted() @ spot
         raised, thrust = Vector((0.30 * RIGHT, -0.20, 0.90)) * H, Vector((0.16 * RIGHT, -0.43, 0.74)) * H
         at = Vector(tween(u, (0, tuple(rest)), (0.32, tuple(raised), 'out'), (0.37, tuple(raised)), (0.49, tuple(thrust), 'in'), (0.66, tuple(thrust)), (1, tuple(rest))))
-        lean_on(pose.at('torso', at), tween(u, (0, 0), (0.32, -16, 'out'), (0.37, -16), (0.49, 52, 'in'), (0.66, 50), (1, 0)), 2)
+        lean_on(pose.at('torso', at), tween(u, (0, 0), (0.32, -16, 'out'), (0.37, -16), (0.49, 52, 'in'), (0.66, 50), (1, 0)), 2,
+                tween(u, (0, 0), (0.16, 14), (0.36, -8), (0.45, 30), (0.56, -38), (0.70, 14), (0.84, -8), (1, 0)),
+                aside * tween(u, (0, 1), (0.32, 0), (0.68, 0), (1, 1)))
         low, up, far = out(0.20, -0.42, -0.60), out(0.42, -0.42, 0.62), out(0.24, -0.88, 0.02)
         hand('L', *tween(u, (0, low), (0.32, up, 'out'), (0.37, up), (0.50, far, 'in'), (0.66, far), (1, low)))
 
-    return {'Idle': (2.8, idle), 'Walk': (1.05, walk), 'Attack': (1.0, attack)}
+    def cast(_, u):
+        up = tween(u, (0, 0), (0.28, 1, 'out'), (0.72, 1), (1, 0))
+        turn('hips', 0, 0, 0, move=(0, 0.01 * up * m.k, (-0.02 + 0.02 * up) * m.k))
+        m.leg('L', -0.04)
+        m.leg('R', 0.04)
+        lean = 8 - 17 * up
+        turn('torso', lean, 0, 0)
+        turn('head', -lean * 0.4 - 12 * up, 0, 0)
+        rest = pose.carried('torso').inverted() @ spot
+        lean_on(pose.at('torso', rest.lerp(Vector(side(out(0.30, -0.46, 0.60), RIGHT)), up)), 8 * up, 2 + 4 * up * wave(u, 0.1), 16 * up * wave(2 * u))
+        low, high = Vector(out(0.20, -0.42, -0.60)), Vector(out(0.52, -0.34, 0.68))
+        hand('L', *low.lerp(high, up))
+
+    clips = {'Idle': (2.8, idle), 'Walk': (1.05, walk), 'Attack': (1.0, attack)}
+    return {**clips, 'Cast': (1.0, cast)} if hangs else clips
+
+
+def harp_clips(m):
+    """For a singer with a harp in the left arm, whose right hand plays it and sends the notes on their way."""
+    pose, out, turn, hand, H = m.pose, m.out, m.turn, m.hand, m.H
+    lines = [(Vector(low), Vector(high)) for low, high in m.lines]  # the strings, from the hand that holds the harp inwards
+    front = Vector((0, -1, 0))
+    held, tilt = out(0.18, -0.74, -0.52), (-8, 0, 14)
+    loose = out(0.34, -0.10, -0.84)
+
+    def harp(at=held, tilted=tilt):
+        hand('L', *at)
+        pose.aim('harp', (tilted[0], tilted[1] * RIGHT, tilted[2] * RIGHT))
+
+    def on(string, up, off=0.03):
+        """In front of a string (they are counted from 0, and there is something between two), `up` of its length."""
+        n = min(int(string), len(lines) - 2)
+        a, b = (low.lerp(high, up) for low, high in lines[n:n + 2])
+        return pose.at('harp', a.lerp(b, string - n)) + pose.carried('harp').to_3x3() @ front * off * H
+
+    def play(to):
+        pose.limb('arm.R', 'fore.R', to, pole=(RIGHT * 0.8, 0.5, -0.5))
+
+    def idle(_, u):
+        s, b = m.stand(u, lean=2)
+        harp((held[0], held[1], held[2] + 0.006 * b))
+        play(on(2.4 + 1.6 * wave(u, 0.1), 0.45 + 0.12 * wave(2 * u), 0.034 + 0.014 * wave(4 * u)))
+
+    def walk(_, u):
+        c, _s = m.stride(u, lean=5, sway=0.6)
+        harp((held[0], held[1], held[2] + 0.01 * abs(c)))
+        hand('R', loose[0], loose[1] + 0.12 * c * m.k, loose[2] + 0.03 * abs(c) * m.k)
+
+    def attack(_, u):
+        # One sweep over all the strings, and the hand sends off what it has played.
+        yaw = tween(u, (0, 0), (0.30, -16, 'out'), (0.48, 16, 'in'), (0.66, 14), (1, 0))
+        lean = tween(u, (0, 2), (0.30, -4, 'out'), (0.48, 9, 'in'), (0.66, 8), (1, 2))
+        turn('hips', 0, 0, yaw * 0.3, move=(0, tween(u, (0, 0), (0.3, 0.02), (0.5, -0.03, 'in'), (0.68, -0.03), (1, 0)) * m.k, -0.024 * m.k))
+        m.leg('L', tween(u, (0, -0.02), (0.36, -0.02), (0.5, -0.07), (0.72, -0.07), (1, -0.02)), tween(u, (0.36, 0), (0.43, 0.02), (0.5, 0)))
+        m.leg('R', 0.03)
+        turn('torso', lean, 0, yaw)
+        turn('head', -lean * 0.6 + 2, 0, -yaw * 0.9)
+        harp()
+        far = pose.at('torso', side(out(0.30, -0.93, 0.12), RIGHT))
+        back = pose.at('torso', side(out(0.66, -0.42, 0.10), RIGHT))
+        first, last = on(0.2, 0.62), on(len(lines) - 1, 0.5)
+        play(Vector(tween(u, (0, tuple(on(2, 0.45))), (0.16, tuple(on(4, 0.5, 0.06))), (0.30, tuple(back), 'out'), (0.36, tuple(last)), (0.42, tuple(first), 'line'),
+                          (0.52, tuple(far), 'out'), (0.68, tuple(far)), (1, tuple(on(2, 0.45))))))
+
+    def cast(_, u):
+        up = tween(u, (0, 0), (0.28, 1, 'out'), (0.74, 1), (1, 0))
+        turn('hips', 0, 0, 0, move=(0, 0.01 * up * m.k, (-0.022 + 0.022 * up) * m.k))
+        m.leg('L', -0.03)
+        m.leg('R', 0.03)
+        turn('torso', 2 - 11 * up, 0, 0)
+        turn('head', -13 * up, 0, 5 * up * wave(u))
+        wide = Vector(out(0.74, -0.40, 0.42 + 0.05 * wave(2 * u)))
+        harp(Vector(held).lerp(wide, up), (tilt[0] + 8 * up, 0, tilt[2] + 14 * up))
+        play(on(2.4, 0.45).lerp(pose.at('torso', side(wide, RIGHT)), up))
+
+    return {'Idle': (3.2, idle), 'Walk': (0.95, walk), 'Attack': (1.0, attack), 'Cast': (1.1, cast)}
 
 
 def blade_clips(m):
@@ -512,6 +597,7 @@ def clips_of(arm, spec):
         'great': lambda: great_clips(m),
         'staff': lambda: staff_clips(m),
         'blade': lambda: blade_clips(m),
+        'harp': lambda: harp_clips(m),
     }
     clips = {name: m.pose.clip(name, seconds, m.draped(name, fn)) for name, (seconds, fn) in sets[kind]().items()}
     m.pose.relax()

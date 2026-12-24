@@ -27,6 +27,8 @@ import { approach, clamp01, inCombat, lerp, readiness, smooth } from './unit-kit
  * `mount`: someone in the saddle; Walk is a gallop that kicks up dust.
  * `muzzle`: where a gun smokes when it is fired. `sparks`: where what is in the bottle shows, while it
  * hangs there, once it is held up and as it is thrown. Both are [x, y, z] in front of someone who faces +Z.
+ * `glow`: a caster, who also has the clip Cast, for a spell. What shines is on the bone `on` (the lantern, the
+ * kettle, the harp), in its `color`, and as strong as `rest` while nothing happens.
  */
 const MODELS = {
   'human:peasant': { path: 'assets/models/painted/human_peasant.glb', stride: 0.61, lift: 1.4, works: true },
@@ -35,6 +37,14 @@ const MODELS = {
   'human:knight': { path: 'assets/models/painted/human_knight.glb', stride: 1.7, lift: 1.25, vivid: 0.9, after: 0.5, mount: true },
   'human:champion': { path: 'assets/models/painted/human_champion.glb', stride: 0.8, lift: 1.3 },
   'human:captain': { path: 'assets/models/painted/human_captain.glb', stride: 0.79, lift: 1.4, lead: 0.4, after: 0.62, muzzle: [-0.04, 0.88, 0.86] },
+  'human:caster': {
+    path: 'assets/models/painted/human_caster.glb',
+    stride: 0.56,
+    lift: 1.25,
+    lead: 0.5,
+    after: 0.6,
+    glow: { on: 'lamp', color: [1, 0.68, 0.22], rest: 0.7 },
+  },
   'orc:peasant': { path: 'assets/models/painted/orc_peon.glb', stride: 0.59, lift: 1.4, works: true },
   'orc:footman': { path: 'assets/models/painted/orc_grunt.glb', stride: 0.67, lift: 1.4 },
   'orc:archer': { path: 'assets/models/painted/orc_axe_thrower.glb', stride: 0.68, lift: 1.4, lead: 0.5, after: 0.65 },
@@ -48,16 +58,33 @@ const MODELS = {
     after: 0.6,
     sparks: { rest: [-0.35, 0.73, 0.4], raised: [-0.3, 1.24, 0.33], thrown: [-0.36, 0.72, 0.85] },
   },
+  'orc:caster': {
+    path: 'assets/models/painted/orc_caster.glb',
+    stride: 0.53,
+    lift: 1.4,
+    lead: 0.5,
+    after: 0.6,
+    glow: { on: 'lamp', color: [0.42, 0.95, 0.16], rest: 0.7 },
+  },
   'elf:peasant': { path: 'assets/models/painted/elf_forager.glb', stride: 0.63, lift: 1.4, works: true },
   'elf:footman': { path: 'assets/models/painted/elf_briar_guard.glb', stride: 0.71, lift: 1.2 },
   'elf:archer': { path: 'assets/models/painted/elf_longbow.glb', stride: 0.65, lift: 1.4, lead: 0.45, after: 0.62 },
   'elf:knight': { path: 'assets/models/painted/elf_stag_rider.glb', stride: 2, lift: 1.3, vivid: 1, after: 0.5, mount: true },
+  'elf:caster': {
+    path: 'assets/models/painted/elf_caster.glb',
+    stride: 0.7,
+    lift: 1.2,
+    lead: 0.5,
+    after: 0.6,
+    glow: { on: 'harp', color: [1, 0.8, 0.45], rest: 0.3 },
+  },
   'elf:champion': { path: 'assets/models/painted/elf_champion.glb', stride: 0.87, lift: 1.2 },
   'elf:captain': { path: 'assets/models/painted/elf_captain.glb', stride: 0.77, lift: 1.4, lead: 0.45, after: 0.62 },
 };
 const LEAD = 0.38;
 const AFTER = 0.4;
 const TOOLS = ['weapon', 'pick', 'sack', 'logs']; // the bones of a worker's axe, pick, gold and wood
+const SPELL = 8; // so much mana gone at once was a spell
 const CHOP = 0.55; // seconds from one stroke of the axe to the next
 
 const RATE = 30; // poses kept for each second of a clip
@@ -103,6 +130,18 @@ function geometryOf(mesh) {
   return geo;
 }
 
+/** What shines: the number of its bone and the middle of its points, in the space of the mesh. */
+function lampOf(mesh, name) {
+  const bone = mesh.skeleton.bones.findIndex((b) => b.name === name);
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+  const box = new THREE.Box3();
+  for (let i = 0; i < position.count; i++) {
+    if (skinIndex.getX(i) === bone && skinWeight.getX(i) > 0.5) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(position, i));
+  }
+  if (bone < 0 || box.isEmpty()) throw new Error('its light is missing');
+  return { bone, at: box.getCenter(new THREE.Vector3()) };
+}
+
 /** A copy of the texture with everything red, which is the cloth, in a team's color. */
 function dyed(image, color, vivid) {
   const canvas = document.createElement('canvas');
@@ -143,6 +182,7 @@ class PaintedModel {
     this.neck = new THREE.Vector3().setFromMatrixPosition(view.copy(full.bindMatrix).premultiply(full.skeleton.boneInverses[this.head]).invert());
     this.tools = spec.works ? TOOLS.map((name) => full.skeleton.bones.findIndex((b) => b.name === name)) : [];
     if (this.tools.includes(-1)) throw new Error('a tool or a load is missing');
+    if (spec.glow) this.lamp = lampOf(full, spec.glow.on);
     // Both meshes are on one skeleton, and their bones have to come in the same order.
     if (light.skeleton.bones.some((b, i) => b !== full.skeleton.bones[i])) throw new Error('its two meshes differ in their bones');
     this.full = geometryOf(full);
@@ -343,7 +383,7 @@ export class PaintedBatch extends InstanceBatch {
 
   /** Keeps up with what a unit does, seen or not. */
   follow(u, st, dt) {
-    const { after = AFTER, works, mount, stride, muzzle, sparks } = this.model;
+    const { after = AFTER, works, mount, stride, muzzle, sparks, glow, clips } = this.model;
     st.guard = approach(st.guard, inCombat(u) ? 1 : 0, dt * 7);
     st.nod = dozing(u, st, dt);
     if (st.fired) st.swing = 0;
@@ -356,6 +396,12 @@ export class PaintedBatch extends InstanceBatch {
     }
     if (muzzle && st.fired) this.layer.gunSmoke(st, ...muzzle, 0, 0.62);
     if (sparks) this.sparkle(u, st, dt);
+    if (glow) {
+      if (u.mana < (st.mana ?? u.mana) - SPELL) st.cast = 0;
+      else if (st.cast !== undefined) st.cast += dt;
+      if (st.cast > clips.Cast.seconds) st.cast = undefined;
+      st.mana = u.mana;
+    }
     if (!works) return;
     const chopping = u.isHammering && !u.isAsleep;
     st.chop = approach(st.chop, chopping ? 1 : 0, dt * 8);
@@ -387,14 +433,17 @@ export class PaintedBatch extends InstanceBatch {
     const { clips, lead = LEAD, after = AFTER } = model;
     const o = i * this.bones * 12;
     out.fill(0, o, o + this.bones * 12);
+    // The arms go up for a spell, whatever they were doing.
+    const spell = st.cast === undefined ? 0 : smooth(Math.min(1, st.cast / 0.12, (clips.Cast.seconds - st.cast) / 0.25));
+    if (spell) model.add(out, o, 'Cast', st.cast / clips.Cast.seconds, spell);
     // A blow that has begun is finished, even if the fighter turns to go.
-    const fight = Math.max(smooth(st.guard), st.swing === undefined ? 0 : 1 - st.walk);
+    const fight = Math.max(smooth(st.guard), st.swing === undefined ? 0 : 1 - st.walk) * (1 - spell);
     let at = STRUCK * readiness(u, lead);
     if (st.swing !== undefined) at = st.swing < STRIKE_TIME ? lerp(STRUCK, LANDED, st.swing / STRIKE_TIME) : lerp(LANDED, 1, (st.swing - STRIKE_TIME) / after);
     model.add(out, o, 'Attack', at, fight);
     const chop = model.works ? smooth(st.chop) * (1 - fight) : 0;
     if (chop) model.add(out, o, 'Work', (u.workAnim / CHOP) % 1, chop);
-    const rest = (1 - fight) * (1 - chop);
+    const rest = (1 - fight - spell) * (1 - chop);
     const load = model.works ? smooth(st.load) : 0;
     const round = (u.walkAnim / model.stride + st.seed) % 1;
     const breath = (clock / clips.Idle.seconds + st.seed) % 1;
@@ -406,6 +455,21 @@ export class PaintedBatch extends InstanceBatch {
     }
     if (st.nod) model.nod(out, o, (0.6 + 0.05 * Math.sin(clock * 1.15 + st.seed * 6)) * st.nod);
     if (model.works) model.show(out, o, this.toolOf(u));
+    if (model.glow) {
+      const charge = smooth(st.guard) * readiness(u, 0.6);
+      const shot = smooth(clamp01((u.attackAnim || 0) / 0.3));
+      st.glow = model.glow.rest + (charge * 0.5 + shot * 0.5) * (1 - spell) + spell * 0.7;
+    }
+  }
+
+  /** The light that a caster carries, wherever the pose has put it. */
+  shine(i, st, dt) {
+    const { glow, lamp } = this.model;
+    if (!glow) return;
+    const o = (i * this.bones + lamp.bone) * 12;
+    const { x, y, z } = lamp.at;
+    const [mx, my, mz] = [0, 4, 8].map((r) => this.boneData[o + r] * x + this.boneData[o + r + 1] * y + this.boneData[o + r + 2] * z + this.boneData[o + r + 3]);
+    this.layer.halo(st, mx, my, mz, glow.color, dt);
   }
 
   commit() {

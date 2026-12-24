@@ -54,11 +54,12 @@ WORK = dict(
 #            distance) from the top down, but nothing `beside` that: there are the arms; with `red`
 #            only what has the color of the cloth. `arm`: further out than the first (all of it from
 #            the second on) and higher than the third, it goes with the arm by the fourth. `flow`:
-#            how freely it swings
-#   gown     a skirt under that cape: `top`, `back` and `wide` as above; it swings with the cape
+#            how freely it swings; `edge`: over this distance it takes over from the legs
+#   gown     a skirt under that cape: `top`, `end`, `back` and `wide` as above; it swings with the cape
 #   hair     long hair that lies on the cape: further `back` than, below `top` and above `end`
 #   own      boxes (left, right, front, back, bottom, top; x as seen from the front) that go with one
 #            bone, or with a first one at their top and a second one at their bottom
+#   even     between these heights points go with their neighbors: for a cloak of many loose leaves
 #   step     half a step's length, 0.187 for most
 #   gear     what it carries, a second model with its parts side by side. `at`: where the
 #            middle of a part is (left to right, 0 to 1), `size`: its height in the end,
@@ -69,6 +70,10 @@ WORK = dict(
 #            degrees about the upright to make it face the front, `cut`: boxes in which nothing
 #            is kept, as shares of its size (left, right, front, back, bottom, top; after the
 #            turn), `off`: how far beside its middle it is held, in its own height
+#            `lamp`: what hangs from it and swings by itself: the `box` that holds it, in shares as
+#            for `cut`, and the `hinge` (left to right, up); `stands`: where someone leans on it
+#            (to the side, to the front) and how far its hook is turned aside
+#            `strings`: (left to right, bottom, top), made anew, since thin ones don't survive
 #   shared   the second model has things for others in it as well: all that isn't between
 #            the numbers of an `at` is left out
 # Riders have no legs of their own. Points in the middle of a figure are (y, z).
@@ -226,6 +231,59 @@ FIGURES = {
             arrow=dict(at=(0.86, 1), size=0.50),
         ), clips='bow',
     ),
+    'human_caster': dict(  # the Lamplighter
+        height=1.03, faces=7000, weapon_faces=1100, light=2500, shared=True, ahead=0.02, step=0.15,
+        hips=0.52, neck=0.79, face=-0.06, shoulder=(0.145, 0.02, 0.745), elbow=(0.215, 0.02, 0.635), wrist=(0.287, -0.03, 0.527), fist=(0.308, -0.055, 0.445),
+        hip=(0.085, 0.0, 0.46), knee=(0.125, 0.01, 0.27), ankle=(0.155, 0.03, 0.085), toe=(0.175, -0.10, 0.02),
+        plate=(0.125, 0.675, 0.80), helmet=(0.16, 0.785), cloth=(0.045, 0.53, -0.09, 1, 0.26),
+        cape=dict(on='hips', top=0.56, y=0.05, mid=0.38, end=0.20, edge=0.06, back=[(0.55, 0.065), (0.45, 0.075), (0.30, 0.09), (0.18, 0.10)],
+                  wide=[(0.55, 0.105), (0.45, 0.135), (0.35, 0.165), (0.20, 0.195)], beside=[(0.57, 0.14), (0.50, 0.17), (0.46, 0.20), (0.42, 0.235), (0.20, 0.4)]),
+        own=[
+            ((-0.075, 0.075, -0.2, -0.065, 0.74, 0.80), 'head', 'torso'),  # the beard
+            ((-0.195, -0.08, -0.15, 0.0, 0.415, 0.50), 'hips'),  # the bag
+            ((-0.168, -0.08, -0.15, 0.0, 0.50, 0.56), 'hips'),
+            ((0.085, 0.17, -0.17, -0.04, 0.43, 0.56), 'hips'),  # the oil can
+        ],
+        gear=dict(weapon=dict(at=(0, 0.25), size=1.22, grip=-0.04, off=-0.064, flip=True, stands=(0.33, -0.17, 35), lamp=dict(box=(0.345, 1, 0, 1, 0.62, 0.888), hinge=(0.68, 0.90)))),
+        clips='staff',
+    ),
+    'orc_caster': dict(  # the Bog Witch
+        height=1.12, faces=6700, weapon_faces=900, light=2580, shared=True, step=0.13, even=(0.40, 0.74),
+        hips=0.43, neck=0.70, face=-0.10, shoulder=(0.165, 0.0, 0.655), elbow=(0.25, -0.015, 0.505), wrist=(0.272, -0.065, 0.42), fist=(0.285, -0.088, 0.336),
+        hip=(0.10, 0.0, 0.39), knee=(0.137, 0.005, 0.235), ankle=(0.15, 0.025, 0.085), toe=(0.17, -0.10, 0.02),
+        helmet=(0.3, 0.73), cloth=(0.085, 0.44, -0.115, 1, 0.07),
+        cape=dict(on='torso', top=0.68, y=0.06, mid=0.46, end=0.23, flow=0.6, arm=(0.10, 0.22, 0.44, 0.6),
+                  back=[(0.72, 0.09), (0.60, 0.085), (0.50, 0.06), (0.40, 0.068), (0.30, 0.098), (0.20, 0.14)]),
+        gown=dict(top=0.45, end=0.11, edge=0.05, back=[(0.45, 0.04), (0.30, 0.06), (0.10, 0.08)], wide=[(0.45, 0.13), (0.35, 0.165), (0.25, 0.185), (0.10, 0.20)],
+                  beside=[(0.46, 0.17), (0.40, 0.195), (0.33, 0.215), (0.28, 0.24), (0.27, 0.4)]),
+        own=[
+            ((-0.115, -0.04, -0.3, -0.125, 0.58, 0.73), 'head', 'torso'),  # her braids
+            ((0.075, 0.14, -0.3, -0.125, 0.58, 0.73), 'head', 'torso'),
+            ((-0.2, 0.2, 0.14, 0.3, 0.60, 0.72), 'head', 'torso'),  # and behind
+            ((-0.3, 0.3, 0.09, 0.3, 0.70, 0.76), 'head'),  # the brim
+            ((-0.16, -0.045, -0.3, -0.115, 0.27, 0.45), 'hips'),  # the bottle and the bone
+        ],
+        gear=dict(weapon=dict(at=(0.3, 0.62), size=1.12, grip=-0.055, off=-0.046, flip=True, stands=(0.36, -0.20, 30), lamp=dict(box=(0.475, 1, 0, 1, 0.655, 0.885), hinge=(0.73, 0.89)))),
+        clips='staff',
+    ),
+    'elf_caster': dict(  # the Songstress
+        height=1.03, faces=7400, weapon_faces=900, light=2450, shared=True, ahead=0.05,
+        hips=0.55, neck=0.83, face=-0.06, shoulder=(0.105, 0.01, 0.77), elbow=(0.18, 0.015, 0.64), wrist=(0.245, 0.0, 0.55), fist=(0.265, -0.005, 0.514),
+        hip=(0.065, 0.01, 0.50), knee=(0.10, 0.0, 0.29), ankle=(0.125, 0.01, 0.085), toe=(0.14, -0.09, 0.02),
+        helmet=(0.2, 0.84), cloth=(0.04, 0.58, -0.06, 1, 0.26),
+        cape=dict(on='torso', top=0.80, y=0.06, mid=0.55, end=0.34, flow=0.8, back=[(0.85, 0.045), (0.75, 0.05), (0.70, 0.052), (0.60, 0.068), (0.50, 0.095), (0.40, 0.118), (0.30, 0.15)]),
+        hair=dict(top=0.86, end=0.58, back=[(0.90, 0.03), (0.80, 0.045), (0.70, 0.052), (0.55, 0.08)]),
+        gown=dict(top=0.57, end=0.10, edge=0.06, back=[(0.60, 0.045), (0.45, 0.06), (0.30, 0.07), (0.08, 0.08)], wide=[(0.60, 0.09), (0.50, 0.11), (0.40, 0.135), (0.30, 0.155), (0.10, 0.17)],
+                  beside=[(0.60, 0.12), (0.55, 0.145), (0.50, 0.15), (0.47, 0.155), (0.455, 0.4)]),
+        own=[  # the sleeves
+            *(((*sorted((0.10 * s, 0.4 * s)), -0.1, 0.055, 0.60, 0.68), f'arm.{n}', f'fore.{n}') for s, n in ((-RIGHT, 'L'), (RIGHT, 'R'))),
+            *(((*sorted((0.156 * s, 0.4 * s)), -0.2, 0.11, 0.44, 0.60), f'fore.{n}') for s, n in ((-RIGHT, 'L'), (RIGHT, 'R'))),
+        ],
+        gear=dict(harp=dict(at=(0.7, 1), size=0.36, grip=-0.13, off=-0.30, flip=True, cut=[  # its thin strings
+            (0.27, 0.345, 0, 1, 0.235, 0.77), (0.345, 0.42, 0, 1, 0.265, 0.765), (0.42, 0.49, 0, 1, 0.305, 0.73), (0.49, 0.56, 0, 1, 0.345, 0.70), (0.56, 0.64, 0, 1, 0.40, 0.675), (0.64, 0.70, 0, 1, 0.46, 0.655)],
+            strings=[(0.285, 0.20, 0.80), (0.355, 0.22, 0.79), (0.425, 0.25, 0.755), (0.495, 0.29, 0.72), (0.565, 0.335, 0.685), (0.64, 0.40, 0.665)])),
+        clips='harp',
+    ),
     'human_knight': dict(
         height=1.38, faces=9500, weapon_faces=1000, light=3000, shared=True,
         waist=(0.005, 0.63), neck=(0.03, 0.81), top=(0.01, 0.96),
@@ -348,6 +406,18 @@ def wood_for_yellow(obj):
     image.pixels.foreach_set(a.ravel())
     image.update()
     image.pack()
+
+
+def no_specks(color):
+    """Fills the dark dots that baking leaves where a ray went astray. Thin dark lines stay."""
+    a = color.reshape(TEXTURE, TEXTURE, 4)
+    around = [(i, j) for i in (-1, 0, 1) for j in (-1, 0, 1) if i or j]
+    near = np.stack([np.roll(a[:, :, :3], shift, (0, 1)) for shift in around])
+    light = near.max(3)
+    usual = np.median(light, 0)
+    dark = usual * 0.65 - 0.02
+    lone = (a[:, :, :3].max(2) < dark) & ((light < dark).sum(0) < 2)
+    a[lone, :3] = np.median(near[:, lone], 0)
 
 
 def not_quite_red(a):
@@ -503,6 +573,7 @@ def lower(name, body, weapon=None):
     color = baked['DIFFUSE']
     color[:, :3] *= 0.5 + 0.5 * np.clip(baked['AO'][:, :1], 0, 1) ** 0.8
     color[:, 3] = 1
+    no_specks(color)
     not_quite_red(color)
     skin = bpy.data.images.new('skin', TEXTURE, TEXTURE)
     skin.pixels.foreach_set(color.ravel())
@@ -543,7 +614,7 @@ def bones_of(spec):
     x, y, z = up(side(spec['fist'], RIGHT))
     for part, how in spec['gear'].items():
         parent, at = 'fore.R', (x, y, z)
-        if part in ('shield', 'bow'):
+        if part in ('shield', 'bow', 'harp'):
             parent, at = 'fore.L', (-x, y, z)
         elif 'spot' in how:
             parent, at = 'torso', up(side(how['spot'], RIGHT))
@@ -643,33 +714,36 @@ def hang(w, x, y, z, tint, own, spec, of):
     sheet[:, 0], sheet[:, 1] = 1 - below, below
 
     def beyond(how):
-        out = y > line(how['back']) if 'back' in how else np.zeros(len(z), dtype=bool)
+        """How much of a point belongs to it: all or nothing, or bit by bit over its `edge`."""
+        far = y - line(how['back']) if 'back' in how else np.full(len(z), -1.0)
         if 'wide' in how:
-            out |= np.abs(x) > line(how['wide'])
-        return out & (np.abs(x) < line(how['beside'])) if 'beside' in how else out
+            far = np.maximum(far, np.abs(x) - line(how['wide']))
+        much = riders.smooth(far / how['edge']) if 'edge' in how else (far > 0) * 1.0
+        return much * (np.abs(x) < line(how['beside'])) if 'beside' in how else much
 
-    def give(where, on, much):
-        w[where] = 0
-        w[where, of(on)] = (1 - much)[where]
+    def give(share, on, much):
+        where = share > 0
+        w[where] *= (1 - share[where])[:, None]
+        w[where, of(on)] += ((1 - much) * share)[where]
         for j, name in enumerate(('cape', 'hem')):
-            w[where, of(name)] = (sheet[:, j] * much)[where]
+            w[where, of(name)] += (sheet[:, j] * much * share)[where]
 
     if 'gown' in spec:
-        top = spec['gown']['top']
-        give(own & (z < top) & (z > cape['end'] - 0.03) & beyond(spec['gown']) & ~red, 'hips', riders.smooth((top - z) / 0.3))
-    where = own & (z < cape['top'] + 0.05) & (z > cape['end'] - 0.03) & beyond(cape) & (red | (not cape.get('red')))
+        top, end = spec['gown']['top'], spec['gown'].get('end', cape['end'])
+        give(own * (z < top) * (z > end - 0.03) * beyond(spec['gown']) * ~(red & cape.get('red', False)), 'hips', riders.smooth((top - z) / 0.3))
+    where = own * (z < cape['top'] + 0.05) * (z > cape['end'] - 0.03) * beyond(cape) * (red | (not cape.get('red')))
     give(where, cape['on'], riders.smooth((cape['top'] - z) / cape.get('soft', 0.12)))
     if 'hair' in spec:
         how = spec['hair']
-        hair = own & (z < how['top']) & (z > how['end']) & beyond(how) & ~red
-        give(hair, cape['on'], riders.smooth((cape['top'] - z) / cape.get('soft', 0.12)))
+        hair = own & (z < how['top']) & (z > how['end']) & (beyond(how) > 0) & ~red
+        give(hair * 1.0, cape['on'], riders.smooth((cape['top'] - z) / cape.get('soft', 0.12)))
         much = riders.smooth((z - how['top'] + 0.15) / 0.15)
         w[hair] *= (1 - much[hair])[:, None]
         w[hair, of('head')] += much[hair]
     if 'arm' in cape:
         near, far, low, most = cape['arm']
         for s, n in ((-RIGHT, 'L'), (RIGHT, 'R')):
-            some = where & (x * s > 0)
+            some = (where > 0) & (x * s > 0)
             much = np.clip((x * s - near) / (far - near), 0, 1) * np.clip((z - low) / 0.15, 0, 1) * most
             w[some] *= (1 - much[some])[:, None]
             w[some, of(f'arm.{n}')] += much[some]
@@ -721,13 +795,27 @@ def weigh(body, arm, spec, gear, order):
         w[flap, of('hips')] = (1 - give)[flap]
     if 'cape' in spec:
         hang(w, x, y, z, tints(body), ~weapon, spec, of)
+    kept = np.zeros(len(z), dtype=bool)
     for box, upper, *lower in spec.get('own', ()):
         inside = (x > box[0]) & (x < box[1]) & (y > box[2]) & (y < box[3]) & (z > box[4]) & (z < box[5]) & ~weapon
         much = riders.smooth((z - box[4]) / (box[5] - box[4])) if lower else np.ones(len(z))
+        kept |= inside
         w[inside] = 0
         w[inside, of(upper)] = much[inside]
         if lower:
             w[inside, of(lower[0])] += 1 - much[inside]
+    if 'even' in spec:
+        low, high = spec['even']
+        some = np.nonzero((z > low) & (z < high) & ~weapon)[0]
+        spots = np.stack([x, y, z], 1)[some]
+        tree = KDTree(len(some))
+        for i, spot in enumerate(spots):
+            tree.insert(spot, i)
+        tree.balance()
+        near = [[i for _, i, _ in tree.find_range(spot, 0.04)] for spot in spots]
+        for _ in range(3):
+            mixed = np.array([w[some[of_it]].mean(0) for of_it in near])
+            w[some[~kept[some]]] = mixed[~kept[some]]
     for name, where in gear.items():
         stiff(where, **{name: 1})
     # Four bones a point at most, and no crumbs.
@@ -763,11 +851,14 @@ def place(a, part, how, spec):
         return (np.stack([x, -z, y], 1) if how.get('lying') else a) + np.array(side(how['spot'], RIGHT)) * H
     if how.get('flip'):
         x, y = -x, -y
+    if part == 'harp':  # upright in the left fist
+        return np.stack([x, y, z], 1) + left
     return np.stack([-y, -z, x], 1) + right  # through the right fist, head forward, one side up
 
 
-def string_bow(obj, ends, middle, thick=0.0035):
-    """Two straight pieces from the ends of the bow to the bone that draws the string."""
+def threads(obj, lines, like, score, thick=0.0035):
+    """Strings: thin straight pieces from spot to spot of each line, a list of (spot, bone).
+    They get the one color of the part `like` that has the highest score."""
     me = obj.data
     image = next(n.image for n in me.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE')
     a = pixels(image)
@@ -776,28 +867,36 @@ def string_bow(obj, ends, middle, thick=0.0035):
     bm.from_mesh(me)
     uvs, deform = bm.loops.layers.uv.active, bm.verts.layers.deform.verify()
 
-    def paleness(uv):
+    def value(uv):
         w, h = image.size
-        return a[int(uv[1] * h) % h * w + int(uv[0] * w) % w, :3].min()
+        return score(*a[int(uv[1] * h) % h * w + int(uv[0] * w) % w, :3])
 
-    # The color of the palest feather.
-    pale = max((loop[uvs].uv.copy() for f in bm.faces for loop in f.loops if groups['arrow'] in loop.vert[deform]), key=paleness)
-    rings = []
-    for spot, bone in ((ends[0], 'bow'), (middle, 'string'), (ends[1], 'bow')):
-        ring = [bm.verts.new(Vector(spot) + Vector((math.cos(t), math.sin(t), 0)) * thick) for t in (0, 2.0944, 4.1888)]
-        for v in ring:
-            v[deform][groups[bone]] = 1
-        rings.append(ring)
-    for up, down in zip(rings, rings[1:]):
-        for i in range(3):
-            j = (i + 1) % 3
-            for corners in ((down[i], down[j], up[j]), (down[i], up[j], up[i])):
-                f = bm.faces.new(corners)
-                f.smooth = True
-                for loop in f.loops:
-                    loop[uvs].uv = pale
+    color = max((loop[uvs].uv.copy() for f in bm.faces for loop in f.loops if groups[like] in loop.vert[deform]), key=value)
+    for line in lines:
+        rings = []
+        for spot, bone in line:
+            ring = [bm.verts.new(Vector(spot) + Vector((math.cos(t), math.sin(t), 0)) * thick) for t in (0, 2.0944, 4.1888)]
+            for v in ring:
+                v[deform][groups[bone]] = 1
+            rings.append(ring)
+        for up, down in zip(rings, rings[1:]):
+            for i in range(3):
+                j = (i + 1) % 3
+                for corners in ((down[i], down[j], up[j]), (down[i], up[j], up[i])):
+                    f = bm.faces.new(corners)
+                    f.smooth = True
+                    for loop in f.loops:
+                        loop[uvs].uv = color
     bm.to_mesh(me)
     bm.free()
+
+
+def marks_of(how):
+    """Spots on something it carries that matter later, in shares of its size."""
+    if 'lamp' in how:
+        x, z = how['lamp']['hinge']
+        return [(x, 0.5, z)]
+    return [(x, 0.5, z) for x, *ends in how.get('strings', ()) for z in ends]
 
 
 # ---- putting it together -------------------------------------------------------------------
@@ -819,8 +918,17 @@ def rig(name, sheet=None):
     co[~carried] *= H
     gear = {part: np.abs(co[:, 0] - ASIDE - i) < 0.5 for i, part in enumerate(spec['gear'])}
     gear = {part: where & carried for part, where in gear.items()}
-    for part, where in gear.items():
-        co[where] = place(co[where], part, spec['gear'][part], spec)
+    marks = {}
+    for part, where in list(gear.items()):
+        how, a = spec['gear'][part], co[where]
+        low, high = a.min(0), a.max(0)
+        if 'lamp' in how:
+            box, share = np.array(how['lamp']['box']), (a - low) / (high - low)
+            gear['lamp'] = where.copy()
+            gear['lamp'][where] = ((share >= box[::2]) & (share <= box[1::2])).all(1)
+            gear[part] = where & ~gear['lamp']
+        put = place(np.array([*a, *(low + (high - low) * m for m in marks_of(how))]), part, how, spec)
+        co[where], marks[part] = put[:len(a)], put[len(a):]
     me.vertices.foreach_set('co', co.ravel())
     me.update()
     me.normals_split_custom_set_from_vertices([(0, 0, 0)] * len(me.vertices))
@@ -831,6 +939,13 @@ def rig(name, sheet=None):
         ends = [a[a[:, 2].argmax()], a[a[:, 2].argmin()]]
         middle = (np.mean([p[0] for p in ends]), np.mean([p[1] for p in ends]), next(b for b in bones if b[0] == 'bow')[1][2])
         bones.append(('string', middle, (middle[0], middle[1] - 0.05, middle[2]), 'bow'))
+        lines, like, score = [[(ends[0], 'bow'), (middle, 'string'), (ends[1], 'bow')]], 'arrow', lambda *color: min(color)  # as pale as its feathers
+    if 'lamp' in gear:
+        x, y, z = marks['weapon'][0]
+        bones.append(('lamp', (x, y, z), (x, y + 0.1, z), 'weapon'))
+    if 'harp' in gear:
+        spec = {**spec, 'lines': marks['harp'].reshape(-1, 2, 3)}
+        lines, like, score = [[(high, 'harp'), (low, 'harp')] for low, high in spec['lines']], 'harp', lambda r, g, b: min(r, g) - b / 2  # gold
     arm = skeleton(bones)
     weigh(body, arm, spec, gear, [b[0] for b in bones])
     body.name = me.name = 'Full'
@@ -839,9 +954,9 @@ def rig(name, sheet=None):
     bpy.context.scene.collection.objects.link(light)
     fewer(light, spec['light'])
     light.name = light.data.name = 'Light'
-    if 'bow' in gear:
+    if 'bow' in gear or 'harp' in gear:
         for obj in (body, light):
-            string_bow(obj, ends, middle)
+            threads(obj, lines, like, score)
     clips = riders.clips_of(arm, spec) if 'mount' in spec else clips_of(arm, spec)
     for obj in (body, light):
         bind(obj, arm)
@@ -888,7 +1003,7 @@ def contact_sheet(arm, body, light, clips, spec, out, cell=330):
     sun.rotation_euler = (math.radians(45), 0, math.radians(-30))
     cam = bpy.data.objects.new('camera', bpy.data.cameras.new('camera'))
     mounted = 'mount' in spec
-    hero = 'cape' in spec or spec['clips'] in ('gun', 'great', 'staff', 'blade')
+    hero = 'cape' in spec or spec['clips'] in ('gun', 'great', 'staff', 'blade', 'harp')
     cam.data.type, cam.data.ortho_scale = 'ORTHO', 2.3 if mounted else 2.0 if hero else 1.6
 
     def look(beside):
@@ -914,6 +1029,8 @@ def contact_sheet(arm, body, light, clips, spec, out, cell=330):
                 masks.append(mask)
     rows = []
     poses = SHOWN['hero'] if hero else SHOWN.get(spec['clips'], SHOWN['fight'])
+    if 'Cast' in clips:
+        poses = [*poses[:2], [('Cast', i / 7) for i in range(8)], poses[2]]
     for shown, hidden, row_of in [(body, light, r) for r in poses] + [(light, body, poses[-1])]:
         shown.hide_render, hidden.hide_render = False, True
         if hero:

@@ -1362,6 +1362,7 @@ export class UnitLayer {
       i = batch.place(x, st.y, z);
       if (i < 0) return;
       batch.pose(i, u, st, clock);
+      if (dt > 0) batch.shine(i, st, dt);
     } else this.poseRig(batch, i, u, st, clock, dt);
     // Instance transform: position and heading.
     const m = batch.matrices.array;
@@ -1586,20 +1587,24 @@ export class UnitLayer {
     p.emit(e);
   }
 
-  /** The light round a caster's lantern or kettle, `st.glow` strong. */
+  /** The light round a caster's lantern or kettle. */
   shine(rig, P, st, dt) {
-    const p = this.ctx.particles?.glow;
-    if (!p || Math.random() > dt * 6) return;
     const v = this._v.copy(rig.pivots[rig.b.lamp]);
     v.y -= rig.drop * rig.scale;
     v.applyMatrix4(P.W[rig.b.lamp]);
-    const [r, g, b] = rig.light;
+    this.halo(st, v.x, v.y, v.z, rig.light, dt);
+  }
+
+  /** Light around (x, y, z) in the model's own frame, `st.glow` strong, and sparks that rise from it. */
+  halo(st, mx, my, mz, [r, g, b], dt) {
+    const p = this.ctx.particles?.glow;
+    if (!p || Math.random() > dt * 6) return;
     const s = Math.sin(st.yaw);
     const c = Math.cos(st.yaw);
     const e = this._emit;
-    const x = st.x + v.x * c + v.z * s;
-    const y = st.y + v.y;
-    const z = st.z - v.x * s + v.z * c;
+    const x = st.x + mx * c + mz * s;
+    const y = st.y + my;
+    const z = st.z - mx * s + mz * c;
     Object.assign(e, { x, y, z, vx: 0, vy: 0, vz: 0, life: 0.5, size: 0.75 * st.glow, size1: 0.6 * st.glow, gravity: 0, drag: 0 });
     e.color.splice(0, 4, r, g, b, 0.3);
     e.color1.splice(0, 4, r, g, b, 0);
