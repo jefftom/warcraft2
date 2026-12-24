@@ -23,10 +23,10 @@ void vertex() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(sway.x, 1.0, sway.y, 0.0)).xyz);
 	vec3 big = textureLod(noise_tex, root.xz * 0.021, 0.0).rgb;
 	vec3 mid = textureLod(noise_tex, root.xz * 0.093 + 0.37, 0.0).rgb;
-	float dry = smoothstep(0.52, 0.86, big.r * 0.65 + mid.r * 0.35);
+	float dry = smoothstep(0.60, 0.98, big.r * 0.65 + mid.r * 0.35);
 	vec3 low = mix(vec3(0.030, 0.052, 0.010), vec3(0.095, 0.082, 0.024), dry);
-	vec3 tip = mix(vec3(0.17, 0.25, 0.045), vec3(0.36, 0.31, 0.10), dry);
-	tint = mix(low, tip, up) * mix(vec3(0.80, 0.84, 0.82), vec3(1.22, 1.16, 1.02), big.g * 0.6 + mid.r * 0.4) * (0.85 + 0.3 * INSTANCE_CUSTOM.x);
+	vec3 tip = mix(vec3(0.125, 0.245, 0.040), vec3(0.30, 0.29, 0.085), dry);
+	tint = mix(low, tip, up) * mix(vec3(0.72, 0.84, 0.76), vec3(1.10, 1.18, 0.96), big.g * 0.6 + mid.r * 0.4) * (0.85 + 0.3 * INSTANCE_CUSTOM.x);
 	tint = mix(tint, mix(low, INSTANCE_CUSTOM.y > 0.5 ? vec3(0.78, 0.72, 0.60) : vec3(0.75, 0.55, 0.10), smoothstep(0.75, 0.9, up)), step(0.96, INSTANCE_CUSTOM.x));
 }
 

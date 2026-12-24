@@ -47,7 +47,7 @@ public static class Settings
     {
         view.Msaa3D = Quality switch { 0 => Viewport.Msaa.Disabled, 1 => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Msaa4X };
         view.ScreenSpaceAA = Quality == 0 ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
-        view.Scaling3DMode = Viewport.Scaling3DModeEnum.Fsr;
+        view.Scaling3DMode = Quality == 0 && Main.Renderer == "Forward+" ? Viewport.Scaling3DModeEnum.Fsr : Viewport.Scaling3DModeEnum.Bilinear;
         view.Scaling3DScale = Quality == 0 ? 0.8f : 1;
         view.PositionalShadowAtlasSize = 0;
         RenderingServer.DirectionalShadowAtlasSetSize(new[] { 2048, 4096, 4096, 8192 }[Quality], Quality < 2);

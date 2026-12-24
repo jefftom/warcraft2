@@ -108,7 +108,7 @@ public sealed partial class Hud : CanvasLayer
             return p;
         }
         var left = Panel(Control.LayoutPreset.BottomLeft, 0, 210);
-        map = new SmallMap(battle) { CustomMinimumSize = new Vector2(186, 182) };
+        map = new SmallMap(battle) { Name = "SmallMap", CustomMinimumSize = new Vector2(186, 182) };
         left.AddChild(map);
 
         var mid = Panel(Control.LayoutPreset.BottomLeft, 214, 760);
@@ -316,10 +316,19 @@ public sealed partial class Hud : CanvasLayer
         dirty = true;
     }
 
-    public void Hotkey(string key)
+    /// <summary>Whether there was an order on that key.</summary>
+    public bool Hotkey(string key)
     {
+        if (menu != null)
+        {
+            CloseMenu();
+            return true;
+        }
+        // The buttons may be a moment behind what has just been picked.
+        if (dirty) ShowOrders();
         var a = acts.Find(x => x.Key == key);
         if (a != null) Press(a.Slot);
+        return a != null;
     }
 
     void Tip(int slot)
@@ -708,6 +717,9 @@ public sealed partial class SmallMap : Control
         DrawPolyline(p, new Color(1, 1, 1, 0.85f), 1.3f, true);
         if (battle.Hud?.Alarmed is var (at, age)) DrawArc(Corner + at * Zoom, (float)(4 + age * 9 % 14), 0, Mathf.Tau, 24, new Color(1, 0.3f, 0.2f), 2, true);
     }
+
+    /// <summary>Where a tile lies on the small map.</summary>
+    public Vector2 PointOf(float x, float y) => Corner + new Vector2(x, y) * Zoom;
 
     Vector3 Spot(Vector2 p)
     {

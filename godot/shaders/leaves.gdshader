@@ -18,7 +18,7 @@ void vertex() {
 	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
 	NORMAL = normalize((VIEW_MATRIX * vec4(mat3(MODEL_MATRIX) * NORMAL, 0.0)).xyz);
 	float r = INSTANCE_CUSTOM.x;
-	tint = mix(vec3(0.82, 0.95, 0.80), vec3(1.25, 1.10, 0.72), r) * mix(1.0, 0.95, fir);
+	tint = mix(vec3(0.62, 0.88, 0.66), vec3(1.12, 1.08, 0.66), r) * mix(1.0, 0.95, fir);
 	deep = COLOR.r; // how far out in the crown: what lies inside gets less light
 }
 
@@ -29,7 +29,7 @@ void fragment() {
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(tex, 0));
 	vec3 c = t.rgb * tint * mix(1.25, 1.35, fir);
-	ALBEDO = c * mix(0.42, 1.08, deep);
+	ALBEDO = c * mix(0.28, 1.08, deep);
 	ROUGHNESS = 0.72;
 	SPECULAR = 0.22;
 	AO = mix(0.35, 1.0, deep);

@@ -39,7 +39,7 @@ void fragment() {
 	float dirt = smoothstep(0.36, 0.64, max(g.g, built * 0.8) + rag * 0.55);
 	float rock = smoothstep(0.3, 0.7, g.b * 0.9 + rag * 0.5);
 	float sand = 1.0 - smoothstep(0.16, 0.62, shore + rag * 0.75);
-	float dry = smoothstep(0.52, 0.86, big.r * 0.65 + mid.r * 0.35 + rag * 0.15);
+	float dry = smoothstep(0.60, 0.98, big.r * 0.65 + mid.r * 0.35 + rag * 0.15);
 
 	float left = 1.0;
 	float w_sand = sand; left -= w_sand;
@@ -62,7 +62,7 @@ void fragment() {
 	nor /= total;
 
 	// Broad drifts of light and dark keep the eye from finding the pattern.
-	vec3 c = col.rgb * mix(vec3(0.80, 0.84, 0.82), vec3(1.22, 1.16, 1.02), big.g * 0.6 + mid.r * 0.4);
+	vec3 c = col.rgb * mix(vec3(0.72, 0.84, 0.76), vec3(1.10, 1.18, 0.96), big.g * 0.6 + mid.r * 0.4);
 	float wet = 1.0 - smoothstep(-0.1, 0.42, shore + (mid.b - 0.5) * 0.25);
 	c *= mix(1.0, 0.5, wet);
 	ALBEDO = c * 1.25 * (1.0 - 0.35 * outside);

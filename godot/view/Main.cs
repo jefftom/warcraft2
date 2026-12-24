@@ -50,6 +50,12 @@ public sealed partial class Main : Node
         if (Args.ContainsKey("scene")) await new Shots(this).Run();
         else if (Args.ContainsKey("stress")) Stress();
         else if (Args.ContainsKey("battle")) Play();
+        else if (Args.ContainsKey("playtest"))
+        {
+            level = Args.GetValueOrDefault("level", "easy");
+            Play();
+            AddChild(new PlayTest(this, battle));
+        }
         else Title();
     }
 

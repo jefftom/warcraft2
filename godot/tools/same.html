@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The current game at a given moment, to compare with the Godot trial</title>
+<style>html, body { margin: 0; height: 100%; background: #000; overflow: hidden } #stage, #game { position: absolute; inset: 0 }</style>
+<div id="stage"><canvas id="game"></canvas></div>
+<script type="importmap">{ "imports": { "three": "../../node_modules/three/build/three.module.js", "three/addons/": "../../node_modules/three/examples/jsm/" } }</script>
+<script type="module">
+// Served from the repository's folder: godot/tools/same.html?seed=42&minutes=5&rich=1&x=14&z=16&d=25
+import { Game } from '../../src/game.js';
+import { AIController } from '../../src/ai.js';
+import { Renderer3D } from '../../src/three/index.js';
+
+const q = new URLSearchParams(location.search);
+const LOCKED = ['knight', 'catapult', 'barrow', 'foundry', 'roost', 'sanctum', 'shipyard', 'wall'];
+// The same few changes as in golden.mjs, so that both games come to the same moment.
+const pick = AIController.prototype.pickUnitType;
+AIController.prototype.pickUnitType = function (ctx) {
+  const type = pick.call(this, ctx);
+  if (type !== 'knight') return type;
+  const archers = ctx.army.filter((u) => u.type === 'archer').length;
+  return this.game.requirementsMet(this.owner, ['lumbermill']) && archers / (ctx.army.length + 1) < 0.35 ? 'archer' : 'footman';
+};
+for (const name of ['manageTowers', 'manageBombs', 'manageWalls']) AIController.prototype[name] = () => {};
+const stock = q.get('rich') ? { gold: 6000, wood: 3000 } : {};
+const side = (faction) => ({ faction, controller: 'ai', difficulty: 'hard', locked: LOCKED, ...stock });
+const game = new Game({ seed: Number(q.get('seed')), players: [side('human'), side('orc')] });
+for (const ai of game.ai) Object.assign(ai.noRoom, { foundry: 1e9, roost: 1e9, shipyard: 1e9, sanctum: 1e9 });
+for (let i = 0; i < Number(q.get('minutes')) * 3600; i++) game.update(1 / 60);
+game.events.length = 0;
+game.seeAll = true;
+
+const canvas = document.getElementById('game');
+const stage = document.getElementById('stage');
+const renderer = new Renderer3D(canvas, game, stage, { style: '3d', assetBase: '../../' });
+renderer.resize(stage.clientWidth, stage.clientHeight);
+renderer.rig.distance = renderer.rig.goalDistance = Number(q.get('d'));
+renderer.rig.centerOn(Number(q.get('x')), Number(q.get('z')));
+const state = { frames: 0 };
+window.__showcase = state;
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  last = now;
+  game.update(1 / 60);
+  renderer.syncTerrain(null);
+  renderer.render({ time: game.time, dt, selection: new Set(), hover: 0, markers: [], alerts: [], dragRect: null, placement: null, aim: null });
+  state.frames++;
+  Object.assign(state, { calls: renderer.renderer?.info.render.calls, triangles: renderer.renderer?.info.render.triangles });
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>

@@ -403,7 +403,7 @@ public sealed partial class Land : Node3D
                             // Firs and broad-leaved trees keep to themselves, with a few strays.
                             float grove = Mathf.Sin(x * 0.23f + 2) + Mathf.Sin(y * 0.19f + 0.7f) + Mathf.Sin((x - y) * 0.13f) + (H(5) - 0.5f) * 1.6f;
                             int k = (int)(H(6) * 3) + (grove > 0.35f ? 3 : 0);
-                            Put(trees[k], true, At(ox, oy, 0.80f + 0.30f * H(7)), H(8), tile);
+                            Put(trees[k], true, At(ox, oy, (k < 3 ? 0.70f : 0.76f) + 0.26f * H(7)), H(8), tile);
                         }
                         else if (kind == T.Rock) Put(rocks[(int)(H(6) * 4)], true, At(ox, oy, 0.86f + 0.5f * H(7), 0.05f), H(8), tile);
                         else if (kind == T.Dirt && H(9) < 0.4f || kind == T.Grass && H(9) < 0.035f) Put(pebble, false, At(ox, oy, 0.6f + 0.7f * H(7)), H(8), -2);
@@ -507,7 +507,7 @@ public sealed partial class Land : Node3D
     {
         if (map.Dirty.Count > 0)
         {
-            foreach (int tile in map.Dirty) Fell(tile, puffs);
+            foreach (int tile in map.Dirty) Fell(tile);
             map.Dirty.Clear();
         }
         for (int i = falling.Count - 1; i >= 0; i--)
@@ -530,7 +530,16 @@ public sealed partial class Land : Node3D
         }
     }
 
-    void Fell(int tile, Puffs puffs)
+    /// <summary>Takes in all changes at once, without anything toppling: for looking in later on a battle.</summary>
+    public void Settle()
+    {
+        foreach (int tile in map.Dirty) Fell(tile, false);
+        map.Dirty.Clear();
+        controlImage.SetData(w * R, h * R, false, Image.Format.Rgba8, control);
+        controlTex.Update(controlImage);
+    }
+
+    void Fell(int tile, bool topple = true)
     {
         if (!standing.Remove(tile, out var list)) return;
         int x = tile % w, y = tile / w;
@@ -539,10 +548,13 @@ public sealed partial class Land : Node3D
             var t = mm.GetInstanceTransform(i);
             var mesh = (ArrayMesh)mm.Mesh;
             float a = Look.Hash(tile) * Mathf.Tau;
-            var node = new MeshInstance3D { Mesh = mesh, Transform = t };
-            node.SetMeta("rest", t.Basis);
-            AddChild(node);
-            falling.Add(new Falling { Node = node, Axis = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) });
+            if (topple)
+            {
+                var node = new MeshInstance3D { Mesh = mesh, Transform = t };
+                node.SetMeta("rest", t.Basis);
+                AddChild(node);
+                falling.Add(new Falling { Node = node, Axis = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) });
+            }
             mm.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.0001f), t.Origin + Vector3.Down * 3));
             AddChild(new MeshInstance3D { Mesh = stump, Position = t.Origin, Rotation = new Vector3(0, a, 0), Scale = Vector3.One * (0.85f + 0.3f * Look.Hash(tile + 9)) });
         }

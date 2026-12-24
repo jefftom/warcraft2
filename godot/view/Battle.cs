@@ -2,6 +2,7 @@
 // The rules know nothing of this; whatever the player wants goes through Game.Issue.
 using System;
 using System.Diagnostics;
+using System.Linq;
 using Godot;
 using Kop.Rules;
 
@@ -80,7 +81,7 @@ public sealed partial class Battle : Node3D
         Sun = new DirectionalLight3D
         {
             LightColor = new Color(1.0f, 0.89f, 0.72f),
-            LightEnergy = 1.9f,
+            LightEnergy = 1.85f,
             ShadowEnabled = true,
             DirectionalShadowMaxDistance = 75,
             ShadowBias = 0.03f,
@@ -103,11 +104,11 @@ public sealed partial class Battle : Node3D
             BackgroundColor = Colors.Black,
             Sky = sky,
             AmbientLightSource = Godot.Environment.AmbientSource.Sky,
-            AmbientLightEnergy = 1.35f,
+            AmbientLightEnergy = 1.7f,
             AmbientLightSkyContribution = 1,
             ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
-            TonemapMode = Godot.Environment.ToneMapper.Agx,
-            TonemapExposure = 1.15f,
+            TonemapMode = Godot.Environment.ToneMapper.Aces,
+            TonemapExposure = 0.98f,
             TonemapWhite = 6,
             SsaoRadius = 0.7f,
             SsaoIntensity = 2.6f,
@@ -121,9 +122,16 @@ public sealed partial class Battle : Node3D
             GlowHdrThreshold = 1.25f,
             GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Additive,
             AdjustmentEnabled = true,
-            AdjustmentSaturation = 1.22f,
-            AdjustmentContrast = 1.06f,
+            AdjustmentSaturation = 1.02f,
+            AdjustmentContrast = 1.0f,
         };
+        if (Main.Args.TryGetValue("tone", out var tone))
+        {
+            // tone=mapper,exposure,saturation,contrast,ambient,sun: for trying out the light
+            var v = tone.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            Env.TonemapMode = (Godot.Environment.ToneMapper)(int)v[0];
+            (Env.TonemapExposure, Env.AdjustmentSaturation, Env.AdjustmentContrast, Env.AmbientLightEnergy, Sun.LightEnergy) = (v[1], v[2], v[3], v[4], v[5]);
+        }
         AddChild(new WorldEnvironment { Environment = Env });
     }
 
@@ -176,6 +184,7 @@ public sealed partial class Battle : Node3D
             Game.Update();
             Game.Events.Clear();
         }
+        Land.Settle();
         Crowd.Step();
         Crowd.Step();
     }

@@ -333,7 +333,7 @@ public sealed partial class Controls : Node3D
         {
             case Godot.Key.Escape:
                 if (Aiming != Aim.None || BuildMenu) Cancel();
-                else battle.Hud.Menu();
+                else if (!battle.Hud.Hotkey("Escape")) battle.Hud.Menu();
                 return;
             case Godot.Key.F10:
                 battle.Hud.Menu();
