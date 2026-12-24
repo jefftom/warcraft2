@@ -1,14 +1,15 @@
 // Buildings: construction progress, production/research queues and towers.
 
-import { TILE, BUILDINGS } from './config.js';
+import { TILE, defsOf } from './config.js';
 import { rectRectDist } from './util.js';
 
 export class Building {
-  constructor(id, type, owner, x, y) {
+  constructor(id, type, owner, x, y, faction = 'human') {
     this.id = id;
     this.kind = 'building';
     this.type = type;
-    this.def = BUILDINGS[type];
+    this.faction = faction;
+    this.def = defsOf(faction).buildings[type];
     this.owner = owner;
     this.x = x;
     this.y = y;
@@ -29,7 +30,7 @@ export class Building {
     this.scanTimer = 0;
     this.target = 0;
     this.flash = 0;
-    this.seen = false;
+    this.seenBy = 0; // one bit per player who has laid eyes on it
   }
 
   rect() {
@@ -92,7 +93,7 @@ export class Building {
     }
     if (this.cooldown <= 0) {
       this.cooldown = atk.cooldown;
-      game.spawnProjectile(this, t, 'bolt');
+      game.spawnProjectile(this, t, atk.projectile || 'bolt');
     }
   }
 }

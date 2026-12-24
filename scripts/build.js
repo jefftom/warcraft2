@@ -11,13 +11,21 @@ import { build as esbuild } from 'esbuild';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
-// A page opened from disk can't fetch the .glb models, so they travel inside
-// the script; src/three/assets.js unpacks them.
+// A page opened from disk can't fetch the models and sounds, so they travel
+// inside the script; src/embedded.js unpacks them. `--no-music` leaves the
+// music out for a file about a third of the size.
+const music = !process.argv.includes('--no-music');
+
 async function embeddedAssets() {
-  const dir = 'assets/models';
   const out = {};
-  for (const name of (await readdir(join(root, dir))).filter((f) => f.endsWith('.glb')).sort()) {
-    out[`${dir}/${name}`] = gzipSync(await readFile(join(root, dir, name)), { level: 9 }).toString('base64');
+  for (const [dir, keep, gzip] of [
+    ['assets/models', (f) => f.endsWith('.glb'), true],
+    ['assets/audio', (f) => f.endsWith('.mp3') && (music || !f.startsWith('music_')), false],
+  ]) {
+    for (const name of (await readdir(join(root, dir))).filter(keep).sort()) {
+      const bytes = await readFile(join(root, dir, name));
+      out[`${dir}/${name}`] = { gzip, data: (gzip ? gzipSync(bytes, { level: 9 }) : bytes).toString('base64') };
+    }
   }
   return `globalThis.__KOP_ASSETS__=${JSON.stringify(out)};`;
 }

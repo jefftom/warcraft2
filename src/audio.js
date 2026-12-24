@@ -1,18 +1,62 @@
-// Tiny synthesized sound effects using the Web Audio API.
+// Sound: recorded effects, unit voices, a herald and music, mixed with the Web
+// Audio API. The recordings live in assets/audio (made by tools/audio/cut.py);
+// anything not loaded yet, or missing, falls back to the synthesized sounds in
+// synth.js.
+
+import { AUDIO } from './audio-manifest.js';
+import { Synth } from './synth.js';
+import { loadBytes, mediaUrl } from './embedded.js';
+
+const DIR = 'assets/audio/';
+const MASTER = 0.8;
+const DEFAULT_VOLUME = { effects: 0.8, voices: 0.9, music: 0.5 };
+
+// Shortest time between two plays of one sound, in milliseconds.
+const MIN_GAP = { chop: 90, hit: 60, bow: 70, axe: 70, hitBuilding: 90, death: 80, cannon: 80, burst: 70, alert: 4000 };
+
+// Game sounds that reuse a recording at another pitch or level.
+const ALIAS = {
+  bolt: { use: 'bow', rate: 0.72, gain: 1.1 },
+  burst: { use: 'collapse', rate: 1.7, gain: 0.45 },
+  complete: { use: 'build', rate: 1.1, gain: 0.7 },
+};
+
+const ANNOYED_AFTER = 4; // clicks on the same unit
+const ANNOYED_WITHIN = 3000; // ms between those clicks
+const MUSIC_FADE = 2.5; // seconds
+
+const pick = (list, not) => {
+  if (!list || !list.length) return null;
+  if (list.length === 1) return list[0];
+  let x;
+  do x = list[Math.floor(Math.random() * list.length)];
+  while (x === not);
+  return x;
+};
 
 export class Audio {
   constructor() {
     this.ctx = null;
-    this.master = null;
     this.muted = false;
+    this.volume = { ...DEFAULT_VOLUME };
     this.last = {};
+    this.buffers = new Map(); // file name -> AudioBuffer, or null while loading
+    this.speaking = null; // { source, gain, priority, until }
+    this.lastLine = new Map();
+    this.clicks = { id: 0, count: 0, time: 0 };
+    this.track = null;
+    this.playing = [];
+    this.quietUntil = 0;
     try {
       this.muted = localStorage.getItem('ironvale.muted') === '1';
+      const v = JSON.parse(localStorage.getItem('ironvale.volume') || '{}');
+      for (const k of Object.keys(DEFAULT_VOLUME)) if (v[k] >= 0 && v[k] <= 1) this.volume[k] = v[k];
     } catch {
-      // Storage may be unavailable (private mode); sound stays on.
+      // Storage may be unavailable (private mode); the defaults stay.
     }
   }
 
+  /** Browsers only allow sound after a click or key press; call this from one. */
   unlock() {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -20,127 +64,235 @@ export class Audio {
     }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    this.ctx = new AC();
-    this.master = this.ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.35;
-    this.master.connect(this.ctx.destination);
-    this.noiseBuffer = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.5, this.ctx.sampleRate);
-    const d = this.noiseBuffer.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const ctx = new AC();
+    this.ctx = ctx;
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : MASTER;
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -10;
+    limiter.ratio.value = 6;
+    this.master.connect(limiter).connect(ctx.destination);
+    this.bus = {};
+    for (const k of Object.keys(DEFAULT_VOLUME)) {
+      this.bus[k] = ctx.createGain();
+      this.bus[k].gain.value = this.volume[k];
+      this.bus[k].connect(this.master);
+    }
+    // Voices push the music down a little so they stay clear.
+    this.duck = ctx.createGain();
+    this.duck.connect(this.bus.music);
+    const quiet = ctx.createGain();
+    quiet.gain.value = 0.45;
+    quiet.connect(this.bus.effects);
+    this.synth = new Synth(ctx, quiet);
+    this.load('effects').then(() => this.ambience(!!this.meadowWanted));
+    if (this.wanted) this.loadVoices(this.wanted);
+    if (this.track) this.startTrack(this.track);
   }
 
   setMuted(m) {
     this.muted = m;
-    if (this.master) this.master.gain.value = m ? 0 : 0.35;
+    if (this.master) this.master.gain.value = m ? 0 : MASTER;
+    this.store('ironvale.muted', m ? '1' : '0');
+  }
+
+  /** `kind` is effects, voices or music; `v` runs from 0 to 1. */
+  setVolume(kind, v) {
+    this.volume[kind] = v;
+    if (this.bus) this.bus[kind].gain.value = v;
+    this.store('ironvale.volume', JSON.stringify(this.volume));
+  }
+
+  store(key, value) {
     try {
-      localStorage.setItem('ironvale.muted', m ? '1' : '0');
+      localStorage.setItem(key, value);
     } catch {
-      // Ignore storage failures.
+      // The setting simply won't persist.
     }
   }
 
-  tone(freq, dur, { type = 'square', vol = 0.3, slide = 0, delay = 0 } = {}) {
-    const c = this.ctx;
-    const t = c.currentTime + delay;
-    const o = c.createOscillator();
-    const g = c.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t);
-    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(this.master);
-    o.start(t);
-    o.stop(t + dur + 0.02);
+  // ---- loading -----------------------------------------------------------
+
+  async load(name) {
+    if (!this.ctx || this.buffers.has(name)) return;
+    this.buffers.set(name, null);
+    try {
+      this.buffers.set(name, await this.ctx.decodeAudioData(await loadBytes(`${DIR}${name}.mp3`)));
+    } catch (err) {
+      console.warn(`Could not load ${name}.mp3; using the synthesized sounds.`, err);
+    }
   }
 
-  noise(dur, { vol = 0.3, freq = 1200, q = 1, delay = 0, type = 'bandpass' } = {}) {
-    const c = this.ctx;
-    const t = c.currentTime + delay;
-    const s = c.createBufferSource();
-    s.buffer = this.noiseBuffer;
-    const f = c.createBiquadFilter();
-    f.type = type;
-    f.frequency.value = freq;
-    f.Q.value = q;
-    const g = c.createGain();
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    s.connect(f).connect(g).connect(this.master);
-    s.start(t);
-    s.stop(t + dur + 0.02);
+  /** Gets one faction's voices ready (its units and its herald). */
+  loadVoices(faction) {
+    this.wanted = faction;
+    if (!this.ctx) return;
+    for (const speaker of Object.keys(AUDIO.voices)) if (speaker.startsWith(`${faction}_`)) this.load(`voice_${speaker}`);
   }
+
+  // ---- effects -----------------------------------------------------------
 
   play(name, volume = 1) {
     if (!this.ctx || this.muted) return;
     const now = performance.now();
-    const gap = { chop: 90, hit: 60, bow: 70, hitBuilding: 90, death: 80 }[name] ?? 40;
-    if (this.last[name] && now - this.last[name] < gap) return;
+    if (now - (this.last[name] ?? -Infinity) < (MIN_GAP[name] ?? 40)) return;
     this.last[name] = now;
-    const v = volume;
-    switch (name) {
-      case 'select':
-        this.tone(660, 0.05, { type: 'triangle', vol: 0.15 * v });
-        break;
-      case 'ack':
-        this.tone(520, 0.06, { type: 'triangle', vol: 0.15 * v });
-        this.tone(780, 0.06, { type: 'triangle', vol: 0.12 * v, delay: 0.05 });
-        break;
-      case 'chop':
-        this.noise(0.08, { vol: 0.35 * v, freq: 900, q: 3 });
-        this.tone(180, 0.06, { type: 'square', vol: 0.08 * v });
-        break;
-      case 'treefall':
-        this.noise(0.5, { vol: 0.3 * v, freq: 300, q: 0.8, type: 'lowpass' });
-        break;
-      case 'hit':
-        this.noise(0.07, { vol: 0.3 * v, freq: 2500, q: 2 });
-        this.tone(1400, 0.04, { type: 'square', vol: 0.05 * v, slide: -600 });
-        break;
-      case 'hitBuilding':
-        this.noise(0.1, { vol: 0.3 * v, freq: 600, q: 1.5 });
-        break;
-      case 'bow':
-        this.tone(900, 0.08, { type: 'triangle', vol: 0.1 * v, slide: -500 });
-        break;
-      case 'bolt':
-        this.noise(0.12, { vol: 0.2 * v, freq: 1600, q: 1 });
-        break;
-      case 'death':
-        this.tone(320, 0.35, { type: 'sawtooth', vol: 0.1 * v, slide: -220 });
-        break;
-      case 'collapse':
-        this.noise(0.9, { vol: 0.5 * v, freq: 200, q: 0.7, type: 'lowpass' });
-        this.tone(90, 0.6, { type: 'sine', vol: 0.3 * v, slide: -40 });
-        break;
-      case 'build':
-        this.noise(0.05, { vol: 0.3 * v, freq: 1800, q: 4 });
-        this.noise(0.05, { vol: 0.3 * v, freq: 1800, q: 4, delay: 0.18 });
-        break;
-      case 'complete':
-        this.tone(523, 0.12, { type: 'triangle', vol: 0.2 * v });
-        this.tone(659, 0.12, { type: 'triangle', vol: 0.2 * v, delay: 0.1 });
-        this.tone(784, 0.2, { type: 'triangle', vol: 0.2 * v, delay: 0.2 });
-        break;
-      case 'ready':
-        this.tone(440, 0.08, { type: 'square', vol: 0.08 * v });
-        this.tone(660, 0.12, { type: 'square', vol: 0.08 * v, delay: 0.08 });
-        break;
-      case 'alert':
-        this.tone(220, 0.35, { type: 'sawtooth', vol: 0.18 * v });
-        this.tone(165, 0.5, { type: 'sawtooth', vol: 0.18 * v, delay: 0.3 });
-        break;
-      case 'error':
-        this.tone(140, 0.15, { type: 'square', vol: 0.12 * v });
-        break;
-      case 'victory':
-        [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.3, { type: 'triangle', vol: 0.25, delay: i * 0.18 }));
-        break;
-      case 'defeat':
-        [392, 330, 262, 196].forEach((f, i) => this.tone(f, 0.4, { type: 'sawtooth', vol: 0.12, delay: i * 0.25 }));
-        break;
-      default:
-        break;
+    const alias = ALIAS[name];
+    const takes = AUDIO.effects[alias ? alias.use : name];
+    const buffer = this.buffers.get('effects');
+    if (!takes || !buffer) {
+      this.synth.play(name, volume);
+      return;
     }
+    const [start, length] = pick(takes, this.lastLine.get(name));
+    // A slightly different pitch every time keeps repeated sounds from droning.
+    const rate = (alias ? alias.rate : 1) * (0.94 + Math.random() * 0.12);
+    this.start(buffer, start, length, this.bus.effects, volume * (alias ? alias.gain : 1), rate);
+  }
+
+  start(buffer, offset, length, out, volume, rate = 1) {
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    const gain = this.ctx.createGain();
+    gain.gain.value = volume;
+    source.connect(gain).connect(out);
+    if (length === undefined) source.start(0, offset);
+    else source.start(0, offset, length);
+    return { source, gain };
+  }
+
+  // ---- voices ------------------------------------------------------------
+
+  /**
+   * Says a random line. Higher priority interrupts lower; equal priority
+   * interrupts only when `cut` is set. Returns whether a line was played.
+   */
+  say(speaker, category, { priority = 1, cut = false, volume = 1 } = {}) {
+    const lines = AUDIO.voices[speaker]?.[category];
+    if (!this.ctx || !lines) return false;
+    if (this.muted) return true;
+    const buffer = this.buffers.get(`voice_${speaker}`);
+    if (!buffer) {
+      this.load(`voice_${speaker}`);
+      return false;
+    }
+    const now = this.ctx.currentTime;
+    const busy = this.speaking && this.speaking.until > now;
+    if (busy && (this.speaking.priority > priority || (this.speaking.priority === priority && !cut))) return true;
+    if (busy) {
+      this.speaking.gain.gain.setTargetAtTime(0, now, 0.015);
+      this.speaking.source.stop(now + 0.08);
+    }
+    const key = `${speaker}.${category}`;
+    const line = pick(lines, this.lastLine.get(key));
+    this.lastLine.set(key, line);
+    const voice = this.start(buffer, line[0], line[1], this.bus.voices, volume);
+    this.speaking = { ...voice, priority, until: now + line[1], speaker, category, words: line[2] };
+    this.duck.gain.setTargetAtTime(0.55, now, 0.05);
+    this.duck.gain.setTargetAtTime(1, now + line[1], 0.4);
+    return true;
+  }
+
+  /** A unit was selected: a greeting, or a complaint if it is poked a lot. */
+  selected(faction, unit) {
+    const now = performance.now();
+    const c = this.clicks;
+    const again = c.id === unit.id && now - c.time < ANNOYED_WITHIN;
+    this.clicks = { id: unit.id, count: again ? c.count + 1 : 1, time: now };
+    const annoyed = this.clicks.count > ANNOYED_AFTER;
+    if (!this.say(`${faction}_${unit.type}`, annoyed ? 'annoyed' : 'select', { cut: !annoyed })) this.play('select');
+  }
+
+  /** A unit was given an order; `attack` picks the battle cries. */
+  ordered(faction, unit, attack = false) {
+    if (!this.say(`${faction}_${unit.type}`, attack ? 'attack' : 'ack', { cut: true })) this.play('ack');
+  }
+
+  /** The herald announces something to the player. */
+  herald(faction, category) {
+    return this.say(`${faction}_herald`, category, { priority: 2 });
+  }
+
+  /** The quiet sound of the countryside, for as long as a game is running. */
+  ambience(on) {
+    this.meadowWanted = on;
+    if (!this.ctx) return;
+    if (!on) {
+      this.meadow?.source.stop();
+      this.meadow = null;
+      return;
+    }
+    const buffer = this.buffers.get('effects');
+    if (this.meadow || !buffer) return;
+    const [start, length] = AUDIO.effects.meadow[0];
+    this.meadow = this.start(buffer, start, undefined, this.bus.effects, 0.16);
+    Object.assign(this.meadow.source, { loop: true, loopStart: start, loopEnd: start + length });
+  }
+
+  // ---- music -------------------------------------------------------------
+
+  /** Switches the music: 'title', 'human', 'orc', 'battle' or null for none. */
+  music(track) {
+    if (track === this.track) return;
+    this.track = track;
+    if (!this.ctx) return;
+    for (const p of this.playing) this.fadeOut(p, track === 'battle' ? 0.8 : MUSIC_FADE);
+    this.playing = [];
+    if (track) this.startTrack(track);
+  }
+
+  /** A short piece played once (victory or defeat) after stopping the music. */
+  sting(name) {
+    this.music(null);
+    if (!this.ctx) return;
+    this.startTrack(name, false).then((ok) => ok || this.play(name));
+  }
+
+  fadeOut(p, seconds) {
+    clearTimeout(p.timer);
+    const now = this.ctx.currentTime;
+    p.gain.gain.cancelScheduledValues(now);
+    p.gain.gain.setTargetAtTime(0, now, seconds / 3);
+    setTimeout(() => p.el.pause(), seconds * 1500);
+  }
+
+  async startTrack(name, loop = true) {
+    const length = AUDIO.music[name];
+    if (!length) return false;
+    const el = document.createElement('audio');
+    const p = { name, el, gain: this.ctx.createGain(), timer: 0 };
+    this.playing.push(p);
+    this.ctx.createMediaElementSource(el).connect(p.gain).connect(this.duck);
+    try {
+      el.src = await mediaUrl(`${DIR}music_${name}.mp3`, 'audio/mpeg');
+      if (!this.playing.includes(p)) return true; // replaced while loading
+      await el.play();
+    } catch (err) {
+      // An interrupted play() is normal when the track changes quickly.
+      if (err.name !== 'AbortError') console.warn(`Could not play the ${name} music.`, err);
+      this.playing = this.playing.filter((x) => x !== p);
+      return false;
+    }
+    const now = this.ctx.currentTime;
+    p.gain.gain.setValueAtTime(loop ? 0 : 1, now);
+    p.gain.gain.setTargetAtTime(1, now, 0.5);
+    if (loop) this.watch(p, length);
+    return true;
+  }
+
+  // Starts the next round as the current one ends, so the loop has no gap.
+  watch(p, length) {
+    const left = length - p.el.currentTime;
+    p.timer = setTimeout(
+      () => {
+        if (!this.playing.includes(p)) return;
+        if (length - p.el.currentTime > MUSIC_FADE + 0.5) return this.watch(p, length);
+        this.playing = this.playing.filter((x) => x !== p);
+        this.fadeOut(p, MUSIC_FADE);
+        this.startTrack(p.name);
+      },
+      Math.max(200, (left - MUSIC_FADE) * 1000),
+    );
   }
 }

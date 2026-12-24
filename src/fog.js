@@ -41,8 +41,8 @@ export class Fog {
       this.reveal(b.x + (b.size - 1) / 2, b.y + (b.size - 1) / 2, sight + b.size / 2);
     }
     for (const b of game.buildings) {
-      if (b.seen) continue;
-      if (this.rectVisible(b.rect())) b.seen = true;
+      if (b.seenBy & (1 << owner)) continue;
+      if (this.rectVisible(b.rect())) b.seenBy |= 1 << owner;
     }
     this.version++;
   }

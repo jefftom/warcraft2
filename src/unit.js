@@ -1,8 +1,8 @@
 // Units move tile-to-tile (one unit per tile, like the classics) and run a
 // small state machine driven by their current order.
 
-import { TILE, UNITS, BUILDINGS, MINE_TIME, CHOP_TIME, DEPOSIT_TIME, CARRY_AMOUNT } from './config.js';
-import { rectDist } from './util.js';
+import { TILE, defsOf, MINE_TIME, CHOP_TIME, DEPOSIT_TIME, CARRY_AMOUNT } from './config.js';
+import { length2, rectDist } from './util.js';
 
 export const NAV = {
   ARRIVED: 'arrived',
@@ -13,11 +13,13 @@ export const NAV = {
 };
 
 export class Unit {
-  constructor(id, type, owner, tx, ty) {
+  constructor(id, type, owner, tx, ty, faction = 'human') {
     this.id = id;
     this.kind = 'unit';
     this.type = type;
-    this.def = UNITS[type];
+    this.faction = faction;
+    this.def = defsOf(faction).units[type];
+    this.peaceful = false; // set on hand-made maps: never fights
     this.owner = owner;
     this.hp = this.def.hp;
     this.maxHp = this.def.hp;
@@ -78,7 +80,7 @@ export class Unit {
   }
 
   canAttack() {
-    return this.def.damage > 0;
+    return this.def.damage > 0 && !this.peaceful;
   }
 
   isIdle() {
@@ -106,7 +108,7 @@ export class Unit {
   cancelOrder(game, order) {
     if (order.type === 'build' && order.paid) {
       order.paid = false;
-      game.refund(this.owner, BUILDINGS[order.btype].cost, 1);
+      game.refund(this.owner, game.defs(this.owner).buildings[order.btype].cost, 1);
     }
   }
 
@@ -324,10 +326,10 @@ export class Unit {
         this.workAnim = 0;
         this.faceTile(o.tx, o.ty);
       } else if (r === NAV.UNREACHABLE) {
-        o.bad = o.bad || new Set();
-        o.bad.add(o.ty * game.map.w + o.tx);
+        o.bad = o.bad || [];
+        o.bad.push(o.ty * game.map.w + o.tx);
         o.tx = undefined;
-        if (o.bad.size > 6) this.finishOrder();
+        if (o.bad.length > 6) this.finishOrder();
       }
       return;
     }
@@ -411,7 +413,7 @@ export class Unit {
   // ---- construction ------------------------------------------------------
 
   updateBuild(game, dt, o) {
-    const def = BUILDINGS[o.btype];
+    const def = game.defs(this.owner).buildings[o.btype];
     const rect = { x: o.x, y: o.y, w: def.size, h: def.size };
     const r = this.navigate(game, dt, rect, 1);
     if (r === NAV.UNREACHABLE) return this.failBuild(game, o, 'The building site cannot be reached.');
@@ -436,7 +438,7 @@ export class Unit {
   failBuild(game, o, message) {
     if (o.paid) {
       o.paid = false;
-      game.refund(this.owner, BUILDINGS[o.btype].cost, 1);
+      game.refund(this.owner, game.defs(this.owner).buildings[o.btype].cost, 1);
     }
     game.message(this.owner, message);
     this.finishOrder();
@@ -574,7 +576,7 @@ export class Unit {
           if (blocked.has(ny * game.map.w + nx)) continue;
           if (avoidRect && rectDist(nx, ny, avoidRect) === 0) continue;
           let score = game.rng();
-          if (requester) score += Math.hypot(nx - requester.tx, ny - requester.ty);
+          if (requester) score += length2(nx - requester.tx, ny - requester.ty);
           if (score > bestScore) {
             bestScore = score;
             best = { x: nx, y: ny };

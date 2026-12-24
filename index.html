@@ -32,8 +32,10 @@
     </header>
     <div id="stage">
       <canvas id="game" aria-label="Battlefield"></canvas>
+      <div id="objective" aria-live="polite" hidden></div>
       <div id="messages" aria-live="polite"></div>
       <div id="tooltip" role="tooltip" hidden></div>
+      <form id="chat" hidden><label for="chat-text">Say</label><input id="chat-text" type="text" maxlength="200" autocomplete="off"></form>
     </div>
   </section>
 
@@ -42,10 +44,25 @@
       <div class="sheet">
         <p class="eyebrow">A real-time strategy game</p>
         <h1>Kingdoms of Plastic</h1>
-        <p class="lede">Mine gold, fell the forests, raise farms and barracks, then march on the red stronghold before it marches on yours.</p>
+        <p class="lede">Mine gold, fell the forests, raise your town, then march on the enemy before they march on you.</p>
         <div class="options">
           <div class="opt">
-            <span class="opt-label" id="lbl-difficulty">Enemy</span>
+            <span class="opt-label" id="lbl-faction">You play</span>
+            <div class="seg" role="radiogroup" aria-labelledby="lbl-faction" data-setting="faction">
+              <button type="button" data-v="human">Humans</button>
+              <button type="button" data-v="orc">Orcs</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="lbl-opponents">Opponents</span>
+            <div class="seg" role="radiogroup" aria-labelledby="lbl-opponents" data-setting="opponents">
+              <button type="button" data-v="1">One</button>
+              <button type="button" data-v="2">Two</button>
+              <button type="button" data-v="3">Three</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="lbl-difficulty">Difficulty</span>
             <div class="seg" role="radiogroup" aria-labelledby="lbl-difficulty" data-setting="difficulty">
               <button type="button" data-v="easy">Easy</button>
               <button type="button" data-v="normal">Normal</button>
@@ -70,7 +87,18 @@
           </div>
         </div>
         <button id="btn-start" class="primary" type="button">March to war</button>
+        <div class="stack pair">
+          <button id="btn-continue" class="wide" type="button" hidden>Continue</button>
+          <button id="btn-maps" type="button">Special maps</button>
+          <button id="btn-online" type="button">Play with friends</button>
+          <button id="btn-load" type="button">Load a game</button>
+          <button id="btn-editor" type="button">Map editor</button>
+        </div>
         <p class="touch-note">Kingdoms of Plastic is played with a mouse and keyboard on a wide screen.</p>
+        <details class="help">
+          <summary>Sound</summary>
+          <div class="volumes"></div>
+        </details>
         <details class="help">
           <summary>How to play</summary>
           <div class="help-body"></div>
@@ -80,16 +108,79 @@
 
     <div id="screen-pause" class="screen" hidden>
       <div class="sheet">
-        <h2>Paused</h2>
+        <h2 id="pause-title">Paused</h2>
         <div class="stack">
           <button id="btn-resume" class="primary" type="button">Resume</button>
+          <button id="btn-save" type="button">Save this game</button>
+          <button id="btn-pause-load" type="button">Load a game</button>
           <button id="btn-restart" type="button">Restart on a new map</button>
           <button id="btn-quit" type="button">Quit to title</button>
         </div>
+        <details class="help" open>
+          <summary>Sound</summary>
+          <div class="volumes"></div>
+        </details>
         <details class="help">
           <summary>How to play</summary>
           <div class="help-body"></div>
         </details>
+      </div>
+    </div>
+
+    <div id="screen-saves" class="screen" hidden>
+      <div class="sheet">
+        <h2 id="saves-title">Load a game</h2>
+        <ul id="saves-list" class="rows"></ul>
+        <p id="saves-note" class="note-line" role="status"></p>
+        <div class="stack"><button class="btn-back" type="button">Back</button></div>
+      </div>
+    </div>
+
+    <div id="screen-maps" class="screen wide" hidden>
+      <div class="sheet">
+        <h2>Special maps</h2>
+        <ul id="maps-list" class="rows"></ul>
+        <p id="maps-note" class="note-line" role="status"></p>
+        <div class="stack pair">
+          <button id="btn-import" type="button">Open a map file</button>
+          <button class="btn-back" type="button">Back</button>
+        </div>
+        <input id="map-file" type="file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+
+    <div id="screen-online" class="screen" hidden>
+      <div class="sheet">
+        <h2>Play with friends</h2>
+        <p class="lede">Two to four players, against each other or together against the computer. One of you hosts and reads out the code.</p>
+        <div class="fields">
+          <label>Your name <input id="net-name" type="text" maxlength="20" autocomplete="nickname"></label>
+          <label>Server <input id="net-server" type="text" spellcheck="false" placeholder="ws://localhost:8080/play"></label>
+          <label>Code <input id="net-code" type="text" maxlength="4" spellcheck="false" autocomplete="off" placeholder="Only to join"></label>
+        </div>
+        <p id="net-note" class="note-line" role="status"></p>
+        <div class="stack pair">
+          <button id="btn-join" type="button">Join with code</button>
+          <button id="btn-host" type="button">Host a game</button>
+          <button class="btn-back wide" type="button">Back</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-room" class="screen wide" hidden>
+      <div class="sheet">
+        <p class="eyebrow">Tell your friends this code</p>
+        <h2 id="room-code">····</h2>
+        <div id="room-setup" class="fields inline"></div>
+        <p id="room-map" class="note-line"></p>
+        <ul id="room-seats" class="rows"></ul>
+        <div id="room-chat" class="chat-log" aria-live="polite"></div>
+        <form id="room-say" class="say"><input id="room-text" type="text" maxlength="200" placeholder="Say something" aria-label="Say something" autocomplete="off"><button type="submit">Send</button></form>
+        <p id="room-note" class="note-line" role="status"></p>
+        <div class="stack pair">
+          <button id="btn-room-start" class="primary" type="button">Start the game</button>
+          <button id="btn-room-leave" type="button">Leave</button>
+        </div>
       </div>
     </div>
 
@@ -102,6 +193,7 @@
         <div class="stack row">
           <button id="btn-again" class="primary" type="button">Play again</button>
           <button id="btn-title" type="button">Title screen</button>
+          <button id="btn-watch" type="button" hidden>Keep watching</button>
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 // Draws the world from the player's point of view, plus the minimap.
 
-import { TILE, T, PLAYER, NEUTRAL, TEAM_COLORS, BUILDINGS } from './config.js';
+import { TILE, T, NEUTRAL, TEAM_COLORS, BUILDINGS, PROJECTILES } from './config.js';
 import {
   drawTileBase,
   drawTree,
@@ -11,6 +11,12 @@ import {
   drawCorpse,
   drawRubble,
   drawFire,
+  drawCannon,
+  drawThrownAxe,
+  drawShell,
+  drawShellTarget,
+  drawBlast,
+  CANNON_REST,
   makeCanvas,
 } from './sprites.js';
 import { isEntityVisible } from './visibility.js';
@@ -35,6 +41,7 @@ export class Renderer {
     this.fogVersion = -1;
     this.camX = 0;
     this.camY = 0;
+    this.aims = new WeakMap(); // which way each cannon points, in radians
     this.buildTerrain();
   }
 
@@ -163,17 +170,39 @@ export class Renderer {
     ctx.restore();
   }
 
-  // Applies terrain changes (felled trees) to the cached terrain image.
+  // Applies terrain changes (felled trees, map editing) to the cached terrain
+  // image. Shores, dirt edges and canopies also change the tiles around them.
   syncTerrain(minimap) {
     const { map } = this.game;
     if (!map.dirty.length) return;
+    const { w, h } = map;
+    const stale = new Uint8Array(w * h);
+    let count = 0;
     for (const i of map.dirty) {
-      const x = i % map.w;
-      const y = (i / map.w) | 0;
-      this.redrawRegion(x - 1, y - 1, x + 1, y + 1);
+      const x = i % w;
+      const y = (i / w) | 0;
       if (minimap) minimap.updateTile(x, y);
+      for (let ny = Math.max(0, y - 1); ny <= Math.min(h - 1, y + 1); ny++) {
+        for (let nx = Math.max(0, x - 1); nx <= Math.min(w - 1, x + 1); nx++) {
+          if (!stale[ny * w + nx]) count++;
+          stale[ny * w + nx] = 1;
+        }
+      }
     }
     map.dirty.length = 0;
+    if (count > stale.length / 2) {
+      this.redrawRegion(0, 0, w - 1, h - 1);
+      return;
+    }
+    // Repaint in runs along each row, so that big edits touch a tile only once.
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (!stale[y * w + x]) continue;
+        const from = x;
+        while (x + 1 < w && stale[y * w + x + 1]) x++;
+        this.redrawRegion(from, y, x, y);
+      }
+    }
   }
 
   updateFog() {
@@ -220,7 +249,13 @@ export class Renderer {
       const ty = Math.floor(e.y / TILE);
       if (!game.fog.isExplored(tx, ty)) continue;
       if (e.type === 'rubble') drawRubble(ctx, e);
-      else if (e.type === 'corpse' && game.fog.isVisible(tx, ty)) drawCorpse(ctx, e);
+      else if (e.type === 'corpse' && game.fog.isVisible(tx, ty)) drawCorpse(ctx, e, game.players[e.owner]?.faction);
+    }
+
+    for (const p of game.projectiles) {
+      const { splash } = PROJECTILES[p.kind];
+      if (!splash || !inView(p.tx, p.ty, splash * TILE)) continue;
+      if (game.fog.isVisible(Math.floor(p.tx / TILE), Math.floor(p.ty / TILE))) drawShellTarget(ctx, p, splash * TILE);
     }
 
     // Collect visible entities and draw them back to front.
@@ -240,14 +275,22 @@ export class Renderer {
     if (view.hover && !sel.has(view.hover.id) && list.includes(view.hover)) this.drawSelection(view.hover, false);
 
     for (const e of list) {
-      if (e.kind === 'building') this.drawBuilding(e, view.time);
+      if (e.kind === 'building') this.drawBuilding(e, view);
       else drawUnit(ctx, e, e.x, e.y);
     }
 
     // Projectiles.
     for (const p of game.projectiles) {
-      if (!inView(p.x, p.y)) continue;
+      if (!inView(p.x, p.y, p.kind === 'shell' ? 160 : 64)) continue;
       if (!game.fog.isVisible(Math.floor(p.x / TILE), Math.floor(p.y / TILE))) continue;
+      if (p.kind === 'axe') {
+        drawThrownAxe(ctx, p);
+        continue;
+      }
+      if (p.kind === 'shell') {
+        drawShell(ctx, p);
+        continue;
+      }
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.angle);
@@ -269,7 +312,7 @@ export class Renderer {
 
     // Air effects.
     for (const e of game.effects) {
-      if (!inView(e.x, e.y, 80)) continue;
+      if (!inView(e.x, e.y, Math.max(80, (e.size || 0) * TILE))) continue;
       if (!game.fog.isVisible(Math.floor(e.x / TILE), Math.floor(e.y / TILE))) continue;
       const k = e.t / e.life;
       if (e.type === 'hit') {
@@ -288,6 +331,8 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(e.x, e.y - k * 20, r * 0.8, 0, Math.PI * 2);
         ctx.fill();
+      } else if (e.type === 'blast') {
+        drawBlast(ctx, e);
       } else if (e.type === 'dust') {
         ctx.fillStyle = `rgba(180,150,110,${0.5 * (1 - k)})`;
         for (let i = 0; i < 6; i++) {
@@ -309,7 +354,7 @@ export class Renderer {
     // Rally point of a selected building.
     if (sel.size === 1) {
       const b = game.get([...sel][0]);
-      if (b && b.kind === 'building' && b.owner === PLAYER && b.rally) {
+      if (b && b.kind === 'building' && b.owner === this.game.localPlayer && b.rally) {
         const rx = (b.rally.x + 0.5) * TILE;
         const ry = (b.rally.y + 0.5) * TILE;
         ctx.strokeStyle = 'rgba(120,255,140,0.6)';
@@ -321,7 +366,7 @@ export class Renderer {
         ctx.setLineDash([]);
         ctx.fillStyle = '#5a4630';
         ctx.fillRect(rx - 1, ry - 14, 2, 16);
-        ctx.fillStyle = TEAM_COLORS[PLAYER].main;
+        ctx.fillStyle = TEAM_COLORS[this.game.localPlayer].main;
         ctx.fillRect(rx + 1, ry - 14, 9, 6);
       }
     }
@@ -361,7 +406,7 @@ export class Renderer {
 
   drawSelection(e, selected) {
     const ctx = this.ctx;
-    const color = e.owner === PLAYER ? '#46ff63' : e.owner === NEUTRAL ? '#ffe14a' : '#ff4a3d';
+    const color = e.owner === this.game.localPlayer ? '#46ff63' : e.owner === NEUTRAL ? '#ffe14a' : this.game.isAlly(e.owner, this.game.localPlayer) ? '#5bc8ff' : '#ff4a3d';
     ctx.strokeStyle = color;
     ctx.globalAlpha = selected ? 1 : 0.5;
     ctx.lineWidth = 1.5;
@@ -415,7 +460,7 @@ export class Renderer {
     ctx.fillRect(x, y, w * pct, 3);
   }
 
-  drawBuilding(b, time) {
+  drawBuilding(b, { time, dt = 0 }) {
     const ctx = this.ctx;
     const x = b.x * TILE;
     const y = b.y * TILE;
@@ -423,8 +468,8 @@ export class Renderer {
       drawConstruction(ctx, b, x, y);
       return;
     }
-    const sprite = getBuildingSprite(b.type, b.owner);
-    ctx.drawImage(sprite, x, y - 24);
+    if (b.type === 'cannon') this.drawAimedCannon(b, x, y, dt);
+    else ctx.drawImage(getBuildingSprite(b.type, b.owner, b.faction), x, y - 24);
     if (b.flash > 0) {
       ctx.save();
       ctx.globalAlpha = Math.min(0.35, b.flash * 3);
@@ -448,11 +493,25 @@ export class Renderer {
     }
   }
 
+  drawAimedCannon(b, x, y, dt) {
+    const target = b.target && this.game.get(b.target);
+    const sinceShot = b.cooldown > 0 ? b.def.attack.cooldown - b.cooldown : Infinity;
+    let angle = this.aims.get(b) ?? CANNON_REST;
+    if (target) {
+      const goal = target.kind === 'building' ? Math.atan2(target.py - b.py, target.px - b.px) : Math.atan2(target.y - b.py, target.x - b.px);
+      const turn = Math.atan2(Math.sin(goal - angle), Math.cos(goal - angle));
+      angle += sinceShot < 0.05 ? turn : clamp(turn, -5 * dt, 5 * dt);
+      this.aims.set(b, angle);
+    }
+    drawCannon(this.ctx, b, x, y, angle, sinceShot);
+  }
+
   drawPlacement(pl) {
     const ctx = this.ctx;
     const def = BUILDINGS[pl.type];
     const s = def.size;
-    const sprite = getBuildingSprite(pl.type, PLAYER);
+    const me = this.game.localPlayer;
+    const sprite = getBuildingSprite(pl.type, me, this.game.players[me].faction);
     ctx.globalAlpha = 0.55;
     ctx.drawImage(sprite, pl.x * TILE, pl.y * TILE - 24);
     ctx.globalAlpha = 1;

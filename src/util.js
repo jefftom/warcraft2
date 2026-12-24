@@ -11,8 +11,20 @@ export function mulberry32(seed) {
   };
   rng.int = (min, max) => min + Math.floor(rng() * (max - min + 1));
   rng.pick = (arr) => arr[Math.floor(rng() * arr.length)];
+  // The whole state is one number, so a saved game can pick up where it left off.
+  Object.defineProperty(rng, 'state', {
+    get: () => a,
+    set: (v) => {
+      a = v >>> 0;
+    },
+  });
   return rng;
 }
+
+// Straight-line length. Math.hypot may round differently between browsers,
+// which would let two copies of one multiplayer game drift apart; Math.sqrt
+// may not.
+export const length2 = (dx, dy) => Math.sqrt(dx * dx + dy * dy);
 
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 

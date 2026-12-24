@@ -37,6 +37,17 @@ export const PRESETS = {
   bricktown5: { x: 33, z: 48.5, d: 9.5 },
   bricktown6: { x: 42, z: 48, d: 9.5 },
   brickbuild: { x: 33, z: 54, d: 14 },
+  // Orc buildings: complete, close up, then half-built and burning; and cannons.
+  orctown: { x: 31, z: 43, d: 23 },
+  orctown1: { x: 23.5, z: 42, d: 9 },
+  orctown2: { x: 32.5, z: 41.7, d: 9 },
+  orctown3: { x: 40.5, z: 41.5, d: 9 },
+  orcbuild: { x: 31.5, z: 48, d: 16 },
+  orcburn: { x: 31.5, z: 54, d: 16 },
+  cannons: { x: 29.5, z: 42.5, d: 11 },
+  // Orcs at work and in battle; cannons shelling runners. Add &skip=4 to start 4 s in.
+  warband: { x: 27.5, z: 41, d: 12.5 },
+  siege: { x: 28, z: 42, d: 16 },
 };
 const style = params.get('style') === 'brick' ? 'brick' : 'standard';
 
@@ -186,6 +197,63 @@ if (focus.startsWith('bricktown') || focus === 'brickbuild') {
   game.addEffect({ type: 'rubble', x: 42 * TILE, y: 54 * TILE, size: 3, owner: ENEMY, life: 999 });
 }
 
+if (/^(orc|cannons)/.test(focus)) {
+  for (const b of [...game.buildings]) if (b.x + b.size > 14 && b.x < 68 && b.y + b.size > 22 && b.y < 62) game.removeBuilding(b);
+  for (const u of [...game.units]) if (u.tx >= 14 && u.tx < 68 && u.ty >= 22 && u.ty < 62) game.kill(u);
+  game.cleanup();
+  game.effects.length = 0;
+  const town = [['townhall', 20], ['barracks', 25], ['lumbermill', 29], ['blacksmith', 33], ['tower', 37], ['farm', 40]];
+  if (focus === 'cannons') {
+    game.addBuilding('cannon', PLAYER, 26, 42);
+    game.addBuilding('cannon', ENEMY, 29, 42).hp = 300;
+    const half = game.addBuilding('cannon', ENEMY, 32, 42);
+    half.constructing = true;
+    half.progress = 0.6;
+    for (let i = 0; i < 4; i++) game.addUnit('footman', ENEMY, 21 + i, 38 + i * 3).invincible = true;
+  } else {
+    const k = Number(params.get('progress') || 0);
+    town.forEach(([type, x], i) => {
+      game.addBuilding(type, ENEMY, x, 40);
+      const half = game.addBuilding(type, ENEMY, x, 46);
+      half.constructing = true;
+      half.progress = k || 0.3 + i * 0.1;
+      half.hp = half.maxHp * half.progress;
+      const hurt = game.addBuilding(type, ENEMY, x, 52);
+      hurt.hp = hurt.maxHp * (i % 2 ? 0.4 : 0.2);
+    });
+    game.addUnit('footman', ENEMY, 24, 44);
+    game.addUnit('peasant', ENEMY, 28, 44);
+  }
+}
+
+if (focus === 'warband' || focus === 'siege') {
+  for (const b of [...game.buildings]) if (b.x + b.size > 14 && b.x < 68 && b.y + b.size > 22 && b.y < 62) game.removeBuilding(b);
+  for (const u of [...game.units]) if (u.tx >= 14 && u.tx < 68 && u.ty >= 22 && u.ty < 62) game.kill(u);
+  game.cleanup();
+  game.effects.length = 0;
+  walkers.length = 0;
+  const tough = (type, owner, x, y) => Object.assign(game.addUnit(type, owner, x, y), { hp: 1e5, maxHp: 1e5 });
+  if (focus === 'warband') {
+    for (const [x, y] of [[21, 38], [22, 38], [21, 39], [21, 40]]) map.set(x, y, T.TREE);
+    game.addBuilding('lumbermill', ENEMY, 15, 41);
+    game.commandHarvestWood([game.addUnit('peasant', ENEMY, 22, 39), game.addUnit('peasant', ENEMY, 22, 40)], 21, 39);
+    walkers.push(tough('peasant', ENEMY, 23, 42), tough('peasant', ENEMY, 25, 43), tough('knight', ENEMY, 22, 45));
+    walkers[0].carry = { type: 'gold', amount: 10 };
+    walkers[1].carry = { type: 'wood', amount: 10 };
+    const foes = [tough('footman', PLAYER, 29, 38), tough('knight', PLAYER, 32, 40), tough('archer', PLAYER, 28, 41)];
+    const orcs = [tough('footman', ENEMY, 28, 38), tough('knight', ENEMY, 31, 40), tough('archer', ENEMY, 25, 41), tough('archer', ENEMY, 25, 39)];
+    game.commandAttack(foes.slice(0, 2), orcs[0]);
+    game.commandAttack([foes[1]], orcs[1]);
+    game.commandAttack([orcs[0], orcs[3]], foes[0]);
+    game.commandAttack([orcs[1]], foes[1]);
+    game.commandAttack([orcs[2]], foes[2]);
+  } else {
+    game.addBuilding('cannon', ENEMY, 24, 38);
+    game.addBuilding('cannon', ENEMY, 31, 38);
+    ['footman', 'knight', 'archer', 'peasant'].forEach((type, i) => walkers.push(tough(type, PLAYER, 23 + i * 3, 42 + i)));
+  }
+}
+
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('game');
 const renderer = new Renderer3D(canvas, game, stage, { style, assetBase: '../' });
@@ -211,6 +279,13 @@ const markers = [
 ];
 const barracks = game.buildings.find((b) => b.type === 'barracks' && b.owner === PLAYER && !b.constructing);
 if (barracks) game.setRally(barracks, 30, 37, null);
+const pace = () => {
+  for (const w of walkers) if (!w.order && !w.moving) game.commandMove([w], w.tx < 26 ? 34 : 21, w.ty);
+};
+for (let i = 0; i < Number(params.get('skip') || 0) / STEP; i++) {
+  pace();
+  game.update(STEP);
+}
 let elapsed = 0;
 let fightStarted = false;
 let last = performance.now();
@@ -227,9 +302,7 @@ function frame(now) {
     game.commandAttack(blue, red[0]);
     game.commandAttack(red, blue[0]);
   }
-  for (const w of walkers) {
-    if (!w.order && !w.moving) game.commandMove([w], w.tx < 26 ? 34 : 21, w.ty);
-  }
+  pace();
   // Keep the demo explosions coming.
   if (Math.floor(elapsed / 2) !== Math.floor((elapsed - dt) / 2)) {
     game.addEffect({ type: 'explosion', x: 46 * TILE, y: 37.5 * TILE, size: 2, life: 1.2 });

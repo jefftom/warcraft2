@@ -1,0 +1,128 @@
+// Every order a player can give, as plain data: { t: 'move', ids: [4, 7], x: 10, y: 12 }.
+// The controller sends these through game.issue(); in a network game they
+// travel to every player and run on the same tick everywhere. They may come
+// from another computer, so nothing in them is trusted.
+
+const MAX_UNITS = 200;
+
+const isTile = (game, c) => Number.isInteger(c.x) && Number.isInteger(c.y) && game.map.inBounds(c.x, c.y);
+
+function ownUnits(game, owner, ids) {
+  if (!Array.isArray(ids)) return [];
+  const list = [...new Set(ids.slice(0, MAX_UNITS))].map((id) => game.get(id));
+  return game.ownUnits(list, owner);
+}
+
+function ownBuilding(game, owner, id) {
+  const b = game.get(id);
+  return b && !b.dead && b.kind === 'building' && b.owner === owner ? b : null;
+}
+
+const target = (game, id) => {
+  const e = id ? game.get(id) : null;
+  return e && !e.dead ? e : null;
+};
+
+const HANDLERS = {
+  // Right-click: attack, harvest, deliver or walk, whatever fits.
+  smart(game, owner, c) {
+    if (!isTile(game, c)) return null;
+    return game.commandSmart(ownUnits(game, owner, c.ids), c.x, c.y, target(game, c.target));
+  },
+  move(game, owner, c) {
+    if (!isTile(game, c)) return false;
+    game.commandMove(ownUnits(game, owner, c.ids), c.x, c.y, !!c.attack);
+    return true;
+  },
+  follow(game, owner, c) {
+    const t = target(game, c.target);
+    if (!t) return false;
+    for (const u of ownUnits(game, owner, c.ids)) if (u !== t) u.setOrder(game, { type: 'move', target: t.id, range: 1 });
+    return true;
+  },
+  attack(game, owner, c) {
+    const t = target(game, c.target);
+    if (!t) return false;
+    game.commandAttack(ownUnits(game, owner, c.ids), t);
+    return true;
+  },
+  stop(game, owner, c) {
+    game.commandStop(ownUnits(game, owner, c.ids));
+    return true;
+  },
+  hold(game, owner, c) {
+    game.commandHold(ownUnits(game, owner, c.ids));
+    return true;
+  },
+  gold(game, owner, c) {
+    const mine = target(game, c.target);
+    if (!mine || mine.type !== 'goldmine') return false;
+    game.commandHarvestGold(ownUnits(game, owner, c.ids).filter((u) => u.isWorker), mine);
+    return true;
+  },
+  wood(game, owner, c) {
+    if (!isTile(game, c)) return false;
+    game.commandHarvestWood(ownUnits(game, owner, c.ids).filter((u) => u.isWorker), c.x, c.y);
+    return true;
+  },
+  return(game, owner, c) {
+    game.commandReturn(ownUnits(game, owner, c.ids).filter((u) => u.isWorker));
+    return true;
+  },
+  build(game, owner, c) {
+    const [u] = ownUnits(game, owner, c.ids);
+    return !!u && isTile(game, c) && Object.hasOwn(game.defs(owner).buildings, c.type) && game.commandBuild(u, c.type, c.x, c.y);
+  },
+  abort(game, owner, c) {
+    const b = ownBuilding(game, owner, c.id);
+    if (!b) return false;
+    game.cancelConstruction(b);
+    return true;
+  },
+  train(game, owner, c) {
+    const b = ownBuilding(game, owner, c.id);
+    return !!b && Object.hasOwn(game.defs(owner).units, c.type) && game.train(b, c.type);
+  },
+  research(game, owner, c) {
+    const b = ownBuilding(game, owner, c.id);
+    return !!b && Object.hasOwn(game.defs(owner).research, c.type) && game.research(b, c.type);
+  },
+  cancel(game, owner, c) {
+    const b = ownBuilding(game, owner, c.id);
+    if (!b) return false;
+    game.cancelQueueItem(b, Number.isInteger(c.index) ? c.index : b.queue.length - 1);
+    return true;
+  },
+  rally(game, owner, c) {
+    const b = ownBuilding(game, owner, c.id);
+    if (!b || !isTile(game, c)) return false;
+    game.setRally(b, c.x, c.y, target(game, c.target));
+    return true;
+  },
+  surrender(game, owner) {
+    game.defeat(owner);
+    game.checkVictory();
+    return true;
+  },
+};
+
+/** Why the game would turn `cmd` down, as [message, cue], or null. Changes nothing. */
+export function refuseCommand(game, owner, cmd) {
+  if (cmd.t === 'build') {
+    const u = game.get(cmd.ids[0]);
+    return u ? game.refuseBuild(u, cmd.type, cmd.x, cmd.y) : null;
+  }
+  const b = cmd.t === 'train' || cmd.t === 'research' ? game.get(cmd.id) : null;
+  if (!b) return null;
+  return cmd.t === 'train' ? game.refuseTrain(b, cmd.type) : game.refuseResearch(b, cmd.type);
+}
+
+/**
+ * Runs `cmd` for `owner`. Returns what the order became ('attack', 'harvest',
+ * 'move') for smart orders, otherwise whether it was accepted.
+ */
+export function runCommand(game, owner, cmd) {
+  const p = game.players[owner];
+  if (!p || p.defeated || game.winner !== null || !cmd || !Object.hasOwn(HANDLERS, cmd.t)) return false;
+  return HANDLERS[cmd.t](game, owner, cmd);
+}

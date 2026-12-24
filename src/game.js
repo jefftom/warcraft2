@@ -3,10 +3,9 @@
 import {
   T,
   MAP_SIZE,
-  UNITS,
-  BUILDINGS,
-  RESEARCH,
-  DIFFICULTY,
+  TEAM_COLORS,
+  FACTIONS,
+  PROJECTILES,
   MINE_GOLD,
   MAX_FOOD,
   MAX_QUEUE,
@@ -15,22 +14,34 @@ import {
   NEUTRAL,
   START_RESOURCES,
   TILE,
+  defsOf,
 } from './config.js';
-import { mulberry32, rectDist, rectRectDist } from './util.js';
+import { length2, mulberry32, rectDist, rectRectDist } from './util.js';
 import { generateMap } from './map.js';
 import { PathFinder } from './pathfinding.js';
 import { Unit } from './unit.js';
 import { Building } from './building.js';
 import { Fog } from './fog.js';
 import { AIController } from './ai.js';
+import { Triggers } from './triggers.js';
+import { buildScenario } from './scenario.js';
+import { runCommand } from './commands.js';
 
-class Player {
-  constructor(id, name, faction = 'human') {
+const sq = (x) => x * x;
+
+export class Player {
+  /** @param opts name, faction, team, controller ('human', 'ai' or 'idle'), gold, wood */
+  constructor(id, opts = {}) {
     this.id = id;
-    this.name = name;
-    this.faction = faction;
-    this.gold = START_RESOURCES.gold;
-    this.wood = START_RESOURCES.wood;
+    this.faction = FACTIONS[opts.faction] ? opts.faction : 'human';
+    this.name = opts.name || `${TEAM_COLORS[id].name} ${FACTIONS[this.faction].name}`;
+    // Players on one team share their sight and win or lose together.
+    this.team = opts.team ?? id;
+    this.controller = opts.controller || 'human';
+    this.gatherBonus = 1;
+    this.defeated = false;
+    this.gold = opts.gold ?? START_RESOURCES.gold;
+    this.wood = opts.wood ?? START_RESOURCES.wood;
     this.food = 0;
     this.foodCap = 0;
     this.unitCount = 0;
@@ -52,40 +63,77 @@ class Player {
   }
 }
 
+// The usual game: you against one computer player.
+function defaultPlayers(opts) {
+  const factions = opts.factions || ['human', 'orc'];
+  const ai = (difficulty) => ({ controller: 'ai', difficulty });
+  return [
+    { name: 'You', faction: factions[PLAYER], ...(opts.playerAI ? ai(opts.playerAI) : {}) },
+    { name: 'Enemy', faction: factions[ENEMY], ...(opts.ai === false ? { controller: 'idle' } : ai(opts.difficulty || 'normal')) },
+  ];
+}
+
 export class Game {
+  /**
+   * @param {object} opts seed, difficulty, mapSize, revealMap, localPlayer, and
+   *   either `players` (a list of { name, faction, team, controller, difficulty })
+   *   or the short form for two sides: factions, ai (false for none), playerAI.
+   *   `scenario` starts a hand-made map instead of a random one (scenario.js).
+   */
   constructor(opts = {}) {
     this.seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
     this.difficulty = opts.difficulty || 'normal';
     this.rng = mulberry32(this.seed);
-    const gen = generateMap(this.rng, opts.mapSize || MAP_SIZE);
-    this.map = gen.map;
-    this.starts = gen.starts;
-    const n = this.map.w * this.map.h;
-
     this.time = 0;
     this.tick = 0;
     this.units = [];
     this.buildings = [];
     this.entities = new Map();
     this.nextId = 1;
-    this.unitGrid = new Int32Array(n);
-    this.buildingGrid = new Int32Array(n);
-    this.pathfinder = new PathFinder(this.map.w, this.map.h);
     this.projectiles = [];
     this.effects = [];
     this.events = [];
-    const factions = opts.factions || ['human', 'orc'];
-    this.players = [new Player(PLAYER, 'You', factions[PLAYER]), new Player(ENEMY, 'Enemy', factions[ENEMY])];
-    this.fog = new Fog(this.map.w, this.map.h);
-    this.winner = null;
+    this.ai = [];
+    this.triggers = null;
+    // With elimination on, a team loses once it has no units or buildings left.
+    this.elimination = true;
+    this.winner = null; // the winning team, or -1 if nobody is left
     this.needsCleanup = false;
     this.revealMap = !!opts.revealMap;
+    // Who sits at this screen. Only the view, never the rules, may depend on it.
+    this.localPlayer = opts.localPlayer ?? PLAYER;
+    if (opts.restoring) return; // save.js fills in the rest
 
+    const slots = opts.scenario ? opts.scenario.players.map((p, i) => ({ ...p, ...opts.players?.[i] })) : opts.players || defaultPlayers(opts);
+    this.players = slots.map((p, i) => new Player(i, p));
+    if (opts.scenario) {
+      buildScenario(this, opts.scenario);
+    } else {
+      const gen = generateMap(this.rng, opts.mapSize || MAP_SIZE, slots.length);
+      this.setMap(gen.map);
+      this.placeStarts(gen);
+    }
+    slots.forEach((p, i) => p.controller === 'ai' && this.addAI(i, p.difficulty || this.difficulty));
+    this.updatePlayers();
+    this.updateFog();
+  }
+
+  setMap(map) {
+    this.map = map;
+    this.unitGrid = new Int32Array(map.w * map.h);
+    this.buildingGrid = new Int32Array(map.w * map.h);
+    this.pathfinder = new PathFinder(map.w, map.h);
+    this.fogs = this.players.map(() => new Fog(map.w, map.h));
+  }
+
+  // A town hall and three workers for every player, and the gold mines.
+  placeStarts(gen) {
+    this.starts = gen.starts;
     for (const m of gen.mines) {
       const mine = this.addBuilding('goldmine', NEUTRAL, m.x, m.y);
       mine.gold = MINE_GOLD;
     }
-    for (const owner of [PLAYER, ENEMY]) {
+    for (const { id: owner } of this.players) {
       const s = gen.starts[owner];
       const hall = this.addBuilding('townhall', owner, s.x, s.y);
       const mine = this.nearestMine(s.x + 2, s.y + 2, 20);
@@ -95,16 +143,42 @@ export class Game {
         if (spot) this.addUnit('peasant', owner, spot.x, spot.y);
       }
     }
+  }
 
-    this.ai = opts.ai === false ? [] : [new AIController(this, ENEMY, this.difficulty)];
-    if (opts.playerAI) this.ai.push(new AIController(this, PLAYER, opts.playerAI));
-    this.updatePlayers();
-    this.updateFog();
+  /** Hands a player over to the computer. */
+  addAI(owner, difficulty) {
+    const ai = new AIController(this, owner, difficulty);
+    this.players[owner].controller = 'ai';
+    this.players[owner].gatherBonus = ai.cfg.gatherBonus;
+    this.ai = this.ai.filter((x) => x.owner !== owner);
+    this.ai.push(ai);
+  }
+
+  /** What the player at this screen has explored and can see. */
+  get fog() {
+    return this.fogs[this.localPlayer];
   }
 
   updateFog() {
-    if (this.revealMap) this.fog.revealAll();
-    else this.fog.update(this, PLAYER);
+    for (const p of this.players) {
+      // The rules only ask about people's fog; the computer plays without it.
+      if (p.controller !== 'human' && p.id !== this.localPlayer) continue;
+      if (this.revealMap) this.fogs[p.id].revealAll();
+      else this.fogs[p.id].update(this, p.id);
+    }
+  }
+
+  /** The unit, building and research definitions of a player's faction. */
+  defs(owner) {
+    return defsOf(owner >= 0 ? this.players[owner].faction : 'human');
+  }
+
+  /**
+   * Carries out one order from a player. Every click and key press ends up
+   * here as plain data, so it can also be sent over the network.
+   */
+  issue(owner, cmd) {
+    return runCommand(this, owner, cmd);
   }
 
   // ---- entity bookkeeping ---------------------------------------------
@@ -114,7 +188,7 @@ export class Game {
   }
 
   addUnit(type, owner, x, y) {
-    const u = new Unit(this.nextId++, type, owner, x, y);
+    const u = new Unit(this.nextId++, type, owner, x, y, this.players[owner]?.faction);
     this.units.push(u);
     this.entities.set(u.id, u);
     this.occupy(u, x, y);
@@ -122,7 +196,7 @@ export class Game {
   }
 
   addBuilding(type, owner, x, y) {
-    const b = new Building(this.nextId++, type, owner, x, y);
+    const b = new Building(this.nextId++, type, owner, x, y, this.players[owner]?.faction);
     this.buildings.push(b);
     this.entities.set(b.id, b);
     for (let ty = y; ty < y + b.size; ty++) {
@@ -161,8 +235,20 @@ export class Game {
     return { x: e.tx, y: e.ty };
   }
 
+  /** The heart of a player's base; hand-made maps may have no town hall, or only units. */
+  homeTile(owner) {
+    const own = (x) => !x.dead && x.owner === owner;
+    const e = this.buildings.find((b) => own(b) && b.type === 'townhall') || this.buildings.find(own) || this.units.find(own);
+    return e ? this.centerTile(e) : { x: Math.floor(this.map.w / 2), y: Math.floor(this.map.h / 2) };
+  }
+
+  /** Whether two owners are the same player or on the same team. */
+  isAlly(a, b) {
+    return a === b || (a >= 0 && b >= 0 && this.players[a].team === this.players[b].team);
+  }
+
   isHostile(a, b) {
-    return a.owner !== b.owner && a.owner >= 0 && b.owner >= 0;
+    return a.owner >= 0 && b.owner >= 0 && !this.isAlly(a.owner, b.owner);
   }
 
   // ---- queries ------------------------------------------------------------
@@ -197,7 +283,7 @@ export class Game {
         for (let x = rect.x - r; x < rect.x + rect.w + r; x++) {
           if (rectDist(x, y, rect) !== r) continue;
           if (!this.isPassable(x, y) || this.unitGrid[y * this.map.w + x]) continue;
-          const d = (x - prefX) ** 2 + (y - prefY) ** 2;
+          const d = sq(x - prefX) + sq(y - prefY);
           if (d < bestD) {
             bestD = d;
             best = { x, y };
@@ -215,7 +301,7 @@ export class Game {
     let best = null;
     let bestScore = Infinity;
     for (const u of this.units) {
-      if (u.dead || u.hidden || !this.isHostile(src, u)) continue;
+      if (u.dead || u.hidden || u.invincible || !this.isHostile(src, u)) continue;
       const d = rectRectDist(sr, u.rect());
       if (d > radius) continue;
       const score = d + (u.isWorker ? 3 : 0);
@@ -225,7 +311,7 @@ export class Game {
       }
     }
     for (const b of this.buildings) {
-      if (b.dead || !this.isHostile(src, b)) continue;
+      if (b.dead || b.invincible || !this.isHostile(src, b)) continue;
       const d = rectRectDist(sr, b.rect());
       if (d > radius) continue;
       const score = d + (b.canAttack() ? 2 : 6);
@@ -283,9 +369,9 @@ export class Game {
       for (let x = cx - maxR; x <= cx + maxR; x++) {
         if (!this.map.isTree(x, y)) continue;
         const i = y * this.map.w + x;
-        if (bad && bad.has(i)) continue;
+        if (bad && bad.includes(i)) continue;
         if (!this.hasStandingSpot(x, y)) continue;
-        const score = Math.hypot(x - cx, y - cy) + 0.6 * Math.hypot(x - ux, y - uy) + (avoid && avoid.has(i) ? 3 : 0);
+        const score = length2(x - cx, y - cy) + 0.6 * length2(x - ux, y - uy) + (avoid && avoid.has(i) ? 3 : 0);
         if (score < bestScore) {
           bestScore = score;
           best = { x, y };
@@ -312,9 +398,9 @@ export class Game {
 
   affordMessage(owner, cost) {
     const p = this.players[owner];
-    if (p.gold < (cost.gold || 0)) return 'Not enough gold.';
-    if (p.wood < (cost.wood || 0)) return 'Not enough lumber.';
-    return '';
+    if (p.gold < (cost.gold || 0)) return ['Not enough gold.', 'needGold'];
+    if (p.wood < (cost.wood || 0)) return ['Not enough lumber.', 'needWood'];
+    return [''];
   }
 
   spend(owner, cost) {
@@ -341,18 +427,18 @@ export class Game {
   }
 
   gatherBonus(owner) {
-    return owner === ENEMY ? DIFFICULTY[this.difficulty].gatherBonus : 1;
+    return this.players[owner].gatherBonus;
   }
 
   canPlace(type, owner, x, y, ignoreUnit = null) {
-    const def = BUILDINGS[type];
-    const s = def.size;
+    const s = this.defs(owner).buildings[type].size;
+    const fog = owner >= 0 && this.players[owner].controller === 'human' ? this.fogs[owner] : null;
     const { w, h } = this.map;
     if (x < 0 || y < 0 || x + s > w || y + s > h) return { ok: false, reason: 'bounds', message: "Can't build there." };
     const units = [];
     for (let ty = y; ty < y + s; ty++) {
       for (let tx = x; tx < x + s; tx++) {
-        if (owner === PLAYER && !this.fog.isExplored(tx, ty)) {
+        if (fog && !fog.isExplored(tx, ty)) {
           return { ok: false, reason: 'fog', message: 'You must explore that area first.' };
         }
         if (!this.map.isBuildable(tx, ty) || this.buildingGrid[ty * w + tx]) {
@@ -426,7 +512,7 @@ export class Game {
       if (this.ejectUnit(u, c.x, b.y + b.size)) u.finishOrder();
     }
     this.emit({ type: 'sound', name: 'complete', x: b.px, y: b.py, owner: b.owner });
-    this.message(b.owner, `${b.def.name} complete.`);
+    this.message(b.owner, `${b.def.name} complete.`, 'built');
     this.addEffect({ type: 'dust', x: b.px, y: b.py, size: b.size, life: 0.8 });
   }
 
@@ -474,7 +560,7 @@ export class Game {
     e.hp = 0;
     if (e.type === 'goldmine') {
       this.addEffect({ type: 'rubble', x: e.px, y: e.py, size: e.size, life: 60 });
-      if (e.seen) this.message(PLAYER, 'A gold mine has collapsed.');
+      for (const p of this.players) if (e.seenBy & (1 << p.id)) this.message(p.id, 'A gold mine has collapsed.', 'mineEmpty');
       return;
     }
     this.addEffect({ type: 'explosion', x: e.px, y: e.py, size: e.size, owner: e.owner, life: 1.2 });
@@ -523,7 +609,7 @@ export class Game {
         this.commandSmart([u], b.rally.x, b.rally.y, null);
       }
     }
-    this.emit({ type: 'sound', name: 'ready', x: u.x, y: u.y, owner: u.owner });
+    this.emit({ type: 'sound', name: 'ready', x: u.x, y: u.y, owner: u.owner, unit: type });
     return true;
   }
 
@@ -531,7 +617,7 @@ export class Game {
     const p = this.players[owner];
     p.upgrades[type]++;
     p.researching[type] = false;
-    this.message(owner, `${RESEARCH[type].name} ${p.upgrades[type]} researched.`);
+    this.message(owner, `${this.defs(owner).research[type].name} ${p.upgrades[type]} researched.`, 'researched');
     this.emit({ type: 'sound', name: 'complete', owner });
   }
 
@@ -555,7 +641,7 @@ export class Game {
   }
 
   applyHit(target, stats, attackerId, attackerOwner) {
-    if (target.dead) return;
+    if (target.dead || target.invincible) return;
     const base = Math.max(0, stats.damage - this.armorOf(target)) + stats.pierce;
     const dmg = Math.max(1, Math.round(base * (0.5 + this.rng() * 0.5)));
     target.hp -= dmg;
@@ -571,7 +657,8 @@ export class Game {
       if (this.time - p.lastAlert > 15) {
         p.lastAlert = this.time;
         this.emit({ type: 'alert', owner: target.owner, x: px, y: py });
-        this.message(target.owner, target.kind === 'building' ? 'Your base is under attack!' : 'Your forces are under attack!');
+        if (target.kind === 'building') this.message(target.owner, 'Your base is under attack!', 'townAttacked');
+        else this.message(target.owner, 'Your forces are under attack!', 'troopsAttacked');
       }
     }
 
@@ -588,29 +675,44 @@ export class Game {
     }
   }
 
+  /** Arrows, axes and bolts follow their target; shells fly to a spot and burst. */
   spawnProjectile(src, target, kind) {
     const sx = src.kind === 'building' ? src.px : src.x;
     const sy = src.kind === 'building' ? src.py - 20 : src.y - 6;
+    const shot = PROJECTILES[kind];
+    let tx = target.kind === 'building' ? target.px : target.x;
+    let ty = target.kind === 'building' ? target.py : target.y;
+    if (shot.splash && target.moving) {
+      // Aim a little ahead of a running target: a straight run gets you hit,
+      // a change of direction saves you.
+      const lead = Math.min(2.5, length2(tx - sx, ty - sy) / shot.speed) * target.def.speed * TILE;
+      const len = length2(target.dirX, target.dirY) || 1;
+      tx += (target.dirX / len) * lead;
+      ty += (target.dirY / len) * lead;
+    }
     this.projectiles.push({
       kind,
       x: sx,
       y: sy,
+      sx,
+      sy,
       angle: 0,
-      target: target.id,
-      tx: target.kind === 'building' ? target.px : target.x,
-      ty: target.kind === 'building' ? target.py : target.y,
-      speed: kind === 'arrow' ? 430 : 380,
+      target: shot.splash ? 0 : target.id,
+      tx,
+      ty,
+      speed: shot.speed,
       stats: this.attackStats(src),
       owner: src.owner,
       src: src.id,
       dead: false,
     });
-    this.emit({ type: 'sound', name: kind === 'arrow' ? 'bow' : 'bolt', x: sx, y: sy, owner: src.owner });
+    this.emit({ type: 'sound', name: shot.sound, x: sx, y: sy, owner: src.owner });
   }
 
   updateProjectiles(dt) {
+    let landed = false;
     for (const p of this.projectiles) {
-      const t = this.get(p.target);
+      const t = p.target ? this.get(p.target) : null;
       const alive = t && !t.dead && !t.hidden;
       if (alive) {
         p.tx = t.kind === 'building' ? t.px : t.x;
@@ -618,18 +720,38 @@ export class Game {
       }
       const dx = p.tx - p.x;
       const dy = p.ty - p.y;
-      const dist = Math.hypot(dx, dy);
+      const dist = length2(dx, dy);
       const step = p.speed * dt;
       p.angle = Math.atan2(dy, dx);
       if (dist <= step) {
         p.dead = true;
-        if (alive) this.applyHit(t, p.stats, p.src, p.owner);
+        landed = true;
+        if (PROJECTILES[p.kind].splash) this.burst(p);
+        else if (alive) this.applyHit(t, p.stats, p.src, p.owner);
       } else {
         p.x += (dx / dist) * step;
         p.y += (dy / dist) * step;
       }
     }
-    if (this.projectiles.some((p) => p.dead)) this.projectiles = this.projectiles.filter((p) => !p.dead);
+    if (landed) this.projectiles = this.projectiles.filter((p) => !p.dead);
+  }
+
+  // A shell lands: everyone hostile nearby is hurt, less so towards the edge.
+  burst(p) {
+    const radius = PROJECTILES[p.kind].splash * TILE;
+    this.addEffect({ type: 'blast', x: p.tx, y: p.ty, size: PROJECTILES[p.kind].splash, life: 0.6 });
+    this.emit({ type: 'sound', name: 'burst', x: p.tx, y: p.ty });
+    for (const u of [...this.units]) {
+      if (u.dead || u.hidden || !this.isHostile(p, u)) continue;
+      const d = length2(u.x - p.tx, u.y - p.ty);
+      if (d > radius) continue;
+      const k = d < radius * 0.5 ? 1 : 0.5;
+      this.applyHit(u, { damage: p.stats.damage * k, pierce: p.stats.pierce * k }, p.src, p.owner);
+    }
+    for (const b of [...this.buildings]) {
+      if (b.dead || !this.isHostile(p, b)) continue;
+      if (rectDist(Math.floor(p.tx / TILE), Math.floor(p.ty / TILE), b.rect()) === 0) this.applyHit(b, p.stats, p.src, p.owner);
+    }
   }
 
   addEffect(e) {
@@ -661,7 +783,7 @@ export class Game {
       for (let ty = y - r; ty <= y + r; ty++) {
         for (let tx = x - r; tx <= x + r; tx++) {
           if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) !== r || !this.isPassable(tx, ty)) continue;
-          const d = (tx - x) ** 2 + (ty - y) ** 2;
+          const d = sq(tx - x) + sq(ty - y);
           if (d < bestD) {
             bestD = d;
             start = { x: tx, y: ty };
@@ -702,7 +824,7 @@ export class Game {
       let bi = 0;
       let bd = Infinity;
       for (let i = 0; i < remaining.length; i++) {
-        const d = (remaining[i].tx - t.x) ** 2 + (remaining[i].ty - t.y) ** 2;
+        const d = sq(remaining[i].tx - t.x) + sq(remaining[i].ty - t.y);
         if (d < bd) {
           bd = d;
           bi = i;
@@ -750,6 +872,18 @@ export class Game {
     }
   }
 
+  /** What a right-click will turn into: 'attack', 'harvest' or 'move'. */
+  smartKind(units, x, y, target) {
+    const workers = units.filter((u) => u.isWorker);
+    if (target && !target.dead) {
+      if (this.isHostile(units[0], target)) return 'attack';
+      if (target.type === 'goldmine') return workers.length ? 'harvest' : 'move';
+      const depot = target.kind === 'building' && target.owner === units[0].owner && !target.constructing && target.def.depot;
+      return depot && workers.some((u) => u.carry && depot.includes(u.carry.type)) ? 'harvest' : 'move';
+    }
+    return this.map.isTree(x, y) && workers.length ? 'harvest' : 'move';
+  }
+
   // Right-click behaviour: decide what to do from what was clicked.
   commandSmart(units, x, y, target) {
     if (!units.length) return null;
@@ -788,80 +922,78 @@ export class Game {
     return 'move';
   }
 
-  commandBuild(unit, type, x, y) {
-    const def = BUILDINGS[type];
-    const owner = unit.owner;
-    if (!unit.isWorker || !def || def.neutral) return false;
+  // The refuse... methods say why an order can't be carried out, as [message,
+  // herald's cue], or null if it can. They change nothing, so the controller
+  // also asks them before sending an order.
+
+  refuseBuild(unit, type, x, y) {
+    const { owner } = unit;
+    const { buildings } = this.defs(owner);
+    const def = buildings[type];
+    if (!unit.isWorker || !def || def.neutral || def.special) return ["Can't build that."];
     const missing = this.missingRequirements(owner, def.requires);
-    if (missing.length) {
-      this.message(owner, `Requires: ${missing.map((m) => BUILDINGS[m].name).join(', ')}.`);
-      return false;
-    }
-    if (!this.canAfford(owner, def.cost)) {
-      this.message(owner, this.affordMessage(owner, def.cost));
-      return false;
-    }
+    if (missing.length) return [`Requires: ${missing.map((m) => buildings[m].name).join(', ')}.`];
+    if (!this.canAfford(owner, def.cost)) return this.affordMessage(owner, def.cost);
     const check = this.canPlace(type, owner, x, y, unit);
-    if (!check.ok && check.reason !== 'units') {
-      this.message(owner, check.message);
-      return false;
+    return check.ok || check.reason === 'units' ? null : [check.message];
+  }
+
+  refuseTrain(b, type) {
+    const { owner } = b;
+    const { units, buildings } = this.defs(owner);
+    const def = units[type];
+    if (b.dead || b.constructing || !def || !b.def.trains || !b.def.trains.includes(type)) return ["Can't train that here."];
+    const missing = this.missingRequirements(owner, def.requires);
+    if (missing.length) return [`Requires: ${missing.map((m) => buildings[m].name).join(', ')}.`];
+    if (b.queue.length >= MAX_QUEUE) return ['The training queue is full.'];
+    const p = this.players[owner];
+    if (p.food + def.food > p.foodCap) {
+      return p.foodCap >= MAX_FOOD ? ['Food limit reached.'] : [`Not enough food. Build more ${buildings.farm.name}s.`, 'needFood'];
     }
-    this.spend(owner, def.cost);
+    return this.canAfford(owner, def.cost) ? null : this.affordMessage(owner, def.cost);
+  }
+
+  refuseResearch(b, type) {
+    const { owner } = b;
+    const def = this.defs(owner).research[type];
+    if (b.dead || b.constructing || !def || !b.def.research || !b.def.research.includes(type)) return ["Can't research that here."];
+    const p = this.players[owner];
+    const level = p.upgrades[type];
+    if (p.researching[type]) return ['Already being researched.'];
+    if (level >= def.levels.length) return ['Already fully upgraded.'];
+    if (b.queue.length >= MAX_QUEUE) return ['The queue is full.'];
+    return this.canAfford(owner, def.levels[level]) ? null : this.affordMessage(owner, def.levels[level]);
+  }
+
+  // Tells the player and returns true if the order was refused.
+  refused(owner, why) {
+    if (why) this.message(owner, ...why);
+    return !!why;
+  }
+
+  commandBuild(unit, type, x, y) {
+    const { owner } = unit;
+    if (this.refused(owner, this.refuseBuild(unit, type, x, y))) return false;
+    this.spend(owner, this.defs(owner).buildings[type].cost);
     unit.setOrder(this, { type: 'build', btype: type, x, y, paid: true });
     return true;
   }
 
   train(b, type) {
-    const owner = b.owner;
-    const def = UNITS[type];
-    if (b.dead || b.constructing || !def || !b.def.trains || !b.def.trains.includes(type)) return false;
-    const missing = this.missingRequirements(owner, def.requires);
-    if (missing.length) {
-      this.message(owner, `Requires: ${missing.map((m) => BUILDINGS[m].name).join(', ')}.`);
-      return false;
-    }
-    if (b.queue.length >= MAX_QUEUE) {
-      this.message(owner, 'The training queue is full.');
-      return false;
-    }
-    const p = this.players[owner];
-    if (p.food + def.food > p.foodCap) {
-      this.message(owner, p.foodCap >= MAX_FOOD ? 'Food limit reached.' : 'Not enough food. Build more Farms.');
-      return false;
-    }
-    if (!this.canAfford(owner, def.cost)) {
-      this.message(owner, this.affordMessage(owner, def.cost));
-      return false;
-    }
+    const { owner } = b;
+    if (this.refused(owner, this.refuseTrain(b, type))) return false;
+    const def = this.defs(owner).units[type];
     this.spend(owner, def.cost);
     b.queue.push({ kind: 'unit', type, time: def.time, elapsed: 0 });
-    p.food += def.food;
+    this.players[owner].food += def.food;
     return true;
   }
 
   research(b, type) {
-    const owner = b.owner;
-    const def = RESEARCH[type];
-    if (b.dead || b.constructing || !def || !b.def.research || !b.def.research.includes(type)) return false;
+    const { owner } = b;
+    if (this.refused(owner, this.refuseResearch(b, type))) return false;
     const p = this.players[owner];
-    const level = p.upgrades[type];
-    if (p.researching[type]) {
-      this.message(owner, 'Already being researched.');
-      return false;
-    }
-    if (level >= def.levels.length) {
-      this.message(owner, 'Already fully upgraded.');
-      return false;
-    }
-    if (b.queue.length >= MAX_QUEUE) {
-      this.message(owner, 'The queue is full.');
-      return false;
-    }
-    const cost = def.levels[level];
-    if (!this.canAfford(owner, cost)) {
-      this.message(owner, this.affordMessage(owner, cost));
-      return false;
-    }
+    const cost = this.defs(owner).research[type].levels[p.upgrades[type]];
     this.spend(owner, cost);
     b.queue.push({ kind: 'research', type, time: cost.time, elapsed: 0, cost });
     p.researching[type] = true;
@@ -872,7 +1004,7 @@ export class Game {
     if (index < 0 || index >= b.queue.length) return;
     const [item] = b.queue.splice(index, 1);
     if (item.kind === 'unit') {
-      this.refund(b.owner, UNITS[item.type].cost);
+      this.refund(b.owner, this.defs(b.owner).units[item.type].cost);
     } else {
       this.refund(b.owner, item.cost);
       this.players[b.owner].researching[item.type] = false;
@@ -890,8 +1022,9 @@ export class Game {
     this.events.push(e);
   }
 
-  message(owner, text) {
-    if (owner === PLAYER && text) this.emit({ type: 'message', text });
+  /** Tells one player something; `cue` names the herald's line for it. */
+  message(owner, text, cue = '') {
+    if (text && this.players[owner].controller !== 'ai') this.emit({ type: 'message', owner, text, cue });
   }
 
   updatePlayers() {
@@ -912,7 +1045,7 @@ export class Game {
       const p = this.players[b.owner];
       p.buildingCount++;
       if (!b.constructing && b.def.food) p.foodCap += b.def.food;
-      for (const q of b.queue) if (q.kind === 'unit') p.food += UNITS[q.type].food;
+      for (const q of b.queue) if (q.kind === 'unit') p.food += this.defs(b.owner).units[q.type].food;
     }
     for (const p of this.players) p.foodCap = Math.min(MAX_FOOD, p.foodCap);
   }
@@ -928,17 +1061,41 @@ export class Game {
 
   checkVictory() {
     if (this.winner !== null) return;
-    const alive = [false, false];
+    const alive = this.players.map(() => false);
     for (const u of this.units) if (!u.dead && u.owner >= 0) alive[u.owner] = true;
     for (const b of this.buildings) if (!b.dead && b.owner >= 0) alive[b.owner] = true;
-    if (!alive[PLAYER]) this.winner = ENEMY;
-    else if (!alive[ENEMY]) this.winner = PLAYER;
-    if (this.winner !== null) this.emit({ type: 'gameOver', winner: this.winner });
+    for (const p of this.players) {
+      if (alive[p.id] || p.defeated) continue;
+      if (this.elimination) this.defeat(p.id);
+    }
+    if (!this.elimination) return;
+    const teams = new Set(this.players.filter((p) => !p.defeated).map((p) => p.team));
+    if (teams.size <= 1) this.endGame(teams.size ? [...teams][0] : -1);
+  }
+
+  /** Takes a player out of the game, along with everything they still own. */
+  defeat(owner) {
+    const p = this.players[owner];
+    if (p.defeated || this.winner !== null) return;
+    p.defeated = true;
+    for (const e of [...this.units, ...this.buildings]) if (e.owner === owner && !e.dead) this.kill(e);
+    this.ai = this.ai.filter((a) => a.owner !== owner);
+    if (this.players.length > 2) this.emit({ type: 'defeated', owner });
+    // Scripted maps decide who wins, but with nobody left to play, it's over.
+    if (!this.elimination && !this.players.some((q) => q.controller === 'human' && !q.defeated)) {
+      this.endGame(this.players.find((q) => !q.defeated)?.team ?? -1);
+    }
+  }
+
+  endGame(team) {
+    if (this.winner !== null) return;
+    this.winner = team;
+    this.emit({ type: 'gameOver', winner: team });
   }
 
   // A player with no buildings left has nowhere to hide: their units are revealed.
   isExposed(owner) {
-    return owner >= 0 && this.players[owner].buildingCount === 0;
+    return owner >= 0 && this.elimination && this.players[owner].buildingCount === 0;
   }
 
   update(dt) {
@@ -957,6 +1114,7 @@ export class Game {
     this.cleanup();
     this.updatePlayers();
     for (const ai of this.ai) ai.update(dt);
+    if (this.triggers) this.triggers.update();
     if (this.tick % 12 === 0) this.updateFog();
     if (this.tick % 30 === 0) this.checkVictory();
   }

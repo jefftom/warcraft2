@@ -1,7 +1,8 @@
-// Tile map storage and a seeded, point-symmetric map generator so both
-// sides always get an equally fair start.
+// Tile map storage and a seeded, symmetric map generator so every side gets an
+// equally fair start.
 
 import { T, TREE_WOOD, MAP_SIZE, BUILDINGS } from './config.js';
+import { length2 } from './util.js';
 
 export class GameMap {
   constructor(w, h) {
@@ -49,7 +50,7 @@ function stamp(map, rng, cx, cy, r, type) {
   for (let y = Math.floor(cy) - R; y <= Math.ceil(cy) + R; y++) {
     for (let x = Math.floor(cx) - R; x <= Math.ceil(cx) + R; x++) {
       if (!map.inBounds(x, y)) continue;
-      const d = Math.hypot(x - cx, y - cy);
+      const d = length2(x - cx, y - cy);
       if (d <= r + (rng() - 0.5) * 1.4) map.tiles[y * map.w + x] = type;
     }
   }
@@ -59,7 +60,7 @@ function clearCircle(map, cx, cy, r, type = T.GRASS) {
   const R = Math.ceil(r);
   for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) {
     for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
-      if (map.inBounds(x, y) && Math.hypot(x - cx, y - cy) <= r) map.tiles[y * map.w + x] = type;
+      if (map.inBounds(x, y) && length2(x - cx, y - cy) <= r) map.tiles[y * map.w + x] = type;
     }
   }
 }
@@ -106,7 +107,7 @@ function touchesReachable(map, seen, r) {
 }
 
 function carve(map, ax, ay, bx, by) {
-  const steps = Math.ceil(Math.hypot(bx - ax, by - ay));
+  const steps = Math.ceil(length2(bx - ax, by - ay));
   for (let s = 0; s <= steps; s++) {
     const x = Math.round(ax + ((bx - ax) * s) / steps);
     const y = Math.round(ay + ((by - ay) * s) / steps);
@@ -118,7 +119,9 @@ function carve(map, ax, ay, bx, by) {
   }
 }
 
-export function generateMap(rng, size = MAP_SIZE) {
+/** A random map with two starts in opposite corners, or four, one per corner. */
+export function generateMap(rng, size = MAP_SIZE, players = 2) {
+  const four = players > 2;
   const w = size;
   const h = size;
   const map = new GameMap(w, h);
@@ -138,7 +141,7 @@ export function generateMap(rng, size = MAP_SIZE) {
   for (let i = 0; i < area / 1300; i++) stamp(map, rng, rng() * w, rng() * h, 0.8 + rng() * 1.3, T.ROCK);
   for (let i = 0; i < area / 260; i++) stamp(map, rng, rng() * w, rng() * h, 0.6 + rng() * 1.8, T.DIRT);
 
-  // Player base in the top-left; everything gets mirrored for the enemy.
+  // First base in the top-left; everything gets mirrored for the others.
   const th = BUILDINGS.townhall.size;
   const ms = BUILDINGS.goldmine.size;
   const base = { x: 7 + rng.int(0, 2), y: 7 + rng.int(0, 2), w: th, h: th };
@@ -146,7 +149,8 @@ export function generateMap(rng, size = MAP_SIZE) {
   const homeMine = mineRight
     ? { x: base.x + th + 4, y: base.y + rng.int(0, 1), w: ms, h: ms }
     : { x: base.x + rng.int(0, 1), y: base.y + th + 4, w: ms, h: ms };
-  const expansions = [
+  const toCentre = { x: Math.floor(w / 2) - 13 + rng.int(-2, 2), y: Math.floor(h / 2) - 11 + rng.int(-2, 2), w: ms, h: ms };
+  const expansions = four ? [toCentre] : [
     { x: w - 15 + rng.int(-1, 1), y: 7 + rng.int(-1, 2), w: ms, h: ms },
     { x: Math.floor(w / 2) - 13 + rng.int(-2, 2), y: Math.floor(h / 2) - 8 + rng.int(-1, 1), w: ms, h: ms },
   ];
@@ -167,23 +171,29 @@ export function generateMap(rng, size = MAP_SIZE) {
   const woodY = mineRight ? bc.y + 9.5 : bc.y - 1;
   stamp(map, rng, woodX, woodY, 2.6, T.TREE);
 
-  // Point symmetry: copy the first half of the map onto the second half.
+  // Four starts: copy the left half onto the right half first.
   const N = w * h;
+  if (four) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w / 2; x++) map.tiles[y * w + w - 1 - x] = map.tiles[y * w + x];
+  }
+  // Point symmetry: copy the first half of the map onto the second half.
   for (let i = 0; i < N / 2; i++) {
     map.tiles[N - 1 - i] = map.tiles[i];
   }
 
-  const enemyBase = mirrorRect(map, base);
+  const across = (r) => ({ ...r, x: w - r.w - r.x });
+  const copies = (r) => (four ? [r, mirrorRect(map, r), across(r), mirrorRect(map, across(r))] : [r, mirrorRect(map, r)]);
+  const starts = copies(base);
   const mines = [homeMine, ...expansions];
-  for (const m of [homeMine, ...expansions]) mines.push(mirrorRect(map, m));
+  for (const m of [homeMine, ...expansions]) mines.push(...copies(m).slice(1));
 
-  // Make sure both bases and every mine can be reached on foot.
+  // Make sure every base and every mine can be reached on foot.
   for (let attempt = 0; attempt < 6; attempt++) {
-    const solids = [base, enemyBase, ...mines];
+    const solids = [...starts, ...mines];
     const startTile = { x: base.x + th, y: base.y + th };
     if (!map.isWalkable(startTile.x, startTile.y)) map.tiles[startTile.y * w + startTile.x] = T.GRASS;
     const seen = reachable(map, startTile.x, startTile.y, solids);
-    const targets = [enemyBase, ...mines].filter((r) => !touchesReachable(map, seen, r));
+    const targets = [...starts.slice(1), ...mines].filter((r) => !touchesReachable(map, seen, r));
     if (targets.length === 0) break;
     for (const t of targets) {
       const tc = center(t);
@@ -196,7 +206,7 @@ export function generateMap(rng, size = MAP_SIZE) {
 
   return {
     map,
-    starts: [base, enemyBase],
+    starts,
     mines,
   };
 }

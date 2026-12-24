@@ -644,7 +644,7 @@ button.cmd kbd {
 }
 
 .sheet h1 {
-  font-size: var(--step-4);
+  font-size: clamp(2.2rem, 6vw, 3.1rem);
   letter-spacing: 0.01em;
 }
 
@@ -740,8 +740,245 @@ button.cmd kbd {
 }
 
 .stack.row {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   margin-top: 16px;
+}
+
+.stack.pair {
+  grid-template-columns: 1fr 1fr;
+  margin-top: 12px;
+}
+
+.stack.pair button {
+  font-size: var(--step-0);
+  padding: 9px 12px;
+}
+
+.stack.pair .primary {
+  font-size: var(--step-1);
+}
+
+.stack .wide {
+  grid-column: 1 / -1;
+}
+
+.stack button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.screen.wide {
+  width: min(100%, 640px);
+}
+
+/* Lists of maps, saved games and seats. */
+.rows {
+  display: grid;
+  gap: 8px;
+  max-height: 44vh;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.rows li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  background: var(--oak-deep);
+  border: 1px solid var(--brass-dim);
+  border-radius: 3px;
+}
+
+.rows .grow {
+  flex: 1;
+  min-width: 180px;
+}
+
+.rows b {
+  display: block;
+  font-size: var(--step-0);
+}
+
+.rows small {
+  color: var(--ash);
+  font-size: var(--step--1);
+}
+
+.rows button,
+.say button {
+  padding: 5px 12px;
+  background: var(--oak);
+  border: 1px solid var(--brass);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.rows button:hover,
+.say button:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.swatch {
+  flex: none;
+  width: 12px;
+  height: 28px;
+  border-radius: 2px;
+}
+
+.note-line {
+  min-height: 1.45em;
+  margin: 10px 0 0;
+  color: var(--ash);
+  font-size: var(--step--1);
+}
+
+.note-line.bad {
+  color: var(--blood);
+}
+
+.fields {
+  display: grid;
+  gap: 10px;
+}
+
+.fields.inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+
+.fields label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ash);
+  font-size: var(--step--1);
+}
+
+.fields input {
+  flex: 0 1 260px;
+}
+
+#net-code {
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+}
+
+.sheet input[type='text'],
+.sheet input[type='number'],
+.sheet select,
+#chat input,
+#editor input,
+#editor select,
+#editor textarea {
+  min-width: 0;
+  padding: 6px 9px;
+  background: #0d0a07;
+  color: var(--vellum);
+  border: 1px solid var(--brass-dim);
+  border-radius: 3px;
+  font: inherit;
+  font-size: var(--step-0);
+}
+
+#room-code {
+  letter-spacing: 0.18em;
+}
+
+.chat-log {
+  height: 84px;
+  margin-top: 10px;
+  padding: 6px 10px;
+  overflow-y: auto;
+  background: #0d0a07;
+  border: 1px solid var(--brass-dim);
+  border-radius: 3px;
+  font-size: var(--step--1);
+}
+
+.chat-log b {
+  color: var(--gold);
+}
+
+.say {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.say input {
+  flex: 1;
+}
+
+.volumes {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.volumes label {
+  display: grid;
+  grid-template-columns: 6em 1fr;
+  align-items: center;
+  gap: 12px;
+  color: var(--ash);
+  font-size: var(--step--1);
+}
+
+.volumes input {
+  width: 100%;
+  accent-color: var(--gold);
+}
+
+#objective {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  max-width: 300px;
+  padding: 8px 12px;
+  background: var(--veil);
+  border: 1px solid var(--brass-dim);
+  border-left: 3px solid var(--gold);
+  border-radius: 3px;
+  font-size: var(--step--1);
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+#objective b {
+  display: block;
+  color: var(--gold);
+  font-size: var(--step-1);
+  font-variant-numeric: tabular-nums;
+}
+
+#chat {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(90%, 460px);
+  padding: 6px 12px;
+  background: var(--veil);
+  border: 1px solid var(--brass);
+  border-radius: 3px;
+}
+
+#chat input {
+  flex: 1;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .touch-note {
@@ -913,4 +1150,261 @@ button.cmd kbd {
   .msg {
     transition: none;
   }
+}
+
+/* ---- map editor ----------------------------------------------------------- */
+
+#app.editing > :not(#editor) {
+  visibility: hidden;
+}
+
+#editor {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 240px minmax(0, 1fr) 312px;
+  background: var(--soot);
+}
+
+.ed-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: linear-gradient(180deg, var(--oak-hi), var(--oak));
+  border-bottom: 1px solid var(--brass-dim);
+}
+
+.ed-bar b {
+  margin-right: 10px;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  color: var(--gold);
+}
+
+.ed-status {
+  flex: 1;
+  min-width: 0;
+  margin: 0 8px;
+  overflow: hidden;
+  color: var(--ash);
+  font-size: var(--step--1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-status.bad {
+  color: var(--blood);
+}
+
+#editor button {
+  padding: 5px 11px;
+  background: var(--oak-deep);
+  border: 1px solid var(--brass-dim);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+#editor button:hover {
+  border-color: var(--gold);
+}
+
+#editor button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#editor button.primary,
+#editor button[aria-pressed='true'] {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--soot);
+  font-weight: 700;
+}
+
+.ed-stage {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.ed-stage canvas {
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.ed-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+  background: var(--oak);
+  border-right: 1px solid var(--brass-dim);
+  font-size: var(--step--1);
+}
+
+.ed-side.right {
+  border-right: 0;
+  border-left: 1px solid var(--brass-dim);
+}
+
+.ed-side > * {
+  flex: none;
+}
+
+.ed-side h3 {
+  margin: 8px 0 0;
+  color: var(--gold);
+  font-size: var(--step-0);
+}
+
+.ed-mini {
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--brass-dim);
+  image-rendering: pixelated;
+  cursor: pointer;
+}
+
+.ed-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ed-row > button {
+  flex: 1;
+  padding-inline: 6px !important;
+}
+
+.ed-row > select,
+.ed-row > input {
+  flex: 1 1 100px;
+}
+
+.ed-part .ed-row > button {
+  flex: none;
+}
+
+.ed-grounds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.ed-grounds button {
+  border-left: 14px solid var(--ground) !important;
+  text-align: left;
+}
+
+.ed-owners {
+  display: flex;
+  gap: 6px;
+}
+
+.ed-owners button {
+  width: 34px;
+  height: 26px;
+}
+
+.ed-owners button[aria-pressed='true'] {
+  outline: 2px solid var(--vellum);
+  outline-offset: 1px;
+}
+
+.ed-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.ed-grid button {
+  padding: 3px !important;
+  line-height: 0;
+}
+
+.ed-grid canvas {
+  width: 100%;
+}
+
+.ed-note {
+  margin: 0;
+  color: var(--ash);
+}
+
+.ed-problems {
+  margin: 0;
+  padding-left: 18px;
+  color: #ffb199;
+}
+
+.ed-card {
+  display: grid;
+  gap: 6px;
+  padding: 9px 10px;
+  background: var(--oak-deep);
+  border: 1px solid var(--brass-dim);
+  border-left-width: 4px;
+  border-radius: 3px;
+}
+
+.ed-card.ed-row {
+  display: flex;
+}
+
+.ed-card.picked {
+  border-color: var(--gold);
+}
+
+.ed-card h3 {
+  margin: 2px 0;
+}
+
+.ed-part {
+  display: grid;
+  gap: 5px;
+  padding: 7px 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 3px;
+}
+
+.ed-side label {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.ed-side label > span {
+  color: var(--ash);
+}
+
+.ed-side label.check {
+  grid-template-columns: auto 1fr;
+}
+
+.ed-side input:not([type='checkbox']),
+.ed-side select,
+.ed-side textarea {
+  width: 100%;
+  font-size: var(--step--1) !important;
+  padding: 4px 7px !important;
+}
+
+.ed-side textarea {
+  resize: vertical;
+}
+
+.ed-side input[type='checkbox'] {
+  accent-color: var(--gold);
+}
+
+#editor .ed-closed {
+  text-align: left;
 }

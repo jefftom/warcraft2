@@ -1,13 +1,13 @@
-// What the human player is allowed to see, shared by every renderer.
+// What the player at this screen is allowed to see, shared by every renderer.
 
-import { PLAYER, NEUTRAL } from './config.js';
+import { NEUTRAL } from './config.js';
 
 export function isEntityVisible(game, e) {
   if (e.dead || e.hidden) return false;
-  if (e.owner === PLAYER || game.revealMap) return true;
+  if (game.revealMap || game.isAlly(e.owner, game.localPlayer)) return true;
   if (e.kind === 'building') {
     if (e.owner === NEUTRAL) return game.fog.rectExplored(e.rect());
-    return e.seen;
+    return !!(e.seenBy & (1 << game.localPlayer));
   }
   return game.fog.isVisible(e.tx, e.ty) || game.isExposed(e.owner);
 }

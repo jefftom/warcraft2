@@ -1,0 +1,194 @@
+// The screens for setting up a network game: connecting, the room with its
+// seats, and the chat.
+
+import { DIFFICULTY, FACTIONS, TEAM_COLORS } from './config.js';
+import { MAP_SIZES } from './protocol.js';
+import { Link } from './net.js';
+import { allMaps } from './maps.js';
+import { checkScenario } from './scenario.js';
+
+const $ = (id) => document.getElementById(id);
+const STORE = 'ironvale.online';
+
+const el = (tag, props = {}, ...children) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children);
+  return e;
+};
+
+function select(label, value, options, onchange, disabled = false) {
+  const s = el('select', { ariaLabel: label, disabled }, ...options.map(([v, text]) => el('option', { value: String(v), textContent: text, selected: String(v) === String(value) })));
+  s.addEventListener('change', () => onchange(s.value));
+  return s;
+}
+
+// The page's own server, unless it was opened from disk.
+function homeServer() {
+  const { protocol, host } = location;
+  if (!protocol.startsWith('http') || !host) return 'ws://localhost:8080/play';
+  return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/play`;
+}
+
+export class Lobby {
+  /** @param hooks show(screen), leave(), start(link, message) */
+  constructor(hooks) {
+    this.hooks = hooks;
+    this.link = null;
+    this.room = null;
+    $('btn-host').addEventListener('click', () => this.enter((name) => this.link.host(name)));
+    $('btn-join').addEventListener('click', () => this.joinByCode());
+    $('net-code').addEventListener('keydown', (e) => e.key === 'Enter' && this.joinByCode());
+    $('btn-room-start').addEventListener('click', () => this.link?.send({ t: 'start' }));
+    $('btn-room-leave').addEventListener('click', () => this.quit());
+    $('room-say').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = $('room-text').value.trim();
+      if (text) this.link?.send({ t: 'chat', text });
+      $('room-text').value = '';
+    });
+  }
+
+  open() {
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(STORE) || '{}');
+    } catch {
+      // Start with empty fields.
+    }
+    $('net-name').value = $('net-name').value || saved.name || '';
+    $('net-server').value = $('net-server').value || saved.server || homeServer();
+    this.note('net-note', '');
+    this.hooks.show('online');
+  }
+
+  note(id, text, bad = false) {
+    $(id).textContent = text;
+    $(id).classList.toggle('bad', bad);
+  }
+
+  joinByCode() {
+    const code = $('net-code').value.trim().toUpperCase();
+    if (code.length !== 4) {
+      this.note('net-note', 'Enter the four-letter code from the host.', true);
+      return;
+    }
+    this.enter((name) => this.link.join(name, code));
+  }
+
+  async enter(then) {
+    const name = $('net-name').value.trim() || 'Player';
+    const server = $('net-server').value.trim();
+    this.note('net-note', 'Connecting…');
+    this.link?.close();
+    try {
+      this.link = await Link.connect(server);
+    } catch (err) {
+      this.note('net-note', `${err.message} Someone has to run one: see "Playing together" in the README.`, true);
+      return;
+    }
+    try {
+      localStorage.setItem(STORE, JSON.stringify({ name, server: server === homeServer() ? '' : server }));
+    } catch {
+      // The fields simply won't be remembered.
+    }
+    const { link } = this;
+    $('room-chat').textContent = '';
+    link.on({
+      room: (m) => this.showRoom(m),
+      error: (m) => {
+        this.note('net-note', m.text, true);
+        this.note('room-note', m.text, true);
+        if (!this.room) link.close();
+      },
+      chat: (m) => this.say(m.from, m.text),
+      closed: () => {
+        this.room = null;
+        this.hooks.show('online');
+        this.note('net-note', 'The connection to the server was lost.', true);
+      },
+      start: (m) => {
+        this.room = null;
+        this.link = null;
+        this.hooks.start(link, m);
+      },
+    });
+    then(name);
+  }
+
+  quit() {
+    this.link?.close();
+    this.link = null;
+    this.room = null;
+    this.hooks.leave();
+    this.note('net-note', '');
+  }
+
+  say(from, text) {
+    const log = $('room-chat');
+    log.append(el('div', {}, el('b', { textContent: `${from}: ` }), text));
+    log.scrollTop = log.scrollHeight;
+  }
+
+  showRoom(m) {
+    const first = !this.room;
+    this.room = m;
+    const { setup, seats, you } = m;
+    const host = seats[you].host;
+    const send = (msg) => this.link.send(msg);
+    $('room-code').textContent = m.code;
+    this.note('room-note', '');
+
+    const maps = allMaps();
+    const current = setup.map ? maps.find((x) => x.name === setup.map.name)?.id || 'other' : 'random';
+    const mapOptions = [['random', 'Random map'], ...maps.map((x) => [x.id, x.name])];
+    if (current === 'other') mapOptions.push(['other', setup.map.name]);
+    const field = (label, control) => el('label', {}, label, control);
+    $('room-setup').replaceChildren(
+      field('Map', select('Map', current, mapOptions, (v) => this.pickMap(v, maps), !host)),
+      ...(setup.map ? [] : [field('Size', select('Map size', setup.size, MAP_SIZES.map((s) => [s, `${s} × ${s}`]), (v) => send({ t: 'setup', size: Number(v) }), !host))]),
+      field('Speed', select('Speed', setup.speed, [[0.75, 'Slow'], [1, 'Normal'], [1.5, 'Fast']], (v) => send({ t: 'setup', speed: Number(v) }), !host)),
+    );
+    $('room-map').textContent = setup.map ? setup.map.description : 'Everyone starts with a town hall and three workers.';
+
+    const factions = [...Object.entries(FACTIONS).map(([k, f]) => [k, f.name]), ['random', 'Surprise me']];
+    $('room-seats').replaceChildren(
+      ...seats.map((s, i) => {
+        const fixed = setup.map && setup.map.players[i]?.controller !== 'human';
+        if (setup.map && (fixed || !setup.map.players[i])) return '';
+        const mine = i === you;
+        const change = (key, num) => (v) => send(mine ? { t: 'me', [key]: num ? Number(v) : v } : { t: 'seat', i, [key]: num ? Number(v) : v });
+        const li = el('li', {}, el('span', { className: 'swatch', ariaHidden: 'true' }));
+        li.firstChild.style.background = TEAM_COLORS[i].main;
+        const who = el('div', { className: 'grow' });
+        if (s.kind === 'human') who.append(el('b', { textContent: s.name + (mine ? ' (you)' : '') }), el('small', { textContent: s.host ? 'Host' : 'Joined' }));
+        else if (host && !setup.map) {
+          who.append(select(`Seat ${i + 1}`, s.kind, [['open', 'Open for a friend'], ['ai', 'Computer'], ['closed', 'Closed']], change('kind')));
+          if (s.kind === 'ai') who.append(' ', select('Difficulty', s.difficulty, Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label]), change('difficulty')));
+        } else who.append(el('b', { textContent: { open: 'Waiting for a friend', ai: `Computer (${DIFFICULTY[s.difficulty].label.toLowerCase()})`, closed: 'Closed' }[s.kind] }));
+        li.append(who);
+        if ((s.kind === 'human' || s.kind === 'ai') && !setup.map) {
+          const may = mine || (host && s.kind === 'ai');
+          li.append(select('Faction', s.faction, factions, change('faction'), !may), select('Team', s.team, [0, 1, 2, 3].map((t) => [t, `Team ${t + 1}`]), change('team', true), !may));
+        }
+        return li;
+      }),
+    );
+    $('btn-room-start').disabled = !host;
+    $('btn-room-start').textContent = host ? 'Start the game' : 'Waiting for the host';
+    if (first) this.hooks.show('room');
+  }
+
+  pickMap(id, maps) {
+    if (id === 'other') return;
+    let scenario = null;
+    if (id !== 'random') {
+      try {
+        ({ scenario } = checkScenario(maps.find((m) => m.id === id).make()));
+      } catch (err) {
+        this.note('room-note', err.message, true);
+        return;
+      }
+    }
+    this.link.send({ t: 'setup', scenario });
+  }
+}

@@ -1,7 +1,8 @@
 // Player input: camera, selection, control groups, the command card and
 // turning clicks into game commands.
 
-import { TILE, PLAYER, UNITS, BUILDINGS, RESEARCH, BUILD_MENU } from './config.js';
+import { TILE, NEUTRAL, BUILD_MENU } from './config.js';
+import { refuseCommand } from './commands.js';
 import { isEntityVisible } from './visibility.js';
 
 const SCROLL_SPEED = 900;
@@ -35,10 +36,35 @@ export class Controller {
     this.onMenu = () => {};
     this.minimapDrag = false;
 
-    const s = game.starts[PLAYER];
-    this.home = { x: (s.x + 2) * TILE, y: (s.y + 2) * TILE };
+    this.me = game.localPlayer;
+    this.faction = game.players[this.me].faction;
+    this.defs = game.defs(this.me);
+    // Where orders go: straight into the game, or to everyone over the network.
+    this.send = (cmd) => game.issue(this.me, cmd);
+
+    const home = game.homeTile(this.me);
+    this.home = { x: (home.x + 0.5) * TILE, y: (home.y + 0.5) * TILE };
     this.centered = false;
     this.bind();
+  }
+
+  // ---- orders ------------------------------------------------------------
+
+  /** Sends an order, unless the game would turn it down; then says why. */
+  order(cmd) {
+    const why = refuseCommand(this.game, this.me, cmd);
+    if (why) {
+      this.game.message(this.me, ...why);
+      return false;
+    }
+    this.send(cmd);
+    return true;
+  }
+
+  // The first unit of the group answers for all of them.
+  answer(units, attack = false) {
+    if (units.length) this.audio.ordered(this.faction, units[0], attack);
+    else this.audio.play('ack');
   }
 
   // ---- camera ----------------------------------------------------------
@@ -106,14 +132,14 @@ export class Controller {
   }
 
   ownSelectedUnits() {
-    return this.selected().filter((e) => e.kind === 'unit' && e.owner === PLAYER && !e.hidden);
+    return this.selected().filter((e) => e.kind === 'unit' && e.owner === this.me && !e.hidden);
   }
 
   pruneSelection() {
     const before = this.selection.length;
     this.selection = this.selection.filter((id) => {
       const e = this.game.get(id);
-      return e && !e.dead && !e.hidden && (e.owner === PLAYER || isEntityVisible(this.game, e));
+      return e && !e.dead && !e.hidden && (e.owner === this.me || isEntityVisible(this.game, e));
     });
     if (before !== this.selection.length && this.selection.length === 0) {
       this.menu = 'main';
@@ -130,7 +156,12 @@ export class Controller {
     }
     this.menu = 'main';
     this.mode = null;
-    if (entities.some((e) => e.owner === PLAYER)) this.audio.play('select');
+    const own = entities.filter((e) => e.owner === this.me);
+    if (!own.length) return;
+    // Workers only speak for a mixed group if there is nobody else.
+    const speaker = own.find((e) => e.isMilitary) || own[0];
+    if (speaker.kind === 'unit') this.audio.selected(this.faction, speaker);
+    else this.audio.play('select');
   }
 
   pickAt(sx, sy) {
@@ -138,7 +169,7 @@ export class Controller {
   }
 
   boxSelect(x0, y0, x1, y1, add) {
-    const units = this.view.unitsInRect(x0, y0, x1, y1).filter((u) => u.owner === PLAYER && !u.hidden && !u.dead);
+    const units = this.view.unitsInRect(x0, y0, x1, y1).filter((u) => u.owner === this.me && !u.hidden && !u.dead);
     if (units.length) {
       this.setSelection(units, add);
     } else if (!add) {
@@ -151,7 +182,7 @@ export class Controller {
     const g = this.game;
     const list = (e.kind === 'unit' ? g.units : g.buildings).filter(
       (o) =>
-        o.owner === PLAYER &&
+        o.owner === this.me &&
         o.type === e.type &&
         !o.hidden &&
         !o.dead &&
@@ -197,8 +228,8 @@ export class Controller {
         if (e.button === 2) {
           const units = this.ownSelectedUnits();
           if (units.length) {
-            this.game.commandMove(units, Math.floor(p.x / TILE), Math.floor(p.y / TILE));
-            this.audio.play('ack');
+            this.order({ t: 'move', ids: units.map((u) => u.id), x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) });
+            this.answer(units);
           }
           return;
         }
@@ -293,13 +324,13 @@ export class Controller {
     const now = performance.now();
     const double = this.lastClick.id === ent.id && now - this.lastClick.time < 350;
     this.lastClick = { id: ent.id, time: now };
-    if ((double || d.ctrl) && ent.owner === PLAYER) {
+    if ((double || d.ctrl) && ent.owner === this.me) {
       this.selectSameType(ent);
       return;
     }
-    if (d.shift && ent.owner === PLAYER && ent.kind === 'unit') {
+    if (d.shift && ent.owner === this.me && ent.kind === 'unit') {
       const sel = this.selected();
-      if (sel.some((s) => s.owner !== PLAYER || s.kind !== 'unit')) {
+      if (sel.some((s) => s.owner !== this.me || s.kind !== 'unit')) {
         this.setSelection([ent]);
       } else if (this.selection.includes(ent.id)) {
         this.selection = this.selection.filter((id) => id !== ent.id);
@@ -324,14 +355,15 @@ export class Controller {
     const target = this.pickAt(sx, sy);
     const units = this.ownSelectedUnits();
     if (units.length) {
-      const what = g.commandSmart(units, tx, ty, target);
+      const what = g.smartKind(units, tx, ty, target);
+      this.order({ t: 'smart', ids: units.map((u) => u.id), x: tx, y: ty, target: target ? target.id : 0 });
       const color = what === 'attack' ? '#ff5040' : what === 'harvest' ? '#ffd84a' : '#5aff6a';
       this.addMarker(target ? (target.kind === 'building' ? target.px : target.x) : wx, target ? (target.kind === 'building' ? target.py : target.y) : wy, color);
-      this.audio.play('ack');
+      this.answer(units, what === 'attack');
       return;
     }
-    if (sel.length === 1 && sel[0].kind === 'building' && sel[0].owner === PLAYER && sel[0].def.trains) {
-      g.setRally(sel[0], tx, ty, target);
+    if (sel.length === 1 && sel[0].kind === 'building' && sel[0].owner === this.me && sel[0].def.trains) {
+      this.order({ t: 'rally', id: sel[0].id, x: tx, y: ty, target: target ? target.id : 0 });
       this.addMarker(wx, wy, '#5aff6a');
       this.audio.play('ack');
     }
@@ -351,33 +383,31 @@ export class Controller {
     const ty = Math.floor(wy / TILE);
     if (!g.map.inBounds(tx, ty)) return;
     const units = this.ownSelectedUnits();
-    const cmd = this.mode.cmd;
+    const ids = units.map((u) => u.id);
+    const at = { x: tx, y: ty, target: target ? target.id : 0 };
+    const { cmd } = this.mode;
     let color = '#5aff6a';
     if (cmd === 'move') {
-      if (target && target.owner !== -1 && target !== units[0]) {
-        for (const u of units) u.setOrder(g, { type: 'move', target: target.id, range: 1 });
-      } else {
-        g.commandMove(units, tx, ty);
-      }
+      if (target && target.owner !== NEUTRAL && target !== units[0]) this.order({ t: 'follow', ids, ...at });
+      else this.order({ t: 'move', ids, ...at });
     } else if (cmd === 'attack') {
       color = '#ff5040';
-      if (target && g.isHostile(units[0] || { owner: PLAYER }, target)) g.commandAttack(units, target);
-      else g.commandMove(units, tx, ty, true);
+      if (target && g.isHostile({ owner: this.me }, target)) this.order({ t: 'attack', ids, ...at });
+      else this.order({ t: 'move', ids, ...at, attack: true });
     } else if (cmd === 'harvest') {
       color = '#ffd84a';
-      const workers = units.filter((u) => u.isWorker);
-      if (target && target.type === 'goldmine') g.commandHarvestGold(workers, target);
-      else if (g.map.isTree(tx, ty)) g.commandHarvestWood(workers, tx, ty);
+      if (target && target.type === 'goldmine') this.order({ t: 'gold', ids, ...at });
+      else if (g.map.isTree(tx, ty)) this.order({ t: 'wood', ids, ...at });
       else {
-        this.say("Target a gold mine or trees.");
+        this.say('Target a gold mine or trees.');
         return;
       }
     } else if (cmd === 'rally') {
       const b = this.selected()[0];
-      if (b && b.kind === 'building') g.setRally(b, tx, ty, target);
+      if (b && b.kind === 'building') this.order({ t: 'rally', id: b.id, ...at });
     }
     this.addMarker(wx, wy, color);
-    this.audio.play('ack');
+    this.answer(units, cmd === 'attack');
     if (!keep) this.mode = null;
   }
 
@@ -386,7 +416,7 @@ export class Controller {
   placementPreview() {
     if (!this.mode || this.mode.type !== 'place') return null;
     const g = this.game;
-    const def = BUILDINGS[this.mode.btype];
+    const def = this.defs.buildings[this.mode.btype];
     const w = this.view.screenToWorld(this.mouse.x, this.mouse.y);
     if (!w) return null;
     const x = Math.floor(w.x / TILE) - Math.floor((def.size - 1) / 2);
@@ -400,7 +430,7 @@ export class Controller {
         if (!g.map.inBounds(tx, ty) || !g.fog.isExplored(tx, ty)) return false;
         if (!g.map.isBuildable(tx, ty) || g.buildingAt(tx, ty)) return false;
         const u = g.unitAt(tx, ty);
-        return !u || u === builder || u.owner === PLAYER;
+        return !u || u === builder || u.owner === this.me;
       },
     };
   }
@@ -413,13 +443,13 @@ export class Controller {
       this.mode = null;
       return;
     }
-    const size = BUILDINGS[pl.type].size;
+    const { size } = this.defs.buildings[pl.type];
     const cx = pl.x + size / 2;
     const cy = pl.y + size / 2;
     workers.sort((a, b) => Math.hypot(a.tx - cx, a.ty - cy) - Math.hypot(b.tx - cx, b.ty - cy));
     const builder = workers.find((u) => !(u.order && u.order.type === 'build')) || workers[0];
-    if (g.commandBuild(builder, pl.type, pl.x, pl.y)) {
-      this.audio.play('ack');
+    if (this.order({ t: 'build', ids: [builder.id], type: pl.type, x: pl.x, y: pl.y })) {
+      this.answer([builder]);
       this.addMarker((pl.x + size / 2) * TILE, (pl.y + size / 2) * TILE, '#5aff6a');
       if (!keep) {
         this.mode = null;
@@ -444,7 +474,7 @@ export class Controller {
     if (this.mode && this.mode.type === 'target') cursor = 'crosshair';
     else if (this.mode && this.mode.type === 'place') cursor = 'copy';
     else if (this.hover && this.ownSelectedUnits().length) {
-      if (this.game.isHostile({ owner: PLAYER }, this.hover)) cursor = 'crosshair';
+      if (this.game.isHostile({ owner: this.me }, this.hover)) cursor = 'crosshair';
       else cursor = 'pointer';
     }
     if (this.canvas.style.cursor !== cursor) this.canvas.style.cursor = cursor;
@@ -499,7 +529,7 @@ export class Controller {
 
   controlGroup(key, assign) {
     if (assign) {
-      const own = this.selected().filter((s) => s.owner === PLAYER);
+      const own = this.selected().filter((s) => s.owner === this.me);
       this.groups.set(key, own.map((s) => s.id));
       this.say(`Group ${key} assigned.`);
       return;
@@ -546,8 +576,9 @@ export class Controller {
   getCommands() {
     const g = this.game;
     const sel = this.selected();
-    if (!sel.length || sel[0].owner !== PLAYER) return [];
+    if (!sel.length || sel[0].owner !== this.me) return [];
     const units = sel.filter((e) => e.kind === 'unit' && !e.hidden);
+    const ids = units.map((u) => u.id);
     const cmds = [];
     const target = (cmd) => () => {
       this.mode = { type: 'target', cmd };
@@ -557,8 +588,8 @@ export class Controller {
       const workers = units.filter((u) => u.isWorker);
       if (this.menu === 'build' && workers.length) {
         for (const type of BUILD_MENU) {
-          const def = BUILDINGS[type];
-          const missing = g.missingRequirements(PLAYER, def.requires);
+          const def = this.defs.buildings[type];
+          const missing = g.missingRequirements(this.me, def.requires);
           cmds.push({
             id: `build-${type}`,
             hotkey: def.hotkey,
@@ -567,7 +598,7 @@ export class Controller {
             cost: def.cost,
             desc: def.desc,
             enabled: missing.length === 0,
-            reason: missing.length ? `Requires: ${missing.map((m) => BUILDINGS[m].name).join(', ')}.` : '',
+            reason: missing.length ? `Requires: ${missing.map((m) => this.defs.buildings[m].name).join(', ')}.` : '',
             action: () => {
               this.mode = { type: 'place', btype: type };
             },
@@ -584,8 +615,8 @@ export class Controller {
         icon: { kind: 'glyph', type: 'stop' },
         enabled: true,
         action: () => {
-          g.commandStop(units);
-          this.audio.play('ack');
+          this.order({ t: 'stop', ids });
+          this.answer(units);
         },
       });
       cmds.push({ id: 'attack', hotkey: 'A', label: 'Attack', icon: { kind: 'glyph', type: 'attack' }, enabled: true, action: target('attack'), desc: 'Attack a target, or attack-move to a location, fighting enemies along the way.' });
@@ -597,8 +628,9 @@ export class Controller {
           icon: { kind: 'glyph', type: 'hold' },
           enabled: true,
           action: () => {
-            g.commandHold(units.filter((u) => !u.isWorker));
-            this.audio.play('ack');
+            const soldiers = units.filter((u) => !u.isWorker);
+            this.order({ t: 'hold', ids: soldiers.map((u) => u.id) });
+            this.answer(soldiers);
           },
         });
       }
@@ -613,8 +645,8 @@ export class Controller {
           enabled: carrying,
           reason: 'Not carrying anything.',
           action: () => {
-            g.commandReturn(workers);
-            this.audio.play('ack');
+            this.order({ t: 'return', ids: workers.map((u) => u.id) });
+            this.answer(workers);
           },
         });
         cmds.push({ id: 'build', hotkey: 'B', label: 'Build Structure', icon: { kind: 'glyph', type: 'build' }, enabled: true, action: () => (this.menu = 'build') });
@@ -632,14 +664,14 @@ export class Controller {
         icon: { kind: 'glyph', type: 'cancel' },
         desc: 'Refunds 75% of the cost.',
         enabled: true,
-        action: () => g.cancelConstruction(b),
+        action: () => this.order({ t: 'abort', id: b.id }),
         slot: 8,
       });
       return cmds;
     }
     for (const type of b.def.trains || []) {
-      const def = UNITS[type];
-      const missing = g.missingRequirements(PLAYER, def.requires);
+      const def = this.defs.units[type];
+      const missing = g.missingRequirements(this.me, def.requires);
       cmds.push({
         id: `train-${type}`,
         hotkey: def.hotkey,
@@ -648,16 +680,15 @@ export class Controller {
         cost: { ...def.cost, food: def.food },
         desc: def.desc,
         enabled: missing.length === 0,
-        reason: missing.length ? `Requires: ${missing.map((m) => BUILDINGS[m].name).join(', ')}.` : '',
+        reason: missing.length ? `Requires: ${missing.map((m) => this.defs.buildings[m].name).join(', ')}.` : '',
         action: () => {
-          if (g.train(b, type)) this.audio.play('ack');
-          else this.audio.play('error');
+          if (this.order({ t: 'train', id: b.id, type })) this.audio.play('ack');
         },
       });
     }
     for (const type of b.def.research || []) {
-      const def = RESEARCH[type];
-      const p = g.players[PLAYER];
+      const def = this.defs.research[type];
+      const p = g.players[this.me];
       const level = p.upgrades[type];
       const maxed = level >= def.levels.length;
       const cost = def.levels[Math.min(level, def.levels.length - 1)];
@@ -671,8 +702,7 @@ export class Controller {
         enabled: !maxed && !p.researching[type],
         reason: maxed ? 'Already fully upgraded.' : 'Already being researched.',
         action: () => {
-          if (g.research(b, type)) this.audio.play('ack');
-          else this.audio.play('error');
+          if (this.order({ t: 'research', id: b.id, type })) this.audio.play('ack');
         },
       });
     }
@@ -687,7 +717,7 @@ export class Controller {
         icon: { kind: 'glyph', type: 'cancel' },
         desc: 'Cancel the last item in the queue for a full refund.',
         enabled: true,
-        action: () => g.cancelQueueItem(b),
+        action: () => this.order({ t: 'cancel', id: b.id }),
         slot: 8,
       });
     }

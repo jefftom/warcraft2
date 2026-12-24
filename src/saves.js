@@ -1,0 +1,55 @@
+// Saved games in the browser's storage: one automatic slot and a few of the
+// player's own.
+
+import { loadGame, saveGame } from './save.js';
+
+const PREFIX = 'ironvale.save.';
+export const SLOTS = ['1', '2', '3', '4', '5'];
+
+/** { slot, when, label, time } for each saved game, newest first. */
+export function listSaves() {
+  const out = [];
+  try {
+    for (const slot of ['auto', ...SLOTS]) {
+      const raw = localStorage.getItem(PREFIX + slot);
+      if (!raw) continue;
+      // The heading comes first in the file, so there is no need to parse it all.
+      const end = raw.indexOf('\n');
+      out.push({ slot, ...JSON.parse(raw.slice(0, end)) });
+    }
+  } catch {
+    // Storage is unavailable or a slot is damaged; show what we have.
+  }
+  return out.sort((a, b) => b.when - a.when);
+}
+
+/** Returns false if the browser refused, for example because storage is full. */
+export function writeSave(slot, game, label) {
+  try {
+    localStorage.setItem(PREFIX + slot, `${JSON.stringify({ when: Date.now(), label, time: game.time })}\n${JSON.stringify(saveGame(game))}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Throws with a message for the player if the slot can't be read. */
+export function readSave(slot) {
+  const raw = localStorage.getItem(PREFIX + slot);
+  if (!raw) throw new Error('That saved game is gone.');
+  let data;
+  try {
+    data = JSON.parse(raw.slice(raw.indexOf('\n') + 1));
+  } catch {
+    throw new Error('That saved game is damaged.');
+  }
+  return loadGame(data);
+}
+
+export function removeSave(slot) {
+  try {
+    localStorage.removeItem(PREFIX + slot);
+  } catch {
+    // Nothing to remove.
+  }
+}

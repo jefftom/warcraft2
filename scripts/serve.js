@@ -1,8 +1,10 @@
-// Minimal static file server for local play: `npm start`.
+// Serves the game for local play and hosts network games: `npm start`.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Relay } from '../server/relay.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const port = Number(process.env.PORT) || 8080;
@@ -13,9 +15,11 @@ const types = {
   '.json': 'application/json',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.glb': 'model/gltf-binary',
+  '.mp3': 'audio/mpeg',
 };
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   let path = normalize(decodeURIComponent(url.pathname));
   if (path.endsWith('/')) path += 'index.html';
@@ -31,6 +35,11 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end('Not found');
   }
-}).listen(port, () => {
+});
+
+new Relay(server);
+server.listen(port, () => {
   console.log(`Kingdoms of Plastic running at http://localhost:${port}`);
+  const others = Object.values(networkInterfaces()).flat().filter((n) => n.family === 'IPv4' && !n.internal);
+  for (const { address } of others) console.log(`Friends on the same network can open http://${address}:${port}`);
 });

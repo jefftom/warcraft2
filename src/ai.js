@@ -1,27 +1,41 @@
 // Computer opponent: runs an economy, follows a loose build order, trains an
 // army, defends its base and sends growing attack waves at the enemy.
 
-import { BUILDINGS, DIFFICULTY, MAX_FOOD, RESEARCH } from './config.js';
-import { rectDist, rectRectDist } from './util.js';
+import { DIFFICULTY, MAX_FOOD, RESEARCH } from './config.js';
+import { length2, rectDist, rectRectDist } from './util.js';
 
 export class AIController {
   constructor(game, owner, difficulty) {
     this.game = game;
     this.owner = owner;
-    this.cfg = DIFFICULTY[difficulty] || DIFFICULTY.normal;
+    this.difficulty = DIFFICULTY[difficulty] ? difficulty : 'normal';
+    this.cfg = DIFFICULTY[this.difficulty];
     this.timer = 1;
     this.wave = 0;
     this.attacking = false;
     this.waveIds = new Set();
     this.nextAttackTime = this.cfg.firstWave;
     this.saving = false;
-    const s = game.starts[owner];
-    this.home = { x: s.x + 2, y: s.y + 2 };
+    this.home = game.homeTile(owner);
     const c = { x: game.map.w / 2, y: game.map.h / 2 };
     const dx = c.x - this.home.x;
     const dy = c.y - this.home.y;
-    const len = Math.hypot(dx, dy) || 1;
+    const len = length2(dx, dy) || 1;
     this.rally = { x: Math.round(this.home.x + (dx / len) * 8), y: Math.round(this.home.y + (dy / len) * 8) };
+  }
+
+  /** Everything a saved game needs to rebuild this controller. */
+  save() {
+    const { owner, difficulty, timer, wave, attacking, nextAttackTime, saving, underThreat, home, rally } = this;
+    return { owner, difficulty, timer, wave, attacking, nextAttackTime, saving, underThreat: !!underThreat, home, rally, waveIds: [...this.waveIds] };
+  }
+
+  static load(game, data) {
+    const { waveIds, ...rest } = data;
+    const ai = new AIController(game, data.owner, data.difficulty);
+    Object.assign(ai, rest);
+    ai.waveIds = new Set(waveIds);
+    return ai;
   }
 
   update(dt) {
@@ -176,7 +190,7 @@ export class AIController {
 
     const want = this.nextBuilding(ctx);
     if (!want) return;
-    const def = BUILDINGS[want.type];
+    const def = g.defs(this.owner).buildings[want.type];
     if (!g.canAfford(this.owner, def.cost)) {
       this.saving = want.priority;
       return;
@@ -238,7 +252,7 @@ export class AIController {
 
   findBuildSpot(type, near) {
     const g = this.game;
-    const size = BUILDINGS[type].size;
+    const { size } = g.defs(this.owner).buildings[type];
     const mines = g.buildings.filter((b) => !b.dead && b.type === 'goldmine');
     const halls = g.buildings.filter((b) => !b.dead && b.owner === this.owner && b.type === 'townhall');
     // Keep the lanes between halls and their mines clear.
@@ -297,7 +311,7 @@ export class AIController {
     for (const u of ctx.workers) {
       if (u.hidden || u.dead) continue;
       if (u.order && (u.order.type === 'build' || u.order.type === 'construct')) continue;
-      const d = Math.hypot(u.tx - spot.x, u.ty - spot.y) + (u.carry ? 6 : 0);
+      const d = length2(u.tx - spot.x, u.ty - spot.y) + (u.carry ? 6 : 0);
       if (d < bestD) {
         bestD = d;
         best = u;
@@ -313,7 +327,7 @@ export class AIController {
     let best = null;
     let bestD = Infinity;
     for (const e of g.units) {
-      if (e.dead || e.hidden || e.owner === this.owner || e.owner < 0) continue;
+      if (e.dead || e.hidden || !g.isHostile(this, e)) continue;
       for (const b of ctx.buildings) {
         const d = rectDist(e.tx, e.ty, b.rect());
         if (d <= 10 && d < bestD) {
@@ -330,7 +344,7 @@ export class AIController {
     let best = null;
     let bestD = Infinity;
     for (const b of g.buildings) {
-      if (b.dead || b.owner < 0 || b.owner === this.owner) continue;
+      if (b.dead || !g.isHostile(this, b)) continue;
       const d = rectDist(from.x, from.y, b.rect());
       if (d < bestD) {
         bestD = d;
@@ -339,8 +353,8 @@ export class AIController {
     }
     if (best) return best;
     for (const u of g.units) {
-      if (u.dead || u.hidden || u.owner < 0 || u.owner === this.owner) continue;
-      const d = Math.hypot(u.tx - from.x, u.ty - from.y);
+      if (u.dead || u.hidden || !g.isHostile(this, u)) continue;
+      const d = length2(u.tx - from.x, u.ty - from.y);
       if (d < bestD) {
         bestD = d;
         best = { x: u.tx, y: u.ty };
@@ -362,7 +376,7 @@ export class AIController {
       g.commandMove(idle, threat.tx, threat.ty, true);
       // Desperate times: peasants fight back when there is no army.
       if (defenders.length === 0) {
-        const near = ctx.workers.filter((u) => !u.hidden && !u.carry && Math.hypot(u.tx - threat.tx, u.ty - threat.ty) < 6);
+        const near = ctx.workers.filter((u) => !u.hidden && !u.carry && length2(u.tx - threat.tx, u.ty - threat.ty) < 6);
         for (const u of near) if (!u.order || u.order.type !== 'attack') g.commandAttack([u], threat);
       }
     }
@@ -389,7 +403,7 @@ export class AIController {
     if (threat) return;
     const home = visible.filter((u) => !this.waveIds.has(u.id));
     for (const u of home) {
-      if (u.isIdle() && Math.hypot(u.tx - this.rally.x, u.ty - this.rally.y) > 5) {
+      if (u.isIdle() && length2(u.tx - this.rally.x, u.ty - this.rally.y) > 5) {
         g.commandMove([u], this.rally.x, this.rally.y);
       }
     }
