@@ -56,6 +56,7 @@ public sealed partial class Houses : Node3D
         root.Free();
         var material = Look.Make("building");
         material.SetShaderParameter("ao_tex", GD.Load<Texture2D>($"res://assets/buildings/{key}_ao.webp"));
+        material.SetShaderParameter("tents", key.StartsWith("orc"));
         materials[key] = material;
         return models[key] = m;
     }

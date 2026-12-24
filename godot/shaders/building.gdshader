@@ -5,6 +5,7 @@ render_mode cull_back, specular_schlick_ggx;
 global uniform float wind_time;
 uniform sampler2D ao_tex : filter_linear_mipmap, repeat_disable, hint_default_white;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform bool tents = false; // the orcs' roofs are canvas, not tiles
 instance uniform vec3 team : source_color = vec3(0.03, 0.16, 0.7);
 instance uniform float cut = 100.0;   // nothing above this height has been built yet
 instance uniform float glow = 1.0;
@@ -27,7 +28,9 @@ void fragment() {
 	vec3 flat_n = normalize(cross(dFdy(local), dFdx(local)));
 	vec3 n = normalize((vec4(NORMAL, 0.0) * VIEW_MATRIX).xyz * mat3(MODEL_MATRIX));
 	if (dot(flat_n, n) < 0.0) flat_n = -flat_n;
-	Stuff s = stuff_at(local, COLOR, flat_n, team);
+	vec4 vc = COLOR;
+	if (tents && int(vc.a * 16.0) == 3) vc.a = 4.5 / 16.0;
+	Stuff s = stuff_at(local, vc, flat_n, team);
 	float ao = texture(ao_tex, UV).r;
 	vec3 grime = texture(noise_tex, local.xz * 0.21 + local.y * 0.17).rgb;
 	float foot = smoothstep(0.55, 0.0, local.y + (grime.g - 0.5) * 0.5);
