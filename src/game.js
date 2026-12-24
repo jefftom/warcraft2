@@ -6,6 +6,8 @@ import {
   TEAM_COLORS,
   FACTIONS,
   PROJECTILES,
+  REPAIR_HP,
+  REPAIR_PRICE,
   MINE_GOLD,
   PATCH_OIL,
   MAX_FOOD,
@@ -100,6 +102,7 @@ export class Game {
     this.projectiles = [];
     this.effects = [];
     this.events = [];
+    this.queueing = false; // while an order runs that comes after the others
     this.ai = [];
     this.triggers = null;
     // With elimination on, a team loses once it has no units or buildings left.
@@ -514,6 +517,27 @@ export class Game {
   }
 
   /** The nearest oil platform a tanker can draw from. */
+  /** Buildings, ships and siege engines can be mended, also those of allies. */
+  canRepair(owner, e) {
+    if (!e || e.dead || e.hidden || e.hp >= e.maxHp || e.owner < 0 || !this.isAlly(owner, e.owner)) return false;
+    return e.kind === 'building' ? !e.constructing : !!e.def.machine || e.moves === 'sea';
+  }
+
+  /** The closest building of its owner that needs a hammer. */
+  nearestDamage(worker, maxDist) {
+    let best = null;
+    let bestD = maxDist + 1;
+    for (const b of this.buildings) {
+      if (b.owner !== worker.owner || !this.canRepair(worker.owner, b)) continue;
+      const d = rectDist(worker.tx, worker.ty, b.rect());
+      if (d < bestD && this.canReach(worker, b.rect())) {
+        bestD = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
   nearestRig(tanker, maxDist = Infinity) {
     let best = null;
     let bestD = Infinity;
@@ -699,6 +723,7 @@ export class Game {
   /** A unit climbs into a transport. */
   board(u, ship) {
     this.enterBuilding(u, ship);
+    u.dropPlans(this);
     u.order = null;
     u.resetNav();
     ship.cargo.push(u.id);
@@ -834,6 +859,7 @@ export class Game {
       e.dead = true;
       e.hp = 0;
       if (e.order) e.cancelOrder(this, e.order); // what it was going to build is paid back
+      e.dropPlans(this);
       this.release(e, e.tx, e.ty);
       if (e.moving) {
         this.release(e, e.fromX, e.fromY);
@@ -1282,11 +1308,23 @@ export class Game {
       for (const k of kinds) this.commandMove(units.filter((u) => u.moves === k), x, y, attackMove);
       return;
     }
-    const make = (tx, ty) => (attackMove ? { type: 'attackMove', x: tx, y: ty } : { type: 'move', x: tx, y: ty });
+    this.sendTo(units, x, y, (u, tx, ty) => ({ type: attackMove ? 'attackMove' : 'move', x: tx, y: ty }));
+  }
+
+  /** Back and forth between here and (x, y), attacking whoever turns up. */
+  commandPatrol(units, x, y) {
+    for (const moves of new Set(units.map((u) => u.moves))) {
+      const list = units.filter((u) => u.moves === moves);
+      this.sendTo(list, x, y, (u, tx, ty) => ({ type: 'patrol', x: tx, y: ty, backX: u.tx, backY: u.ty }));
+    }
+  }
+
+  /** Gives each unit a place of its own around (x, y), and the order that `make` returns for it. */
+  sendTo(units, x, y, make) {
     if (units.length === 1) {
       const [only] = units;
       const [spot] = only.moves === 'sea' ? this.formationTiles(x, y, 1, units) : [];
-      only.setOrder(this, spot ? make(spot.x, spot.y) : make(x, y));
+      only.setOrder(this, spot ? make(only, spot.x, spot.y) : make(only, x, y));
       return;
     }
     const tiles = this.formationTiles(x, y, units.length, units);
@@ -1301,9 +1339,10 @@ export class Game {
           bi = i;
         }
       }
-      remaining.splice(bi, 1)[0].setOrder(this, make(t.x, t.y));
+      const [u] = remaining.splice(bi, 1);
+      u.setOrder(this, make(u, t.x, t.y));
     }
-    for (const u of remaining) u.setOrder(this, make(x, y));
+    for (const u of remaining) u.setOrder(this, make(u, x, y));
   }
 
   commandAttack(units, target) {
@@ -1341,6 +1380,7 @@ export class Game {
 
   /** Land units walk to a transport, which comes to meet them if it lies off shore. */
   commandBoard(units, ship) {
+    this.queueing = false; // this takes the ship along, whatever it had planned
     const walkers = units.filter((u) => u.moves === 'land' && u !== ship);
     const room = ship.def.cargo - ship.cargo.length;
     if (!walkers.length) return false;
@@ -1401,6 +1441,27 @@ export class Game {
     return true;
   }
 
+  commandRepair(workers, target) {
+    for (const u of workers) if (u !== target) u.setOrder(this, { type: 'repair', target: target.id, phase: 'walking' });
+  }
+
+  /** One knock with the hammer. Order `o` keeps the pennies. False if the owner can't pay. */
+  repair(worker, t, o) {
+    const hp = Math.min(REPAIR_HP, t.maxHp - t.hp);
+    const owed = o.owed || (o.owed = { gold: 0, wood: 0, oil: 0 });
+    const bill = {};
+    for (const k of ['gold', 'wood', 'oil']) {
+      owed[k] += ((t.def.cost[k] || 0) * REPAIR_PRICE * hp) / t.maxHp;
+      bill[k] = Math.floor(owed[k]);
+    }
+    if (this.refused(worker.owner, this.canAfford(worker.owner, bill) ? null : this.affordMessage(worker.owner, bill))) return false;
+    this.spend(worker.owner, bill);
+    for (const k of ['gold', 'wood', 'oil']) owed[k] -= bill[k];
+    t.hp += hp;
+    this.emit({ type: 'sound', name: 'build', x: worker.x, y: worker.y, owner: worker.owner });
+    return true;
+  }
+
   commandReturn(workers) {
     for (const u of workers) {
       if (!u.carry) continue;
@@ -1437,7 +1498,7 @@ export class Game {
     return null;
   }
 
-  /** What a right-click will turn into: 'attack', 'harvest', 'board', 'unload' or 'move'. */
+  /** What a right-click will turn into: 'attack', 'harvest', 'repair', 'board', 'unload' or 'move'. */
   smartKind(units, x, y, target) {
     const workers = units.filter((u) => u.isWorker || u.isTanker);
     const ships = this.smartShips(units, x, y, target, false);
@@ -1446,7 +1507,8 @@ export class Game {
       if (this.isHostile(units[0], target)) return 'attack';
       if (target.type === 'goldmine') return workers.length ? 'harvest' : 'move';
       const depot = target.kind === 'building' && target.owner === units[0].owner && !target.constructing && target.def.depot;
-      return depot && workers.some((u) => u.carry && depot.includes(u.carry.type)) ? 'harvest' : 'move';
+      if (depot && workers.some((u) => u.carry && depot.includes(u.carry.type))) return 'harvest';
+      return units.some((u) => u.isWorker) && this.canRepair(units[0].owner, target) ? 'repair' : 'move';
     }
     return this.map.isTree(x, y) && workers.length ? 'harvest' : 'move';
   }
@@ -1469,18 +1531,15 @@ export class Game {
         this.commandMove(others, x, y);
         return workers.length ? 'harvest' : 'move';
       }
-      if (target.kind === 'building' && target.owner === owner && target.def.depot && !target.constructing) {
-        const carriers = units.filter((u) => u.carry && target.def.depot.includes(u.carry.type));
-        for (const u of carriers) {
-          const last = u.lastHarvest || {};
-          u.setOrder(this, { type: 'harvest', res: last.res, mine: last.mine, tx: last.tx, ty: last.ty, phase: 'toDepot' });
-        }
-        const rest = units.filter((u) => !carriers.includes(u));
-        for (const u of rest) u.setOrder(this, { type: 'move', target: target.id, range: 1 });
-        return carriers.length ? 'harvest' : 'move';
+      const depot = target.kind === 'building' && target.owner === owner && !target.constructing ? target.def.depot : null;
+      const carriers = depot ? units.filter((u) => u.carry && depot.includes(u.carry.type)) : [];
+      this.commandReturn(carriers);
+      const menders = this.canRepair(owner, target) ? workers.filter((u) => !carriers.includes(u)) : [];
+      this.commandRepair(menders, target);
+      for (const u of units) {
+        if (u !== target && !carriers.includes(u) && !menders.includes(u)) u.setOrder(this, { type: 'move', target: target.id, range: 1 });
       }
-      for (const u of units) if (u !== target) u.setOrder(this, { type: 'move', target: target.id, range: 1 });
-      return 'move';
+      return carriers.length ? 'harvest' : menders.length ? 'repair' : 'move';
     }
     if (this.map.isTree(x, y) && workers.length) {
       this.commandHarvestWood(workers, x, y);

@@ -657,7 +657,7 @@ function posePeasant(P, u, st, clock, dt, layer) {
   }
 
   // Chopping: a two-handed overhead swing every 0.55 s, landing on the beat.
-  const chopping = !!o && o.type === 'harvest' && o.phase === 'chopping';
+  const chopping = !!u.isHammering;
   st.chop = approach(st.chop, chopping ? 1 : 0, dt * 8);
   if (st.chop > 0.002) {
     const c = (u.workAnim % 0.55) / 0.55;

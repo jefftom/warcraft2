@@ -167,7 +167,7 @@ export class GltfFigure {
         // Match the stride to the unit's speed.
         const walk = this.actions.Walk;
         if (walk) walk.timeScale = (u.def.speed / this.stride) * walk.getClip().duration;
-      } else if (this.actions.Work && u.order && u.order.type === 'harvest' && u.order.phase === 'chopping') {
+      } else if (this.actions.Work && u.isHammering) {
         this.play('Work', 0.1);
         // Follow the game's own clock so the axe lands on the chop sound.
         const work = this.actions.Work;

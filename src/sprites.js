@@ -755,7 +755,7 @@ export function drawConstruction(ctx, b, x, y) {
 // Units
 
 function toolSwing(u) {
-  const chopping = u.order && u.order.type === 'harvest' && u.order.phase === 'chopping';
+  const chopping = u.isHammering;
   if (chopping) return Math.sin(u.workAnim * Math.PI * 2 / 0.55) * 1.1;
   return attackCurve(u) * 1.2;
 }

@@ -56,6 +56,9 @@ input, views or the controller; screenshots after visual changes.
 - A replay is a snapshot of the start plus every `game.issue()` with its tick
   (`src/replay.js`). Whatever changes a running game from outside has to go
   through `issue()` or, like `game.leave()`, record itself.
+- An order with `queue: true` waits in `unit.plans`: while it runs, `game.queueing`
+  is set and `setOrder` adds to the plans instead. Code that changes a unit's order by
+  hand must keep that in mind (`dropPlans` pays back buildings that were only planned).
 - `game.localPlayer`, `seeAll` and `allFogs` are for the view. The rules may ask
   only for the fog of people's own players. Allies share their sight.
 - Text from other players or from map files is untrusted: put it on the page

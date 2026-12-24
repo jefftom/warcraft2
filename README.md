@@ -34,7 +34,8 @@ load when they are needed, so it starts sooner.
 | Input | Action |
 | --- | --- |
 | Click / drag | Select a unit, or box-select a group |
-| Right-click | Smart command: move, attack, mine, chop, pump, deliver, board or land |
+| Right-click | Smart command: move, attack, mine, chop, pump, deliver, repair, board or land |
+| Shift + right-click | Do this after what they are doing now; Shift also queues attacks, spells and buildings |
 | Shift + click | Add or remove a unit from the selection |
 | Double-click / Ctrl + click | Select all units of that type on screen |
 | Ctrl + 1–9, then 1–9 | Save and recall control groups (press twice to jump to the group) |
@@ -125,13 +126,15 @@ Spells cost mana, which comes back slowly.
   the army.
 - **Buildings:** town hall, farm, barracks, lumber mill, blacksmith, tower,
   shipyard, foundry, a loft for flyers and a hall for spellcasters, with a tech
-  tree and two levels each of weapon, armor and magic research.
+  tree and two levels each of weapon, armor and magic research. Workers repair
+  buildings, ships and siege engines for less than half the price of new ones.
 - **Maps:** a new map every game, on a mainland or on islands, for two to four
   players. Everyone starts on equal terms.
 - **Computer opponents** (Easy, Normal, Hard) gather, build, expand, defend, and
   attack in growing waves. On islands they build a fleet and land their army.
 - Fog of war, control groups, rally points, training queues, attack-move, hold
-  position, and spoken replies from your units.
+  position, patrols, orders that wait for their turn, and spoken replies from your
+  units.
 
 ### Saving
 

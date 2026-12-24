@@ -154,6 +154,29 @@ function drawGlyph(ctx, type, S, owner) {
       ctx.fillRect(-11, -5, 22, 10);
       ctx.restore();
       break;
+    case 'repair':
+      // A wrench over a cracked plank.
+      line([8, 38, 40, 38], wood, 7);
+      line([22, 34, 25, 38, 22, 42], '#3a2616', 2);
+      line([14, 30, 32, 12], steel, 6);
+      ctx.strokeStyle = steel;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(35, 9, 6, 0.1, 4.6);
+      ctx.stroke();
+      break;
+    case 'patrol':
+      // A boot, and arrows there and back.
+      ctx.save();
+      ctx.translate(9, 1);
+      ctx.scale(0.62, 0.62);
+      boot();
+      ctx.restore();
+      line([8, 34, 40, 34], steel, 3);
+      line([34, 30, 40, 34, 34, 38], steel, 3);
+      line([40, 43, 8, 43], gold, 3);
+      line([14, 39, 8, 43, 14, 47], gold, 3);
+      break;
     case 'build2':
       // An anchor.
       line([24, 14, 24, 40], steel, 4);

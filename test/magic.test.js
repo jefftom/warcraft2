@@ -3,27 +3,7 @@ import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
 import { BUILDINGS, CARRY_AMOUNT, ENEMY, LORE_MANA, PLAYER, SPELLS, UNITS } from '../src/config.js';
 import { checksum, loadGame, saveGame } from '../src/save.js';
-import { run, runUntil } from './helpers.js';
-
-/** Open ground in the middle of nowhere, with nobody else around. */
-function field(factions = ['human', 'orc']) {
-  const g = new Game({ seed: 7, ai: false, players: factions.map((faction) => ({ faction, controller: 'human' })) });
-  g.elimination = false;
-  for (const u of [...g.units]) g.kill(u);
-  g.cleanup();
-  for (const p of g.players) p.stats.unitsLost = 0;
-  const { w, h } = g.map;
-  let spot = null;
-  for (let y = 12; y < h - 24 && !spot; y++) {
-    for (let x = 12; x < w - 24 && !spot; x++) {
-      let clear = true;
-      for (let j = -6; j <= 6 && clear; j++) for (let i = -6; i <= 6 && clear; i++) clear = g.isPassable(x + i, y + j);
-      if (clear) spot = { x, y };
-    }
-  }
-  assert.ok(spot, 'there is open ground');
-  return { g, ...spot };
-}
+import { field, run, runUntil } from './helpers.js';
 
 function rich(g, owner = PLAYER) {
   Object.assign(g.players[owner], { gold: 5000, wood: 5000 });

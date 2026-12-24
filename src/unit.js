@@ -1,7 +1,7 @@
 // Units move tile-to-tile (one unit per tile, like the classics) and run a
 // small state machine driven by their current order.
 
-import { TILE, defsOf, MINE_TIME, PUMP_TIME, CHOP_TIME, DEPOSIT_TIME, CARRY_AMOUNT, MANA_REGEN, LORE_MANA, SPELLS } from './config.js';
+import { TILE, defsOf, MINE_TIME, PUMP_TIME, CHOP_TIME, KNOCK_TIME, DEPOSIT_TIME, CARRY_AMOUNT, MANA_REGEN, LORE_MANA, SPELLS } from './config.js';
 import { length2, rectDist } from './util.js';
 
 export const NAV = {
@@ -13,7 +13,11 @@ export const NAV = {
 };
 
 const PACE = { warcry: 1.25, duck: 0.6, mire: 0.5 };
-const FIGHTING = ['attack', 'attackMove', 'hold'];
+const FIGHTING = ['attack', 'attackMove', 'patrol', 'hold'];
+const MAX_PLANS = 12;
+// Work that never ends by itself: nothing can come "after" it.
+const ENDLESS = ['harvest', 'patrol', 'hold'];
+const endless = (o) => !!o && (ENDLESS.includes(o.type) || !!o.leash || endless(o.next));
 
 export class Unit {
   constructor(id, type, owner, tx, ty, faction = 'human') {
@@ -42,6 +46,7 @@ export class Unit {
     this.leftover = 0;
 
     this.order = null;
+    this.plans = []; // orders to carry out after this one
     this.path = null;
     this.pathIndex = 0;
     this.pathFinal = false;
@@ -105,6 +110,11 @@ export class Unit {
     return !!this.def.antiAir;
   }
 
+  /** Swinging a tool, at a tree or at something broken. */
+  get isHammering() {
+    return !!this.order && !this.moving && (this.order.phase === 'chopping' || this.order.phase === 'mending');
+  }
+
   get isDuck() {
     return !!this.buff && this.buff.kind === 'duck';
   }
@@ -120,8 +130,14 @@ export class Unit {
   // ---- order management -------------------------------------------------
 
   setOrder(game, order) {
+    if (game.queueing && order) return this.plan(game, order);
+    this.dropPlans(game);
     const old = this.order;
     if (old && old !== order) this.cancelOrder(game, old);
+    this.begin(order);
+  }
+
+  begin(order) {
     this.order = order;
     this.resetNav();
     if (order && order.type === 'harvest' && order.res) {
@@ -129,10 +145,21 @@ export class Unit {
     }
   }
 
+  /** Puts an order behind the others. It takes the place of work without end. */
+  plan(game, order) {
+    if (endless(this.plans.at(-1))) this.plans.pop();
+    if (!this.plans.length && (!this.order || endless(this.order))) this.begin(order);
+    else if (this.plans.length < MAX_PLANS) this.plans.push(order);
+    else this.cancelOrder(game, order);
+  }
+
+  dropPlans(game) {
+    for (const o of this.plans) this.cancelOrder(game, o);
+    this.plans = [];
+  }
+
   finishOrder() {
-    const next = this.order && this.order.next;
-    this.order = next || null;
-    this.resetNav();
+    this.begin((this.order && this.order.next) || this.plans.shift() || null);
   }
 
   cancelOrder(game, order) {
@@ -203,6 +230,9 @@ export class Unit {
         case 'attackMove':
           this.updateAttackMove(game, dt, o);
           break;
+        case 'patrol':
+          this.updatePatrol(game, dt, o);
+          break;
         case 'attack':
           this.updateAttack(game, dt, o);
           break;
@@ -211,6 +241,9 @@ export class Unit {
           break;
         case 'harvest':
           this.updateHarvest(game, dt, o);
+          break;
+        case 'repair':
+          this.updateRepair(game, dt, o);
           break;
         case 'build':
           this.updateBuild(game, dt, o);
@@ -263,25 +296,43 @@ export class Unit {
     }
   }
 
+  /** On the way with order `o`: turns on whoever comes into sight, and returns true. */
+  spotEnemy(game, dt, o) {
+    if (!this.canAttack()) return false;
+    this.scanTimer -= dt;
+    if (this.scanTimer > 0) return false;
+    this.scanTimer = 0.25;
+    const t = game.findTarget(this, this.def.sight + 1);
+    if (!t) return false;
+    this.order = { type: 'attack', target: t.id, next: o };
+    this.resetNav();
+    return true;
+  }
+
   updateAttackMove(game, dt, o) {
-    if (this.canAttack()) {
-      this.scanTimer -= dt;
-      if (this.scanTimer <= 0) {
-        this.scanTimer = 0.25;
-        const t = game.findTarget(this, this.def.sight + 1);
-        if (t) {
-          this.order = { type: 'attack', target: t.id, next: o };
-          this.resetNav();
-          return;
-        }
-      }
-    }
+    if (this.spotEnemy(game, dt, o)) return;
     const rect = { x: o.x, y: o.y, w: 1, h: 1 };
     const r = this.navigate(game, dt, rect, o.range || 0);
     if (r === NAV.ARRIVED || r === NAV.UNREACHABLE) return this.finishOrder();
     if (r === NAV.BLOCKED) {
       if ((rectDist(this.tx, this.ty, rect) <= 3 && this.blockedTime > 0.6) || this.blockedTime > 6) this.finishOrder();
     }
+  }
+
+  // Back and forth between two places, until told otherwise.
+  updatePatrol(game, dt, o) {
+    if (this.spotEnemy(game, dt, o)) return;
+    const rect = { x: o.x, y: o.y, w: 1, h: 1 };
+    const r = this.navigate(game, dt, rect, 0);
+    const near = r === NAV.BLOCKED && ((rectDist(this.tx, this.ty, rect) <= 2 && this.blockedTime > 0.6) || this.blockedTime > 5);
+    if (r === NAV.UNREACHABLE) {
+      // Neither end can be reached any more.
+      if (o.lost) return this.finishOrder();
+      o.lost = true;
+    } else if (r === NAV.ARRIVED || near) o.lost = false;
+    else return;
+    Object.assign(o, { x: o.backX, y: o.backY, backX: o.x, backY: o.y });
+    this.resetNav();
   }
 
   updateAttack(game, dt, o) {
@@ -631,6 +682,34 @@ export class Unit {
       game.cast(this, o.x, o.y);
       this.finishOrder();
     } else if (r === NAV.UNREACHABLE) this.finishOrder();
+  }
+
+  updateRepair(game, dt, o) {
+    const t = game.get(o.target);
+    if (!game.canRepair(this.owner, t)) {
+      // Done, or too late. There may be more to mend close by.
+      const other = this.plans.length ? null : game.nearestDamage(this, 8);
+      if (!other) return this.finishOrder();
+      this.begin({ type: 'repair', target: other.id });
+      return;
+    }
+    const r = this.navigate(game, dt, t.rect(), 1);
+    if (r !== NAV.ARRIVED) {
+      o.phase = 'walking';
+      if (r === NAV.UNREACHABLE || (r === NAV.BLOCKED && this.blockedTime > 6)) this.finishOrder();
+      return;
+    }
+    if (o.phase !== 'mending') {
+      o.phase = 'mending';
+      o.wait = KNOCK_TIME;
+      this.workAnim = 0;
+    }
+    this.faceTowards(t);
+    this.workAnim += dt;
+    o.wait -= dt;
+    if (o.wait > 0) return;
+    o.wait += KNOCK_TIME;
+    if (!game.repair(this, t, o)) this.finishOrder();
   }
 
   failBuild(game, o, message) {

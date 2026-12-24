@@ -88,6 +88,7 @@ export class AIController {
     this.manageProduction(ctx);
     this.manageResearch(ctx);
     this.manageArmy(ctx);
+    this.manageRepairs(ctx);
     this.manageSea(ctx);
   }
 
@@ -106,6 +107,23 @@ export class AIController {
   }
 
   // ---- economy ----------------------------------------------------------
+
+  /** Once the fighting is over, a few workers mend what is left. */
+  manageRepairs(ctx) {
+    const g = this.game;
+    const { menders } = this.cfg;
+    if (!menders || this.underThreat || g.players[this.owner].gold < 200) return;
+    let busy = ctx.workers.filter((u) => u.order?.type === 'repair').length;
+    for (const b of ctx.buildings) {
+      if (busy >= menders) return;
+      if (b.hp > b.maxHp * 0.8 || !g.canRepair(this.owner, b) || ctx.workers.some((u) => u.order?.type === 'repair' && u.order.target === b.id)) continue;
+      const free = ctx.workers.filter((u) => !u.hidden && !u.carry && (!u.order || u.order.type === 'harvest') && g.canReach(u, b.rect()));
+      free.sort((u, v) => rectDist(u.tx, u.ty, b.rect()) - rectDist(v.tx, v.ty, b.rect()) || u.id - v.id);
+      const team = free.slice(0, Math.min(2, menders - busy));
+      g.commandRepair(team, b);
+      busy += team.length;
+    }
+  }
 
   manageWorkers(ctx) {
     const g = this.game;

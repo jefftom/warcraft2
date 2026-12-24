@@ -25,6 +25,9 @@ const target = (game, id) => {
   return e && !e.dead ? e : null;
 };
 
+// With `queue: true`, these come after what a unit is doing already.
+const QUEUEABLE = new Set(['smart', 'move', 'follow', 'attack', 'patrol', 'repair', 'gold', 'wood', 'oil', 'build', 'unload', 'cast']);
+
 const HANDLERS = {
   // Right-click: attack, harvest, deliver or walk, whatever fits.
   smart(game, owner, c) {
@@ -40,6 +43,17 @@ const HANDLERS = {
     const t = target(game, c.target);
     if (!t) return false;
     for (const u of ownUnits(game, owner, c.ids)) if (u !== t) u.setOrder(game, { type: 'move', target: t.id, range: 1 });
+    return true;
+  },
+  patrol(game, owner, c) {
+    if (!isTile(game, c)) return false;
+    game.commandPatrol(ownUnits(game, owner, c.ids).filter((u) => u.canAttack()), c.x, c.y);
+    return true;
+  },
+  repair(game, owner, c) {
+    const t = target(game, c.target);
+    if (!game.canRepair(owner, t)) return false;
+    game.commandRepair(ownUnits(game, owner, c.ids).filter((u) => u.isWorker), t);
     return true;
   },
   attack(game, owner, c) {
@@ -154,12 +168,17 @@ export function refuseCommand(game, owner, cmd) {
 
 /**
  * Runs `cmd` for `owner`. Returns what the order became ('attack', 'harvest',
- * 'move') for smart orders, otherwise whether it was accepted.
+ * 'move' and so on) for smart orders, otherwise whether it was accepted.
  */
 export function runCommand(game, owner, cmd) {
   const p = game.players[owner];
   if (!p || p.defeated || game.winner !== null || !cmd || typeof cmd.t !== 'string' || !Object.hasOwn(HANDLERS, cmd.t)) return false;
   // Names are looked up in tables, and a list holding one name would pass for it.
   if (cmd.type !== undefined && typeof cmd.type !== 'string') return false;
-  return HANDLERS[cmd.t](game, owner, cmd);
+  if (cmd.queue === true && QUEUEABLE.has(cmd.t)) game.queueing = true;
+  try {
+    return HANDLERS[cmd.t](game, owner, cmd);
+  } finally {
+    game.queueing = false;
+  }
 }

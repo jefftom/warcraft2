@@ -523,7 +523,7 @@ export class BrickUnitLayer {
     // Arms: swing while walking, hold weapons ready otherwise.
     let armR = walking ? swing * 0.5 : -0.25 + idle;
     let armL = walking ? -swing * 0.5 : -0.35 - idle;
-    const chopping = u.order && u.order.type === 'harvest' && u.order.phase === 'chopping';
+    const chopping = u.isHammering;
     if (chopping) {
       const k = (u.workAnim % 0.55) / 0.55;
       armR = k < 0.6 ? -2.6 * (k / 0.6) : -2.6 + 3.0 * ((k - 0.6) / 0.4);

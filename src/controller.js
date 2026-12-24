@@ -13,7 +13,7 @@ const EDGE = 10;
 export const RESEARCH_GLYPHS = { weapons: 'upWeapons', armor: 'upArmor', lore: 'upLore' };
 
 // What a right-click turns into -> the colour of the marker where it lands.
-const MARKS = { harvest: '#ffd84a', board: '#6ad0ff', unload: '#6ad0ff' };
+const MARKS = { harvest: '#ffd84a', repair: '#ffd84a', board: '#6ad0ff', unload: '#6ad0ff' };
 const markColor = (what) => (what === 'attack' ? SIGNAL.strike : MARKS[what] || SIGNAL.go);
 
 export class Controller {
@@ -141,12 +141,30 @@ export class Controller {
       dt,
       selection: new Set(this.selection),
       hover: this.hover,
-      markers: this.markers,
+      markers: [...this.markers, ...this.planMarks()],
       alerts: this.alerts,
       dragRect: this.dragRect(),
       placement: this.placementPreview(),
       aim: this.aim(),
     };
+  }
+
+  /** Where the picked units will go after what they are doing now. */
+  planMarks() {
+    const marks = new Map();
+    for (const u of this.ownSelectedUnits()) {
+      if (!u.plans.length && u.order?.type !== 'patrol') continue;
+      for (const o of [u.order, ...u.plans]) {
+        const t = o.target || o.mine ? this.game.get(o.target || o.mine) : null;
+        const half = o.type === 'build' ? this.defs.buildings[o.btype].size / 2 : 0.5;
+        const at = t ? { x: t.px ?? t.x, y: t.py ?? t.y } : { x: ((o.tx ?? o.x) + half) * TILE, y: ((o.ty ?? o.y) + half) * TILE };
+        const color = markColor(o.type === 'attackMove' || o.type === 'patrol' ? 'attack' : o.type);
+        marks.set(`${at.x},${at.y}`, { ...at, color, t: 0.55, life: 1 });
+        if (o.type === 'patrol') marks.set(`${o.backX},${o.backY}`, { x: (o.backX + 0.5) * TILE, y: (o.backY + 0.5) * TILE, color, t: 0.55, life: 1 });
+      }
+      if (marks.size > 40) break;
+    }
+    return [...marks.values()].filter((m) => Number.isFinite(m.x + m.y));
   }
 
   // ---- selection --------------------------------------------------------
@@ -273,7 +291,7 @@ export class Controller {
         if (e.button === 2) {
           const units = this.ownSelectedUnits();
           if (units.length) {
-            this.order({ t: 'move', ids: units.map((u) => u.id), x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) });
+            this.order({ t: 'move', ids: units.map((u) => u.id), x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE), queue: e.shiftKey });
             this.answer(units);
           }
           return;
@@ -319,7 +337,7 @@ export class Controller {
         this.cancelMode();
         return;
       }
-      this.rightClick(p.x, p.y);
+      this.rightClick(p.x, p.y, e.shiftKey);
       return;
     }
     if (e.button === 1) {
@@ -398,7 +416,8 @@ export class Controller {
     this.setSelection([ent]);
   }
 
-  rightClick(sx, sy) {
+  /** With `queue`, the order comes after what the units are doing. */
+  rightClick(sx, sy, queue = false) {
     if (this.watching) return;
     const g = this.game;
     const w = this.view.screenToWorld(sx, sy);
@@ -412,7 +431,7 @@ export class Controller {
     const units = this.ownSelectedUnits();
     if (units.length) {
       const what = g.smartKind(units, tx, ty, target);
-      this.order({ t: 'smart', ids: units.map((u) => u.id), x: tx, y: ty, target: target ? target.id : 0 });
+      this.order({ t: 'smart', ids: units.map((u) => u.id), x: tx, y: ty, target: target ? target.id : 0, queue });
       const color = markColor(what);
       this.addMarker(target ? (target.kind === 'building' ? target.px : target.x) : wx, target ? (target.kind === 'building' ? target.py : target.y) : wy, color);
       this.answer(units, what === 'attack');
@@ -441,7 +460,7 @@ export class Controller {
     if (!g.map.inBounds(tx, ty)) return;
     const units = this.ownSelectedUnits();
     const ids = units.map((u) => u.id);
-    const at = { x: tx, y: ty, target: target ? target.id : 0 };
+    const at = { x: tx, y: ty, target: target ? target.id : 0, queue: !!keep };
     const { cmd } = this.mode;
     let color = SIGNAL.go;
     if (cmd === 'move') {
@@ -451,6 +470,16 @@ export class Controller {
       color = SIGNAL.strike;
       if (target && g.isHostile({ owner: this.me }, target)) this.order({ t: 'attack', ids, ...at });
       else this.order({ t: 'move', ids, ...at, attack: true });
+    } else if (cmd === 'patrol') {
+      color = SIGNAL.strike;
+      this.order({ t: 'patrol', ids, ...at });
+    } else if (cmd === 'repair') {
+      if (!g.canRepair(this.me, target)) {
+        this.say('Target a damaged building, ship or siege engine.');
+        return;
+      }
+      color = MARKS.repair;
+      this.order({ t: 'repair', ids, ...at });
     } else if (cmd === 'harvest') {
       color = MARKS.harvest;
       if (target && target.type === 'goldmine') this.order({ t: 'gold', ids, ...at });
@@ -560,8 +589,10 @@ export class Controller {
     const cx = pl.x + size / 2;
     const cy = pl.y + size / 2;
     workers.sort((a, b) => Math.hypot(a.tx - cx, a.ty - cy) - Math.hypot(b.tx - cx, b.ty - cy));
-    const builder = workers.find((u) => !(u.order && u.order.type === 'build')) || workers[0];
-    if (this.order({ t: 'build', ids: [builder.id], type: pl.type, x: pl.x, y: pl.y })) {
+    // Whoever has the least to build already; with Shift, it can wait its turn.
+    const jobs = (u) => [u.order, ...u.plans].filter((o) => o?.type === 'build').length;
+    const builder = workers.reduce((a, b) => (jobs(b) < jobs(a) ? b : a));
+    if (this.order({ t: 'build', ids: [builder.id], type: pl.type, x: pl.x, y: pl.y, queue: !!keep })) {
       this.answer([builder]);
       this.addMarker((pl.x + size / 2) * TILE, (pl.y + size / 2) * TILE, SIGNAL.go);
       if (!keep) {
@@ -879,7 +910,19 @@ export class Controller {
         if (BUILD_MENU_2.some((t) => !locked.includes(t))) {
           cmds.push({ id: 'build2', hotkey: 'V', label: 'Build Advanced Structure', icon: glyph('build2'), enabled: true, action: () => (this.menu = 'build2'), desc: 'Shipyards, foundries and lofts.' });
         }
+        cmds.push({
+          id: 'repair',
+          hotkey: 'Q',
+          label: 'Repair',
+          icon: glyph('repair'),
+          enabled: true,
+          action: target('repair'),
+          desc: 'Mend a damaged building, ship or siege engine. It costs less than half of a new one. Right-clicking it does the same.',
+        });
       } else if (tankers.length && !locked.includes('oilplatform')) cmds.push(place('oilplatform'));
+      if (soldiers.length) {
+        cmds.push({ id: 'patrol', hotkey: 'P', label: 'Patrol', icon: glyph('patrol'), enabled: true, action: target('patrol'), desc: 'Walk back and forth between here and there, fighting enemies along the way.' });
+      }
       return cmds;
     }
 

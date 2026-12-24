@@ -21,6 +21,11 @@ export const PATCH_OIL = 6000;
 export const MINE_TIME = 2.0;
 export const PUMP_TIME = 3.0;
 export const CHOP_TIME = 3.2;
+// A worker's hammer: seconds between two knocks, what each mends, and what
+// mending everything would cost compared to a new one.
+export const KNOCK_TIME = 0.55;
+export const REPAIR_HP = 3;
+export const REPAIR_PRICE = 0.4;
 export const DEPOSIT_TIME = 0.35;
 export const MAX_FOOD = 100;
 export const MAX_QUEUE = 5;
@@ -116,6 +121,7 @@ export const UNITS = {
     desc: 'Fast, heavily armored cavalry. Requires a Blacksmith.',
   },
   catapult: {
+    machine: true,
     name: 'Catapult',
     hp: 90,
     armor: 0,
@@ -749,9 +755,9 @@ for (const [id, f] of Object.entries(FACTIONS)) {
 export const defsOf = (faction) => merged[faction] || merged.human;
 
 export const DIFFICULTY = {
-  easy: { label: 'Easy', think: 1.6, workers: 7, firstWave: 420, wave: 4, waveGrowth: 1, gatherBonus: 1.0 },
-  normal: { label: 'Normal', think: 1.0, workers: 10, firstWave: 300, wave: 5, waveGrowth: 2, gatherBonus: 1.0 },
-  hard: { label: 'Hard', think: 0.6, workers: 13, firstWave: 210, wave: 6, waveGrowth: 2, gatherBonus: 1.25 },
+  easy: { label: 'Easy', think: 1.6, workers: 7, firstWave: 420, wave: 4, waveGrowth: 1, gatherBonus: 1.0, menders: 0 },
+  normal: { label: 'Normal', think: 1.0, workers: 10, firstWave: 300, wave: 5, waveGrowth: 2, gatherBonus: 1.0, menders: 2 },
+  hard: { label: 'Hard', think: 0.6, workers: 13, firstWave: 210, wave: 6, waveGrowth: 2, gatherBonus: 1.25, menders: 4 },
 };
 
 // What a difficulty does to a campaign mission: it shifts the computer players'
