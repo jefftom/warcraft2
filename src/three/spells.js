@@ -1,11 +1,12 @@
 // Heroes' powers and the rising sea: heal, war cry, lightning, powder kegs, the
 // flood wave, and the water thrown up by a miss. Each function draws one game
-// effect and returns the { update, remove } record the effects layer keeps.
+// effect and returns the { update, remove } record the effects layer keeps. The
+// casters' spells are in magic-spells.js.
 
 import * as THREE from 'three';
 
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
-const ease = (k) => 1 - (1 - k) ** 2;
+export const clamp01 = (v) => Math.min(1, Math.max(0, v));
+export const ease = (k) => 1 - (1 - k) ** 2;
 const FOAM = [0.93, 0.98, 1];
 
 // ---- a wave running outward along the ground ---------------------------------------
@@ -40,7 +41,7 @@ void main() {
 }`;
 
 /** A ring of light `size` wide at most. set(front, fade) places it, both 0..1. */
-function wave(layer, wx, wz, size, o) {
+export function wave(layer, wx, wz, size, o) {
   const mat = new THREE.ShaderMaterial({
     vertexShader: WAVE_VERT,
     fragmentShader: WAVE_FRAG,
@@ -76,7 +77,7 @@ function wave(layer, wx, wz, size, o) {
   };
 }
 
-const around = (r) => {
+export const around = (r) => {
   const a = Math.random() * Math.PI * 2;
   return [Math.cos(a), Math.sin(a), Math.sqrt(Math.random()) * r];
 };

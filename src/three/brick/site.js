@@ -29,12 +29,17 @@ export class Site {
     return this.add(brick(w, d, plates, color, this.at(x + (w - 1) / 2), y, this.at(z + (d - 1) / 2), { studs }));
   }
 
-  /** Splits a large plate into smaller ones so it assembles piece by piece. */
+  /**
+   * Splits a large plate into smaller ones so it assembles piece by piece.
+   * `studs` may be a function of a plate's first stud, to leave them off where
+   * a building will hide them.
+   */
   plates(x, z, w, d, color, y = 0, step = 5, studs = true) {
     for (let j = 0; j < d; j += step) {
       for (let i = 0; i < w; i += step) {
         const c = typeof color === 'function' ? color(x + i, z + j) : color;
-        this.block(x + i, z + j, Math.min(step, w - i), Math.min(step, d - j), 1, c, y, studs);
+        const bare = typeof studs === 'function' ? !studs(x + i, z + j) : !studs;
+        this.block(x + i, z + j, Math.min(step, w - i), Math.min(step, d - j), 1, c, y, !bare);
       }
     }
     return this;
@@ -161,17 +166,23 @@ export class Site {
     return this.add(box(W, h - 0.01, PITCH * 0.6, C.white, 0.008), box(W * 0.78, h * 0.78, PITCH * 0.7, lit, 0.004), box(0.014, h * 0.78, PITCH * 0.74, C.white, 0.002));
   }
 
-  /** Battlements along a rectangle's edge. */
-  battlements(x0, z0, x1, z1, y, color) {
-    const put = (x, z) => this.block(x, z, 1, 1, 2, color, y);
-    for (let x = x0; x <= x1; x += 2) {
-      put(x, z1);
-      put(x, z0);
-    }
-    for (let z = z0 + 2; z < z1; z += 2) {
-      put(x0, z);
-      put(x1, z);
-    }
+  /**
+   * Battlements along the edge of studs x0..x1, z0..z1, the same from every
+   * side: they are set out from both ends, and where two meet in the middle
+   * they are one brick. `corner` studs stay free at each corner for a tower.
+   */
+  battlements(x0, z0, x1, z1, y, color, corner = 0) {
+    const run = (a, b, put) => {
+      for (; a <= b; a += 2, b -= 2) {
+        if (b - a < 2) put(a, b - a + 1);
+        else {
+          put(a, 1);
+          put(b, 1);
+        }
+      }
+    };
+    for (const z of [z0, z1]) run(x0 + corner, x1 - corner, (x, w) => this.block(x, z, w, 1, 2, color, y));
+    for (const x of [x0, x1]) run(z0 + 2, z1 - 2, (z, d) => this.block(x, z, 1, d, 2, color, y));
     return this;
   }
 

@@ -6,14 +6,16 @@
 
 import * as THREE from 'three';
 import { TILE, PLAYER, NEUTRAL, BUILDINGS, PROJECTILES, UNITS } from '../config.js';
+import { SIGNAL } from '../colors.js';
 import { createUnitModel } from './units.js';
 import { createBuildingModel } from './buildings.js';
 import { cyl, cone, box, dodeca, ico, prism, merge, mix } from './geo.js';
 import { SWATCH, teamColors } from './palette.js';
 import { breakUp, dropFlyer, floatingRubble, flotsam, isWet, sinkShip } from './wrecks.js';
 import { flood, heal, lightning, powder, ripple, splash, warcry } from './spells.js';
+import { boneHeap, duck, frenzy, lightfall, mend, mire, unearth } from './magic-spells.js';
 
-const SEL_COLORS = { own: 0x46ff63, foe: 0xff4a3d, neutral: 0xffe14a };
+const RINGS = ['own', 'ally', 'foe', 'neutral'];
 const LANDING_COLOR = 0xff5a24;
 const UP = new THREE.Vector3(0, 1, 0);
 const ZERO = new THREE.Vector3();
@@ -92,11 +94,14 @@ function stormGeometry() {
   return merge(geos);
 }
 
+/** A mote of light with two smaller ones in tow: a caster's shot. */
+const moteGeometry = (core, light) => merge([ico(0.085, 1, core), ico(0.05, 0, light, { z: -0.13, y: 0.02 }), ico(0.034, 0, light, { z: -0.22, y: -0.02 }), ...[0, 1, 2, 3].map((i) => cone(0.028, 0.2, 3, light, { rz: (i * Math.PI) / 2 + 0.4, x: -Math.sin(i * 1.571 + 0.4) * 0.1, y: Math.cos(i * 1.571 + 0.4) * 0.1 }))]);
+
 // What each projectile looks like in flight: `max` drawn at once, `arc` the
 // height it climbs over a shot of d tiles, `spin` in radians per tile, `from`
 // how high above the shooter's feet (or keel) and `ahead` how far in front of
 // its middle it starts, `trail` what it leaves behind and how many puffs a
-// second. `look` picks the material.
+// second. `look` picks the material. An orc's `spark` is drawn as a `hex`.
 const SHOTS = {
   arrow: { max: 192, geometry: arrowGeometry, arc: (d) => Math.min(2.4, d * 0.2) },
   axe: { max: 96, geometry: hatchetGeometry, arc: (d) => Math.min(0.9, d * 0.14), spin: 3.4, from: 0.85 },
@@ -109,6 +114,8 @@ const SHOTS = {
   broadside: { max: 48, geometry: broadsideGeometry, arc: (d) => Math.min(2.4, 0.5 + d * 0.2), from: 0.55, look: 'metal', trail: ['wisp', 40] },
   shot: { max: 48, geometry: tracerGeometry, arc: () => 0, ahead: 0.6, look: 'glow' },
   storm: { max: 48, geometry: stormGeometry, arc: (d) => d * 0.03, spin: 4, from: 0.95, ahead: 0.35, look: 'glow', trail: ['crackle', 60] },
+  spark: { max: 64, geometry: () => moteGeometry('#fff3c0', '#ffbe3a'), arc: (d) => 0.12 + d * 0.06, from: 0.95, ahead: 0.35, look: 'glow', trail: ['embers', 45] },
+  hex: { max: 64, geometry: () => moteGeometry('#ecffb8', '#86f23c'), arc: (d) => 0.12 + d * 0.06, from: 0.9, ahead: 0.35, look: 'glow', trail: ['fumes', 45] },
 };
 const BARREL = 0.55; // how far a cannon's muzzle sits from its middle
 
@@ -198,6 +205,7 @@ export class EffectsLayer {
     this._v = new THREE.Vector3();
     this._d = new THREE.Vector3();
     this._s = new THREE.Vector3(1, 1, 1);
+    this._s2 = new THREE.Vector3();
     this._c = new THREE.Color();
 
     // Projectiles.
@@ -228,7 +236,8 @@ export class EffectsLayer {
     this.wideRingGeo = own(new THREE.RingGeometry(0.93, 1, 56).rotateX(-Math.PI / 2)); // for ships and flyers
     this.frameGeos = {};
     this.selMats = {};
-    for (const [k, color] of Object.entries(SEL_COLORS)) {
+    for (const k of RINGS) {
+      const color = SIGNAL[k];
       this.selMats[k] = own(overlayMaterial(color, 0.95));
       this.selMats[`${k}Hover`] = own(overlayMaterial(color, 0.45));
     }
@@ -250,7 +259,7 @@ export class EffectsLayer {
     this.flag = flag;
     this.flagCloth = cloth;
     this.group.add(flag);
-    this.dots = new THREE.InstancedMesh(own(new THREE.CircleGeometry(0.07, 10).rotateX(-Math.PI / 2)), own(overlayMaterial(SEL_COLORS.own, 0.8)), 120);
+    this.dots = new THREE.InstancedMesh(own(new THREE.CircleGeometry(0.07, 10).rotateX(-Math.PI / 2)), own(overlayMaterial(SIGNAL.own, 0.8)), 120);
     this.dots.count = 0;
     this.dots.frustumCulled = false;
     this.group.add(this.dots);
@@ -298,6 +307,12 @@ export class EffectsLayer {
     return [SHOTS[kind].geometry(), this.ctx.palette[SHOTS[kind].look || 'matte']];
   }
 
+  /** The entry of SHOTS a projectile is drawn from. */
+  shotKind(p) {
+    if (p.kind === 'spark' && this.ctx.game.players[p.owner]?.faction === 'orc') return 'hex';
+    return SHOTS[p.kind] ? p.kind : 'bolt';
+  }
+
   /** The course of a projectile, worked out when it is first seen. */
   flight(p, shot) {
     const { game, surfaceAt, baseOf, layers } = this.ctx;
@@ -342,7 +357,7 @@ export class EffectsLayer {
     for (const p of this.flying) if (p.dead) this.impact(p);
     this.flying.length = 0;
     for (const p of this.ctx.game.projectiles) {
-      const kind = SHOTS[p.kind] ? p.kind : 'bolt';
+      const kind = this.shotKind(p);
       const shot = SHOTS[kind];
       let f = this.flights.get(p);
       if (!f) this.flights.set(p, (f = this.flight(p, shot)));
@@ -413,6 +428,23 @@ export class EffectsLayer {
     if (Math.random() < 0.6) spark.emit({ x: x + r(), y: y + r(), z: z + r(), vx: r() * 6, vy: r() * 6, vz: r() * 6, life: 0.25, size: 0.13, size1: 0.03, color: [0.75, 0.92, 1, 1], color1: [0.25, 0.5, 1, 0] });
   }
 
+  /** Warm sparkles behind a Lamplighter's shot. */
+  embers(x, y, z) {
+    const { glow } = this.ctx.particles;
+    const r = () => (Math.random() - 0.5) * 0.12;
+    if (Math.random() < 0.4) glow.emit({ x, y, z, life: 0.16, size: 0.6, size1: 0.3, color: [1, 0.68, 0.22, 0.45], color1: [1, 0.5, 0.1, 0] });
+    glow.emit({ x: x + r(), y: y + r(), z: z + r(), vx: r() * 3, vy: 0.1 + r() * 2, vz: r() * 3, life: 0.35 + Math.random() * 0.25, size: 0.16, size1: 0.03, color: [1, 0.85, 0.4, 1], color1: [1, 0.45, 0.05, 0] });
+  }
+
+  /** Green fumes behind a Bog Witch's. */
+  fumes(x, y, z) {
+    const { glow, smoke } = this.ctx.particles;
+    const r = () => (Math.random() - 0.5) * 0.14;
+    if (Math.random() < 0.4) glow.emit({ x, y, z, life: 0.16, size: 0.6, size1: 0.3, color: [0.4, 1, 0.12, 0.45], color1: [0.2, 0.8, 0.05, 0] });
+    glow.emit({ x: x + r(), y: y + r(), z: z + r(), vx: r() * 2, vy: 0.2, vz: r() * 2, life: 0.4 + Math.random() * 0.2, size: 0.17, size1: 0.04, color: [0.65, 1, 0.3, 1], color1: [0.15, 0.7, 0.05, 0] });
+    if (Math.random() < 0.25) smoke.emit({ x, y, z, vy: 0.15, life: 0.6, size: 0.14, size1: 0.4, color: [0.4, 0.55, 0.2, 0.4], color1: [0.5, 0.6, 0.35, 0] });
+  }
+
   /** A shot that didn't burst has struck its mark. */
   impact(p) {
     const f = this.flights.get(p);
@@ -434,6 +466,10 @@ export class EffectsLayer {
     } else if (p.kind === 'storm') {
       glow.emit({ x, y, z, life: 0.22, size: 1.7, size1: 0.6, color: [0.45, 0.72, 1, 0.9], color1: [0.1, 0.3, 1, 0] });
       throwOut(spark, 12, 2.2, { life: 0.4, size: 0.15, size1: 0.04, color: [0.75, 0.92, 1, 1], color1: [0.2, 0.5, 1, 0], gravity: 5 });
+    } else if (p.kind === 'spark') {
+      const hex = this.shotKind(p) === 'hex';
+      glow.emit({ x, y, z, life: 0.22, size: 1.0, size1: 0.4, color: hex ? [0.5, 1, 0.2, 0.75] : [1, 0.75, 0.3, 0.75], color1: hex ? [0.2, 0.8, 0.05, 0] : [1, 0.45, 0.05, 0] });
+      throwOut(glow, 9, 1.4, { life: 0.42, size: 0.16, size1: 0.03, color: hex ? [0.7, 1, 0.35, 1] : [1, 0.85, 0.45, 1], color1: hex ? [0.2, 0.8, 0.1, 0] : [1, 0.45, 0.05, 0], gravity: 3, drag: 1 });
     } else if (p.kind === 'ball') {
       throwOut(smoke, 6, 0.8, { life: 0.8, size: 0.25, size1: 0.8, color: [0.5, 0.48, 0.45, 0.6], color1: [0.6, 0.6, 0.6, 0], drag: 1.4 });
       throwOut(spark, 8, 2.2, { life: 0.4, size: 0.13, size1: 0.05, color: [1, 0.85, 0.5, 1], color1: [1, 0.4, 0.1, 0], gravity: 8 });
@@ -502,6 +538,19 @@ export class EffectsLayer {
         return visible ? powder(this, e, wx, wz) : {};
       case 'flood':
         return flood(this, e, wx, wz);
+      case 'mend':
+        return visible ? mend(this, e, wx, wz) : {};
+      case 'duck':
+        return visible ? duck(this, e, wx, wz) : {};
+      case 'lightfall':
+        return visible ? lightfall(this, e, wx, wz, seeded(Math.floor(e.x * 7 + e.y))) : {};
+      case 'frenzy':
+        return visible ? frenzy(this, e, wx, wz) : {};
+      case 'bones':
+        return visible ? unearth(this, e, wx, wz) : {};
+      case 'mire':
+        // It lasts, so somebody may come upon it later.
+        return mire(this, e, wx, wz, seeded(Math.floor(e.x * 3 + e.y)));
       default:
         return {};
     }
@@ -533,8 +582,9 @@ export class EffectsLayer {
     const def = UNITS[e.unitType];
     const end = def?.moves === 'sea' ? sinkShip : def?.moves === 'air' ? dropFlyer : e.unitType === 'catapult' ? breakUp : null;
     if (end) return end(this, e, wx, wz, seeded(Math.floor(e.x * 5 + e.y * 11)));
-    const holder = new THREE.Group();
     const owner = e.owner ?? PLAYER;
+    if (e.unitType === 'bones') return boneHeap(this, e, wx, wz, seeded(Math.floor(e.x * 5 + e.y * 11)), teamColors(owner).main);
+    const holder = new THREE.Group();
     const body = createUnitModel(e.unitType || 'footman', owner, palette, e.faction || this.ctx.game.players[owner]?.faction);
     const big = e.unitType === 'knight';
     // Lie the model on its side, turned a little at random.
@@ -962,7 +1012,7 @@ export class EffectsLayer {
     const pulse = 1 + Math.sin(clock * 5) * 0.035;
     const show = (e, hover) => {
       if (!e || e.dead || !this.ctx.visible(e)) return;
-      const kind = e.owner === this.ctx.game.localPlayer ? 'own' : e.owner === NEUTRAL ? 'neutral' : 'foe';
+      const kind = e.owner === this.ctx.game.localPlayer ? 'own' : e.owner === NEUTRAL ? 'neutral' : this.ctx.game.isAlly(e.owner, this.ctx.game.localPlayer) ? 'ally' : 'foe';
       const mat = this.selMats[hover ? `${kind}Hover` : kind];
       if (e.kind === 'building') {
         let mesh = this.framePool[nf];
@@ -1118,7 +1168,7 @@ export class EffectsLayer {
         if (!ok) bad = true;
         m.makeTranslation(tx + 0.5, surfaceAt(tx + 0.5, ty + 0.5) + 0.05, ty + 0.5);
         this.tileQuads.setMatrixAt(n, m);
-        this.tileQuads.setColorAt(n, this._c.set(ok ? 0x3cff6a : 0xff3a2a));
+        this.tileQuads.setColorAt(n, this._c.set(`rgb(${ok ? SIGNAL.good : SIGNAL.bad})`));
         n++;
       }
     }

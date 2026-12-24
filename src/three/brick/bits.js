@@ -1,15 +1,31 @@
 // Toy-shop smoke and spray: little instanced pieces of plastic that fly, grow
 // and pop out of sight. Lumpy white balls stand in for smoke, round studded
-// plates for foam, drops and sparks.
+// plates for foam, drops and sparks; spells have a few odd pieces of their own.
 
 import * as THREE from 'three';
-import { merge, part, plastic, roundBrick } from './kit.js';
+import { cyl, merge, part, plastic, rbox, roundBrick, sphere } from './kit.js';
+
+/** A curled feather a unit long, lying along X. */
+function featherGeometry() {
+  const vane = [[-0.3, 0.26, 0.24], [-0.05, 0.3, 0.32], [0.2, 0.24, 0.24]].map(([x, w, d], i) => rbox(w, 0.05, d, '#ffffff', { x, y: 0.12 * (1 - (i - 1) ** 2), rz: (1 - i) * 0.35 }, 0.02));
+  return merge([...vane, cyl(0.02, 0.035, 0.3, 5, '#ffffff', { x: -0.52, y: -0.04, rz: 1.2 })]);
+}
+
+/** A bone a quarter of a unit long, lying along X. */
+function boneGeometry() {
+  return merge([cyl(0.028, 0.028, 0.22, 8, '#ffffff', { rz: Math.PI / 2 }), ...[-1, 1].flatMap((k) => [-1, 1].map((j) => sphere(0.045, '#ffffff', { x: k * 0.11, y: j * 0.03 }, 8, 6)))]);
+}
 
 const ball = (r, x, y, z) => part(new THREE.IcosahedronGeometry(r, 1), '#ffffff', { x, y, z });
 
 const SHAPES = {
   puff: { max: 220, geometry: () => merge([ball(0.75, 0, 0, 0), ball(0.55, 0.55, 0.12, 0.2), ball(0.5, -0.5, 0.2, 0.15), ball(0.5, 0.05, 0.45, -0.4)]) },
   disc: { max: 700, geometry: () => roundBrick(1, '#ffffff').scale(5, 5, 5) },
+  feather: { max: 90, geometry: featherGeometry },
+  bone: { max: 60, geometry: boneGeometry },
+  dome: { max: 160, geometry: () => sphere(1, '#ffffff', {}, 12, 8) },
+  plus: { max: 120, geometry: () => merge([rbox(1, 0.34, 0.24, '#ffffff', {}, 0.05), rbox(0.34, 1, 0.24, '#ffffff', {}, 0.05)]) },
+  flame: { max: 200, geometry: () => merge([sphere(0.32, '#ffffff', {}, 10, 7), cyl(0.01, 0.3, 0.75, 10, '#ffffff', { y: 0.42 })]) },
 };
 
 const smooth = (k) => 1 - (1 - k) * (1 - k);
@@ -36,15 +52,16 @@ export class Bits {
   }
 
   /**
-   * One piece: { x, y, z, vx, vy, vz, life, size, size1, color, gravity, drag, spin }.
-   * It grows from `size` to `size1` (radius for puffs, width for discs) and
-   * shrinks away at the end. Nothing shows under fog.
+   * One piece: { x, y, z, vx, vy, vz, life, size, size1, color, gravity, drag, spin, twirl }.
+   * It grows from `size` to `size1` (radius for puffs and domes, width for the
+   * others) and shrinks away at the end. `spin` tumbles it, `twirl` turns it
+   * upright. Nothing shows under fog.
    */
   emit(kind, b) {
     const pool = this.pools[kind];
     if (this.ctx.fog.levelAt(Math.floor(b.x), Math.floor(b.z)) <= 0.5) return;
     if (pool.live.length >= pool.max) pool.live.shift();
-    pool.live.push({ vx: 0, vy: 0, vz: 0, gravity: 0, drag: 0, spin: 0, turn: Math.random() * 6.28, ...b, age: 0, tint: new THREE.Color(b.color || '#ffffff') });
+    pool.live.push({ vx: 0, vy: 0, vz: 0, gravity: 0, drag: 0, spin: 0, twirl: 0, turn: Math.random() * 6.28, ...b, age: 0, tint: new THREE.Color(b.color || '#ffffff') });
   }
 
   puff(x, y, z, b = {}) {
@@ -82,7 +99,7 @@ export class Bits {
         b.z += b.vz * dt;
         const k = b.age / b.life;
         const size = (b.size + ((b.size1 ?? b.size) - b.size) * smooth(k)) * Math.min(1, (1 - k) / 0.35);
-        q.setFromEuler(e.set(b.spin * b.age, b.turn, b.spin * 0.7 * b.age));
+        q.setFromEuler(e.set(b.spin * b.age, b.turn + b.twirl * b.age, b.spin * 0.7 * b.age));
         mesh.setMatrixAt(n, m.compose(p.set(b.x, b.y, b.z), q, s.setScalar(Math.max(0.001, size))));
         mesh.setColorAt(n, b.tint);
         live[n++] = b;

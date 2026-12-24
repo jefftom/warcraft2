@@ -25,6 +25,21 @@ function disc(ctx, x, y, r, color) {
   ctx.fill();
 }
 
+// A four-pointed glint.
+function sparkle(ctx, x, y, r, color) {
+  poly(ctx, [x, y - r * 1.6, x + r * 0.5, y, x, y + r * 1.6, x - r * 0.5, y], color);
+  poly(ctx, [x - r * 1.2, y, x, y - r * 0.5, x + r * 1.2, y, x, y + r * 0.5], color);
+}
+
+// A round light that fades out towards its edge. `color` is 'r,g,b'.
+function haze(ctx, x, y, r, color, alpha) {
+  if (r <= 0 || alpha <= 0) return;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${color},${alpha})`);
+  g.addColorStop(1, `rgba(${color},0)`);
+  disc(ctx, x, y, r, g);
+}
+
 // ---------------------------------------------------------------------------
 // Projectiles
 
@@ -92,6 +107,17 @@ const FLAT = {
     disc(ctx, 0, 0, 5, '#5ab4ff');
     disc(ctx, 0, 0, 2.8, '#ffffff');
   },
+  // A mote from a caster's lantern, or a green one out of a witch's pot.
+  spark(ctx, p, orc) {
+    const flown = Math.hypot(p.x - p.sx, p.y - p.sy);
+    const [glow, warm, core] = orc ? ['120,255,80', '150,255,90', '#eaffd0'] : ['255,170,50', '255,200,90', '#fff6d0'];
+    haze(ctx, 0, 0, 13, glow, 0.6);
+    for (let k = 6; k > 0; k--) disc(ctx, -k * 4.4, Math.sin(flown / 8 + k * 1.3) * 2.2 * (k / 6), 3 - k * 0.38, `rgba(${warm},${0.7 - k * 0.09})`);
+    disc(ctx, 0, 0, 3.9, `rgb(${warm})`);
+    ctx.rotate(flown / 16);
+    sparkle(ctx, 0, 0, 4.4, core);
+    disc(ctx, 0, 0, 2.2, '#ffffff');
+  },
 };
 
 // Lobbed shot: how high it goes for its range, and its picture.
@@ -114,8 +140,11 @@ const LOBBED = {
   },
 };
 
-/** Draws any projectile but shells and axes. `from` and `to` are the heights it leaves and lands at. */
-export function drawProjectile(ctx, p, from = 0, to = 0) {
+/**
+ * Draws any projectile but shells and axes. `from` and `to` are the heights it
+ * leaves and lands at, `orc` says which side shot it.
+ */
+export function drawProjectile(ctx, p, from = 0, to = 0, orc = false) {
   const k = progress(p);
   const lob = LOBBED[p.kind];
   if (lob) {
@@ -140,7 +169,7 @@ export function drawProjectile(ctx, p, from = 0, to = 0) {
   ctx.save();
   ctx.translate(p.x, p.y - lift);
   ctx.rotate(angle);
-  (FLAT[p.kind] || FLAT.bolt)(ctx, p);
+  (FLAT[p.kind] || FLAT.bolt)(ctx, p, orc);
   ctx.restore();
 }
 
@@ -192,8 +221,7 @@ const EFFECTS = {
       const y = e.y + Math.sin(a) * d - t * 34;
       const c = i % 2 ? '255,232,140' : '196,246,150';
       const r = 3.2 * Math.sin(Math.PI * t);
-      poly(ctx, [x, y - r * 1.6, x + r * 0.5, y, x, y + r * 1.6, x - r * 0.5, y], `rgba(${c},${1 - t * 0.6})`);
-      poly(ctx, [x - r * 1.2, y, x, y - r * 0.5, x + r * 1.2, y, x, y + r * 0.5], `rgba(${c},${1 - t * 0.6})`);
+      sparkle(ctx, x, y, r, `rgba(${c},${1 - t * 0.6})`);
     }
   },
 
@@ -355,14 +383,307 @@ const EFFECTS = {
       }
     }
   },
+
+  // ---- spells ----
+
+  mend(ctx, e, k) {
+    const on = Math.sin(Math.PI * Math.min(1, k * 1.2));
+    haze(ctx, e.x, e.y - 4, 30, '255,214,110', 0.45 * on);
+    ring(ctx, e.x, e.y + 10, 8 + 12 * k, 4 + 6 * k, `rgba(255,226,130,${0.9 * (1 - k)})`, 2);
+    for (let i = 0; i < 16; i++) {
+      const t = clamp(k * 1.7 - hash(i * 3 + 1) * 0.7, 0, 1);
+      if (t <= 0 || t >= 1) continue;
+      const a = i * 2.4 + t * 2;
+      const d = 8 + 9 * hash(i * 7 + 3);
+      sparkle(ctx, e.x + Math.cos(a) * d, e.y + 11 + Math.sin(a) * d * 0.4 - t * 38, 3.4 * Math.sin(Math.PI * t), i % 3 ? '#ffd75a' : '#fffbe0');
+    }
+  },
+
+  duck(ctx, e, k) {
+    const out = 1 - (1 - k) ** 3;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + e.x;
+      const d = (8 + 20 * hash(i * 7 + 2)) * out;
+      disc(ctx, e.x + Math.cos(a) * d, e.y - 2 + Math.sin(a) * d * 0.8 - 10 * k, (8 + 5 * hash(i * 3)) * (0.6 + 0.6 * k), `rgba(${i % 2 ? '255,250,226' : '255,226,110'},${0.8 * (1 - k) ** 1.3})`);
+    }
+    haze(ctx, e.x, e.y - 2, 40 * (0.5 + k * 2), '255,255,230', 1 - k * 4);
+    // Feathers go up fast and come down slowly.
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * TAU + 0.5;
+      const x = e.x + Math.cos(a) * (14 + 16 * hash(i * 5)) * out + Math.sin(k * 9 + i) * 4;
+      const y = e.y - 6 + Math.sin(a) * 14 * out - 34 * Math.sin(Math.PI * Math.min(1, k * 1.5 + 0.12)) * (0.5 + 0.5 * hash(i * 9)) + 12 * k;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (1 - k) * 2.5);
+      ctx.translate(x, y);
+      ctx.rotate(Math.sin(k * 8 + i * 2) * 0.9 + i);
+      ctx.beginPath();
+      ctx.moveTo(-6.4, 1);
+      ctx.quadraticCurveTo(-3, -4.4, 6, -2.4);
+      ctx.quadraticCurveTo(3, 3, -3.4, 1.8);
+      ctx.fillStyle = i % 3 ? '#ffe04a' : '#fffdf0';
+      ctx.fill();
+      ctx.strokeStyle = '#d9a21c';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-7.4, 1.8);
+      ctx.quadraticCurveTo(-2, -0.8, 4, -1.6);
+      ctx.stroke();
+      ctx.restore();
+    }
+  },
+
+  lightfall(ctx, e, k) {
+    const R = (e.size || 2) * TILE;
+    const HIGH = 150;
+    const seed = Math.round(e.x + e.y * 3);
+    // Shafts strike one after the other, all over the area.
+    for (let i = 0; i < 13; i++) {
+      const t = (k - hash(i * 19 + 4) * 0.5) / 0.34;
+      if (t < 0 || t > 1) continue;
+      const a = i * 2.4 + seed;
+      const d = R * 0.9 * Math.sqrt((i + 0.4) / 13);
+      const x = e.x + Math.cos(a) * d;
+      const y = e.y + Math.sin(a) * d;
+      const on = t < 0.25 ? t / 0.25 : 1 - (t - 0.25) / 0.75;
+      const w = 7 * (0.35 + 0.65 * on);
+      const top = y - HIGH;
+      for (const [half, color, alpha] of [[w * 1.7, '255,176,50', 0.3], [w, '255,218,110', 0.6], [w * 0.4, '255,252,226', 0.9]]) {
+        const g = ctx.createLinearGradient(0, top, 0, y);
+        g.addColorStop(0, `rgba(${color},0)`);
+        g.addColorStop(0.55, `rgba(${color},${alpha * 0.55 * on})`);
+        g.addColorStop(1, `rgba(${color},${alpha * on})`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(x + 24 - half * 0.45, top);
+        ctx.lineTo(x + 24 + half * 0.45, top);
+        ctx.lineTo(x + half, y);
+        ctx.ellipse(x, y, half, half * 0.5, 0, 0, Math.PI);
+        ctx.fill();
+      }
+      haze(ctx, x, y, 17 * (0.5 + t * 0.6), '255,232,150', 0.8 * on);
+      for (let s = 0; s < 5; s++) {
+        const b = s * 1.3 + i;
+        disc(ctx, x + Math.cos(b) * 15 * t, y + Math.sin(b) * 9 * t - 12 * Math.sin(Math.PI * t), 1.5, `rgba(255,214,110,${on})`);
+      }
+    }
+    // Motes drift down with them, and embers go up at the end.
+    for (let i = 0; i < 30; i++) {
+      const t = clamp(k * 1.5 - hash(i * 3 + 7) * 0.5, 0, 1);
+      if (t <= 0 || t >= 1) continue;
+      const a = hash(i * 13 + 1) * TAU;
+      const d = R * Math.sqrt(hash(i * 7 + 5));
+      const y = e.y + Math.sin(a) * d - (i % 3 ? (1 - t) * 60 : t * 30);
+      sparkle(ctx, e.x + Math.cos(a) * d, y, 2.6 * Math.sin(Math.PI * t), i % 2 ? '#ffe28a' : '#ffb23a');
+    }
+  },
+
+  frenzy(ctx, e, k) {
+    const on = Math.sin(Math.PI * Math.min(1, k * 1.15 + 0.05));
+    haze(ctx, e.x, e.y - 2, 26, '255,90,30', 0.42 * on);
+    // Three tongues wind up around the body, thin at both ends.
+    const N = 16;
+    for (let j = 0; j < 3; j++) {
+      const at = (s) => {
+        const f = s / N;
+        const a = k * 15 + (j * TAU) / 3 - f * 3.4;
+        const r = 17 - 5 * f;
+        return [e.x + Math.cos(a) * r, e.y + 11 - (8 + 26 * k) * f - 14 * k * (j / 3) + Math.sin(a) * r * 0.42, Math.sin(a)];
+      };
+      for (const [width, color] of [[6, '214,40,16'], [2.4, '255,170,60']]) {
+        for (let s = 0; s < N; s++) {
+          const [x0, y0, front] = at(s);
+          const [x1, y1] = at(s + 1);
+          // What passes behind the body is faint.
+          ctx.lineCap = front > 0 ? 'round' : 'butt';
+          ctx.strokeStyle = `rgba(${color},${front > 0 ? 1 : 0.3})`;
+          ctx.lineWidth = Math.max(0.1, width * Math.sin((Math.PI * (s + 0.5)) / N) * on);
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+        }
+      }
+      ctx.lineCap = 'butt';
+      ctx.lineWidth = 1;
+    }
+    for (let i = 0; i < 10; i++) {
+      const t = (k * 1.6 + hash(i * 3)) % 1;
+      const a = i * 2.4 + k * 9;
+      disc(ctx, e.x + Math.cos(a) * (10 + 8 * t), e.y + 8 - t * 34, 1.8 * (1 - t), `rgba(255,${150 + i * 8},60,${on})`);
+    }
+  },
+
+  bones(ctx, e, k) {
+    const R = (e.size || 1) * TILE;
+    const out = 1 - (1 - k) ** 3;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + e.x;
+      const d = R * (0.45 + 0.55 * hash(i * 7 + 1)) * out;
+      disc(ctx, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d * 0.7 - 16 * k * hash(i * 5 + 2), R * (0.2 + 0.2 * k) * (0.7 + 0.5 * hash(i * 3)), `rgba(${i % 2 ? '150,124,92' : '112,90,64'},${0.62 * (1 - k)})`);
+    }
+    // Clods and chips of bone fly up and fall back.
+    for (let i = 0; i < 20; i++) {
+      const a = i * 2.4 + 0.6;
+      const f = clamp(k * 1.25, 0, 1);
+      const x = e.x + Math.cos(a) * R * (0.35 + 0.8 * hash(i * 5 + 2)) * f;
+      const y = e.y + Math.sin(a) * R * 0.6 * (0.3 + 0.7 * hash(i * 5 + 2)) * f - Math.sin(Math.PI * f) * (18 + 34 * hash(i * 3 + 9));
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (1 - k) * 3);
+      ctx.translate(x, y);
+      ctx.rotate(k * (7 + 5 * hash(i)) + i);
+      if (i % 5 < 2) {
+        rect(ctx, -4, -1, 8, 2, '#f3ecd6');
+        for (const [bx, by] of [[-4, -1.2], [-4, 1.2], [4, -1.2], [4, 1.2]]) disc(ctx, bx, by, 1.5, '#f3ecd6');
+      } else poly(ctx, [-2.6, -1, 0.4, -2.6, 2.8, 0, 0.6, 2.2, -2, 1.8], i % 2 ? '#5e452b' : '#7a5c3a');
+      ctx.restore();
+    }
+  },
 };
 
-/** Draws an ability or water effect; returns false for the types it doesn't know. */
+/** Draws an ability, spell or water effect; returns false for the types it doesn't know. */
 export function drawEffect(ctx, e) {
   const draw = EFFECTS[e.type];
   if (!draw) return false;
   draw(ctx, e, clamp(e.t / e.life, 0, 1));
   return true;
+}
+
+// A closed, wobbly outline around (x, y) that is the same every time.
+function blot(ctx, x, y, rx, ry, seed, rough = 0.16) {
+  const n = 18;
+  const at = (i) => {
+    const a = ((i % n) / n) * TAU;
+    const d = 1 - rough * hash((i % n) * 7 + seed);
+    return [x + Math.cos(a) * rx * d, y + Math.sin(a) * ry * d];
+  };
+  const mid = (i) => at(i).map((v, j) => (v + at(i + 1)[j]) / 2);
+  ctx.beginPath();
+  ctx.moveTo(...mid(0));
+  for (let i = 1; i <= n; i++) ctx.quadraticCurveTo(...at(i), ...mid(i));
+  ctx.closePath();
+}
+
+// A bubble that swells and pops, over and over. `t` runs from 0 to 1.
+function bogBubble(ctx, x, y, r, t, alpha = 1) {
+  if (t < 0.8) {
+    const d = r * Math.sqrt(t / 0.8);
+    disc(ctx, x, y - d * 0.4, d, `rgba(116,146,58,${alpha})`);
+    disc(ctx, x, y - d * 0.4, d * 0.72, `rgba(86,114,42,${alpha})`);
+    disc(ctx, x - d * 0.3, y - d * 0.75, d * 0.24, `rgba(222,240,170,${alpha})`);
+  } else {
+    const f = (t - 0.8) / 0.2;
+    ring(ctx, x, y, r * (1 + f), r * (0.55 + 0.5 * f), `rgba(170,200,100,${alpha * (1 - f)})`, 1.3);
+  }
+}
+
+// The parts of a spell that lie on the ground, under everybody's feet.
+const GROUND = {
+  mire(ctx, e) {
+    const grown = 1 - (1 - clamp(e.t / 0.7, 0, 1)) ** 3;
+    const left = clamp(e.life - e.t, 0, 1);
+    const R = (e.size || 2.5) * TILE * grown * (0.8 + 0.2 * left);
+    if (R < 1) return;
+    const seed = Math.round(e.x * 3 + e.y);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, left * 1.4);
+    // Small pools run into the big one, so that its edge is no neat circle.
+    const pools = (grow, fill) => {
+      for (let i = 0; i < 7; i++) {
+        const a = i * 0.9 + seed;
+        const d = R * (0.86 + 0.12 * hash(i * 5 + seed));
+        const w = R * (0.1 + 0.09 * hash(i * 9 + seed)) + grow;
+        ellipse(ctx, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, w, w * 0.85, fill);
+      }
+    };
+    const main = (d, fill, shift = 0) => {
+      blot(ctx, e.x, e.y, R * d, R * d, seed + shift, 0.2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+    pools(3, '#4c5527');
+    main(1.04, '#4c5527');
+    pools(0, '#45592a');
+    main(1, '#45592a');
+    pools(-4, '#36481c');
+    main(0.93, '#36481c');
+    main(0.7, '#2c3d15', 9);
+    // Scum and wet light move about slowly.
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4 + seed + Math.sin(e.t * 0.5 + i) * 0.16;
+      const d = R * 0.82 * Math.sqrt((i + 0.5) / 9);
+      const w = R * (0.1 + 0.09 * hash(i * 5 + seed));
+      ellipse(ctx, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, w, w * 0.42, i % 3 ? 'rgba(98,124,48,0.55)' : 'rgba(170,196,120,0.3)');
+    }
+    for (let i = 0; i < 16; i++) {
+      const a = i * 2.4 + 1 + seed;
+      const d = R * 0.76 * Math.sqrt((i + 0.5) / 16);
+      const pace = 0.35 + 0.35 * hash(i * 11 + seed);
+      bogBubble(ctx, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 2.4 + 3.6 * hash(i * 3 + seed), (e.t * pace + hash(i * 7)) % 1);
+    }
+    // Rushes that came up with it.
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4 + seed * 0.7;
+      const d = R * (0.58 + 0.34 * hash(i * 13 + seed));
+      const x = e.x + Math.cos(a) * d;
+      const y = e.y + Math.sin(a) * d;
+      const sway = Math.sin(e.t * 1.6 + i) * 1.2;
+      for (const [lean, h] of [[-4, 9], [0, 13], [4, 10]]) {
+        ctx.strokeStyle = lean ? '#7f9c3e' : '#a4be58';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x + lean * 0.3, y);
+        ctx.quadraticCurveTo(x + lean * 0.4, y - h * 0.6 * grown, x + lean + sway, y - h * grown);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  },
+
+  lightfall(ctx, e, k) {
+    const R = (e.size || 2) * TILE;
+    const on = k < 0.25 ? k / 0.25 : 1 - (k - 0.25) / 0.75;
+    haze(ctx, e.x, e.y, R * 1.15, '255,200,76', 0.8 * on);
+    ring(ctx, e.x, e.y, R * Math.min(1, 0.6 + k * 2), R * Math.min(1, 0.6 + k * 2), `rgba(255,232,150,${0.85 * on})`, 2);
+  },
+
+  bones(ctx, e, k) {
+    const R = (e.size || 1) * TILE;
+    const open = Math.min(1, k * 5);
+    const alpha = Math.min(1, (1 - k) * 2);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * TAU + hash(i * 3) * 0.5;
+      const d = R * (0.8 + 0.4 * hash(i * 7)) * open;
+      // A crack: wide in the middle of it all, with a kink on its way out.
+      const at = (dist, turn, side) => [e.x + Math.cos(a + turn) * dist - Math.sin(a) * side, e.y + 4 + Math.sin(a + turn) * dist * 0.72 + Math.cos(a) * side];
+      const kink = i % 2 ? 0.2 : -0.2;
+      poly(ctx, [...at(R * 0.2, 0, -5), ...at(d * 0.65, kink, -2), ...at(d, 0, 0), ...at(d * 0.65, kink, 2), ...at(R * 0.2, 0, 5)], '#2c1f12');
+    }
+    for (const [d, fill] of [[0.74, '#7a5c3a'], [0.6, '#5e452b'], [0.46, '#1e140b']]) {
+      blot(ctx, e.x, e.y + 4, R * d * open, R * d * 0.66 * open, Math.round(e.x), 0.3);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    ctx.restore();
+  },
+};
+
+/** Draws what an effect does to the ground, before the units are drawn. */
+export function drawGroundEffect(ctx, e) {
+  GROUND[e.type]?.(ctx, e, clamp(e.t / e.life, 0, 1));
+}
+
+/** The area a spell or a hero's power would hit: { x, y, radius } in pixels. */
+export function drawAim(ctx, { x, y, radius }, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  disc(ctx, x, y, radius, 'rgba(199,155,255,0.14)');
+  ring(ctx, x, y, radius, radius, 'rgba(40,14,70,0.45)', 4);
+  ring(ctx, x, y, radius, radius, '#c79bff', 2);
+  disc(ctx, x, y, 2.5, '#c79bff');
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------------------
@@ -523,8 +844,33 @@ export function drawFlotsam(ctx, x, y, k, t) {
 // ---------------------------------------------------------------------------
 // Signs on units
 
-/** The ring under someone protected by Stand Fast or stirred by a War Cry. */
+// Somebody bogged down stands in a puddle of the stuff.
+function puddle(ctx, u, x, y, r, time) {
+  const w = r * 1.4;
+  const seed = (u.id || 0) * 5;
+  for (const [d, fill] of [[1.08, 'rgba(66,52,28,0.55)'], [1, '#3b4c20'], [0.78, '#26340f']]) {
+    blot(ctx, x, y, w * d, w * 0.56 * d, seed, 0.2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(176,204,110,0.6)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(x, y, w * 0.7, w * 0.36, 0, 3.6 + Math.sin(time) * 0.1, 4.9);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+}
+
+/**
+ * The ring under someone protected by Stand Fast or stirred by a War Cry, or
+ * the bog under someone in a Mire. A duck shows for itself.
+ */
 export function drawBuff(ctx, u, x, y, r, time) {
+  if (u.buff.kind === 'duck') return;
+  if (u.buff.kind === 'mire') {
+    puddle(ctx, u, x, y, r, time);
+    return;
+  }
   const guard = u.buff.kind === 'guard';
   const c = guard ? '150,212,255' : '255,84,58';
   const ending = u.buff.t < 1.5 ? 0.45 + 0.55 * Math.abs(Math.sin(time * 9)) : 1;
@@ -544,6 +890,17 @@ export function drawBuff(ctx, u, x, y, r, time) {
 
 /** Small marks rising in front of a unit with a buff. */
 export function drawBuffMotes(ctx, u, x, y, r, time) {
+  if (u.buff.kind === 'duck') return;
+  if (u.buff.kind === 'mire') {
+    // Mud over the feet, and bubbles coming up around them.
+    ellipse(ctx, x, y + 8.5, r * 0.86, 3.2, '#3b4c20');
+    ellipse(ctx, x - r * 0.2, y + 7.6, r * 0.4, 1, 'rgba(150,180,86,0.7)');
+    for (let k = 0; k < 5; k++) {
+      const a = k * 1.35 + (u.id || 0);
+      bogBubble(ctx, x + Math.cos(a) * r * 1.05, y + 7 + Math.sin(a) * r * 0.42, 2.6 + (k % 2), (time * 0.55 + k * 0.23) % 1);
+    }
+    return;
+  }
   const guard = u.buff.kind === 'guard';
   for (let k = 0; k < 3; k++) {
     const t = (time * (guard ? 0.6 : 1.1) + k / 3 + (u.id || 0) * 0.13) % 1;

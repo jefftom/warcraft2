@@ -333,6 +333,7 @@ export class Triggers {
     const { game } = this;
     const p = game.players[to];
     if (!p || p.defeated || old.owner === to) return;
+    old.setOrder(game, null);
     game.release(old, old.tx, old.ty);
     if (old.moving) game.release(old, old.toX, old.toY);
     old.dead = true;
@@ -342,6 +343,13 @@ export class Triggers {
     u.facing = old.facing;
     u.dirX = old.dirX;
     u.dirY = old.dirY;
+    // Whoever is on board comes along.
+    u.cargo = old.cargo;
+    old.cargo = [];
+    for (const id of u.cargo) {
+      const passenger = game.get(id);
+      if (passenger) Object.assign(passenger, { owner: to, inside: u.id });
+    }
   }
 
   ally(a, b) {

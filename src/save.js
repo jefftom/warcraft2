@@ -11,7 +11,7 @@ import { AIController } from './ai.js';
 import { Triggers } from './triggers.js';
 import { packBytes, unpackBytes } from './pack.js';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 // ---- packing ---------------------------------------------------------------
 
@@ -62,11 +62,17 @@ export function saveGame(game) {
   };
 }
 
+// Snapshots also come from other people, as replays or from the host of a
+// network game. Units and buildings hold nothing but numbers, flags and names
+// from config.js, so nothing else may get in: the page shows some of it as it is.
+const plain = (x) => (typeof x === 'string' ? /^[\w ,.:-]*$/.test(x) : !x || typeof x !== 'object' || Object.entries(x).every(([k, v]) => plain(k) && plain(v)));
+
 /** Rebuilds a game from saveGame()'s output (after a trip through JSON or not). */
 export function loadGame(data) {
   if (!data || data.version !== SAVE_VERSION) throw new Error('This saved game comes from another version of the game.');
   // A copy, so the running game never writes into the saved one.
   const s = JSON.parse(JSON.stringify(data));
+  if (!plain(s.units) || !plain(s.buildings)) throw new Error('This saved game is damaged.');
   const game = new Game({ seed: s.seed, difficulty: s.difficulty, revealMap: s.revealMap, localPlayer: s.localPlayer, restoring: true });
   game.rng.state = s.rng;
   for (const k of ['time', 'tick', 'nextId', 'elimination', 'winner', 'needsCleanup', 'projectiles', 'effects']) game[k] = s[k];
@@ -81,7 +87,11 @@ export function loadGame(data) {
 
   const revive = (Type, e) => Object.assign(Type === Unit ? new Unit(e.id, e.type, e.owner, e.tx, e.ty, e.faction) : new Building(e.id, e.type, e.owner, e.x, e.y, e.faction), e);
   game.units = s.units.map((e) => revive(Unit, e));
-  game.buildings = s.buildings.map((e) => revive(Building, e));
+  game.buildings = s.buildings.map((e) => {
+    const b = revive(Building, e);
+    if (b.tier === 2) b.def = b.def.keep;
+    return b;
+  });
   for (const e of [...game.units, ...game.buildings]) game.entities.set(e.id, e);
   unpackGrid(s.unitGrid, game.unitGrid);
   unpackGrid(s.airGrid, game.airGrid);
@@ -137,6 +147,7 @@ export function checksum(game) {
     add(u.x);
     add(u.y);
     add(u.cooldown);
+    add(u.mana);
   }
   for (const b of game.buildings) {
     add(b.id);

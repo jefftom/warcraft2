@@ -15,12 +15,12 @@ const DARK_LEATHER = '#4a2c1c';
 const BRASS = '#d9a32b';
 const ORC_DARK = '#56712c';
 
-function eyes(y, z, dx, color = C.black, r = 0.015) {
+export function eyes(y, z, dx, color = C.black, r = 0.015) {
   return [-1, 1].map((k) => sphere(r, color, { x: k * dx, y, z, sz: 0.6 }, 8, 6));
 }
 
 /** A leg hanging from its hip at the origin: `h` long with a chunky boot. */
-function leg(h, { thigh, shin, boot, knee, r = 0.085 }) {
+export function leg(h, { thigh, shin, boot, knee, r = 0.085 }) {
   const out = [
     cyl(r, r * 0.9, h * 0.5, 14, thigh, { y: -h * 0.25 }),
     cyl(r * 0.92, r * 1.02, h * 0.42, 14, shin, { y: -h * 0.66 }),
@@ -31,7 +31,7 @@ function leg(h, { thigh, shin, boot, knee, r = 0.085 }) {
 }
 
 /** An arm hanging from its shoulder at the origin; the fist is at (0, -h, 0.03). */
-function arm(h, { upper, fore, hand, cuff, r = 0.062 }) {
+export function arm(h, { upper, fore, hand, cuff, r = 0.062 }) {
   const out = [
     cyl(r, r * 0.9, h * 0.52, 12, upper, { y: -h * 0.27 }),
     cyl(r * 0.95, r * 1.08, h * 0.42, 12, fore, { y: -h * 0.68, z: 0.012, rx: -0.08 }),
@@ -207,7 +207,7 @@ function wren(tc) {
 
 // ---- Gorra Splitoak ------------------------------------------------------------------
 
-function orcHead(y, z, k, skin, dark) {
+export function orcHead(y, z, k, skin, dark) {
   const p = (dx, dy, dz) => ({ x: dx * k, y: y + dy * k, z: z + dz * k });
   return [
     sphere(0.112 * k, skin, { ...p(0, 0, 0), sx: 1.02 }, 20, 12),
@@ -373,13 +373,25 @@ export function heroModel(faction, type, owner) {
 
 const SWING = 0.46; // seconds a blow or shot takes
 
+const EMBER = { color: [0.15, 0.6, 1, 0.5], color1: [0.1, 0.3, 1, 0] };
+
 export class HeroFigure {
-  constructor(layer, key, u, faction) {
-    const m = heroModel(faction, u.type, u.owner);
+  constructor(layer, key, u, faction, model = heroModel(faction, u.type, u.owner)) {
     this.key = key;
     this.type = u.type;
-    this.model = m;
+    this.model = model;
     this.root = new THREE.Group();
+    this.build(layer, model);
+    this.armL.rotation.z = -0.14;
+    this.armR.rotation.z = 0.14;
+    this.swing = 0;
+    this.lastAttack = 0;
+    this.sway = 0;
+    this.yaw = Math.atan2(u.dirX || 0, u.dirY || 1);
+  }
+
+  /** Hangs the model's parts from hinges that `update` turns. */
+  build(layer, m) {
     this.body = new THREE.Group();
     this.root.add(this.body);
     this.body.add(layer.solid(m.torso));
@@ -393,8 +405,6 @@ export class HeroFigure {
     this.legs = [-1, 1].map((k) => hinge(m.leg, k * m.hip[0], m.hip[1]));
     this.armL = hinge(m.armL, -m.shoulder[0], m.shoulder[1]);
     this.armR = hinge(m.armR, m.shoulder[0], m.shoulder[1]);
-    this.armL.rotation.z = -0.14;
-    this.armR.rotation.z = 0.14;
     this.cape = hinge(m.cape, ...m.capeAt);
     this.weapon = new THREE.Group();
     this.weapon.add(layer.solid(m.weapon));
@@ -404,10 +414,6 @@ export class HeroFigure {
       const g = new THREE.Mesh(m.glow, layer.glowMat);
       this.weapon.add(g);
     }
-    this.swing = 0;
-    this.lastAttack = 0;
-    this.sway = 0;
-    this.yaw = Math.atan2(u.dirX || 0, u.dirY || 1);
   }
 
   update(u, dt, clock, bits) {
@@ -468,9 +474,8 @@ export class HeroFigure {
     const { x, y, z } = this.root.position;
     if (fired && m.style === 'shoot') bits.muzzle(x + s * 0.95 + c * 0.24, y + 0.92, z + c * 0.95 - s * 0.24, s, c, 0.7);
     if (m.glow && Math.random() < dt * (busy ? 40 : 5)) {
-      const [gx, gy] = m.glowAt;
-      const w = new THREE.Vector3(gx, gy, 0).applyMatrix4(this.weapon.matrixWorld);
-      bits.ctx.particles.glow.emit({ x: w.x + (Math.random() - 0.5) * 0.1, y: w.y, z: w.z + (Math.random() - 0.5) * 0.1, vy: 0.35, life: 0.6, size: 0.34, size1: 0.05, color: [0.15, 0.6, 1, 0.5], color1: [0.1, 0.3, 1, 0] });
+      const w = new THREE.Vector3(...m.glowAt).applyMatrix4((this.lamp || this.weapon).matrixWorld);
+      bits.ctx.particles.glow.emit({ x: w.x + (Math.random() - 0.5) * 0.1, y: w.y, z: w.z + (Math.random() - 0.5) * 0.1, vy: 0.35, life: 0.6, size: 0.34, size1: 0.05, ...(m.ember || EMBER) });
     }
   }
 

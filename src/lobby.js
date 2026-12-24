@@ -2,7 +2,7 @@
 // seats, and the chat.
 
 import { DIFFICULTY, FACTIONS, TEAM_COLORS } from './config.js';
-import { LANDS, MAP_SIZES } from './protocol.js';
+import { LANDS, sizesOf } from './protocol.js';
 import { Link } from './net.js';
 import { allMaps } from './maps.js';
 import { checkScenario } from './scenario.js';
@@ -80,10 +80,17 @@ export class Lobby {
     const server = $('net-server').value.trim();
     this.note('net-note', 'Connecting…');
     this.link?.close();
+    this.link = null;
+    this.room = null;
+    // A second click, or leaving this screen, calls off the first try.
+    const attempt = {};
+    this.attempt = attempt;
+    const stale = () => this.attempt !== attempt || $('screen-online').hidden;
+    let link;
     try {
-      this.link = await Link.connect(server);
+      link = await Link.connect(server);
     } catch (err) {
-      this.note('net-note', `${err.message} Someone has to run one: see "Playing together" in the README.`, true);
+      if (!stale()) this.note('net-note', `${err.message} Someone has to run one: see "Playing together" in the README.`, true);
       return;
     }
     try {
@@ -91,10 +98,14 @@ export class Lobby {
     } catch {
       // The fields simply won't be remembered.
     }
-    const { link } = this;
+    if (stale()) return link.close();
+    this.link = link;
     $('room-chat').textContent = '';
     link.on({
-      room: (m) => this.showRoom(m),
+      room: (m) => {
+        if (!this.room && stale()) link.close();
+        else this.showRoom(m);
+      },
       error: (m) => {
         this.note('net-note', m.text, true);
         this.note('room-note', m.text, true);
@@ -145,7 +156,7 @@ export class Lobby {
     const field = (label, control) => el('label', {}, label, control);
     $('room-setup').replaceChildren(
       field('Map', select('Map', current, mapOptions, (v) => this.pickMap(v, maps), !host)),
-      ...(setup.map ? [] : [field('Size', select('Map size', setup.size, MAP_SIZES.map((s) => [s, `${s} × ${s}`]), (v) => send({ t: 'setup', size: Number(v) }), !host))]),
+      ...(setup.map ? [] : [field('Size', select('Map size', setup.size, sizesOf(setup.land).map((s) => [s, `${s} × ${s}`]), (v) => send({ t: 'setup', size: Number(v) }), !host))]),
       field('Speed', select('Speed', setup.speed, [[0.75, 'Slow'], [1, 'Normal'], [1.5, 'Fast']], (v) => send({ t: 'setup', speed: Number(v) }), !host)),
     );
     $('room-map').textContent = setup.map ? setup.map.description : 'Everyone starts with a town hall and three workers.';

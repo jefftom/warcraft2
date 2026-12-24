@@ -121,7 +121,7 @@ export class AIController {
     if (p.wood > 500 && p.wood > p.gold * 2) woodShare = 0.15;
     else if (p.wood < 150) woodShare = 0.5;
     // Shift a lumberjack to the mine when lumber is piling up.
-    if (woodShare < 0.2 && wood > 2) {
+    if (woodShare < 0.2 && (wood > 2 || (wood && !gold))) {
       const mine = this.pickMine(ctx);
       const jack = ctx.workers.find((u) => !u.hidden && !u.carry && u.order && u.order.type === 'harvest' && u.order.res === 'wood');
       if (mine && jack) {
@@ -197,6 +197,10 @@ export class AIController {
         const flyers = ctx.army.filter((u) => u.type === 'flyer').length;
         if (flyers < 2 + ctx.army.length * 0.2) g.train(b, 'flyer');
       }
+      if (b.type === 'sanctum' && !b.constructing && !b.queue.length) {
+        const casters = ctx.army.filter((u) => u.type === 'caster').length;
+        if (casters < 1 + Math.min(3, ctx.army.length / 7)) g.train(b, 'caster');
+      }
       if (b.type !== 'barracks' || b.constructing || b.queue.length > 0) continue;
       const type = this.pickUnitType(ctx);
       if (!g.train(b, type) && type !== 'footman') g.train(b, 'footman');
@@ -221,6 +225,8 @@ export class AIController {
     const g = this.game;
     const p = g.players[this.owner];
     if (this.saving || p.gold < 600 || p.wood < 250) return;
+    const den = ctx.buildings.find((b) => b.type === 'sanctum' && !b.constructing && b.queue.length === 0);
+    if (den && p.gold > 900 && p.upgrades.lore < RESEARCH.lore.levels.length && !p.researching.lore && ctx.army.some((u) => u.type === 'caster') && g.research(den, 'lore')) return;
     const smith = ctx.buildings.find((b) => b.type === 'blacksmith' && !b.constructing && b.queue.length === 0);
     if (!smith) return;
     for (const r of ['weapons', 'armor']) {
@@ -236,13 +242,14 @@ export class AIController {
     const g = this.game;
     this.saving = false;
     const constructing = ctx.buildings.filter((b) => b.constructing).length + this.pendingBuilds(ctx);
-    if (constructing >= 2 || ctx.workers.length < 3) return;
-
-    const want = this.nextBuilding(ctx);
-    if (!want) return;
+    const want = constructing < 2 ? this.nextBuilding(ctx) : null;
+    // Farms come before a keep: without them there is nobody to pay for it.
+    if (want?.type !== 'farm' && this.manageKeep(ctx)) return;
+    // The last few workers only build what gets more of them.
+    if (!want || (ctx.workers.length < 3 && want.type !== 'farm' && want.type !== 'townhall')) return;
     const def = g.defs(this.owner).buildings[want.type];
     if (!g.canAfford(this.owner, def.cost)) {
-      this.saving = want.priority;
+      this.saving = want.priority && this.canGather(ctx, def.cost);
       return;
     }
     const spot = want.type === 'shipyard' ? this.findShoreSpot() : this.findBuildSpot(want.type, want.near || this.home);
@@ -250,6 +257,27 @@ export class AIController {
     const builder = this.pickBuilder(ctx, spot);
     if (!builder) return;
     g.commandBuild(builder, want.type, spot.x, spot.y);
+  }
+
+  // A keep pays for itself in time, and casters need one, so it is worth
+  // saving for while nobody attacks. Returns true while the money is short.
+  manageKeep(ctx) {
+    const g = this.game;
+    if (this.cfg.label === 'Easy' || g.time < 480 || ctx.army.length < 8) return false;
+    if (ctx.halls.some((h) => h.tier === 2 || h.queue.some((q) => q.kind === 'keep'))) return false;
+    const hall = ctx.halls.find((h) => !h.constructing && !h.queue.length);
+    if (!hall || g.players[this.owner].locked.includes('sanctum') || !g.requirementsMet(this.owner, hall.def.keep.requires) || this.findThreat(ctx)) return false;
+    if (g.canAfford(this.owner, hall.def.keep.cost)) return g.startKeep(hall);
+    this.saving = this.canGather(ctx, hall.def.keep.cost);
+    return this.saving;
+  }
+
+  /** Whether what is missing for `cost` can still be had. If not, waiting for it is pointless. */
+  canGather(ctx, cost) {
+    const g = this.game;
+    const p = g.players[this.owner];
+    if ((cost.gold || 0) > p.gold && !this.pickMine(ctx)) return false;
+    return (cost.wood || 0) <= p.wood || (ctx.workers.length > 0 && !!g.findTreeNear(this.home.x, this.home.y, ctx.workers[0], null, null, 18));
   }
 
   nextBuilding(ctx) {
@@ -278,6 +306,7 @@ export class AIController {
     if (barracksCount < 2 && this.cfg.label !== 'Easy' && t > 280 && p.gold > 350) {
       return { type: 'barracks', priority: false };
     }
+    if (n('sanctum') === 0 && ctx.army.length >= 6 && g.requirementsMet(this.owner, ['keep'])) return { type: 'sanctum', priority: true };
     if (this.cfg.label !== 'Easy' && t > 420 && ctx.army.length >= 6 && g.requirementsMet(this.owner, ['blacksmith'])) {
       if (n('foundry') === 0 && p.gold > 350) return { type: 'foundry', priority: false };
       if (n('roost') === 0 && t > 600 && p.gold > 450 && g.requirementsMet(this.owner, ['foundry'])) return { type: 'roost', priority: false };
@@ -517,7 +546,6 @@ export class AIController {
   }
 
   manageSea(ctx) {
-    const g = this.game;
     const yards = ctx.buildings.filter((b) => b.type === 'shipyard' && !b.constructing);
     this.needShips = false;
     const afloat = ctx.units.filter((u) => u.moves === 'sea' && !u.hidden);

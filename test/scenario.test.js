@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
-import { STEP, T, UNITS } from '../src/config.js';
+import { STEP, T } from '../src/config.js';
 import { packBytes } from '../src/pack.js';
 import { checkScenario, SCENARIO_FORMAT } from '../src/scenario.js';
 import { checksum, loadGame, saveGame } from '../src/save.js';

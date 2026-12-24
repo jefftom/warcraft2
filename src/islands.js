@@ -10,17 +10,29 @@ const ISLAND_WOOD = 120;
 const ISLAND_GOLD = MINE_GOLD * 1.5;
 
 // An island is a few overlapping circles, so no two coasts look alike.
-function island(map, rng, cx, cy, r) {
+function island(map, rng, cx, cy, r, keepOff = null) {
   const circles = [[cx, cy, r]];
   for (let i = 0; i < 7; i++) circles.push([cx + (rng() * 2 - 1) * r * 0.8, cy + (rng() * 2 - 1) * r * 0.8, r * (0.3 + rng() * 0.25)]);
   for (const [x, y, s] of circles) {
     for (let ty = Math.floor(y - s); ty <= y + s; ty++) {
       for (let tx = Math.floor(x - s); tx <= x + s; tx++) {
         const edge = Math.min(tx, ty, map.w - 1 - tx, map.h - 1 - ty);
-        if (edge >= 3 && length2(tx - x, ty - y) <= s) map.tiles[ty * map.w + tx] = T.GRASS;
+        if (edge >= 3 && length2(tx - x, ty - y) <= s && !keepOff?.[ty * map.w + tx]) map.tiles[ty * map.w + tx] = T.GRASS;
       }
     }
   }
+}
+
+// All tiles less than `d` away from land.
+function shallows(map, d) {
+  const near = new Uint8Array(map.w * map.h);
+  for (let i = 0; i < near.length; i++) {
+    if (map.tiles[i] === T.WATER) continue;
+    const x = i % map.w;
+    const y = (i / map.w) | 0;
+    for (let ty = Math.max(0, y - d); ty <= Math.min(map.h - 1, y + d); ty++) near.fill(1, ty * map.w + Math.max(0, x - d), ty * map.w + Math.min(map.w - 1, x + d) + 1);
+  }
+  return near;
 }
 
 // Paints `type` on land only.
@@ -75,13 +87,16 @@ export function generateIslands(rng, size = 96, players = 2) {
     others.push({ x: w - 20 * k, y: 18 * k, r: 9 }, { x: w / 2 - 5, y: h / 2 - 3, r: 8.5 });
     others.push({ x: 13 * k, y: 55 * k, r: 4 }, { x: 54 * k, y: 12 * k, r: 4 });
   }
-  for (const o of others) island(map, rng, o.x, o.y, o.r);
 
   const N = w * h;
   const mirror = () => {
     if (four) for (let y = 0; y < h; y++) for (let x = 0; x < w / 2; x++) map.tiles[y * w + w - 1 - x] = map.tiles[y * w + x];
     for (let i = 0; i < N / 2; i++) map.tiles[N - 1 - i] = map.tiles[i];
   };
+  mirror();
+  // A strait stays open around everyone's home, or nobody would need a ship.
+  const strait = shallows(map, 5);
+  for (const o of others) island(map, rng, o.x, o.y, o.r, strait);
   mirror();
   smooth(map);
   drainLakes(map);

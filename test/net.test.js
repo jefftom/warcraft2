@@ -5,6 +5,8 @@ import { WebSocket } from 'ws';
 import { Relay } from '../server/relay.js';
 import { Link, NetGame } from '../src/net.js';
 import { checksum } from '../src/save.js';
+import { checkScenario } from '../src/scenario.js';
+import { lastStand } from '../src/maps/last-stand.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (what, fn, ms = 8000) => {
@@ -159,4 +161,51 @@ test('the lobby: seats, computer players, chat and refusals', async (t) => {
   assert.match(errors[0], /already started/);
   assert.match(errors[1], /no game/);
   late.close();
+});
+
+test('nonsense from one player does not bring the server or the others down', async (t) => {
+  const { relay, url, people } = await table(t, ['Ann', 'Bob']);
+  const [a, b] = people;
+  const deep = (n) => '['.repeat(n) + ']'.repeat(n);
+  a.link.send({ t: 'seat', i: 'length', faction: 'human' });
+  a.link.send({ t: 'setup', scenario: { players: [] } });
+  await until('a refusal', () => a.errors.length);
+  a.link.send({ t: 'start' });
+  await until('the start', () => a.net && b.net);
+  const raw = new WebSocket(url);
+  await new Promise((r) => raw.on('open', r));
+  raw.send('null');
+  raw.send(`{"t":"host","v":${deep(9000)}}`);
+  b.link.ws.send(`{"t":"turn","n":2,"c":[${deep(15000)}]}`);
+  b.net.order({ t: { toString: 1, valueOf: 1 } });
+  await play([a.net, b.net], 30);
+  assert.equal(checksum(a.net.game), checksum(b.net.game));
+  assert.equal(relay.rooms.size, 1);
+  raw.close();
+});
+
+test('on a co-op map friends share a side whenever they join, and the host always keeps a seat', async (t) => {
+  const { scenario } = checkScenario(lastStand.make());
+  const { url, people } = await table(t, ['Ann']);
+  const [a] = people;
+  a.link.send({ t: 'setup', scenario });
+  await until('the map', () => a.room.setup.map);
+  const join = async (name) => {
+    const link = await Link.connect(url, WebSocket);
+    const p = { link, errors: [] };
+    link.on({ room: (m) => (p.room = m), error: (m) => p.errors.push(m.text) });
+    link.join(name, a.room.code);
+    await until(`${name} to sit down`, () => p.room);
+    return p;
+  };
+  const b = await join('Bob');
+  assert.equal(b.room.seats[1].team, b.room.seats[0].team);
+  a.link.close();
+  await until('Bob to be host', () => b.room.seats[1].host);
+  const c = await join('Cat');
+  const solo = structuredClone(scenario);
+  solo.players.forEach((p, i) => (p.controller = i ? 'idle' : 'human'));
+  b.link.send({ t: 'setup', scenario: solo });
+  await until('Cat to be sent away', () => c.errors.length);
+  assert.deepEqual(b.room.seats.map((s) => [s.name, s.host]).slice(0, 2), [['Bob', true], ['', false]]);
 });

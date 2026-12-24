@@ -6,6 +6,7 @@ import { Game } from '../src/game.js';
 import { T, TILE, PLAYER, ENEMY, STEP } from '../src/config.js';
 import { Renderer3D } from '../src/three/index.js';
 import { SEA_PRESETS, seaScene } from './showcase-sea.js';
+import { MAGIC_PRESETS, magicScene } from './showcase-magic.js';
 
 const params = new URLSearchParams(location.search);
 const focus = params.get('focus') || 'overview';
@@ -51,8 +52,11 @@ export const PRESETS = {
   siege: { x: 28, z: 42, d: 16 },
   // Islands, ships, flyers, heroes: scenes of their own in showcase-sea.js.
   ...SEA_PRESETS,
+  // Spellcasters, keeps and spells, in showcase-magic.js.
+  ...MAGIC_PRESETS,
 };
-const style = params.get('style') === 'brick' ? 'brick' : 'standard';
+const room = params.get('style') === 'bedroom';
+const style = room || params.get('style') === 'brick' ? 'brick' : 'standard';
 
 let game = new Game({ seed: 3, ai: false });
 const { map } = game;
@@ -257,7 +261,7 @@ if (focus === 'warband' || focus === 'siege') {
   }
 }
 
-const sea = SEA_PRESETS[focus] ? seaScene(focus, params) : null;
+const sea = SEA_PRESETS[focus] ? seaScene(focus, params) : MAGIC_PRESETS[focus] ? magicScene(focus) : null;
 if (sea) {
   game = sea.game;
   walkers.length = 0;
@@ -265,7 +269,7 @@ if (sea) {
 
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('game');
-const renderer = new Renderer3D(canvas, game, stage, { style, assetBase: '../' });
+const renderer = new Renderer3D(canvas, game, stage, { style, room, assetBase: '../' });
 const preset = { ...(PRESETS[focus] || PRESETS.overview) };
 // &x=, &z= and &d= move the camera of any preset.
 for (const k of ['x', 'z', 'd']) if (params.get(k)) preset[k] = Number(params.get(k));

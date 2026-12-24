@@ -75,6 +75,31 @@ export class Synth {
       case 'warcry':
         this.tone(160, 0.5, { type: 'sawtooth', vol: 0.16 * v, slide: -50 });
         break;
+      case 'mend':
+        [784, 988, 1319].forEach((f, i) => this.tone(f, 0.4, { type: 'sine', vol: 0.13 * v, delay: i * 0.08 }));
+        break;
+      case 'duck':
+        this.noise(0.12, { vol: 0.25 * v, freq: 700, q: 0.8 });
+        this.tone(620, 0.12, { type: 'sawtooth', vol: 0.1 * v, slide: 380, delay: 0.12 });
+        this.tone(1000, 0.14, { type: 'sawtooth', vol: 0.08 * v, slide: -450, delay: 0.24 });
+        break;
+      case 'lightfall':
+        this.tone(500, 0.35, { type: 'triangle', vol: 0.14 * v, slide: 1300 });
+        this.noise(0.5, { vol: 0.35 * v, freq: 2200, q: 0.5, delay: 0.3 });
+        break;
+      case 'frenzy':
+        for (let i = 0; i < 6; i++) this.noise(0.06, { vol: 0.22 * v, freq: 3200, q: 2, delay: i * (0.12 - i * 0.008) });
+        break;
+      case 'bones':
+        this.noise(0.25, { vol: 0.3 * v, freq: 300, q: 0.7, type: 'lowpass' });
+        for (let i = 0; i < 5; i++) this.tone(700 + ((i * 370) % 900), 0.05, { type: 'triangle', vol: 0.14 * v, delay: 0.2 + i * 0.07 });
+        break;
+      case 'mire':
+        for (let i = 0; i < 4; i++) this.tone(140 + i * 25, 0.18, { type: 'sine', vol: 0.22 * v, slide: 130, delay: i * 0.17 });
+        break;
+      case 'spark':
+        this.tone(1700, 0.09, { type: 'triangle', vol: 0.07 * v, slide: -700 });
+        break;
       case 'bell':
         this.tone(110, 2.5, { type: 'sine', vol: 0.35 * v });
         this.tone(277, 1.6, { type: 'sine', vol: 0.12 * v });

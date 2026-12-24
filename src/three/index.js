@@ -16,7 +16,7 @@
 // hang FLY_HEIGHT above it all, so ask ctx.baseOf(u) where a unit is drawn.
 
 import * as THREE from 'three';
-import { TILE } from '../config.js';
+import { LORE_MANA, TILE } from '../config.js';
 import { isEntityVisible } from '../visibility.js';
 import { CameraRig } from './rig.js';
 import { FogOfWar } from './fog.js';
@@ -28,6 +28,7 @@ import { BuildingLayer } from './buildings.js';
 import { UnitLayer } from './units.js';
 import { EffectsLayer } from './effects.js';
 import { Overlay } from './overlay.js';
+import { AimCircle } from './aim.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { BrickTerrain } from './brick/terrain.js';
 import { BrickFoliage } from './brick/foliage.js';
@@ -38,6 +39,14 @@ import { DioramaPost } from './post.js';
 
 // How high flyers are drawn: over treetops and nearly every roof.
 export const FLY_HEIGHT = 2.7;
+
+// What the 3D detail setting costs: pixels per screen pixel, the size of the
+// shadow map (0 for no shadows), and the finish of the brick style.
+const QUALITY = {
+  low: { dpr: 1, shadows: 0, post: false },
+  medium: { dpr: 1.25, shadows: 1024, post: true },
+  high: { dpr: 2, shadows: 2048, post: true },
+};
 
 /**
  * Shared context handed to every layer.
@@ -60,19 +69,21 @@ export const FLY_HEIGHT = 2.7;
 
 export class Renderer3D {
   /**
-   * @param {{style?: 'standard'|'brick'}} [opts] `brick` swaps every model for
-   *   toy bricks and figures and renders like a photographed diorama.
+   * @param {{style?: 'standard'|'brick', room?: boolean, quality?: 'low'|'medium'|'high'}} [opts] `brick` swaps every
+   *   model for toy bricks and figures and renders like a photographed diorama;
+   *   with `room` the bricks stand on the floor of a child's bedroom.
    */
   constructor(canvas, game, stage, opts = {}) {
     this.canvas = canvas;
     this.game = game;
     this.style = opts.style === 'brick' ? 'brick' : 'standard';
+    this.quality = QUALITY[opts.quality] || QUALITY.high;
     this.clock = 0;
     this.width = 1;
     this.height = 1;
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = this.quality.shadows > 0;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -90,8 +101,8 @@ export class Renderer3D {
     const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x4a3b22, 1.15);
     scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xfff0d6, 2.6);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.castShadow = this.quality.shadows > 0;
+    sun.shadow.mapSize.set(this.quality.shadows || 1, this.quality.shadows || 1);
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.03;
     sun.shadow.camera.near = 1;
@@ -135,6 +146,7 @@ export class Renderer3D {
     this.ctx = ctx;
     const brick = this.style === 'brick';
     ctx.style = this.style;
+    ctx.room = brick && !!opts.room;
     ctx.assetBase = opts.assetBase ?? '';
     if (brick) {
       // Glossy plastic needs something to reflect.
@@ -158,8 +170,9 @@ export class Renderer3D {
     ctx.layers.effects = brick ? new BrickEffectsLayer(ctx) : new EffectsLayer(ctx);
     this.layers = ctx.layers;
 
+    this.aim = new AimCircle(ctx);
     this.overlay = new Overlay(stage, canvas);
-    this.post = brick ? new DioramaPost(renderer, scene, this.rig.camera) : null;
+    this.post = brick && this.quality.post ? new DioramaPost(renderer, scene, this.rig.camera) : null;
     this._p = { x: 0, y: 0, z: 0 };
     game.map.dirty.length = 0;
   }
@@ -169,16 +182,17 @@ export class Renderer3D {
   resize(width, height) {
     this.width = width;
     this.height = height;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(this.quality.dpr, window.devicePixelRatio || 1);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, true);
     this.rig.setSize(width, height);
-    this.overlay.resize(width, height, dpr);
+    this.overlay.resize(width, height, Math.min(2, window.devicePixelRatio || 1));
     if (this.post) this.post.setSize(width, height, dpr);
   }
 
   dispose() {
     for (const layer of Object.values(this.layers)) layer.dispose?.();
+    this.aim.dispose();
     for (const p of Object.values(this.particles)) p.dispose();
     this.palette.dispose();
     this.fog.dispose();
@@ -216,6 +230,7 @@ export class Renderer3D {
     this.layers.buildings.sync(frame, clock);
     this.layers.units.sync(frame, clock);
     this.layers.effects.sync(frame, clock);
+    this.aim.update(frame.aim, clock);
 
     const bufferHeight = this.renderer.getDrawingBufferSize(new THREE.Vector2()).y;
     for (const p of Object.values(this.particles)) p.update(dt, bufferHeight, this.rig.camera);
@@ -272,7 +287,9 @@ export class Renderer3D {
         const w = Math.max(hero ? 28 : 18, Math.min(e.def?.moves === 'sea' ? 56 : 40, rig.pixelsAt(wx, 0, wz, m.radius * 2) * 0.9));
         // Passengers show as pips, for whoever may command the ship.
         const room = e.def?.cargo && (selected || hover) && e.owner === game.localPlayer ? e.def.cargo : 0;
-        bars.push({ x: p.x, y: p.y, w, pct: Math.max(0, e.hp / e.maxHp), full: selected || hover || hero, hero, pips: e.cargo?.length || 0, room });
+        // A selected caster of ours shows how much magic it has left.
+        const mana = selected && e.def?.mana && e.owner === game.localPlayer ? e.mana / (e.def.mana * (game.players[e.owner].upgrades.lore >= 2 ? LORE_MANA : 1)) : undefined;
+        bars.push({ x: p.x, y: p.y, w, pct: Math.max(0, e.hp / e.maxHp), full: selected || hover || hero, hero, mana, pips: e.cargo?.length || 0, room });
       }
     };
     for (const b of game.buildings) consider(b);

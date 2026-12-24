@@ -34,6 +34,7 @@ export function newPart(kinds, type, regions) {
 
 export class EditorDoc {
   constructor(scenario) {
+    this.origin = { id: null }; // where the map is saved; goes back and forth with undo
     this.undoStack = [];
     this.redoStack = [];
     this.load(scenario);
@@ -81,14 +82,14 @@ export class EditorDoc {
 
   /** Tidied for playing, with a list of things the author should look at. */
   check() {
-    return checkScenario(this.toScenario());
+    return checkScenario(this.toScenario(), { unfinished: true });
   }
 
   // ---- undo -------------------------------------------------------------------
 
   /** Call before a change (once per brush stroke). */
   mark() {
-    this.undoStack.push(this.toScenario());
+    this.undoStack.push(this.step());
     if (this.undoStack.length > UNDO_STEPS) this.undoStack.shift();
     this.redoStack.length = 0;
   }
@@ -101,17 +102,24 @@ export class EditorDoc {
     return this.swap(this.redoStack, this.undoStack);
   }
 
+  step() {
+    return { scenario: this.toScenario(), origin: this.origin };
+  }
+
   swap(from, to) {
     if (!from.length) return false;
-    to.push(this.toScenario());
-    this.load(from.pop());
+    to.push(this.step());
+    const { scenario, origin } = from.pop();
+    this.load(scenario);
+    this.origin = origin;
     return true;
   }
 
-  /** Starts over with another map; undo brings the old one back. */
-  replace(scenario) {
+  /** Starts over with another map, saved as `id`; undo brings the old one back. */
+  replace(scenario, id = null) {
     this.mark();
     this.load(scenario);
+    this.origin = { id };
   }
 
   // ---- terrain ----------------------------------------------------------------

@@ -1,6 +1,6 @@
 // Draws the world from the player's point of view, plus the minimap.
 
-import { TILE, T, NEUTRAL, TEAM_COLORS, BUILDINGS, PROJECTILES, PATCH_OIL } from './config.js';
+import { TILE, T, NEUTRAL, TEAM_COLORS, BUILDINGS, PROJECTILES, PATCH_OIL, LORE_MANA } from './config.js';
 import {
   drawTileBase,
   drawTileProp,
@@ -24,9 +24,11 @@ import {
 } from './sprites.js';
 import { LIFT, drawFlyerShadow } from './sprites-special.js';
 import { drawBubbles } from './sprites-works.js';
-import { drawBuff, drawBuffMotes, drawEffect, drawFalling, drawProjectile, drawStar } from './sprites-effects.js';
+import { drawAim, drawBuff, drawBuffMotes, drawEffect, drawFalling, drawGroundEffect, drawProjectile, drawStar } from './sprites-effects.js';
+import { BEACONS, drawShine } from './sprites-magic.js';
 import { REACH, Sea } from './water2d.js';
 import { isEntityVisible } from './visibility.js';
+import { SIGNAL, healthColor } from './colors.js';
 import { clamp } from './util.js';
 
 export { isEntityVisible };
@@ -162,7 +164,7 @@ export class Renderer {
     for (const b of g.buildings) {
       if (!isEntityVisible(g, b)) continue;
       const x0 = b.x * TILE;
-      const above = b.def.flat ? 0 : Math.max(16, topOf(b.type) - 20);
+      const above = b.def.flat ? 0 : Math.max(16, topOf(b.type, b.tier) - 20);
       const y0 = b.y * TILE - above;
       const s = b.size * TILE;
       if (px < x0 || px >= x0 + s || py < y0 || py >= y0 + s + above) continue;
@@ -304,12 +306,14 @@ export class Renderer {
 
     // Ground effects.
     for (const e of game.effects) {
-      if (!inView(e.x, e.y, 80)) continue;
+      if (!inView(e.x, e.y, Math.max(80, (e.size || 0) * TILE + 20))) continue;
       const tx = Math.floor(e.x / TILE);
       const ty = Math.floor(e.y / TILE);
       if (!game.fog.isExplored(tx, ty)) continue;
       if (e.type === 'rubble') drawRubble(ctx, e, isWet);
-      else if (e.type === 'corpse' && game.fog.isVisible(tx, ty)) drawCorpse(ctx, e, game.players[e.owner]?.faction, isWet(e.x, e.y));
+      else if (!game.fog.isVisible(tx, ty)) continue;
+      else if (e.type === 'corpse') drawCorpse(ctx, e, game.players[e.owner]?.faction, isWet(e.x, e.y));
+      else drawGroundEffect(ctx, e);
     }
 
     for (const p of game.projectiles) {
@@ -317,6 +321,8 @@ export class Renderer {
       if (!splash || !inView(p.tx, p.ty, splash * TILE)) continue;
       if (game.fog.isVisible(Math.floor(p.tx / TILE), Math.floor(p.ty / TILE))) drawShellTarget(ctx, p, splash * TILE);
     }
+
+    if (view.aim) drawAim(ctx, view.aim);
 
     // Collect visible entities and draw them back to front, flyers last.
     const list = [];
@@ -356,7 +362,7 @@ export class Renderer {
         drawThrownAxe(ctx, p);
         ctx.restore();
       } else if (p.kind === 'shell') drawShell(ctx, p);
-      else drawProjectile(ctx, p, ...this.heightsOf(p));
+      else drawProjectile(ctx, p, ...this.heightsOf(p), game.players[p.owner]?.faction === 'orc');
     }
 
     // Air effects.
@@ -401,7 +407,7 @@ export class Renderer {
     // Health bars.
     for (const e of [...list, ...flyers]) {
       const show = marked(e) || (e.hp < e.maxHp && e.owner >= 0);
-      if (show) this.drawHealthBar(e, marked(e));
+      if (show) this.drawHealthBar(e, marked(e), sel.has(e.id));
       if (e.def.hero) {
         const [w, above] = formOf(e.type).bar;
         drawStar(ctx, show ? e.x - w / 2 - 6 : e.x, e.y - above + 1.5, 5);
@@ -434,6 +440,9 @@ export class Renderer {
     ctx.drawImage(this.fogCanvas, cx / TILE, cy / TILE, W / TILE, H / TILE, cx, cy, W, H);
     ctx.imageSmoothingEnabled = false;
 
+    // Where the fog hides the ground, the aim still shows a little.
+    if (view.aim) drawAim(ctx, view.aim, 0.35);
+
     // Building placement preview.
     if (view.placement) this.drawPlacement(view.placement);
 
@@ -463,7 +472,7 @@ export class Renderer {
 
   drawSelection(e, selected) {
     const ctx = this.ctx;
-    const color = e.owner === this.game.localPlayer ? '#46ff63' : e.owner === NEUTRAL ? '#ffe14a' : this.game.isAlly(e.owner, this.game.localPlayer) ? '#5bc8ff' : '#ff4a3d';
+    const color = e.owner === this.game.localPlayer ? SIGNAL.own : e.owner === NEUTRAL ? SIGNAL.neutral : this.game.isAlly(e.owner, this.game.localPlayer) ? SIGNAL.ally : SIGNAL.foe;
     ctx.strokeStyle = color;
     ctx.globalAlpha = selected ? 1 : 0.5;
     ctx.lineWidth = 1.5;
@@ -511,7 +520,7 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  drawHealthBar(e, full) {
+  drawHealthBar(e, full, selected) {
     const ctx = this.ctx;
     const pct = Math.max(0, e.hp / e.maxHp);
     let x;
@@ -525,14 +534,21 @@ export class Renderer {
     } else {
       w = e.size * TILE - 12;
       x = e.x * TILE + 6;
-      y = e.y * TILE - 6 - topOf(e.type);
+      y = e.y * TILE - 6 - topOf(e.type, e.tier);
       if (e.def.neutral) return;
     }
     if (!full && pct >= 1) return;
     ctx.fillStyle = 'rgba(0,0,0,0.7)';
     ctx.fillRect(x - 1, y - 1, w + 2, 5);
-    ctx.fillStyle = pct > 0.6 ? '#3bd14a' : pct > 0.3 ? '#e8c33a' : '#e5412f';
+    ctx.fillStyle = healthColor(pct);
     ctx.fillRect(x, y, w * pct, 3);
+    if (!selected || !e.def.mana || e.owner !== this.game.localPlayer) return;
+    // Mana, for the player's own casters.
+    const most = e.def.mana * (this.game.players[e.owner].upgrades.lore >= 2 ? LORE_MANA : 1);
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillRect(x - 1, y + 4, w + 2, 3);
+    ctx.fillStyle = '#b06cff';
+    ctx.fillRect(x, y + 4, w * clamp(e.mana / most, 0, 1), 2);
   }
 
   /** Which way a ship, flyer or catapult points: it swings round to its heading. */
@@ -557,11 +573,13 @@ export class Renderer {
     return h;
   }
 
-  drawUnit(u, { time, dt = 0 }) {
+  drawUnit(u, { time, dt = 0, selection, hover }) {
     const { ctx } = this;
     const { ring, lift = 0 } = formOf(u.type);
     const y = u.y - lift;
     if (u.buff) drawBuff(ctx, u, u.x, y + ring[2], ring[0], time);
+    // The mud would hide the ring of somebody selected.
+    if (u.buff?.kind === 'mire' && (selection.has(u.id) || hover === u)) this.drawSelection(u, selection.has(u.id));
     // A flyer has already turned, for its shadow.
     drawUnit(ctx, u, u.x, u.y, time, turns(u.type) ? this.headingOf(u, lift ? 0 : dt) : undefined);
     if (u.buff) drawBuffMotes(ctx, u, u.x, y + ring[2] - 6, ring[0], time);
@@ -576,7 +594,7 @@ export class Renderer {
       return;
     }
     if (b.type === 'cannon') this.drawAimedCannon(b, x, y, dt);
-    else ctx.drawImage(getBuildingSprite(b.type, b.owner, b.faction), x, y - topOf(b.type));
+    else ctx.drawImage(getBuildingSprite(b.type, b.owner, b.faction, b.tier), x, y - topOf(b.type, b.tier));
     if (b.flash > 0) {
       ctx.save();
       ctx.globalAlpha = Math.min(0.35, b.flash * 3);
@@ -603,6 +621,8 @@ export class Renderer {
         ctx.fill();
       }
     }
+    if (b.type === 'sanctum') drawShine(ctx, b, x, y, time);
+    if (b.tier === 2 && own === 'orc') for (const [fx, fy] of BEACONS) drawFire(ctx, x + fx, y + fy, time + b.id + fx, 0.9);
     if (b.type === 'belltower') {
       // The runes and the gem on the bell breathe.
       const f = 0.5 + 0.5 * Math.sin(time * 1.6 + b.id);
@@ -616,6 +636,8 @@ export class Renderer {
     if (b.owner >= 0 && b.hp < b.maxHp * 0.5) {
       const S = b.size * TILE;
       drawFire(ctx, x + S * 0.3, y + S * 0.45, time, b.size / 3 + 0.4);
+      // A keep burns upstairs as well.
+      if (b.tier === 2) drawFire(ctx, x + S * 0.56, y - S * 0.12, time + 0.7, b.size / 3 + 0.2);
       if (b.hp < b.maxHp * 0.25) drawFire(ctx, x + S * 0.7, y + S * 0.6, time + 1.3, b.size / 3 + 0.3);
     }
   }
@@ -645,7 +667,7 @@ export class Renderer {
     for (let ty = pl.y; ty < pl.y + s; ty++) {
       for (let tx = pl.x; tx < pl.x + s; tx++) {
         const ok = pl.tileOk(tx, ty);
-        ctx.fillStyle = ok ? 'rgba(60,255,90,0.28)' : 'rgba(255,50,40,0.45)';
+        ctx.fillStyle = ok ? `rgba(${SIGNAL.good},0.28)` : `rgba(${SIGNAL.bad},0.45)`;
         ctx.fillRect(tx * TILE + 1, ty * TILE + 1, TILE - 2, TILE - 2);
       }
     }

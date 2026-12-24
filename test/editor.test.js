@@ -114,3 +114,21 @@ test('random islands can be saved and played', () => {
   for (let i = 0; i < 600; i++) g.update(1 / 60);
   assert.equal(g.winner, null);
 });
+
+test('undoing across two maps also brings back where the map is saved', () => {
+  const d = new EditorDoc({ ...EditorDoc.blank(), name: 'First' });
+  d.origin.id = 'own-1';
+  d.replace({ ...EditorDoc.blank(), name: 'Second' }, 'own-2');
+  assert.equal(d.origin.id, 'own-2');
+  d.undo();
+  assert.deepEqual([d.name, d.origin.id], ['First', 'own-1']);
+  d.redo();
+  assert.deepEqual([d.name, d.origin.id], ['Second', 'own-2']);
+});
+
+test('a map nobody can play yet can be worked on, but not started', () => {
+  const d = new EditorDoc(EditorDoc.blank());
+  for (const p of d.players) p.controller = 'ai';
+  assert.ok(d.check().problems.some((p) => /at least one player/.test(p)));
+  assert.throws(() => checkScenario(d.toScenario()), /at least one player/);
+});

@@ -1,16 +1,19 @@
 // Player input: camera, selection, control groups, the command card and
 // turning clicks into game commands.
 
-import { TILE, NEUTRAL, BUILD_MENU, BUILD_MENU_2 } from './config.js';
+import { TILE, NEUTRAL, BUILD_MENU, BUILD_MENU_2, SPELLS } from './config.js';
 import { refuseCommand } from './commands.js';
+import { SIGNAL } from './colors.js';
 import { isEntityVisible } from './visibility.js';
 
 const SCROLL_SPEED = 900;
+export const GRID = ['KeyQ', 'KeyW', 'KeyE', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyX', 'KeyC']; // the key for each place on the command card
 const EDGE = 10;
+export const RESEARCH_GLYPHS = { weapons: 'upWeapons', armor: 'upArmor', lore: 'upLore' };
 
 // What a right-click turns into -> the colour of the marker where it lands.
-const MARKS = { attack: '#ff5040', harvest: '#ffd84a', board: '#6ad0ff', unload: '#6ad0ff' };
-const GO = '#5aff6a';
+const MARKS = { harvest: '#ffd84a', board: '#6ad0ff', unload: '#6ad0ff' };
+const markColor = (what) => (what === 'attack' ? SIGNAL.strike : MARKS[what] || SIGNAL.go);
 
 export class Controller {
   // `view` is the active renderer: it owns the camera and knows how to pick
@@ -36,13 +39,18 @@ export class Controller {
     this.viewW = 800;
     this.viewH = 600;
     this.enabled = true;
+    this.watching = null; // in a replay: what the space bar does. There are no orders to give
+    this.isPaused = () => false; // a menu is open in front of the game
     this.onMessage = () => {};
     this.onMenu = () => {};
     this.minimapDrag = false;
+    this.panDrag = null; // the middle button drags the map along
+    this.options = { keys: 'names', scroll: 1, edges: true };
+    this.keyNames = 'QWEASDZXC'; // what is written on the keys of the grid
+    this.lastIdle = 0;
+    this.lastAlarm = null;
 
-    this.me = game.localPlayer;
-    this.faction = game.players[this.me].faction;
-    this.defs = game.defs(this.me);
+    this.seeAs(game.localPlayer);
     // Where orders go: straight into the game, or to everyone over the network.
     this.send = (cmd) => game.issue(this.me, cmd);
 
@@ -52,10 +60,18 @@ export class Controller {
     this.bind();
   }
 
+  /** Whose side this is. It changes only in replays. */
+  seeAs(player) {
+    this.me = player;
+    this.faction = this.game.players[player].faction;
+    this.defs = this.game.defs(player);
+  }
+
   // ---- orders ------------------------------------------------------------
 
   /** Sends an order, unless the game would turn it down; then says why. */
   order(cmd) {
+    if (this.watching) return false;
     const why = refuseCommand(this.game, this.me, cmd);
     if (why) {
       this.game.message(this.me, ...why);
@@ -94,7 +110,7 @@ export class Controller {
       if (this.keys.has('ArrowRight')) dx += 1;
       if (this.keys.has('ArrowUp')) dy -= 1;
       if (this.keys.has('ArrowDown')) dy += 1;
-      if (this.mouse.inWindow && !this.drag && !this.minimapDrag) {
+      if (this.options.edges && this.mouse.inWindow && !this.panDrag && !this.drag && !this.minimapDrag) {
         // The edge zones extend past the battlefield into the page margins,
         // except on the left where the console sits.
         const { x, y } = this.mouse;
@@ -106,7 +122,8 @@ export class Controller {
         if (inX && y > this.viewH - EDGE) dy += 1;
       }
     }
-    if (dx || dy) this.view.panBy(dx * SCROLL_SPEED * dt, dy * SCROLL_SPEED * dt);
+    const step = SCROLL_SPEED * this.options.scroll * dt;
+    if (dx || dy) this.view.panBy(dx * step, dy * step);
     for (const m of this.markers) m.t += dt;
     this.markers = this.markers.filter((m) => m.t < m.life);
     for (const a of this.alerts) a.t += dt;
@@ -126,6 +143,7 @@ export class Controller {
       alerts: this.alerts,
       dragRect: this.dragRect(),
       placement: this.placementPreview(),
+      aim: this.aim(),
     };
   }
 
@@ -136,6 +154,7 @@ export class Controller {
   }
 
   ownSelectedUnits() {
+    if (this.watching) return [];
     return this.selected().filter((e) => e.kind === 'unit' && e.owner === this.me && !e.hidden);
   }
 
@@ -173,7 +192,7 @@ export class Controller {
   }
 
   boxSelect(x0, y0, x1, y1, add) {
-    const units = this.view.unitsInRect(x0, y0, x1, y1).filter((u) => u.owner === this.me && !u.hidden && !u.dead);
+    const units = this.view.unitsInRect(x0, y0, x1, y1).filter((u) => (u.owner === this.me || (this.watching && isEntityVisible(this.game, u))) && !u.hidden && !u.dead);
     if (units.length) {
       this.setSelection(units, add);
     } else if (!add) {
@@ -186,7 +205,7 @@ export class Controller {
     const g = this.game;
     const list = (e.kind === 'unit' ? g.units : g.buildings).filter(
       (o) =>
-        o.owner === this.me &&
+        o.owner === e.owner &&
         o.type === e.type &&
         !o.hidden &&
         !o.dead &&
@@ -280,6 +299,11 @@ export class Controller {
       this.rightClick(p.x, p.y);
       return;
     }
+    if (e.button === 1) {
+      this.panDrag = { x: e.clientX, y: e.clientY };
+      e.preventDefault();
+      return;
+    }
     if (e.button !== 0) return;
     if (this.mode && this.mode.type === 'place') {
       this.tryPlace(e.shiftKey);
@@ -305,6 +329,10 @@ export class Controller {
       this.drag.x1 = p.x;
       this.drag.y1 = p.y;
     }
+    if (this.panDrag) {
+      this.view.panBy(this.panDrag.x - e.clientX, this.panDrag.y - e.clientY);
+      this.panDrag = { x: e.clientX, y: e.clientY };
+    }
     if (this.minimapDrag) {
       const mp = this.minimapPoint(e);
       this.centerOn(mp.x, mp.y);
@@ -313,6 +341,7 @@ export class Controller {
 
   onMouseUp(e) {
     this.minimapDrag = false;
+    if (e.button === 1) this.panDrag = null;
     if (!this.drag || e.button !== 0) return;
     const d = this.drag;
     this.drag = null;
@@ -328,7 +357,7 @@ export class Controller {
     const now = performance.now();
     const double = this.lastClick.id === ent.id && now - this.lastClick.time < 350;
     this.lastClick = { id: ent.id, time: now };
-    if ((double || d.ctrl) && ent.owner === this.me) {
+    if ((double || d.ctrl) && (ent.owner === this.me || this.watching)) {
       this.selectSameType(ent);
       return;
     }
@@ -347,6 +376,7 @@ export class Controller {
   }
 
   rightClick(sx, sy) {
+    if (this.watching) return;
     const g = this.game;
     const sel = this.selected();
     const w = this.view.screenToWorld(sx, sy);
@@ -361,14 +391,14 @@ export class Controller {
     if (units.length) {
       const what = g.smartKind(units, tx, ty, target);
       this.order({ t: 'smart', ids: units.map((u) => u.id), x: tx, y: ty, target: target ? target.id : 0 });
-      const color = MARKS[what] || GO;
+      const color = markColor(what);
       this.addMarker(target ? (target.kind === 'building' ? target.px : target.x) : wx, target ? (target.kind === 'building' ? target.py : target.y) : wy, color);
       this.answer(units, what === 'attack');
       return;
     }
     if (sel.length === 1 && sel[0].kind === 'building' && sel[0].owner === this.me && sel[0].def.trains) {
       this.order({ t: 'rally', id: sel[0].id, x: tx, y: ty, target: target ? target.id : 0 });
-      this.addMarker(wx, wy, GO);
+      this.addMarker(wx, wy, SIGNAL.go);
       this.audio.play('ack');
     }
   }
@@ -390,12 +420,12 @@ export class Controller {
     const ids = units.map((u) => u.id);
     const at = { x: tx, y: ty, target: target ? target.id : 0 };
     const { cmd } = this.mode;
-    let color = GO;
+    let color = SIGNAL.go;
     if (cmd === 'move') {
       if (target && target.owner !== NEUTRAL && target !== units[0]) this.order({ t: 'follow', ids, ...at });
       else this.order({ t: 'move', ids, ...at });
     } else if (cmd === 'attack') {
-      color = '#ff5040';
+      color = SIGNAL.strike;
       if (target && g.isHostile({ owner: this.me }, target)) this.order({ t: 'attack', ids, ...at });
       else this.order({ t: 'move', ids, ...at, attack: true });
     } else if (cmd === 'harvest') {
@@ -417,6 +447,21 @@ export class Controller {
       this.addMarker(wx, wy, color);
       this.mode = null;
       return;
+    } else if (cmd.startsWith('spell-')) {
+      const id = cmd.slice(6);
+      const s = SPELLS[id];
+      const able = units.filter((u) => u.def.spells?.includes(id) && !g.refuseSpell(u, id));
+      if (!able.length) return this.cancelMode();
+      const u = able.reduce((a, b) => (b.mana > a.mana ? b : a));
+      if (s.target !== 'ground' && !g.spellFits(u, s, target)) {
+        this.say(s.target === 'foe' ? 'Target an enemy on land, but no hero.' : s.heal ? 'Target a wounded friend.' : 'Target a friendly soldier.');
+        return;
+      }
+      this.order({ t: 'cast', ids: [u.id], spell: id, ...at });
+      this.addMarker(target && s.target !== 'ground' ? target.x : wx, target && s.target !== 'ground' ? target.y : wy, '#c79bff');
+      this.answer([u], s.target !== 'friend');
+      if (!keep) this.mode = null;
+      return;
     } else if (cmd === 'rally') {
       const b = this.selected()[0];
       if (b && b.kind === 'building') this.order({ t: 'rally', id: b.id, ...at });
@@ -424,6 +469,17 @@ export class Controller {
     this.addMarker(wx, wy, color);
     this.answer(units, cmd === 'attack');
     if (!keep) this.mode = null;
+  }
+
+  /** The area that the ability or spell being aimed would hit: { x, y, radius } in world units, or null. */
+  aim() {
+    const { mode } = this;
+    if (mode?.type !== 'target') return null;
+    let radius = 0;
+    if (mode.cmd === 'cast') radius = this.ownSelectedUnits().find((u) => u.def.ability && !(u.recharge > 0))?.def.ability.radius;
+    else if (mode.cmd.startsWith('spell-')) radius = SPELLS[mode.cmd.slice(6)].radius;
+    const w = radius && this.mouse.inside ? this.view.screenToWorld(this.mouse.x, this.mouse.y) : null;
+    return w && { x: (Math.floor(w.x / TILE) + 0.5) * TILE, y: (Math.floor(w.y / TILE) + 0.5) * TILE, radius: radius * TILE };
   }
 
   cast(hero, x, y) {
@@ -452,7 +508,8 @@ export class Controller {
     const clear = (tx, ty) => {
       if (!seen(tx, ty) || g.buildingAt(tx, ty)) return false;
       const u = g.unitAt(tx, ty);
-      return !u || u === builder || u.owner === this.me;
+      // Someone hidden by the fog is no reason to turn red: that would give them away.
+      return !u || u === builder || u.owner === this.me || !isEntityVisible(g, u);
     };
     if (def.site === 'shore') {
       // A shipyard needs its place as a whole: every tile shows the same answer
@@ -483,7 +540,7 @@ export class Controller {
     const builder = workers.find((u) => !(u.order && u.order.type === 'build')) || workers[0];
     if (this.order({ t: 'build', ids: [builder.id], type: pl.type, x: pl.x, y: pl.y })) {
       this.answer([builder]);
-      this.addMarker((pl.x + size / 2) * TILE, (pl.y + size / 2) * TILE, GO);
+      this.addMarker((pl.x + size / 2) * TILE, (pl.y + size / 2) * TILE, SIGNAL.go);
       if (!keep) {
         this.mode = null;
         this.menu = 'main';
@@ -520,6 +577,10 @@ export class Controller {
       if (e.key === 'Escape') this.onMenu();
       return;
     }
+    if (this.isPaused()) {
+      if (e.key === 'Escape') this.onMenu();
+      return;
+    }
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     this.audio.unlock();
     const key = e.key;
@@ -545,19 +606,45 @@ export class Controller {
       return;
     }
     if (key === ' ') {
+      if (e.target?.matches?.('button:focus-visible')) return; // reached with Tab: press it
       e.preventDefault();
       const sel = this.selected();
-      if (sel.length) this.centerOnEntities(sel);
+      if (this.watching) this.watching();
+      else if (sel.length) this.centerOnEntities(sel);
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const letter = key.length === 1 ? key.toUpperCase() : '';
     if (!letter) return;
-    const cmd = this.getCommands().find((c) => c.hotkey === letter);
+    const grid = this.options.keys === 'grid';
+    const cmd = this.getCommands().find((c) => (grid ? GRID[c.place] === e.code : c.hotkey === letter));
     if (cmd) {
       e.preventDefault();
       this.runCommand(cmd);
-    }
+    } else if (letter === 'I') this.nextIdle();
+    else if (letter === 'N') this.lookAtAlarm();
+  }
+
+  /** Workers of ours with nothing to do. */
+  idleWorkers() {
+    return this.game.units.filter((u) => u.owner === this.me && u.isWorker && !u.dead && u.isIdle());
+  }
+
+  /** Picks one idle worker after the other. */
+  nextIdle() {
+    const idle = this.idleWorkers();
+    if (!idle.length) return this.say('Everybody is busy.');
+    const u = idle.find((x) => x.id > this.lastIdle) || idle[0];
+    this.lastIdle = u.id;
+    this.setSelection([u]);
+    this.centerOn(u.x, u.y);
+    return undefined;
+  }
+
+  /** Shows where we were attacked last. */
+  lookAtAlarm() {
+    if (this.lastAlarm) this.centerOn(this.lastAlarm.x, this.lastAlarm.y);
+    else this.say('All is quiet.');
   }
 
   controlGroup(key, assign) {
@@ -606,10 +693,26 @@ export class Controller {
     cmd.action();
   }
 
+  /** The orders that can be given now, each with its `place` (0 to 8) on the command card. */
   getCommands() {
+    const cmds = this.listCommands();
+    const taken = new Set();
+    // Some have a place of their own; the others fill up from the start.
+    for (const c of cmds) if (c.slot !== undefined && !taken.has(c.slot)) taken.add((c.place = c.slot));
+    let next = 0;
+    for (const c of cmds) {
+      if (c.place !== undefined) continue;
+      while (taken.has(next)) next++;
+      if (next < 9) c.place = next++;
+    }
+    if (this.options.keys === 'grid') for (const c of cmds) c.hotkey = this.keyNames[c.place] || '';
+    return cmds;
+  }
+
+  listCommands() {
     const g = this.game;
     const sel = this.selected();
-    if (!sel.length || sel[0].owner !== this.me) return [];
+    if (!sel.length || sel[0].owner !== this.me || this.watching) return [];
     const units = sel.filter((e) => e.kind === 'unit' && !e.hidden);
     const ids = units.map((u) => u.id);
     const cmds = [];
@@ -621,7 +724,7 @@ export class Controller {
     const glyph = (type) => ({ kind: 'glyph', type });
     const place = (type) => {
       const def = this.defs.buildings[type];
-      const missing = g.missingRequirements(this.me, def.requires);
+      const missing = g.requires(this.me, def.requires);
       return {
         id: `build-${type}`,
         hotkey: def.hotkey,
@@ -629,8 +732,8 @@ export class Controller {
         icon: { kind: 'building', type },
         cost: def.cost,
         desc: def.desc,
-        enabled: missing.length === 0,
-        reason: missing.length ? `Requires: ${missing.map((m) => this.defs.buildings[m].name).join(', ')}.` : '',
+        enabled: !missing,
+        reason: missing,
         action: () => {
           this.mode = { type: 'place', btype: type };
         },
@@ -696,6 +799,29 @@ export class Controller {
           action: aimed ? target('cast') : () => this.cast(hero, hero.tx, hero.ty),
         });
       }
+      // Of several casters, the one with the most mana answers.
+      const casters = units.filter((u) => u.def.spells);
+      if (casters.length) {
+        const u = casters.reduce((a, b) => (b.mana > a.mana ? b : a));
+        for (const id of u.def.spells) {
+          const s = SPELLS[id];
+          const why = g.refuseSpell(u, id);
+          const unlearned = (s.lore || 0) > g.players[this.me].upgrades.lore;
+          cmds.push({
+            id: `spell-${id}`,
+            mode: `spell-${id}`,
+            hotkey: s.hotkey,
+            label: s.name,
+            icon: glyph(id),
+            cost: { mana: s.mana },
+            desc: s.desc,
+            enabled: !why,
+            reason: why ? why[0] : '',
+            cooling: unlearned ? null : () => Math.max(0, 1 - u.mana / s.mana),
+            action: target(`spell-${id}`),
+          });
+        }
+      }
       const ferries = units.filter((u) => u.isTransport);
       if (ferries.length) {
         cmds.push({
@@ -752,7 +878,7 @@ export class Controller {
     for (const type of b.def.trains || []) {
       if (locked.includes(type)) continue;
       const def = this.defs.units[type];
-      const missing = g.missingRequirements(this.me, def.requires);
+      const missing = g.requires(this.me, def.requires);
       cmds.push({
         id: `train-${type}`,
         hotkey: def.hotkey,
@@ -760,8 +886,8 @@ export class Controller {
         icon: { kind: 'unit', type },
         cost: { ...def.cost, food: def.food },
         desc: def.desc,
-        enabled: missing.length === 0,
-        reason: missing.length ? `Requires: ${missing.map((m) => this.defs.buildings[m].name).join(', ')}.` : '',
+        enabled: !missing,
+        reason: missing,
         action: () => {
           if (!this.order({ t: 'train', id: b.id, type })) return;
           this.audio.play('ack');
@@ -779,13 +905,31 @@ export class Controller {
         id: `research-${type}`,
         hotkey: def.hotkey,
         label: `${def.name} ${maxed ? '(complete)' : level + 1}`,
-        icon: glyph(type === 'weapons' ? 'upWeapons' : 'upArmor'),
+        icon: glyph(RESEARCH_GLYPHS[type]),
         cost: maxed ? null : { gold: cost.gold, wood: cost.wood },
         desc: def.desc,
         enabled: !maxed && !p.researching[type],
         reason: maxed ? 'Already fully upgraded.' : 'Already being researched.',
         action: () => {
           if (this.order({ t: 'research', id: b.id, type })) this.audio.play('ack');
+        },
+      });
+    }
+    const { keep } = b.def;
+    if (keep && !locked.includes('sanctum')) {
+      const missing = g.requires(this.me, keep.requires);
+      const busy = b.queue.some((q) => q.kind === 'keep');
+      cmds.push({
+        id: 'keep',
+        hotkey: keep.hotkey,
+        label: `Upgrade to ${keep.name}`,
+        icon: { kind: 'building', type: 'townhall', tier: 2 },
+        cost: keep.cost,
+        desc: keep.desc,
+        enabled: !missing && !busy,
+        reason: missing || 'Already being built.',
+        action: () => {
+          if (this.order({ t: 'keep', id: b.id })) this.audio.play('ack');
         },
       });
     }

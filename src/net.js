@@ -1,18 +1,12 @@
 // The player's side of a network game: the connection to the relay server and
 // the lockstep clock that runs the simulation turn by turn (see protocol.js).
 
-import { STEP, UNITS, BUILDINGS, RESEARCH, FACTIONS, PROJECTILES } from './config.js';
+import { STEP } from './config.js';
 import { Game } from './game.js';
 import { checkScenario } from './scenario.js';
 import { checksum, loadGame, saveGame } from './save.js';
 import { PROTOCOL, TURN_TICKS, DELAY, SUM_EVERY } from './protocol.js';
-
-// Two computers can only play together if they share the same rules.
-const RULES = (() => {
-  let h = 5381;
-  for (const c of JSON.stringify([UNITS, BUILDINGS, RESEARCH, FACTIONS, PROJECTILES])) h = (Math.imul(h, 33) ^ c.charCodeAt(0)) >>> 0;
-  return h;
-})();
+import { RULES } from './rules.js';
 
 /** A connection to the relay server. Messages arrive at the function set with on(). */
 export class Link {
@@ -126,8 +120,16 @@ export class NetGame {
       if (!turn) return false;
       if (turn.sync && !this.sync(n)) return false;
       for (const p of turn.drop || []) this.drop(p);
-      for (const [owner, cmd] of turn.c) this.game.issue(owner, cmd);
       this.turns.delete(n);
+      for (const [owner, cmd] of turn.c) {
+        // An order that trips up the game does so on every computer alike, so
+        // skipping it keeps everyone in step.
+        try {
+          this.game.issue(owner, cmd);
+        } catch (err) {
+          console.error('skipped an order', err);
+        }
+      }
     }
     if (n + DELAY > this.sentFor) {
       const msg = { t: 'turn', n: n + DELAY, c: this.queue };
@@ -153,14 +155,9 @@ export class NetGame {
     return true;
   }
 
-  // Somebody left: the computer plays on for them, except on scripted maps,
-  // where their side is simply out.
+  // Somebody left.
   drop(p) {
-    const { game } = this;
-    if (game.players[p].defeated) return;
-    if (game.elimination) game.addAI(p, 'normal');
-    else game.defeat(p);
-    this.onDropped(p);
+    if (this.game.leave(p)) this.onDropped(p);
   }
 
   /** The connection is gone: the game goes on here, without the others. */

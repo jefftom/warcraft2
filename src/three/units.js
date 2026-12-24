@@ -1,6 +1,6 @@
 // Unit layer: animated low-poly models for every unit. This file holds the land
-// armies and the layer itself; ships.js, flyers.js, siege.js and heroes.js hold
-// the rest, all built with the parts in unit-kit.js.
+// armies and the layer itself; ships.js, flyers.js, siege.js, heroes.js and
+// magic-units.js hold the rest, all built with the parts in unit-kit.js.
 //
 //   new UnitLayer(ctx)
 //   sync(frame, clock)     draws every visible unit, animated from its game state
@@ -26,7 +26,6 @@ import { SWATCH, teamColors } from './palette.js';
 import { Auras } from './auras.js';
 import {
   approach,
-  between,
   clamp01,
   COL,
   compose,
@@ -65,6 +64,7 @@ import { broadsideOffset, HUMAN_SHIPS, ORC_SHIPS, ShipWater } from './ships.js';
 import { HUMAN_FLYERS, ORC_FLYERS } from './flyers.js';
 import { HUMAN_HEROES, ORC_HEROES } from './heroes.js';
 import { HUMAN_SIEGE, ORC_SIEGE } from './siege.js';
+import { CONJURED, HUMAN_CASTERS, ORC_CASTERS } from './magic-units.js';
 
 // -- peasant ----------------------------------------------------------------------
 
@@ -1131,10 +1131,12 @@ const ORCS = {
 };
 
 const RIGS = {
-  human: { ...HUMANS, ...HUMAN_SHIPS, ...HUMAN_FLYERS, ...HUMAN_SIEGE, ...HUMAN_HEROES },
-  orc: { ...ORCS, ...ORC_SHIPS, ...ORC_FLYERS, ...ORC_SIEGE, ...ORC_HEROES },
+  human: { ...HUMANS, ...HUMAN_SHIPS, ...HUMAN_FLYERS, ...HUMAN_SIEGE, ...HUMAN_HEROES, ...HUMAN_CASTERS, ...CONJURED },
+  orc: { ...ORCS, ...ORC_SHIPS, ...ORC_FLYERS, ...ORC_SIEGE, ...ORC_HEROES, ...ORC_CASTERS, ...CONJURED },
 };
 const rigOf = (type, faction) => (RIGS[faction] || RIGS.human)[type] || HUMANS.peasant;
+/** The model a unit is drawn with: its own, unless somebody has turned it into a duck. */
+const lookOf = (u) => (u.buff?.kind === 'duck' ? 'duck' : u.type);
 
 // ---- geometry cache ------------------------------------------------------------
 
@@ -1332,11 +1334,12 @@ export class UnitLayer {
     this.foam = null; // made when the first ship sails into view
     this.auras = new Auras(ctx);
     this.gone = []; // the last few units to vanish, for the wrecks they leave
+    this._v = new THREE.Vector3();
     this._emit = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size: 0.1, size1: 0.1, color: [1, 1, 1, 1], color1: [1, 1, 1, 0], gravity: 0, drag: 0 };
   }
 
   metrics(u) {
-    return rigOf(u.type, u.faction).metrics;
+    return rigOf(lookOf(u), u.faction).metrics;
   }
 
   batch(type, owner, faction) {
@@ -1360,7 +1363,7 @@ export class UnitLayer {
     for (const b of this.batches.values()) b.list.length = 0;
     for (const u of game.units) {
       if (u.dead || u.hidden || !this.ctx.visible(u)) continue;
-      this.batch(u.type, u.owner, u.faction).list.push(u);
+      this.batch(lookOf(u), u.owner, u.faction).list.push(u);
     }
     for (const b of this.batches.values()) {
       const n = b.list.length;
@@ -1433,11 +1436,16 @@ export class UnitLayer {
       this.foam.add(x, z, st.yaw, rig.size, st.walk, st.seed);
     }
     if (u.buff || u.def.hero) this.auras.add(u, x, st.y, z, rig.metrics.radius);
+    const duck = u.buff?.kind === 'duck';
+    if (duck && !st.duck) st.squash = 1; // it lands with a bounce
+    else if (st.duck && !duck) this.unduck(st);
+    st.duck = duck;
 
     const P = this.pose;
     P.reset(rig.nb);
     rig.pose(P, u, st, clock, dt, this);
     compose(rig, P);
+    if (rig.light && dt > 0) this.shine(rig, P, st, dt);
 
     // Bone rows: three texels (the rows of a 3x4 affine matrix) per bone.
     const data = batch.boneData;
@@ -1593,6 +1601,44 @@ export class UnitLayer {
     e.color.splice(0, 4, r, g, b, 0.9);
     e.color1.splice(0, 4, r, g, b, 0);
     p.emit(e);
+  }
+
+  /** The light round a caster's lantern or kettle, `st.glow` strong. */
+  shine(rig, P, st, dt) {
+    const p = this.ctx.particles?.glow;
+    if (!p || Math.random() > dt * 6) return;
+    const v = this._v.copy(rig.pivots[rig.b.lamp]);
+    v.y -= rig.drop * rig.scale;
+    v.applyMatrix4(P.W[rig.b.lamp]);
+    const [r, g, b] = rig.light;
+    const s = Math.sin(st.yaw);
+    const c = Math.cos(st.yaw);
+    const e = this._emit;
+    const x = st.x + v.x * c + v.z * s;
+    const y = st.y + v.y;
+    const z = st.z - v.x * s + v.z * c;
+    Object.assign(e, { x, y, z, vx: 0, vy: 0, vz: 0, life: 0.5, size: 0.75 * st.glow, size1: 0.6 * st.glow, gravity: 0, drag: 0 });
+    e.color.splice(0, 4, r, g, b, 0.3);
+    e.color1.splice(0, 4, r, g, b, 0);
+    p.emit(e);
+    if (Math.random() > 0.25 * st.glow) return;
+    Object.assign(e, { x: x + (Math.random() - 0.5) * 0.1, z: z + (Math.random() - 0.5) * 0.1, vx: (Math.random() - 0.5) * 0.15, vy: 0.25 + Math.random() * 0.2, vz: (Math.random() - 0.5) * 0.15, life: 0.9, size: 0.09, size1: 0.03 });
+    e.color[3] = 1;
+    p.emit(e);
+  }
+
+  /** The puff in which a duck becomes a soldier again. */
+  unduck(st) {
+    const p = this.ctx.particles?.smoke;
+    if (!p) return;
+    const e = this._emit;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      Object.assign(e, { x: st.x + Math.sin(a) * 0.2, y: st.y + 0.25 + (i % 3) * 0.22, z: st.z + Math.cos(a) * 0.2, vx: Math.sin(a) * 0.7, vy: 0.25, vz: Math.cos(a) * 0.7, life: 0.5 + Math.random() * 0.25, size: 0.35, size1: 0.8, gravity: 0, drag: 2 });
+      e.color.splice(0, 4, 1, 0.96, 0.82, 0.75);
+      e.color1.splice(0, 4, 1, 1, 0.95, 0);
+      p.emit(e);
+    }
   }
 
   /** A lazy dark puff from a smokestack at (x, y, z) in the model's own frame. */

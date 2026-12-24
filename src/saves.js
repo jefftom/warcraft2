@@ -2,6 +2,7 @@
 // player's own.
 
 import { loadGame, saveGame } from './save.js';
+import { dropOldestReplay } from './replays.js';
 
 const PREFIX = 'ironvale.save.';
 export const SLOTS = ['1', '2', '3', '4', '5'];
@@ -25,12 +26,16 @@ export function listSaves() {
 
 /** Returns false if the browser refused, for example because storage is full. */
 export function writeSave(slot, game, label, mission) {
-  try {
-    localStorage.setItem(PREFIX + slot, `${JSON.stringify({ when: Date.now(), label, time: game.time, mission })}\n${JSON.stringify(saveGame(game))}`);
-    return true;
-  } catch {
-    return false;
-  }
+  const text = `${JSON.stringify({ when: Date.now(), label, time: game.time, mission })}\n${JSON.stringify(saveGame(game))}`;
+  do {
+    try {
+      localStorage.setItem(PREFIX + slot, text);
+      return true;
+    } catch {
+      // No room: old replays matter less than this.
+    }
+  } while (dropOldestReplay());
+  return false;
 }
 
 /** Throws with a message for the player if the slot can't be read. */

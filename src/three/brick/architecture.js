@@ -1,55 +1,107 @@
 // Brick building designs, human and orc. Each design is an ordered list of
 // pieces, foundation first and roof last (see Site in site.js). The buildings
-// for ships, flyers and heavy guns are in harbour.js. See BrickBuildingLayer.
+// for ships, flyers and heavy guns are in harbour.js, the spellcasters' in
+// sanctum.js. See BrickBuildingLayer.
 
 import { teamColors } from '../palette.js';
 import { hash } from '../geo.js';
 import { BRICK, BRICK_COLORS as C, PITCH, PLATE, brick, cyl, merge, rbox, roundBrick, slope, sphere, stud, torus } from './kit.js';
 import { Site, hut, mixed, palisade, skull } from './site.js';
+import { horn } from './shipkit.js';
 import * as harbour from './harbour.js';
+import * as sanctum from './sanctum.js';
 
 // ---- humans -----------------------------------------------------------------
 
-function humanTownhall(tc) {
+/** A long banner with a gold border, hanging from (x, y) down the front of a wall. */
+function banner(s, x, z, y, w, h, tc) {
+  const at = (dx, dy, dz) => ({ x: s.at(x) + dx, y: y + dy, z: s.at(z) + dz });
+  return s.add(
+    rbox(w + 0.08, 0.04, 0.05, C.yellow, at(0, 0, 0.01), 0.01),
+    rbox(w, h, 0.024, C.yellow, at(0, -h / 2, 0), 0.006),
+    rbox(w - 0.045, h - 0.03, 0.032, tc.main, at(0, -h / 2 + 0.015, 0), 0.006),
+    rbox(w * 0.34, w * 0.34, 0.04, tc.light, { ...at(0, -h * 0.42, 0), rz: Math.PI / 4 }, 0.006),
+    ...[-1, 1].map((k) => cyl(0.004, w * 0.27, 0.1, 4, tc.main, { ...at(k * w * 0.25, -h - 0.045, 0), rx: Math.PI, sz: 0.16 })),
+  );
+}
+
+/** The town hall; as a keep the same castle has grown a great tower, a gatehouse and higher walls. */
+function humanTownhall(tc, keep = false) {
   const s = new Site(4);
   const stone = mixed(C.lightGrey, C.darkGrey, 0.14, C.darkGrey);
-  s.plates(0, 0, 20, 15, C.lightGrey);
+  s.plates(0, 0, 20, 15, C.lightGrey, 0, 5, (x, z) => x === 0 || x === 15 || z === 0);
   s.plates(0, 15, 7, 5, C.green);
   s.plates(13, 15, 7, 5, C.green);
   s.plates(7, 15, 6, 5, C.tan);
   const y = PLATE;
-  // The keep, with a gate and two tall windows.
+  // The curtain wall, with a gate and two tall windows.
+  const wall = keep ? 7 : 6;
   const gate = (x, z, c) => z === 14 && x >= 8 && x <= 11 && c < 4;
-  const win = (x, z, c) => z === 14 && (x === 5 || x === 14) && c >= 2 && c <= 3;
-  s.walls(3, 3, 16, 14, 6, y, stone, (x, z, c) => gate(x, z, c) || win(x, z, c));
+  const win = (x, z, c) => !keep && z === 14 && (x === 5 || x === 14) && c >= 2 && c <= 3;
+  s.walls(3, 3, 16, 14, wall, y, stone, (x, z, c) => gate(x, z, c) || win(x, z, c));
   s.door(8, 14, 4, 4 * BRICK, y);
-  s.window(5, 14, 1, 2 * BRICK, y + 2 * BRICK, 'z', C.yellow);
-  s.window(14, 14, 1, 2 * BRICK, y + 2 * BRICK, 'z', C.yellow);
-  const deck = y + 6 * BRICK;
+  if (!keep) for (const x of [5, 14]) s.window(x, 14, 1, 2 * BRICK, y + 2 * BRICK, 'z', C.yellow);
+  const deck = y + wall * BRICK;
   s.plates(3, 3, 14, 12, C.darkGrey, deck, 7, false);
-  s.battlements(5, 3, 15, 14, deck + PLATE, C.lightGrey);
+  s.battlements(3, 3, 16, 14, deck + PLATE, C.lightGrey, 2);
   // The great hall rises behind the battlements under the main roof.
   const hall = deck + PLATE;
   s.walls(5, 5, 14, 11, 3, hall, mixed(C.white, C.tan, 0.2), (x, z, c) => z === 11 && c === 1 && (x === 7 || x === 12));
   s.window(7, 11, 1, BRICK, hall + BRICK, 'z', C.yellow);
   s.window(12, 11, 1, BRICK, hall + BRICK, 'z', C.yellow);
-  s.shield(9.5, 11.7, hall + 1.6 * BRICK, tc, 0.18);
+  if (!keep) s.shield(9.5, 11.7, hall + 1.6 * BRICK, tc, 0.18);
   s.gable(4, 4, 15, 12, hall + 3 * BRICK, tc.main, tc.dark, C.white);
-  s.block(12, 7, 2, 2, 9, C.darkGrey, hall + 4 * BRICK);
-  s.smoke.push([s.at(12.5), hall + 7.4 * BRICK, s.at(7.5)]);
+  const chimney = keep ? 13 : 12;
+  s.block(chimney, 7, keep ? 1 : 2, 2, 9, C.darkGrey, hall + 4 * BRICK);
+  s.smoke.push([s.at(chimney + (keep ? 0 : 0.5)), hall + 7.4 * BRICK, s.at(7.5)]);
   // Four round corner towers with cone roofs.
+  const tall = keep ? 11 : 9;
   for (const [x, z] of [[2, 2], [17, 2], [2, 15], [17, 15]]) {
-    s.drum(x, z, 2.2, 9, y, (c) => (c % 4 === 3 ? C.darkGrey : C.lightGrey));
-    s.drum(x, z, 2.5, 1, y + 9 * BRICK, C.darkGrey);
-    if (z === 15) s.window(x, z + 2.05, 1, 1.4 * BRICK, y + 6 * BRICK, 'z', C.yellow);
-    s.cone(x, z, 2.7, 0.42, tc.main, y + 10 * BRICK, 1.5);
-    s.cone(x, z, 1.5, 0.42, tc.main, y + 10 * BRICK + 0.42, 0.25);
-    s.add(sphere(0.05, C.yellow, { x: s.at(x), y: y + 10 * BRICK + 0.87, z: s.at(z) }, 10, 8));
+    s.drum(x, z, 2.2, tall, y, (c) => (c % 4 === 3 ? C.darkGrey : C.lightGrey));
+    s.drum(x, z, 2.5, 1, y + tall * BRICK, C.darkGrey);
+    const eaves = y + (tall + 1) * BRICK;
+    if (keep) s.add(cyl(0.53, 0.53, 0.05, 18, C.yellow, { x: s.at(x), y: eaves - 0.02, z: s.at(z) }));
+    if (z === 15) s.window(x, z + 2.05, 1, 1.4 * BRICK, y + (tall - 3) * BRICK, 'z', C.yellow);
+    const pitch = keep ? 0.5 : 0.42;
+    s.cone(x, z, 2.7, pitch, tc.main, eaves, 1.5);
+    s.cone(x, z, 1.5, pitch, tc.main, eaves + pitch, 0.25);
+    if (keep) s.flag(x, z, eaves + 2 * pitch - 0.04, 0.34, tc, 0.9);
+    else s.add(sphere(0.05, C.yellow, { x: s.at(x), y: eaves + 2 * pitch + 0.03, z: s.at(z) }, 10, 8));
   }
-  s.flag(9.5, 8, s.top - 0.02, 0.62, tc, 1.25);
+  if (keep) keepTowers(s, tc, y, hall);
+  else s.flag(9.5, 8, s.top - 0.02, 0.62, tc, 1.25);
   // Hedges by the gate.
-  for (const x of [5, 14]) s.add(sphere(0.15, C.brightGreen, { x: s.at(x), y: y + 0.13, z: s.at(17.5) }, 12, 8), stud(C.brightGreen, s.at(x), y + 0.26, s.at(17.5)));
-  return s.done(3.6);
+  for (const x of keep ? [5.2, 13.8] : [5, 14]) s.add(sphere(0.15, C.brightGreen, { x: s.at(x), y: y + 0.13, z: s.at(17.5) }, 12, 8), stud(C.brightGreen, s.at(x), y + 0.26, s.at(17.5)));
+  return s.done(keep ? 4.7 : 3.6);
+}
+
+/** What makes a keep of the town hall: the gatehouse and the great tower over the roof. */
+function keepTowers(s, tc, y, hall) {
+  // Two turrets flank the gate, with a gold-edged arch and the arms between them.
+  for (const x of [6.6, 12.4]) {
+    s.drum(x, 15, 1.15, 7, y, (c) => (c === 0 || c === 5 ? C.darkGrey : C.lightGrey), 16);
+    s.drum(x, 15, 1.4, 1, y + 7 * BRICK, C.darkGrey, 16);
+    s.cone(x, 15, 1.6, 0.56, tc.main, y + 8 * BRICK, 0.2, 16);
+    s.add(sphere(0.045, C.yellow, { x: s.at(x), y: y + 8 * BRICK + 0.58, z: s.at(15) }, 10, 8));
+  }
+  s.block(8, 15, 4, 1, 3, C.lightGrey, y + 4 * BRICK, false);
+  s.add(rbox(4 * PITCH, 0.05, 0.05, C.yellow, { x: s.at(9.5), y: y + 4 * BRICK + 0.03, z: s.at(15.5) + 0.01 }, 0.01));
+  s.block(8, 15, 1, 1, 2, C.lightGrey, y + 5 * BRICK).block(11, 15, 1, 1, 2, C.lightGrey, y + 5 * BRICK);
+  s.shield(9.5, 15.65, y + 4.55 * BRICK, tc, 0.13);
+  banner(s, 4.9, 14.62, y + 6.3 * BRICK, 0.27, 0.92, tc);
+  banner(s, 14.1, 14.62, y + 6.3 * BRICK, 0.27, 0.92, tc);
+  // The great tower stands astride the ridge.
+  const foot = hall + 3 * BRICK;
+  const lit = (x, z, c) => z === 11 && c === 3 && (x === 9 || x === 10);
+  s.walls(7, 6, 12, 11, 5, foot, mixed(C.white, C.tan, 0.2), lit);
+  s.window(9, 11, 2, BRICK, foot + 3 * BRICK, 'z', C.yellow);
+  banner(s, 9.5, 11.62, foot + 2.8 * BRICK, 0.34, 0.5, tc);
+  const top = foot + 5 * BRICK;
+  s.plates(6, 5, 8, 8, C.darkGrey, top, 8, false);
+  for (const [x, z] of [[6, 5], [13, 5], [6, 12], [13, 12]]) s.add(roundBrick(3, C.lightGrey, s.at(x), top + PLATE, s.at(z), { studs: false }), cyl(0.004, 0.1, 0.16, 10, C.yellow, { x: s.at(x), y: top + PLATE + BRICK + 0.08, z: s.at(z) }));
+  const roof = top + PLATE;
+  s.add(cyl(0.42, 0.98, 0.5, 4, tc.main, { x: s.at(9.5), y: roof + 0.25, z: s.at(8.5), ry: Math.PI / 4 }), cyl(0.03, 0.5, 0.42, 4, tc.dark, { x: s.at(9.5), y: roof + 0.68, z: s.at(8.5), ry: Math.PI / 4 }));
+  s.flag(9.5, 8.5, roof + 0.86, 0.5, tc, 1.4);
 }
 
 function humanBarracks(tc) {
@@ -143,7 +195,6 @@ function humanTower(tc) {
   const deck = y + 9 * BRICK;
   s.plates(1, 1, 8, 8, C.darkGrey, deck, 8, false);
   s.battlements(1, 1, 8, 8, deck + PLATE, C.lightGrey);
-  s.battlements(2, 1, 8, 8, deck + PLATE, C.lightGrey);
   for (const [x, z] of [[2.5, 2.5], [6.5, 2.5], [2.5, 6.5], [6.5, 6.5]]) s.post(x, z, deck + PLATE, 2.6 * BRICK, C.reddishBrown, 0.055);
   const ry = deck + PLATE + 2.6 * BRICK;
   s.cone(4.5, 4.5, 4.5, 0.42, tc.main, ry, 2.2, 4 * 5);
@@ -157,19 +208,24 @@ function humanTower(tc) {
 
 // ---- orcs ---------------------------------------------------------------------
 
-function orcTownhall(tc) {
+/** The chieftain's hall; as a stronghold it has a second storey, a great tusk arch and iron teeth. */
+function orcTownhall(tc, keep = false) {
   const s = new Site(4);
-  s.plates(0, 0, 20, 20, (x, z) => (hash(x * 7 + z * 3) < 0.4 ? C.darkTan : C.reddishBrown));
+  s.plates(0, 0, 20, 20, (x, z) => (hash(x * 7 + z * 3) < 0.4 ? C.darkTan : C.reddishBrown), 0, 5, (x, z) => x === 0 || x === 15 || z === 0 || z === 15);
   const y = PLATE;
-  const top = hut(s, 9.5, 8.5, 7, 5, y, tc, { rings: 4, pitch: 0.4, door: true });
+  let top = hut(s, 9.5, 8.5, 7, 5, y, tc, keep ? { rings: 2, pitch: 0.36, door: true } : { rings: 4, pitch: 0.4, door: true });
+  if (keep) top = secondStorey(s, tc, y);
   // A hide-covered porch between two great tusks.
   s.block(7, 14, 1, 4, 12, C.brown, y);
   s.block(12, 14, 1, 4, 12, C.brown, y);
   s.block(8, 15, 4, 1, 12, C.black, y, false);
   s.gable(6, 14, 13, 18, y + 4 * BRICK, tc.main, tc.dark, C.brown, true);
-  s.tusk(5.6, 18.4, y, 1.35, -0.75);
-  s.tusk(13.4, 18.4, y, 1.35, 0.75);
-  skull(s, 9.5, 18.9, y + 4.9 * BRICK, 1.6);
+  if (keep) tuskArch(s, tc, y);
+  else {
+    s.tusk(5.6, 18.4, y, 1.35, -0.75);
+    s.tusk(13.4, 18.4, y, 1.35, 0.75);
+  }
+  skull(s, 9.5, 18.9, y + 4.9 * BRICK, keep ? 1.9 : 1.6);
   // Smoke hole and crown of spikes.
   s.drum(9.5, 8.5, 1.1, 1, top - 0.06, C.darkGrey);
   s.smoke.push([0, top + 0.22, s.at(8.5)]);
@@ -178,18 +234,57 @@ function orcTownhall(tc) {
     s.add(cyl(0.004, 0.06, 0.5, 8, C.bone, { x: s.at(9.5) + Math.sin(a) * 0.34, y: top + 0.12, z: s.at(8.5) + Math.cos(a) * 0.34, rx: Math.cos(a) * 0.5, rz: -Math.sin(a) * 0.5 }));
   }
   // Watch platforms at the back corners and stakes along the sides.
+  const watch = keep ? 10 : 6;
   for (const x of [1.5, 17.5]) {
-    s.drum(x, 1.5, 1.4, 6, y, (c) => (c % 2 ? C.reddishBrown : C.brown), 14);
-    s.cone(x, 1.5, 1.9, 0.5, tc.main, y + 6 * BRICK, 0.2, 14);
-    s.flag(x, 1.5, y + 6 * BRICK + 0.45, 0.4, tc, 1);
+    s.drum(x, 1.5, 1.4, watch, y, (c) => (keep && c % 4 === 3 ? C.darkGrey : c % 2 ? C.reddishBrown : C.brown), 14);
+    if (keep) ironTeeth(s, x, 1.5, 1.5, y + (watch - 1) * BRICK, 8, 0.2);
+    s.cone(x, 1.5, 1.9, 0.5, tc.main, y + watch * BRICK, 0.2, 14);
+    s.flag(x, 1.5, y + watch * BRICK + 0.45, 0.4, tc, keep ? 1.2 : 1);
   }
-  palisade(s, 0.5, 5, 0.5, 14, y, 0.42);
-  palisade(s, 18.5, 5, 18.5, 14, y, 0.42);
-  for (const x of [2.5, 16.5]) {
-    s.drum(x, 16.5, 0.8, 1, y, C.darkGrey, 12);
-    s.flame(x, 16.5, y + BRICK, 1.7);
+  palisade(s, 0.5, 5, 0.5, 14, y, keep ? 0.62 : 0.42);
+  palisade(s, 18.5, 5, 18.5, 14, y, keep ? 0.62 : 0.42);
+  for (const x of keep ? [1.6, 17.4] : [2.5, 16.5]) {
+    s.drum(x, 16.5, 0.8, keep ? 3 : 1, y, C.darkGrey, 12);
+    if (keep) s.add(cyl(0.26, 0.17, 0.14, 14, C.black, { x: s.at(x), y: y + 3 * BRICK + 0.05, z: s.at(16.5) }));
+    s.flame(x, 16.5, y + (keep ? 3.4 : 1) * BRICK, keep ? 2.1 : 1.7);
   }
-  return s.done(3.3);
+  return s.done(keep ? 4.5 : 3.3);
+}
+
+/** A ring of iron spikes pointing outward and up from a wall of radius r studs. */
+function ironTeeth(s, x, z, r, y, n, size) {
+  const teeth = [];
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n) * Math.PI * 2;
+    teeth.push(cyl(0.004, size * 0.2, size, 8, C.steel, { x: s.at(x) + Math.sin(a) * (r * PITCH + size * 0.3), y: y + size * 0.3, z: s.at(z) + Math.cos(a) * (r * PITCH + size * 0.3), rx: Math.cos(a) * 1.0, rz: -Math.sin(a) * 1.0 }));
+  }
+  return s.add(...teeth);
+}
+
+/** The stronghold's upper hall, hung with banners and ringed with iron; returns its roof's top. */
+function secondStorey(s, tc, y) {
+  const floor = y + 5 * BRICK + 0.62;
+  s.drum(9.5, 8.5, 4.9, 1, floor - 0.1, C.darkGrey, 22);
+  ironTeeth(s, 9.5, 8.5, 4.9, floor - 0.02, 13, 0.42);
+  const top = hut(s, 9.5, 8.5, 4.3, 4, floor + 0.12, tc, { rings: 3, pitch: 0.36 });
+  // A window full of firelight with a hide banner to each side.
+  const front = s.at(8.5) + 4.3 * PITCH;
+  s.add(rbox(0.36, 0.34, 0.08, C.black, { y: floor + 0.62, z: front }, 0.03), rbox(0.26, 0.24, 0.1, C.orange, { y: floor + 0.62, z: front }, 0.02), rbox(0.04, 0.26, 0.12, C.black, { y: floor + 0.62, z: front }, 0.01));
+  for (const a of [-0.62, 0.62]) {
+    const at = (h, out) => ({ x: Math.sin(a) * (4.35 * PITCH + out), y: floor + h, z: s.at(8.5) + Math.cos(a) * (4.35 * PITCH + out), ry: a });
+    s.add(rbox(0.4, 0.05, 0.05, C.bone, at(1.0, 0.06), 0.012), rbox(0.32, 0.66, 0.03, tc.main, at(0.66, 0.06), 0.01), rbox(0.33, 0.07, 0.036, tc.light, at(0.42, 0.06), 0.008), sphere(0.07, C.bone, { ...at(0.72, 0.08), sz: 0.4 }, 10, 8));
+  }
+  return top;
+}
+
+/** Two pairs of huge tusks, bound in iron, meeting high over the porch. */
+function tuskArch(s, tc, y) {
+  for (const k of [-1, 1]) {
+    const x = 9.5 + k * 4.4;
+    s.add(horn(s.at(x), y, s.at(18), 2.1, { rz: -k * 0.42, bend: k * 0.42, thick: 0.085 }));
+    s.add(horn(s.at(x + k * 1.2), y, s.at(16.6), 1.2, { rz: -k * 0.62, bend: k * 0.42, thick: 0.09 }));
+    s.add(cyl(0.2, 0.21, 0.09, 14, C.darkGrey, { x: s.at(x) + k * 0.05, y: y + 0.12, z: s.at(18), rz: -k * 0.42 }), cyl(0.175, 0.185, 0.07, 14, tc.main, { x: s.at(x) + k * 0.17, y: y + 0.4, z: s.at(18), rz: -k * 0.42 }));
+  }
 }
 
 function orcFarm(tc) {
@@ -465,14 +560,17 @@ function cannon(tc) {
 }
 
 const DESIGNS = {
-  human: { townhall: humanTownhall, barracks: humanBarracks, lumbermill: humanLumbermill, blacksmith: humanBlacksmith, tower: humanTower, ...harbour.human },
-  orc: { townhall: orcTownhall, farm: orcFarm, barracks: orcBarracks, lumbermill: orcLumbermill, blacksmith: orcBlacksmith, tower: orcTower, ...harbour.orc },
+  human: { townhall: humanTownhall, barracks: humanBarracks, lumbermill: humanLumbermill, blacksmith: humanBlacksmith, tower: humanTower, ...harbour.human, ...sanctum.human },
+  orc: { townhall: orcTownhall, farm: orcFarm, barracks: orcBarracks, lumbermill: orcLumbermill, blacksmith: orcBlacksmith, tower: orcTower, ...harbour.orc, ...sanctum.orc },
 };
 // The same whoever owns them.
 const COMMON = { goldmine, cannon, belltower: harbour.belltower, oilpatch: harbour.oilpatch };
 
-/** Builds a design, or returns null if there isn't one for this building. */
-export function design(type, faction, owner) {
+/**
+ * Builds a design, or returns null if there isn't one for this building.
+ * `keep` asks for a town hall as it looks once it has been turned into one.
+ */
+export function design(type, faction, owner, keep = false) {
   const make = COMMON[type] || DESIGNS[faction]?.[type];
-  return make ? make(teamColors(owner)) : null;
+  return make ? make(teamColors(owner), keep) : null;
 }

@@ -9,6 +9,7 @@ import { length2 } from './util.js';
 const own = (c, test) => c.game.units.some((u) => u.owner === c.me && !u.dead && test(u));
 const has = (c, type) => c.game.buildings.some((b) => b.owner === c.me && !b.dead && b.type === type);
 const names = (c) => c.game.defs(c.me);
+const keyOf = (c, id) => c.controller.getCommands().find((x) => x.id === id)?.hotkey;
 const pickedWorker = (c) => c.controller.ownSelectedUnits().some((u) => u.isWorker);
 
 // id, `when` it applies (always, if missing), the words, and how it is `done`.
@@ -31,7 +32,10 @@ const STEPS = [
   {
     id: 'camera',
     title: 'Look around',
-    text: () => 'Push the pointer against the edge of the screen, or use the arrow keys. A click on the small map jumps there, and the wheel zooms.',
+    text: (c) => {
+      const edge = c.controller.options.edges ? 'Push the pointer against the edge of the screen, or use the arrow keys.' : 'Use the arrow keys, or drag the ground with the middle mouse button.';
+      return `${edge} A click on the small map jumps there${c.zooms ? ', and the wheel zooms' : ''}.`;
+    },
     start: (c) => c.center(),
     done: (c, from) => {
       const now = c.center();
@@ -42,7 +46,10 @@ const STEPS = [
     id: 'charge',
     when: (c) => own(c, (u) => u.isMilitary),
     title: 'March ready to fight',
-    text: () => 'Press A, then click the ground. Your soldiers go there and fight whoever they meet on the way.',
+    text: (c) => {
+      const key = keyOf(c, 'attack');
+      return `${key ? `Press ${key}` : 'Pick some soldiers, choose Attack in the panel'}, then click the ground. Your soldiers go there and fight whoever they meet on the way.`;
+    },
     done: (c) => own(c, (u) => u.isMilitary && u.order?.type === 'attackMove'),
   },
   {
@@ -58,7 +65,7 @@ const STEPS = [
     title: 'Build something',
     text: (c) => {
       const n = names(c);
-      return pickedWorker(c) ? `Press B and choose the ${n.buildings.barracks.name}, or click it in the panel. Then click a clear spot.` : `Pick one ${n.units.peasant.name}: only they can build.`;
+      return pickedWorker(c) ? `Press ${keyOf(c, 'build') || 'the hammer'} and choose the ${n.buildings.barracks.name}, or click it in the panel. Then click a clear spot.` : `Pick one ${n.units.peasant.name}: only they can build.`;
     },
     done: (c) => has(c, 'barracks'),
   },

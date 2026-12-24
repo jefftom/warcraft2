@@ -16,6 +16,7 @@ export class CameraRig {
     this.goalDistance = 25;
     this.minDistance = 11;
     this.maxDistance = 44;
+    this.margin = 2; // tiles the view may go past the edge of the map
     this.width = 1;
     this.height = 1;
     this.raycaster = new THREE.Raycaster();
@@ -52,15 +53,15 @@ export class CameraRig {
   clamp() {
     const halfW = this.visibleHalfWidth();
     const mx = Math.min(halfW * 0.85, this.mapW / 2);
-    this.target.x = THREE.MathUtils.clamp(this.target.x, mx - 2, this.mapW - mx + 2);
+    this.target.x = THREE.MathUtils.clamp(this.target.x, mx - this.margin, this.mapW - mx + this.margin);
     // How far the top and bottom screen edges reach past the target on the ground.
     const half = THREE.MathUtils.degToRad(this.camera.fov) / 2;
     const camH = Math.sin(PITCH) * this.distance;
     const back = Math.cos(PITCH) * this.distance;
     const far = camH / Math.tan(PITCH - half) - back;
     const near = back - camH / Math.tan(PITCH + half);
-    const lo = Math.min(far - 2, this.mapH / 2);
-    const hi = Math.max(this.mapH - near + 2, this.mapH / 2);
+    const lo = Math.min(far - this.margin, this.mapH / 2);
+    const hi = Math.max(this.mapH - near + this.margin, this.mapH / 2);
     this.target.z = THREE.MathUtils.clamp(this.target.z, lo, hi);
   }
 

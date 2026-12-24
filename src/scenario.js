@@ -4,7 +4,7 @@
 //   tiles        terrain, packed by pack.js
 //   players      1 to 5, people in the first four places, of { name, faction, team, controller, difficulty, gold, wood, oil, optional, locked, calm }
 //                controller: human, ai, or idle (nobody plays it, but its towers shoot)
-//                locked: units and buildings it can't have; calm: seconds before a computer player's first attack
+//                locked: units and buildings it can't have ('sanctum' also means no keep); calm: seconds before a computer player's first attack
 //   entities     { type, owner (-1 for neutral), x, y, invincible, hold, peaceful, gold, oil }
 //   regions      { name, x, y, w, h } rectangles for the triggers
 //   triggers     see triggers.js
@@ -102,9 +102,10 @@ function part(kinds, c, players, regions, problems, where) {
 /**
  * Checks and tidies a scenario from a file, the editor or another player.
  * Throws if it can't be played at all; returns { scenario, problems } where
- * problems are things its author should know about.
+ * problems are things its author should know about. The editor also takes maps
+ * that nobody can play yet.
  */
-export function checkScenario(raw) {
+export function checkScenario(raw, { unfinished = false } = {}) {
   if (!raw || typeof raw !== 'object' || raw.format !== SCENARIO_FORMAT) throw new Error('This is not a Kingdoms of Plastic map.');
   if (!SIZES.includes(raw.size)) throw new Error('The map has a size this game does not support.');
   const problems = [];
@@ -124,7 +125,11 @@ export function checkScenario(raw) {
     calm: int(p.calm, 0, 7200, 0),
     optional: !!p.optional,
   }));
-  if (!players.some((p) => p.controller === 'human')) throw new Error('The map needs at least one player that a person can play.');
+  if (!players.some((p) => p.controller === 'human')) {
+    const missing = 'The map needs at least one player that a person can play.';
+    if (!unfinished) throw new Error(missing);
+    problems.push(missing);
+  }
 
   const entities = [];
   for (const e of list(raw.entities, MAX.entities)) {

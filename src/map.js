@@ -135,6 +135,8 @@ function reachable(map, sx, sy, solids) {
         if (!map.inBounds(nx, ny)) continue;
         const ni = ny * map.w + nx;
         if (seen[ni] || blocked[ni] || !map.isWalkable(nx, ny)) continue;
+        // Nobody squeezes through between two corners.
+        if (dx && dy && !(map.isWalkable(nx, y) && map.isWalkable(x, ny))) continue;
         seen[ni] = 1;
         queue.push(ni);
       }

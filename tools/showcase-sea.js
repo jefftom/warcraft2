@@ -77,7 +77,6 @@ export function seaScene(focus, params) {
     return u;
   };
   const build = (type, owner, x, y, more = {}) => Object.assign(game.addBuilding(type, owner, x, y), more);
-  const extra = [];
   const SHIPS = ['tanker', 'transport', 'destroyer', 'battleship'];
 
   // Harbours: a yard half in the water, a platform and a free patch offshore.

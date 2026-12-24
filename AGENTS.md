@@ -15,12 +15,14 @@ npm install          # three.js, ws and esbuild
 npm start            # http://localhost:8080, with the relay for network games
 npm run relay        # the relay alone, on port 8081
 npm test             # node:test suites in test/ (headless AI-vs-AI games included)
+npm run lint         # eslint: undefined names, unused code
 npm run build        # dist/ironvale.html, one self-contained file (dist/ is gitignored)
 node tools/check3d.mjs                       # scripted 3D interaction checks; exits 1 on failure
 node tools/check3d.mjs --view brick --part interact   # one style, one half (interact or switch)
 node tools/shot.mjs --page game --view 3d    # headless screenshots into .shots/
 node tools/shot.mjs --focus brickarmies --style brick
 node tools/shot.mjs --focus island,fleet,heroes      # scenes from tools/showcase-sea.js
+node tools/shot.mjs --focus casters,keeps,spells     # scenes from tools/showcase-magic.js
 ```
 
 The two tools in `tools/` need Playwright with Chromium
@@ -29,7 +31,7 @@ Headless Chromium renders in software, so it is slow: the brick scenes take
 seconds per frame. Judge performance by the draw-call and triangle counts the
 tools print, not by frame rate.
 
-Before committing: `npm test` always; `node tools/check3d.mjs` after changes to
+Before committing: `npm test` and `npm run lint` always; `node tools/check3d.mjs` after changes to
 input, views or the controller; screenshots after visual changes.
 
 ## Ground rules
@@ -48,9 +50,19 @@ input, views or the controller; screenshots after visual changes.
   `save()`; new state there has to be added to it. The tests compare checksums
   after loading.
 - Anything that changes the rules or the messages means raising `PROTOCOL` in
-  `src/protocol.js`, so that old and new versions refuse to play each other.
+  `src/protocol.js`, so that old and new versions refuse to play each other, or to
+  play each other's replays. (Changes to the balance data alone are noticed by
+  themselves, see `src/rules.js`.)
+- A replay is a snapshot of the start plus every `game.issue()` with its tick
+  (`src/replay.js`). Whatever changes a running game from outside has to go
+  through `issue()` or, like `game.leave()`, record itself.
+- `game.localPlayer`, `seeAll` and `allFogs` are for the view. The rules may ask
+  only for the fog of people's own players. Allies share their sight.
 - Text from other players or from map files is untrusted: put it on the page
   with `textContent`, never `innerHTML`.
+- Marks, rings, bars and team colours come from `src/colors.js` and `TEAM_COLORS`,
+  which have a second set for colour-blind players. Don't write such a colour
+  into a view.
 - All balance data lives in `src/config.js`. `UNITS` and `BUILDINGS` are the human
   side; `FACTIONS.orc` lists what differs. Use `game.defs(owner)` or `unit.def`.
 - The classic 2D renderer (`src/renderer.js`) and the 3D renderer

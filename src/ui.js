@@ -1,21 +1,31 @@
 // DOM side panel: resources, selection info, command card, tooltips and
 // on-screen messages.
 
-import { TEAM_COLORS } from './config.js';
+import { healthColor } from './colors.js';
+import { LORE_MANA, TEAM_COLORS } from './config.js';
+import { RESEARCH_GLYPHS } from './controller.js';
 import { drawUnitIcon, drawBuildingIcon, makeCanvas } from './sprites.js';
 import { formatTime } from './util.js';
 
 const GOODS = { gold: 'gold', wood: 'lumber', oil: 'oil' };
 
+// What the panel says about a unit under a spell.
+const BUFFS = {
+  guard: 'Standing fast: half damage',
+  warcry: 'Fired up: faster attacks',
+  duck: 'A rubber duck: harmless and slow',
+  mire: 'Bogged down: half as fast',
+};
+
 const iconCache = new Map();
 
 function iconURL(icon, owner, size, faction = 'human') {
-  const key = `${icon.kind}:${icon.type}:${owner}:${size}:${faction}`;
+  const key = `${icon.kind}:${icon.type}:${icon.tier || 1}:${owner}:${size}:${faction}`;
   if (iconCache.has(key)) return iconCache.get(key);
   const c = makeCanvas(size, size);
   const ctx = c.getContext('2d');
   if (icon.kind === 'unit') drawUnitIcon(ctx, icon.type, owner, size, faction);
-  else if (icon.kind === 'building') drawBuildingIcon(ctx, icon.type, owner, size, faction);
+  else if (icon.kind === 'building') drawBuildingIcon(ctx, icon.type, owner, size, faction, icon.tier);
   else drawGlyph(ctx, icon.type, size, owner);
   const url = c.toDataURL();
   iconCache.set(key, url);
@@ -72,23 +82,36 @@ function drawGlyph(ctx, type, S, owner) {
     ctx.fillRect(34, 6, 4, 12);
     ctx.fillRect(30, 10, 12, 4);
   };
+  const dot = (x, y, rx, color, ry = rx) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const path = (d, color) => {
+    ctx.fillStyle = color;
+    ctx.fill(new Path2D(d));
+  };
+  const glint = (x, y, r, color) => path(`M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`, color);
+  const boot = () => {
+    ctx.fillStyle = '#7a5230';
+    ctx.beginPath();
+    ctx.moveTo(16, 8);
+    ctx.lineTo(28, 8);
+    ctx.lineTo(28, 30);
+    ctx.lineTo(40, 34);
+    ctx.quadraticCurveTo(42, 40, 38, 40);
+    ctx.lineTo(14, 40);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#5a3d22';
+    ctx.fillRect(14, 36, 26, 4);
+    ctx.fillStyle = team;
+    ctx.fillRect(16, 8, 12, 5);
+  };
   switch (type) {
     case 'move':
-      // A boot.
-      ctx.fillStyle = '#7a5230';
-      ctx.beginPath();
-      ctx.moveTo(16, 8);
-      ctx.lineTo(28, 8);
-      ctx.lineTo(28, 30);
-      ctx.lineTo(40, 34);
-      ctx.quadraticCurveTo(42, 40, 38, 40);
-      ctx.lineTo(14, 40);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#5a3d22';
-      ctx.fillRect(14, 36, 26, 4);
-      ctx.fillStyle = team;
-      ctx.fillRect(16, 8, 12, 5);
+      boot();
       break;
     case 'stop':
       shield(24, 22, 1.2, team);
@@ -211,6 +234,104 @@ function drawGlyph(ctx, type, S, owner) {
       ctx.lineTo(31, 22);
       ctx.fill();
       break;
+    case 'mend':
+      // A heart, stitched up, with the light still on it.
+      dot(23, 25, 20, 'rgba(255,196,80,0.22)');
+      path('M23 42C7 30 5 22 7 16C10 8 20 8 23 16C26 8 36 8 39 16C41 22 39 30 23 42Z', '#d8433c');
+      path('M23 42C39 30 41 22 39 16C37 10 31 9 27 11C34 16 33 30 23 42Z', '#a32a28');
+      dot(14, 17, 3.4, '#ff9a8a', 2.6);
+      line([15, 33, 29, 19], '#fff0c8', 2.6);
+      for (const k of [0, 1, 2]) line([15.5 + k * 4.6, 25.8 - k * 4.6 + 1, 20.5 + k * 4.6, 30.8 - k * 4.6 + 1], '#fff0c8', 2.4);
+      glint(39, 10, 9, '#ffe48a');
+      glint(8, 36, 6, '#ffe48a');
+      break;
+    case 'duck':
+      dot(24, 41, 20, '#3f9bd0', 5);
+      dot(24, 40, 14, '#8fd0ee', 2.6);
+      path('M4 20Q7 26 8 30Q9 41 23 41Q38 41 38 30Q37 23 26 24Q14 28 4 20Z', '#ffd21f');
+      path('M9 35Q12 41 23 41Q34 41 37 35Q24 39 9 35Z', '#eda414');
+      path('M28 30Q23 38 13 33Q17 33 12 29Q21 27 28 30Z', '#f3b016');
+      dot(28, 15, 10.5, '#ffd21f');
+      dot(24.4, 10, 3.6, '#fff3b0', 2.4);
+      path('M36 12Q41 12 46 15Q46 18 42 18.5Q37 20 35 18Z', '#f0761a');
+      dot(31.6, 12.6, 2.3, '#2a1a10', 2.8);
+      dot(32.4, 11.6, 0.9, '#ffffff');
+      path('M18 22Q27 28 37 23L36 28Q27 32 17 27Z', team);
+      break;
+    case 'lightfall':
+      dot(24, 38, 21, 'rgba(255,186,60,0.4)', 7);
+      dot(24, 38, 13, 'rgba(255,226,130,0.7)', 4);
+      for (const [x, y, w] of [[11, 33, 3], [38, 34, 3], [24, 39, 5]]) {
+        const beam = ctx.createLinearGradient(0, 2, 0, y);
+        beam.addColorStop(0, 'rgba(255,190,70,0.15)');
+        beam.addColorStop(1, '#ffc93c');
+        ctx.fillStyle = beam;
+        ctx.beginPath();
+        ctx.moveTo(x + 5 - w * 0.5, 2);
+        ctx.lineTo(x + 5 + w * 0.5, 2);
+        ctx.lineTo(x + w, y);
+        ctx.lineTo(x - w, y);
+        ctx.fill();
+        line([x + 4.4, 7, x, y - 1], '#fff6cf', w * 0.5);
+        glint(x, y - 1, w * 2.6, '#fff6cf');
+      }
+      glint(37, 9, 5, '#ffd75a');
+      glint(9, 11, 5, '#ffd75a');
+      break;
+    case 'frenzy':
+      // An axe in a whirl of red.
+      for (const [from, color, w] of [[0.5, '#c8281a', 6], [3.64, '#ff7a2a', 6]]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.ellipse(24, 25, 18, 15, -0.4, from, from + 2.3);
+        ctx.stroke();
+        const a = from + 2.3;
+        const x = 24 + Math.cos(a) * 18 * Math.cos(-0.4) - Math.sin(a) * 15 * Math.sin(-0.4);
+        const y = 25 + Math.cos(a) * 18 * Math.sin(-0.4) + Math.sin(a) * 15 * Math.cos(-0.4);
+        const s = from < 1 ? 1 : -1;
+        path(`M${x - 8 * s} ${y + 7 * s}L${x - 5 * s} ${y - 11 * s}L${x + 8 * s} ${y - 1 * s}Z`, color);
+      }
+      line([15, 39, 29, 13], wood, 4);
+      path('M25 9Q34 4 41 11Q43 18 40 24Q34 18 25 20Z', steel);
+      path('M35 6Q43 10 40 24Q38 13 33 7Z', '#ffffff');
+      break;
+    case 'bones':
+      for (const [x0, y0, x1, y1] of [[9, 41, 39, 27], [39, 41, 9, 27]]) {
+        line([x0, y0, x1, y1], '#cdbf9a', 5);
+        for (const [x, y] of [[x0, y0], [x1, y1]]) for (const d of [-3, 3]) dot(x + (x > 24 ? 1 : -1) * Math.abs(d) * 0.4, y + d, 3.6, '#cdbf9a');
+      }
+      path('M17 26H31V36Q24 40 17 36Z', '#e2d6b4');
+      dot(24, 18, 14, '#f3ecd6', 13);
+      path('M10 19Q10 30 20 31Q14 26 13 12Q10 14 10 19Z', '#cdbf9a');
+      dot(19, 19, 4.6, '#2a1f18', 5);
+      dot(30, 19, 4, '#2a1f18', 4.4);
+      dot(20, 19.4, 1.6, '#fff6c8');
+      dot(30.6, 19.4, 1.4, '#fff6c8');
+      path('M25 23L27 27H23Z', '#2a1f18');
+      for (const x of [20, 24, 28]) line([x, 30, x, 35], '#6e5c3f', 1.6);
+      path('M10.4 14Q14 3 25 3Q36 4 37.6 13Q24 7 10.4 14Z', team);
+      break;
+    case 'mire':
+      // A boot that won't come out again.
+      dot(24, 38, 21, '#5f7a30', 8);
+      dot(24, 38, 17, '#3a4d1e', 6);
+      ctx.save();
+      ctx.translate(2, -2);
+      ctx.rotate(0.12);
+      ctx.beginPath();
+      ctx.rect(0, 0, 48, 33);
+      ctx.clip();
+      boot();
+      ctx.restore();
+      dot(21, 37, 14, '#5f7a30', 5);
+      dot(18, 36, 6, '#8aa84a', 1.6);
+      for (const [x, y, d] of [[9, 31, 4], [38, 29, 5], [40, 18, 2.6], [32, 40, 3]]) {
+        dot(x, y, d, '#a9cc5c');
+        dot(x, y, d * 0.7, '#7f9f3e');
+        dot(x - d * 0.35, y - d * 0.35, d * 0.28, '#f0ffd0');
+      }
+      break;
     case 'cancel':
       line([14, 14, 34, 34], '#ff5040', 6);
       line([34, 14, 14, 34], '#ff5040', 6);
@@ -236,6 +357,19 @@ function drawGlyph(ctx, type, S, owner) {
       shield(20, 26, 1, team);
       plus();
       break;
+    case 'upLore':
+      // A flask of something that glows.
+      dot(20, 30, 17, 'rgba(255,190,70,0.28)');
+      path('M15 8H25V20Q34 24 34 32Q33 43 20 43Q7 43 6 32Q6 24 15 20Z', '#dfeef2');
+      path('M9 29Q14 26 20 29Q26 32 31 28Q33 41 20 41Q7 41 9 29Z', '#ffb52e');
+      dot(20, 35, 6.5, '#ffe9a0', 4.5);
+      dot(14, 24, 1.6, '#ffd75a');
+      dot(22, 22, 2, '#ffd75a');
+      line([10, 28, 14, 23.4], '#ffffff', 2);
+      ctx.fillStyle = wood;
+      ctx.fillRect(14, 4, 12, 6);
+      plus();
+      break;
     default:
       break;
   }
@@ -248,6 +382,7 @@ function costHTML(cost) {
   if (cost.gold) parts.push(`<span class="c-gold">${cost.gold}</span>`);
   if (cost.wood) parts.push(`<span class="c-wood">${cost.wood}</span>`);
   if (cost.oil) parts.push(`<span class="c-oil">${cost.oil}</span>`);
+  if (cost.mana) parts.push(`<span class="c-mana">${cost.mana}</span>`);
   if (cost.food) parts.push(`<span class="c-food">${cost.food}</span>`);
   return parts.join(' ');
 }
@@ -260,8 +395,7 @@ export class UI {
   constructor(game, controller, els) {
     this.game = game;
     this.ctl = controller;
-    this.me = game.localPlayer;
-    this.faction = game.players[this.me].faction;
+    this.seeAs(game.localPlayer);
     this.els = els;
     this.infoSig = null;
     this.cmdSig = null;
@@ -287,6 +421,20 @@ export class UI {
     }, opt);
     els.commands.addEventListener('mouseleave', () => this.hideTooltip(), opt);
     els.info.addEventListener('click', (e) => this.onInfoClick(e), opt);
+  }
+
+  /** Whose stores and troops these are. It changes only in replays. */
+  seeAs(player) {
+    this.me = player;
+    this.faction = this.game.players[player].faction;
+    this.lastTop = '';
+    this.infoSig = null;
+    this.cmdSig = null;
+  }
+
+  // Whether the player may know what goes on inside.
+  knows(e) {
+    return e.owner === this.me || !!this.ctl.watching;
   }
 
   dispose() {
@@ -342,6 +490,13 @@ export class UI {
       this.els.food.classList.toggle('warn', p.food >= p.foodCap && p.food > 0);
       this.els.clock.textContent = formatTime(g.time);
     }
+    // Nobody likes to find out later that half the workers were resting.
+    const idle = this.ctl.watching ? 0 : this.ctl.idleWorkers().length;
+    if (idle !== this.idle) {
+      this.idle = idle;
+      this.els.idle.hidden = !idle;
+      this.els.idle.textContent = `${idle} idle`;
+    }
     this.updateInfo();
     this.updateCommands();
     for (const d of this.dyn) d();
@@ -351,18 +506,13 @@ export class UI {
   updateCommands() {
     const cmds = this.ctl.getCommands();
     const mode = this.ctl.mode ? `${this.ctl.mode.type}:${this.ctl.mode.cmd || this.ctl.mode.btype}` : '';
-    const sig = cmds.map((c) => `${c.id}${c.enabled ? 1 : 0}${c.label}`).join('|') + mode;
+    const sig = cmds.map((c) => `${c.id}${c.enabled ? 1 : 0}${c.label}${c.hotkey}`).join('|') + mode;
     this.cmdList = cmds;
     if (sig === this.cmdSig) return;
     this.cmdSig = sig;
     const slots = new Array(9).fill(null);
-    let next = 0;
     cmds.forEach((c, i) => {
-      if (c.slot !== undefined && !slots[c.slot]) slots[c.slot] = i;
-      else {
-        while (next < 9 && slots[next] !== null) next++;
-        if (next < 9) slots[next] = i;
-      }
+      if (c.place !== undefined) slots[c.place] = i;
     });
     let html = '';
     for (let s = 0; s < 9; s++) {
@@ -401,15 +551,15 @@ export class UI {
     this.dyn = [];
     const el = this.els.info;
     if (!sel.length) {
-      el.innerHTML = '<div class="info-empty">Select a unit or building.<br><span>Drag to select a group. Right-click to command.</span></div>';
+      el.innerHTML = `<div class="info-empty">Select a unit or building.<br><span>${this.ctl.watching ? 'In a replay you can look at everyone, but give no orders.' : 'Drag to select a group. Right-click to command.'}</span></div>`;
       return;
     }
     if (sel.length > 1) {
       let html = '<div class="multi">';
       sel.slice(0, 18).forEach((e) => {
         const pct = Math.max(0, e.hp / e.maxHp);
-        html += `<button class="mini" data-id="${e.id}" title="${esc(e.def.name)}"><img src="${iconURL({ kind: e.kind === 'unit' ? 'unit' : 'building', type: e.type }, e.owner, 40, e.faction)}" alt="">
-          <span class="bar"><i style="width:${pct * 100}%;background:${hpColor(pct)}"></i></span></button>`;
+        html += `<button class="mini" data-id="${e.id}" title="${esc(e.def.name)}"><img src="${iconURL({ kind: e.kind === 'unit' ? 'unit' : 'building', type: e.type, tier: e.tier }, e.owner, 40, e.faction)}" alt="">
+          <span class="bar"><i style="width:${pct * 100}%;background:${healthColor(pct)}"></i></span></button>`;
       });
       html += '</div>';
       if (sel.length > 18) html += `<div class="more">+${sel.length - 18} more</div>`;
@@ -419,13 +569,13 @@ export class UI {
     const e = sel[0];
     const pct = Math.max(0, e.hp / e.maxHp);
     const iconKind = e.kind === 'unit' ? 'unit' : 'building';
-    const whose = e.owner === this.me ? 'Yours' : e.owner < 0 ? 'Neutral' : this.ownerName(e.owner);
+    const whose = e.owner === this.me && !this.ctl.watching ? 'Yours' : e.owner < 0 ? 'Neutral' : this.ownerName(e.owner);
     const owner = e.def.hero ? `Hero · ${whose}` : whose;
     let html = `<div class="single">
-      <div class="portrait ${g.isAlly(e.owner, this.me) ? 'own' : e.owner < 0 ? 'neutral' : 'foe'}"><img src="${iconURL({ kind: iconKind, type: e.type }, e.owner, 56, e.faction)}" alt=""></div>
+      <div class="portrait ${g.isAlly(e.owner, this.me) ? 'own' : e.owner < 0 ? 'neutral' : 'foe'}"><img src="${iconURL({ kind: iconKind, type: e.type, tier: e.tier }, e.owner, 56, e.faction)}" alt=""></div>
       <div class="ident"><div class="name">${esc(e.def.name)}</div><div class="owner">${esc(owner)}</div>`;
     if (!e.def.neutral) {
-      html += `<div class="hp"><span class="bar"><i style="width:${pct * 100}%;background:${hpColor(pct)}"></i></span><span class="hpt">${Math.max(0, Math.ceil(e.hp))} / ${e.maxHp}</span></div>`;
+      html += `<div class="hp"><span class="bar"><i style="width:${pct * 100}%;background:${healthColor(pct)}"></i></span><span class="hpt">${Math.max(0, Math.ceil(e.hp))} / ${e.maxHp}</span></div>`;
     }
     html += '</div></div>';
 
@@ -442,19 +592,29 @@ export class UI {
         <dt>Speed</dt><dd>${e.def.speed}</dd>
       </dl>`;
       if (e.carry) html += `<div class="carry">Carrying ${e.carry.amount} ${GOODS[e.carry.type]}</div>`;
-      if (e.buff) html += `<div class="carry">${e.buff.kind === 'guard' ? 'Standing fast: half damage' : 'Fired up: faster attacks'}</div>`;
-      if (e.isTransport && e.owner === this.me) {
+      if (e.def.mana) html += '<div class="mana"><span class="bar"><i data-dyn="mana"></i></span><span></span></div>';
+      if (e.buff) html += `<div class="carry">${BUFFS[e.buff.kind]}</div>`;
+      if (e.isTransport && this.knows(e)) {
         html += `<div class="progress-label">On board: ${e.cargo.length} of ${e.def.cargo}</div><div class="cargo">`;
         for (const id of e.cargo) {
           const u = g.get(id);
           if (!u) continue;
           const left = Math.max(0, u.hp / u.maxHp);
           html += `<button class="mini" data-off="${id}" title="Put ${esc(u.def.name)} ashore" aria-label="Put ${esc(u.def.name)} ashore"><img src="${iconURL({ kind: 'unit', type: u.type }, u.owner, 40, u.faction)}" alt="">
-            <span class="bar"><i style="width:${left * 100}%;background:${hpColor(left)}"></i></span></button>`;
+            <span class="bar"><i style="width:${left * 100}%;background:${healthColor(left)}"></i></span></button>`;
         }
         html += '</div>';
       }
       el.innerHTML = html;
+      const pool = el.querySelector('[data-dyn="mana"]');
+      if (pool) {
+        this.dyn.push(() => {
+          const most = e.def.mana * (g.players[e.owner].upgrades.lore >= 2 ? LORE_MANA : 1);
+          pool.style.width = `${(e.mana / most) * 100}%`;
+          pool.parentElement.nextElementSibling.textContent = `${Math.floor(e.mana)} / ${most} mana`;
+        });
+        this.dyn.at(-1)();
+      }
       return;
     }
 
@@ -476,22 +636,22 @@ export class UI {
       return;
     }
     if (e.def.food) html += `<div class="note">Provides ${e.def.food} food.</div>`;
-    if (e.def.depot && e.owner === this.me) html += `<div class="note">Accepts ${e.def.depot.map((d) => GOODS[d]).join(' and ')}.</div>`;
+    if (e.def.depot && this.knows(e)) html += `<div class="note">Accepts ${e.def.depot.map((d) => GOODS[d]).join(' and ')}.</div>`;
     if (e.oil > 0) html += `<div class="note">Oil remaining: <b class="c-oil">${e.oil}</b></div>`;
     if (e.def.attack) html += `<div class="note">Damage ${e.def.attack.damage + e.def.attack.pierce} · Range ${e.def.attack.range}</div>`;
-    if (e.def.research && e.owner === this.me) {
-      const up = g.players[this.me].upgrades;
-      const { weapons, armor } = g.defs(this.me).research;
-      html += `<div class="note">${esc(weapons.name)}: ${up.weapons}/2 · ${esc(armor.name)}: ${up.armor}/2</div>`;
+    if (e.def.research && this.knows(e)) {
+      const up = g.players[e.owner].upgrades;
+      const { research } = g.defs(e.owner);
+      html += `<div class="note">${e.def.research.map((r) => `${esc(research[r].name)}: ${up[r]}/${research[r].levels.length}`).join(' · ')}</div>`;
     }
-    if (e.queue.length && e.owner === this.me) {
+    if (e.queue.length && this.knows(e)) {
       const first = e.queue[0];
-      const made = first.kind === 'unit' && g.defs(this.me).units[first.type];
-      const label = made ? `${made.moves === 'sea' ? 'Building' : 'Training'} ${made.name}` : `Researching ${g.defs(this.me).research[first.type].name}`;
+      const made = first.kind === 'unit' && g.defs(e.owner).units[first.type];
+      const label = made ? `${made.moves === 'sea' ? 'Building' : 'Training'} ${made.name}` : first.kind === 'keep' ? `Building the ${e.def.keep.name}` : `Researching ${g.defs(e.owner).research[first.type].name}`;
       html += `<div class="progress-label">${esc(label)}</div><div class="progress"><i data-dyn="queue"></i></div><div class="queue">`;
       e.queue.forEach((q, i) => {
-        const icon = q.kind === 'unit' ? { kind: 'unit', type: q.type } : { kind: 'glyph', type: q.type === 'weapons' ? 'upWeapons' : 'upArmor' };
-        html += `<button class="qitem" data-q="${i}" title="Click to cancel"><img src="${iconURL(icon, this.me, 32, this.faction)}" alt=""></button>`;
+        const icon = q.kind === 'unit' ? { kind: 'unit', type: q.type } : q.kind === 'keep' ? { kind: 'building', type: 'townhall', tier: 2 } : { kind: 'glyph', type: RESEARCH_GLYPHS[q.type] };
+        html += `<button class="qitem" data-q="${i}" title="Click to cancel"><img src="${iconURL(icon, e.owner, 32, e.faction)}" alt=""></button>`;
       });
       html += '</div>';
       el.innerHTML = html;
@@ -509,6 +669,7 @@ export class UI {
   // "Enemy" in a duel, names once there are more players.
   ownerName(owner) {
     const { players } = this.game;
+    if (this.ctl.watching) return players[owner].name;
     if (players.length <= 2) return this.game.isAlly(owner, this.me) ? 'Ally' : 'Enemy';
     return `${players[owner].name}${this.game.isAlly(owner, this.me) ? ' (ally)' : ''}`;
   }
@@ -535,8 +696,4 @@ export class UI {
       if (b && b.kind === 'building' && b.owner === this.me) this.ctl.order({ t: 'cancel', id: b.id, index: +q.dataset.q });
     }
   }
-}
-
-function hpColor(pct) {
-  return pct > 0.6 ? '#3bd14a' : pct > 0.3 ? '#e8c33a' : '#e5412f';
 }

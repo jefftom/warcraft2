@@ -274,7 +274,7 @@ export function logWall(p, x0, z0, x1, z1, y0, y1, o = {}) {
 }
 
 /** Sharpened stakes lashed to two rails. */
-function palisade(p, x0, z0, x1, z1, h) {
+export function palisade(p, x0, z0, x1, z1, h) {
   logWall(p, x0, z0, x1, z1, -0.12, PT + h, { r: 0.055, gap: 2.1, uneven: 0.12, point: 0.14 });
   const ox = z1 === z0 ? 0 : x0 > 0 ? -0.06 : 0.06;
   const oz = x1 === x0 ? 0 : z0 > 0 ? -0.06 : 0.06;
@@ -305,7 +305,7 @@ export function doorway(p, x, z, w, h, color) {
 }
 
 /** A lit gap in a hide or log wall. */
-function peephole(p, x, y, z, ry, s = 0.1) {
+export function peephole(p, x, y, z, ry, s = 0.1) {
   const at = (o) => ({ x: x + Math.sin(ry) * o, y, z: z + Math.cos(ry) * o });
   p.body.push(place([box(s * 1.7, s * 1.7, 0.05, LOG_PALE, { rz: Math.PI / 4 })], { ...at(0.01), ry }));
   p.glow.push(place([box(s, s, 0.05, GLOW.win, { rz: Math.PI / 4 })], { ...at(0.022), ry }));

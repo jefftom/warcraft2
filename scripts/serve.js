@@ -20,8 +20,13 @@ const types = {
 };
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
-  let path = normalize(decodeURIComponent(url.pathname));
+  let path;
+  try {
+    path = normalize(decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
+  } catch {
+    res.writeHead(400).end('Bad request');
+    return;
+  }
   if (path.endsWith('/')) path += 'index.html';
   const file = join(root, path);
   if (!file.startsWith(root)) {

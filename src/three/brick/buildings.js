@@ -2,7 +2,8 @@
 // first and roof last, so a building under construction assembles itself
 // brick by brick as progress rises. The human farm is here; every other
 // design comes from architecture.js. A design's `movers` (a bell, a pump, molten
-// metal) are meshes of their own that appear once the rest is up.
+// metal) are meshes of their own that appear once the rest is up. A town hall
+// that becomes a keep is taken down to its walls and put together again as one.
 
 import * as THREE from 'three';
 import { TILE } from '../../config.js';
@@ -129,17 +130,17 @@ function farmPieces(owner) {
 // Every model as one merged geometry whose vertices run in building order, so
 // drawing only the first `ends[n - 1]` vertices shows the first n pieces.
 const MODELS = {};
-function model(type, faction, owner) {
-  const key = `${type}:${faction}:${owner}`;
+function model(type, faction, owner, keep = false) {
+  const key = `${type}:${faction}:${owner}:${keep}`;
   if (!(key in MODELS)) {
-    const d = type === 'farm' && faction === 'human' ? { pieces: farmPieces(owner), height: PLATE + 6 * BRICK, smoke: [[at(8, 10), PLATE + 7.2 * BRICK, at(1, 10)]] } : design(type, faction, owner);
+    const d = type === 'farm' && faction === 'human' ? { pieces: farmPieces(owner), height: PLATE + 6 * BRICK, smoke: [[at(8, 10), PLATE + 7.2 * BRICK, at(1, 10)]] } : design(type, faction, owner, keep);
     if (d) {
       let n = 0;
       const ends = d.pieces.map((g) => (n += g.attributes.position.count));
       const geometry = merge(d.pieces);
       geometry.computeBoundingSphere();
       for (const g of d.pieces) if (g !== geometry) g.dispose();
-      MODELS[key] = { geometry, ends, height: d.height, smoke: d.smoke, gun: d.gun, movers: d.movers || [] };
+      MODELS[key] = { geometry, ends, height: d.height, smoke: d.smoke, gun: d.gun, movers: d.movers || [], halos: d.halos || [] };
     } else MODELS[key] = null;
   }
   return MODELS[key];
@@ -153,6 +154,9 @@ function partialGeometry(m) {
   return g;
 }
 
+const REBUILD = 1.2; // seconds a town hall takes to become a keep
+const STANDING = 0.35; // the share of its pieces it starts from
+
 export class BrickBuildingLayer {
   constructor(ctx) {
     this.ctx = ctx;
@@ -165,10 +169,16 @@ export class BrickBuildingLayer {
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
     this.models = new Map();
+    this.fallen = []; // the last few buildings that went: { x, z, height }
   }
 
   modelOf(b) {
-    return model(b.type, factionOf(this.ctx.game, b.owner), b.owner);
+    return model(b.type, factionOf(this.ctx.game, b.owner), b.owner, b.tier === 2);
+  }
+
+  /** How tall the building was that has just gone from (x, z), if it was seen. */
+  fallenHeight(x, z) {
+    return this.fallen.findLast((f) => f.x === x && f.z === z)?.height;
   }
 
   metrics(b) {
@@ -194,28 +204,18 @@ export class BrickBuildingLayer {
       if (!m) continue;
       seen.add(b.id);
       let rec = this.models.get(b.id);
-      if (!rec) {
-        rec = { mesh: new THREE.Mesh(m.geometry, b.def.flat ? this.slickMat : this.mat), shown: m.ends.length };
-        rec.mesh.castShadow = !b.def.flat;
-        rec.mesh.receiveShadow = true;
-        const cx = b.x + b.size / 2;
-        const cz = b.y + b.size / 2;
-        rec.mesh.position.set(cx, this.ctx.siteHeight(b.x, b.y, b.size), cz);
-        this.group.add(rec.mesh);
-        this.models.set(b.id, rec);
-        if (m.gun) this.mountGun(rec, m.gun, b);
-        rec.movers = m.movers.map((p) => {
-          const mesh = new THREE.Mesh(p.geometry, p.glow ? this.glowMat : rec.mesh.material);
-          mesh.position.set(...p.at).add(rec.mesh.position);
-          mesh.castShadow = !p.glow && !b.def.flat;
-          mesh.receiveShadow = !p.glow;
-          this.group.add(mesh);
-          return mesh;
-        });
+      if (rec && rec.model !== m) {
+        this.takeDown(b.id, rec);
+        rec = this.putUp(b, m);
+        rec.rebuilt = STANDING;
+        this.rebuildDust(rec, b.size);
       }
+      rec ??= this.putUp(b, m);
       // Assemble: show as many pieces as construction allows.
       const all = m.ends.length;
-      const want = b.constructing ? Math.max(1, Math.floor(all * b.progress)) : all;
+      rec.rebuilt = Math.min(1, rec.rebuilt + (dt / REBUILD) * (1 - STANDING));
+      const done = b.constructing ? b.progress : rec.rebuilt;
+      const want = Math.min(all, Math.max(1, Math.floor(all * done)));
       if (want !== rec.shown) {
         if (want >= all) rec.mesh.geometry = m.geometry;
         else {
@@ -232,16 +232,56 @@ export class BrickBuildingLayer {
       this.emitSmoke(b, m, rec.mesh.position.y, dt);
       if (rec.gun) this.aimGun(rec, m.gun, b, dt);
       m.movers.forEach((p, i) => {
-        rec.movers[i].visible = !b.constructing || b.progress > 0.92;
+        rec.movers[i].visible = done > 0.92;
         p.move?.(rec.movers[i], clock, b);
       });
     }
     for (const [id, rec] of this.models) {
       if (seen.has(id)) continue;
-      rec.mesh.removeFromParent();
-      rec.gun?.removeFromParent();
-      for (const mesh of rec.movers) mesh.removeFromParent();
-      this.models.delete(id);
+      const { x, z } = rec.mesh.position;
+      this.fallen.push({ x, z, height: rec.model.height });
+      if (this.fallen.length > 8) this.fallen.shift();
+      this.takeDown(id, rec);
+    }
+  }
+
+  /** Puts the meshes of a building in the scene. */
+  putUp(b, m) {
+    const rec = { model: m, mesh: new THREE.Mesh(m.geometry, b.def.flat ? this.slickMat : this.mat), shown: m.ends.length, rebuilt: 1 };
+    rec.mesh.castShadow = !b.def.flat;
+    rec.mesh.receiveShadow = true;
+    rec.mesh.position.set(b.x + b.size / 2, this.ctx.siteHeight(b.x, b.y, b.size), b.y + b.size / 2);
+    this.group.add(rec.mesh);
+    this.models.set(b.id, rec);
+    if (m.gun) this.mountGun(rec, m.gun, b);
+    rec.movers = m.movers.map((p) => {
+      const mesh = new THREE.Mesh(p.geometry, p.glow ? this.glowMat : rec.mesh.material);
+      mesh.position.set(...p.at).add(rec.mesh.position);
+      mesh.castShadow = !p.glow && !b.def.flat;
+      mesh.receiveShadow = !p.glow;
+      this.group.add(mesh);
+      return mesh;
+    });
+    return rec;
+  }
+
+  takeDown(id, rec) {
+    rec.mesh.removeFromParent();
+    rec.gun?.removeFromParent();
+    for (const mesh of rec.movers) mesh.removeFromParent();
+    this.models.delete(id);
+  }
+
+  /** Builders' dust, and gold plates flying, as a town hall becomes a keep. */
+  rebuildDust(rec, size) {
+    const { bits } = this.ctx;
+    const { x, y, z } = rec.mesh.position;
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      const [dx, dz] = [Math.cos(a), Math.sin(a)];
+      const r = size * 0.5;
+      if (i % 2) bits?.puff(x + dx * r, y + 0.2, z + dz * r, { vx: dx * 0.9, vz: dz * 0.9, vy: 0.5 + Math.random(), size1: 0.34, life: 1.1 + Math.random() * 0.4 });
+      else bits?.emit('disc', { x: x + dx * r * 0.7, y: y + 1 + Math.random(), z: z + dz * r * 0.7, vx: dx * 1.6, vz: dz * 1.6, vy: 2.5 + Math.random() * 2, gravity: 7, life: 1.2, size: 0.18, spin: 8, color: i % 4 ? BRICK_COLORS.yellow : BRICK_COLORS.lightGrey });
     }
   }
 
@@ -294,15 +334,20 @@ export class BrickBuildingLayer {
     const cz = b.y + b.size / 2;
     // Chimneys puff harder while the building is busy.
     const rate = b.queue.length ? 3.2 : 1.1;
-    for (const [x, y, z] of m.smoke || []) {
+    for (const [x, y, z, tint = [0.85, 0.85, 0.85, 0.5]] of m.smoke || []) {
       if (Math.random() < rate * dt) {
-        smoke.emit({ x: cx + x, y: ground + y, z: cz + z, vx: 0.12, vy: 0.55, life: 2.6, size: 0.18, size1: 0.6, color: [0.85, 0.85, 0.85, 0.5], color1: [0.9, 0.9, 0.9, 0], drag: 0.2 });
+        smoke.emit({ x: cx + x, y: ground + y, z: cz + z, vx: 0.12, vy: 0.55, life: 2.6, size: 0.18, size1: 0.6, color: tint, color1: [0.9, 0.9, 0.9, 0], drag: 0.2 });
       }
+    }
+    // Lamplight: soft glows that overlap, so together they flicker gently.
+    for (const { at, size, color } of m.halos) {
+      if (Math.random() < 3.5 * dt) glow.emit({ x: cx + at[0], y: ground + at[1], z: cz + at[2], life: 1.6, size: size * 0.85, size1: size * (1 + Math.random() * 0.2), color, color1: [color[0], color[1], color[2], 0] });
     }
     // Burning when badly damaged.
     if (b.owner >= 0 && b.hp < b.maxHp * 0.5 && Math.random() < 9 * dt) {
       const x = cx + (Math.random() - 0.5) * b.size * 0.6;
-      const z = cz + (Math.random() - 0.5) * b.size * 0.6;
+      // A keep's own tower would hide a fire behind it.
+      const z = cz + (Math.random() - (b.tier === 2 ? 0.1 : 0.5)) * b.size * 0.6;
       const y = ground + m.height * 0.55;
       glow.emit({ x, y, z, vy: 1.2, life: 0.6, size: 0.5, size1: 0.1, color: [1, 0.6, 0.2, 1], color1: [1, 0.2, 0.05, 0] });
       smoke.emit({ x, y: y + 0.3, z, vy: 0.8, life: 2, size: 0.4, size1: 1.2, color: [0.2, 0.2, 0.2, 0.6], color1: [0.35, 0.35, 0.35, 0] });

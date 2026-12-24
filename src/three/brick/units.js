@@ -1,7 +1,8 @@
 // Units for the brick style. Foot soldiers and riders come from Blender
 // (figures.js); the block figures built here are the stand-ins while those
 // load, or if they can't. Arms and legs swing stiffly on their hinges. Ships,
-// flyers, siege engines and heroes are built in code, each in its own file.
+// flyers, siege engines, heroes and spellcasters are built in code, each in its
+// own file, and so is the rubber duck that anybody can be turned into.
 // Models face +Z and stand on y = 0; one Group per unit with hinged parts.
 
 import * as THREE from 'three';
@@ -14,6 +15,9 @@ import { SHIPS, ShipFigure, shipModel } from './ships.js';
 import { FlyerFigure, flyerModel } from './flyers.js';
 import { SiegeFigure, siegeModel } from './siege.js';
 import { HeroFigure, heroModel, isHero } from './heroes.js';
+import { MagicFigure, isMagic, magicModel } from './magic.js';
+import { DuckFigure } from './duck.js';
+import { blobPlate, bubbleDome } from './spells.js';
 
 const MM = 0.025; // world units per millimetre at this scale
 const SKIN = BRICK_COLORS.yellow;
@@ -322,10 +326,21 @@ function buffRing(color, pale, spiky) {
   return merge(out);
 }
 
+/** A puddle that has hold of somebody's feet, with bubbles in it. */
+function mireRing() {
+  const out = [blobPlate(0.52, 0.045, '#23401c', 3), blobPlate(0.39, 0.06, '#3a5f26', 8)];
+  for (const [a, r, size] of [[0.4, 0.43, 0.085], [1.5, 0.37, 0.05], [2.5, 0.44, 0.07], [3.7, 0.38, 0.055], [4.6, 0.43, 0.08], [5.6, 0.37, 0.045]]) {
+    out.push(bubbleDome(size, '#7fae3a').translate(Math.sin(a) * r, 0.045, Math.cos(a) * r));
+  }
+  return merge(out);
+}
+
+// `look` picks the material; `turn` is how fast a ring goes round.
 const RINGS = {
   hero: { max: 8, geometry: heroRing },
-  guard: { max: 96, geometry: () => buffRing('#6fb8f2', '#d8f0ff', false), glow: true },
-  warcry: { max: 96, geometry: () => buffRing('#d8301f', '#ff8a5a', true), glow: true },
+  guard: { max: 96, geometry: () => buffRing('#6fb8f2', '#d8f0ff', false), look: 'glowMat' },
+  warcry: { max: 96, geometry: () => buffRing('#d8301f', '#ff8a5a', true), look: 'glowMat' },
+  mire: { max: 96, geometry: mireRing, look: 'slimeMat', turn: 0.12 },
 };
 
 export class BrickUnitLayer {
@@ -334,12 +349,16 @@ export class BrickUnitLayer {
     this.mat = plastic(ctx.fog, { key: 'brick-units' });
     // Lit from within: potion bottles and magic rings.
     this.glowMat = ctx.fog.patch(new THREE.MeshBasicMaterial({ vertexColors: true }), { key: 'brick-glow' });
+    // The shiniest plastic there is, for ducks; and see-through green, for slime.
+    this.rubberMat = plastic(ctx.fog, { key: 'brick-rubber', roughness: 0.2, clearcoat: 1 });
+    this.rubberMat.clearcoatRoughness = 0.06;
+    this.slimeMat = plastic(ctx.fog, { key: 'brick-slime', roughness: 0.22, clearcoat: 0.9, transparent: true, opacity: 0.85 });
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
     this.bits = ctx.bits = new Bits(ctx);
     this.rings = {};
-    for (const [kind, { max, geometry, glow }] of Object.entries(RINGS)) {
-      const mesh = new THREE.InstancedMesh(geometry(), glow ? this.glowMat : this.mat, max);
+    for (const [kind, { max, geometry, look = 'mat' }] of Object.entries(RINGS)) {
+      const mesh = new THREE.InstancedMesh(geometry(), this[look], max);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.count = 0;
@@ -365,12 +384,17 @@ export class BrickUnitLayer {
   /** Height above where the unit is drawn from (ground, water or air), and radius, in tiles. */
   metrics(u) {
     const { type, owner } = u;
+    if (u.buff?.kind === 'duck') return { height: 0.95, radius: 0.36 };
     if (type in SHIPS.human) {
       const [L, , H] = shipModel(factionOf(this.ctx.game, owner), type, owner).size;
       return { height: H, radius: L * 0.4 };
     }
     const m = type === 'flyer' ? flyerModel(factionOf(this.ctx.game, owner), owner) : type === 'catapult' ? siegeModel(factionOf(this.ctx.game, owner), owner) : null;
     if (m) return { height: m.height, radius: m.radius };
+    if (isMagic(type)) {
+      const { height, radius } = magicModel(factionOf(this.ctx.game, owner), type, owner);
+      return { height, radius };
+    }
     if (isHero(type)) return { height: heroModel(factionOf(this.ctx.game, owner), type, owner).height, radius: 0.36 };
     return type === 'knight' ? { height: 1.5, radius: 0.48 } : { height: 1.0, radius: 0.26 };
   }
@@ -391,6 +415,7 @@ export class BrickUnitLayer {
     if (u.type === 'flyer') return new FlyerFigure(this, key, u, faction);
     if (u.type === 'catapult') return new SiegeFigure(this, key, u, faction);
     if (isHero(u.type)) return new HeroFigure(this, key, u, faction);
+    if (isMagic(u.type)) return new MagicFigure(this, key, u, faction);
     const asset = this.assets[key];
     if (asset) return new GltfFigure(asset, key, u, this.mat, sack);
     const f = new Minifig(this, key, u);
@@ -407,25 +432,45 @@ export class BrickUnitLayer {
     for (const u of game.units) {
       if (!this.ctx.visible(u)) continue;
       seen.add(u.id);
-      let f = this.figs.get(u.id);
-      if (!f) {
-        f = this.createFigure(u);
+      const was = this.figs.get(u.id);
+      const duck = u.buff?.kind === 'duck';
+      let f = was;
+      if (!f || !!f.isDuck !== duck) {
+        // New here, or changing into a duck or back again.
+        f = duck ? new DuckFigure(this, u, !!was) : this.createFigure(u);
+        if (was) {
+          f.yaw = was.yaw;
+          this.drop(was);
+        }
         this.figs.set(u.id, f);
         this.group.add(f.root);
       }
       f.root.position.set(u.x / TILE, this.ctx.baseOf(u), u.y / TILE);
       this.pose(f, u, dt, clock);
       if (u.def?.hero) this.ring('hero', u, 1, 0, 0.03);
-      if (u.buff) this.ring(u.buff.kind, u, 0.92 + Math.sin(clock * 5 + u.id) * 0.05, clock * 1.6, 0.05);
+      if (u.buff) this.ring(u.buff.kind, u, 0.92 + Math.sin(clock * 5 + u.id) * 0.05, clock * (RINGS[u.buff.kind]?.turn ?? 1.6), 0.05);
+      if (u.buff?.kind === 'mire' && Math.random() < dt * 3) this.ooze(u);
     }
     for (const mesh of Object.values(this.rings)) mesh.instanceMatrix.needsUpdate = true;
     this.bits.update(dt);
     for (const [id, f] of this.figs) {
       if (seen.has(id)) continue;
-      if (f.dispose) f.dispose();
-      else f.root.removeFromParent();
+      this.drop(f);
       this.figs.delete(id);
     }
+  }
+
+  /** Takes a figure off the table. */
+  drop(f) {
+    if (f.dispose) f.dispose();
+    else f.root.removeFromParent();
+  }
+
+  /** A gob of mud works loose from somebody's boots. */
+  ooze(u) {
+    const a = Math.random() * 6.28;
+    const r = this.metrics(u).radius + 0.1;
+    this.bits.emit('dome', { x: u.x / TILE + Math.cos(a) * r, y: this.ctx.baseOf(u) + 0.1, z: u.y / TILE + Math.sin(a) * r, vy: 0.35, life: 0.7, size: 0.03, size1: 0.09, color: ['#7fae3a', '#4f7a2c'][u.id % 2] });
   }
 
   /** Lays a ring on the ground or water around a unit, as wide as the unit is. */
@@ -514,7 +559,6 @@ export class BrickUnitLayer {
     }
     this.bits.dispose();
     this.group.removeFromParent();
-    this.mat.dispose();
-    this.glowMat.dispose();
+    for (const mat of [this.mat, this.glowMat, this.rubberMat, this.slimeMat]) mat.dispose();
   }
 }

@@ -13,6 +13,7 @@ import {
   PLAYER,
   ENEMY,
   NEUTRAL,
+  SPELLS,
   START_RESOURCES,
   TILE,
   defsOf,
@@ -25,7 +26,6 @@ import { Unit } from './unit.js';
 import { Building } from './building.js';
 import { Fog } from './fog.js';
 import { AIController } from './ai.js';
-import { Triggers } from './triggers.js';
 import { buildScenario } from './scenario.js';
 import { runCommand } from './commands.js';
 
@@ -52,7 +52,7 @@ export class Player {
     this.foodCap = 0;
     this.unitCount = 0;
     this.buildingCount = 0;
-    this.upgrades = { weapons: 0, armor: 0 };
+    this.upgrades = { weapons: 0, armor: 0, lore: 0 };
     this.researching = {};
     this.lastAlert = -100;
     this.lastHit = null;
@@ -109,6 +109,9 @@ export class Game {
     this.revealMap = !!opts.revealMap;
     // Who sits at this screen. Only the view, never the rules, may depend on it.
     this.localPlayer = opts.localPlayer ?? PLAYER;
+    this.seeAll = false; // the view shows everything; for watching replays
+    this.allFogs = false; // keep the computer's fog up to date too, for the same reason
+    this.recorder = null; // writes the orders down (replay.js)
     if (opts.restoring) return; // save.js fills in the rest
 
     const slots = opts.scenario ? opts.scenario.players.map((p, i) => ({ ...p, ...opts.players?.[i] })) : opts.players || defaultPlayers(opts);
@@ -167,13 +170,18 @@ export class Game {
 
   /** What the player at this screen has explored and can see. */
   get fog() {
-    return this.fogs[this.localPlayer];
+    if (!this.seeAll) return this.fogs[this.localPlayer];
+    if (this.clear?.w !== this.map.w) {
+      this.clear = new Fog(this.map.w, this.map.h);
+      this.clear.revealAll();
+    }
+    return this.clear;
   }
 
   updateFog() {
     for (const p of this.players) {
       // The rules only ask about people's fog; the computer plays without it.
-      if (p.controller !== 'human' && p.id !== this.localPlayer) continue;
+      if (p.controller !== 'human' && p.id !== this.localPlayer && !this.allFogs) continue;
       if (this.revealMap) this.fogs[p.id].revealAll();
       else this.fogs[p.id].update(this, p.id);
     }
@@ -189,7 +197,20 @@ export class Game {
    * here as plain data, so it can also be sent over the network.
    */
   issue(owner, cmd) {
+    this.recorder?.add(this, owner, cmd);
     return runCommand(this, owner, cmd);
+  }
+
+  /**
+   * Somebody left a network game: the computer plays on for them, except on
+   * scripted maps, where their side is simply out.
+   */
+  leave(owner) {
+    if (this.players[owner].defeated) return false;
+    this.recorder?.add(this, owner, { t: 'left' });
+    if (this.elimination) this.addAI(owner, 'normal');
+    else this.defeat(owner);
+    return true;
   }
 
   // ---- entity bookkeeping ---------------------------------------------
@@ -539,13 +560,20 @@ export class Game {
   }
 
   requirementsMet(owner, reqs) {
-    if (!reqs) return true;
-    return reqs.every((r) => this.buildings.some((b) => !b.dead && b.owner === owner && b.type === r && !b.constructing));
+    return !this.missingRequirements(owner, reqs).length;
   }
 
   missingRequirements(owner, reqs) {
     if (!reqs) return [];
-    return reqs.filter((r) => !this.buildings.some((b) => !b.dead && b.owner === owner && b.type === r && !b.constructing));
+    const meets = (b, r) => (r === 'keep' ? b.tier === 2 : b.type === r);
+    return reqs.filter((r) => !this.buildings.some((b) => !b.dead && b.owner === owner && meets(b, r) && !b.constructing));
+  }
+
+  /** "Requires: ..." for the buildings a player still lacks, or ''. */
+  requires(owner, reqs) {
+    const { buildings } = this.defs(owner);
+    const names = this.missingRequirements(owner, reqs).map((r) => (r === 'keep' ? buildings.townhall.keep : buildings[r]).name);
+    return names.length ? `Requires: ${names.join(', ')}.` : '';
   }
 
   canAfford(owner, cost) {
@@ -760,8 +788,7 @@ export class Game {
   completeConstruction(b) {
     b.constructing = false;
     b.progress = 1;
-    b.hp = Math.max(b.hp, Math.round(b.maxHp * 0.98));
-    if (b.hp > b.maxHp) b.hp = b.maxHp;
+    b.hp = Math.min(b.maxHp, b.hp + 1); // the crumbs lost to rounding, but not damage
     this.players[b.owner].stats.buildingsBuilt++;
     const u = this.get(b.builder);
     if (u && u.hidden && u.inside === b.id) {
@@ -806,6 +833,7 @@ export class Game {
     if (e.kind === 'unit') {
       e.dead = true;
       e.hp = 0;
+      if (e.order) e.cancelOrder(this, e.order); // what it was going to build is paid back
       this.release(e, e.tx, e.ty);
       if (e.moving) {
         this.release(e, e.fromX, e.fromY);
@@ -825,7 +853,7 @@ export class Game {
       }
       this.addEffect({ type: 'corpse', x: e.x, y: e.y, unitType: e.type, owner: e.owner, facing: e.facing, dirX: e.dirX, dirY: e.dirY, life: 18 });
       this.emit({ type: 'sound', name: e.moves === 'sea' ? 'sink' : 'death', x: e.x, y: e.y, owner: e.owner, unit: e.type });
-      if (e.owner >= 0) this.players[e.owner].stats.unitsLost++;
+      if (e.owner >= 0 && !e.def.lifetime) this.players[e.owner].stats.unitsLost++;
       if (killerOwner !== null && killerOwner >= 0) this.players[killerOwner].stats.kills++;
       return;
     }
@@ -897,6 +925,12 @@ export class Game {
     return true;
   }
 
+  completeKeep(b) {
+    b.promote();
+    this.message(b.owner, `Your ${b.def.name} is ready.`, 'built');
+    this.emit({ type: 'sound', name: 'complete', x: b.px, y: b.py, owner: b.owner });
+  }
+
   completeResearch(owner, type) {
     const p = this.players[owner];
     p.upgrades[type]++;
@@ -936,6 +970,111 @@ export class Game {
     return true;
   }
 
+  // ---- spells ----------------------------------------------------------------
+
+  /** Whether `t` is somebody that this spell can be cast on. */
+  spellFits(u, s, t) {
+    if (!t || t.dead || t.hidden || t.invincible || t.kind !== 'unit' || t.owner < 0) return false;
+    if (s.target === 'friend') {
+      if (!this.isAlly(u.owner, t.owner) || t.isDuck) return false;
+      return s.heal ? t.hp < t.maxHp && !t.def.siege && t.moves !== 'sea' : t.isMilitary;
+    }
+    return this.isHostile(u, t) && t.moves === 'land' && !t.def.hero;
+  }
+
+  commandSpell(u, id, x, y, target) {
+    if (this.refused(u.owner, this.refuseSpell(u, id))) return false;
+    const s = SPELLS[id];
+    if (s.target === 'ground') target = null;
+    else if (!this.spellFits(u, s, target)) return false;
+    u.setOrder(this, { type: 'cast', spell: id, x, y, target: target ? target.id : 0 });
+    return true;
+  }
+
+  castSpell(u, id, x, y, target) {
+    const s = SPELLS[id];
+    u.mana -= s.mana;
+    u.recharge = 1;
+    u.attackAnim = 0.3;
+    const cx = target ? target.x : (x + 0.5) * TILE;
+    const cy = target ? target.y : (y + 0.5) * TILE;
+    this.addEffect({ type: id, x: cx, y: cy, size: s.radius || 0.6, life: s.buff === 'mire' ? s.time : 1.2 });
+    this.emit({ type: 'sound', name: id, x: cx, y: cy, owner: u.owner });
+    if (s.summon) {
+      for (let i = 0; i < s.count; i++) {
+        const spot = this.findFreeTileAround({ x, y, w: 1, h: 1 }, x, y, 3);
+        if (spot) this.addUnit(s.summon, u.owner, spot.x, spot.y);
+      }
+      return;
+    }
+    if (target) {
+      if (s.heal) target.hp = Math.min(target.maxHp, target.hp + s.heal);
+      if (s.buff) target.buff = { kind: s.buff, t: s.time };
+      return;
+    }
+    const inside = (e) => !e.dead && !e.hidden && length2(e.x - cx, e.y - cy) <= s.radius * TILE;
+    for (const e of [...this.units]) {
+      if (!inside(e) || !this.isHostile(u, e)) continue;
+      if (s.damage) this.applyHit(e, { damage: s.damage, pierce: 0 }, u.id, u.owner);
+      if (s.buff && !e.dead) e.buff = { kind: s.buff, t: s.time };
+    }
+    if (!s.damage) return;
+    for (const b of [...this.buildings]) {
+      if (!b.dead && this.isHostile(u, b) && rectDist(x, y, b.rect()) < s.radius) this.applyHit(b, { damage: s.damage, pierce: 0 }, u.id, u.owner);
+    }
+  }
+
+  /**
+   * A caster picks a spell of its own accord. People's casters only use those
+   * marked `auto`; the computer's use everything they know.
+   */
+  autoCast(u) {
+    const clever = this.players[u.owner].controller !== 'human';
+    for (const id of u.def.spells) {
+      const s = SPELLS[id];
+      if ((!s.auto && !clever) || this.refuseSpell(u, id)) continue;
+      const at = this.pickSpellTarget(u, s);
+      if (!at) continue;
+      this.castSpell(u, id, at.x, at.y, at.target);
+      return true;
+    }
+    return false;
+  }
+
+  pickSpellTarget(u, s) {
+    const near = (e, range) => !e.dead && !e.hidden && rectDist(u.tx, u.ty, e.rect()) <= range;
+    if (s.target !== 'ground') {
+      let best = null;
+      let bestScore = 0;
+      for (const e of this.units) {
+        if (!near(e, s.range) || !this.spellFits(u, s, e)) continue;
+        // Bad wounds first; frenzy for whoever is in a fight; ducks out of the strongest.
+        let score;
+        if (s.heal) score = e.maxHp - e.hp >= Math.min(s.heal, e.maxHp / 3) ? 2 - e.hp / e.maxHp : 0;
+        else if (s.target === 'friend') score = !e.buff && !e.def.spells && e.order?.type === 'attack' ? e.def.damage + e.def.pierce : 0;
+        else score = !e.buff && e.isMilitary && !e.def.lifetime && e.maxHp >= 55 ? e.hp : 0;
+        if (score > bestScore) {
+          best = e;
+          bestScore = score;
+        }
+      }
+      return best && { x: best.tx, y: best.ty, target: best };
+    }
+    // Where the most enemies stand together, or right in front of the first one.
+    const foes = this.units.filter((e) => near(e, s.range) && this.isHostile(u, e) && !(s.buff && e.buff));
+    if (s.summon) return foes.length ? { x: foes[0].tx, y: foes[0].ty, target: null } : null;
+    let best = null;
+    let most = 2;
+    for (const e of foes) {
+      const n = foes.filter((o) => length2(o.x - e.x, o.y - e.y) <= s.radius * TILE).length;
+      if (n > most) {
+        most = n;
+        best = e;
+      }
+    }
+    return best && { x: best.tx, y: best.ty, target: null };
+  }
+
   attackStats(src) {
     if (src.kind === 'building') return { damage: src.def.attack.damage, pierce: src.def.attack.pierce };
     const bonus = src.isMilitary ? 2 * this.players[src.owner].upgrades.weapons : 0;
@@ -944,6 +1083,7 @@ export class Game {
 
   armorOf(t) {
     if (t.kind === 'building') return t.def.armor;
+    if (t.isDuck) return 0;
     const bonus = t.isMilitary && t.owner >= 0 ? 2 * this.players[t.owner].upgrades.armor : 0;
     return t.def.armor + bonus;
   }
@@ -1362,8 +1502,8 @@ export class Game {
     const builder = def && def.site === 'oil' ? unit.isTanker : unit.isWorker;
     if (!builder || def.neutral || def.special) return ["Can't build that."];
     if (this.players[owner].locked.includes(type)) return ['Not available on this map.'];
-    const missing = this.missingRequirements(owner, def.requires);
-    if (missing.length) return [`Requires: ${missing.map((m) => buildings[m].name).join(', ')}.`];
+    const missing = this.requires(owner, def.requires);
+    if (missing) return [missing];
     if (!this.canAfford(owner, def.cost)) return this.affordMessage(owner, def.cost);
     const check = this.canPlace(type, owner, x, y, unit);
     return check.ok || check.reason === 'units' ? null : [check.message];
@@ -1375,8 +1515,8 @@ export class Game {
     const def = units[type];
     if (b.dead || b.constructing || !def || !b.def.trains || !b.def.trains.includes(type)) return ["Can't train that here."];
     if (this.players[owner].locked.includes(type)) return ['Not available on this map.'];
-    const missing = this.missingRequirements(owner, def.requires);
-    if (missing.length) return [`Requires: ${missing.map((m) => buildings[m].name).join(', ')}.`];
+    const missing = this.requires(owner, def.requires);
+    if (missing) return [missing];
     if (b.queue.length >= MAX_QUEUE) return ['The training queue is full.'];
     const p = this.players[owner];
     if (p.food + def.food > p.foodCap) {
@@ -1397,12 +1537,37 @@ export class Game {
     return this.canAfford(owner, def.levels[level]) ? null : this.affordMessage(owner, def.levels[level]);
   }
 
+  refuseKeep(b) {
+    const { owner } = b;
+    const { keep } = b.def;
+    if (b.dead || b.constructing || !keep) return ["Can't do that here."];
+    if (this.players[owner].locked.includes('sanctum')) return ['Not available on this map.'];
+    const missing = this.requires(owner, keep.requires);
+    if (missing) return [missing];
+    if (b.queue.some((q) => q.kind === 'keep')) return ['Already being built.'];
+    if (b.queue.length >= MAX_QUEUE) return ['The queue is full.'];
+    return this.canAfford(owner, keep.cost) ? null : this.affordMessage(owner, keep.cost);
+  }
+
+  /** Why a caster can't cast this spell now, or null. */
+  refuseSpell(u, id) {
+    const s = SPELLS[id];
+    if (!s || !u.def.spells?.includes(id)) return ["Can't cast that."];
+    if (u.isDuck) return ['Ducks can only quack.'];
+    if ((s.lore || 0) > this.players[u.owner].upgrades.lore) return [`Not learned yet. Research ${this.defs(u.owner).research.lore.name} first.`];
+    return u.mana >= s.mana ? null : ['Not enough mana.'];
+  }
+
   /** The sea takes a stretch of land, with everyone and everything on it. */
   flood(r) {
     const { map } = this;
     const wet = (x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
     for (const u of [...this.units]) if (!u.dead && !u.hidden && u.moves === 'land' && (wet(u.tx, u.ty) || (u.moving && wet(u.toX, u.toY)))) this.kill(u);
-    for (const b of [...this.buildings]) if (!b.dead && !b.def.site && !b.def.flat && rectRectDist(r, b.rect()) === 0) this.kill(b);
+    for (const b of [...this.buildings]) {
+      if (b.dead || b.def.site || b.def.flat || rectRectDist(r, b.rect()) !== 0) continue;
+      for (const u of [...this.units]) if (!u.dead && u.hidden && u.inside === b.id) this.kill(u);
+      this.kill(b);
+    }
     for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (!map.isSea(x, y)) map.set(x, y, T.WATER);
     this.addEffect({ type: 'flood', x: (r.x + r.w / 2) * TILE, y: (r.y + r.h / 2) * TILE, size: Math.max(r.w, r.h) / 2, life: 1.6 });
     this.emit({ type: 'sound', name: 'flood', x: (r.x + r.w / 2) * TILE, y: (r.y + r.h / 2) * TILE });
@@ -1443,6 +1608,15 @@ export class Game {
     return true;
   }
 
+  /** Starts turning a town hall into a keep. */
+  startKeep(b) {
+    if (this.refused(b.owner, this.refuseKeep(b))) return false;
+    const { cost, time } = b.def.keep;
+    this.spend(b.owner, cost);
+    b.queue.push({ kind: 'keep', type: 'keep', time, elapsed: 0, cost });
+    return true;
+  }
+
   cancelQueueItem(b, index = b.queue.length - 1) {
     if (index < 0 || index >= b.queue.length) return;
     const [item] = b.queue.splice(index, 1);
@@ -1450,7 +1624,7 @@ export class Game {
       this.refund(b.owner, this.defs(b.owner).units[item.type].cost);
     } else {
       this.refund(b.owner, item.cost);
-      this.players[b.owner].researching[item.type] = false;
+      if (item.kind === 'research') this.players[b.owner].researching[item.type] = false;
     }
     this.updatePlayers();
   }
@@ -1561,5 +1735,6 @@ export class Game {
     if (this.triggers) this.triggers.update();
     if (this.tick % 12 === 0) this.updateFog();
     if (this.tick % 30 === 0) this.checkVictory();
+    this.recorder?.ticked(this);
   }
 }

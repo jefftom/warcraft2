@@ -8,7 +8,7 @@ import { randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { MAX_PLAYERS } from '../src/config.js';
-import { PROTOCOL, DELAY, MAX_SEATS, SPEEDS, MAP_SIZES, LANDS } from '../src/protocol.js';
+import { PROTOCOL, DELAY, MAX_SEATS, SPEEDS, LANDS, sizesOf } from '../src/protocol.js';
 
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
 const MAX_ROOMS = 500;
@@ -18,11 +18,15 @@ const SMALL = 40_000;
 const PING_MS = 5000;
 const NUDGE_MS = 1500; // tell the others who they are waiting for
 const RESYNC_MS = 10_000;
+const MAX_DEPTH = 24; // nothing the game sends is nested deeper
 
 const text = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
 const oneOf = (v, list, fallback) => (list.includes(v) ? v : fallback);
 const FACTIONS = ['human', 'orc', 'random'];
 const LEVELS = ['easy', 'normal', 'hard'];
+
+// Turning deeply nested data back into text would overflow the stack.
+const isFlat = (v, depth = MAX_DEPTH) => !v || typeof v !== 'object' || (depth > 0 && Object.values(v).every((x) => isFlat(x, depth - 1)));
 
 class Room {
   constructor(relay, code, rules) {
@@ -35,8 +39,10 @@ class Room {
     this.playing = false;
   }
 
+  // Hand-made maps say who fights for whom.
   emptySeat(i) {
-    return { kind: 'open', client: null, name: '', faction: i % 2 ? 'orc' : 'human', team: i, difficulty: 'normal' };
+    const { faction = i % 2 ? 'orc' : 'human', team = i } = this.setup.scenario?.players[i] || {};
+    return { kind: 'open', client: null, name: '', faction, team, difficulty: 'normal' };
   }
 
   get clients() {
@@ -73,32 +79,42 @@ class Room {
   }
 
   changeSetup(m) {
-    if ('size' in m) this.setup.size = oneOf(m.size, MAP_SIZES, 80);
     if ('land' in m) this.setup.land = oneOf(m.land, LANDS, 'mainland');
+    if ('size' in m || 'land' in m) {
+      const sizes = sizesOf(this.setup.land);
+      this.setup.size = oneOf(m.size ?? this.setup.size, sizes, sizes.includes(80) ? 80 : sizes[0]);
+    }
     if ('speed' in m) this.setup.speed = oneOf(m.speed, SPEEDS, 1);
     if ('scenario' in m) {
       const s = m.scenario;
       const ok = s && typeof s === 'object' && Array.isArray(s.players) && s.players.length <= MAX_PLAYERS && s.players.every((p) => p && typeof p === 'object');
+      if (ok && !s.players.slice(0, MAX_SEATS).some((p) => p.controller === 'human')) return this.host.fail('Nobody can play on that map.');
       this.setup.scenario = ok ? { ...s, name: text(s.name, 60), description: text(s.description, 400) } : null;
-      // Move people out of seats this map keeps for the computer.
-      const people = this.seats.filter((x) => x.client);
+      // Move people out of seats this map keeps for the computer. The host sits
+      // down first, so there is always somebody left to start the game.
+      const people = this.seats.filter((x) => x.client).sort((a, b) => (b.client === this.host) - (a.client === this.host));
       this.seats = this.seats.map((_, i) => this.emptySeat(i));
       for (const p of people) {
         const i = this.seats.findIndex((x, k) => x.kind === 'open' && this.playable(k));
         if (i < 0) {
           p.client.fail('This map has no room for you.');
           this.forget(p.client);
-        } else this.seats[i] = { ...p, faction: this.setup.scenario?.players[i].faction ?? p.faction, team: this.setup.scenario?.players[i].team ?? i };
+        } else {
+          const { faction, team } = this.seats[i];
+          this.seats[i] = { ...p, team, faction: this.setup.scenario ? faction : p.faction };
+        }
       }
     }
     this.lobby();
   }
 
   changeSeat(i, m, mine) {
-    const s = this.seats[i];
+    const s = Number.isInteger(i) ? this.seats[i] : null;
     if (!s || (!mine && s.client)) return;
-    if ('faction' in m) s.faction = oneOf(m.faction, FACTIONS, s.faction);
-    if ('team' in m) s.team = oneOf(m.team, [0, 1, 2, 3], s.team);
+    if (!this.setup.scenario) {
+      if ('faction' in m) s.faction = oneOf(m.faction, FACTIONS, s.faction);
+      if ('team' in m) s.team = oneOf(m.team, [0, 1, 2, 3], s.team);
+    }
     if (!mine) {
       if ('kind' in m && !this.setup.scenario) s.kind = oneOf(m.kind, ['open', 'closed', 'ai'], s.kind);
       if ('difficulty' in m) s.difficulty = oneOf(m.difficulty, LEVELS, s.difficulty);
@@ -237,7 +253,15 @@ class Client {
     this.name = 'Player';
     this.room = null;
     this.alive = true;
-    ws.on('message', (data) => this.receive(data));
+    ws.on('message', (data) => {
+      // One player's nonsense must not end everyone else's games.
+      try {
+        this.receive(data);
+      } catch (err) {
+        relay.log(`dropped a player: ${err.message}`);
+        ws.terminate();
+      }
+    });
     ws.on('pong', () => (this.alive = true));
     ws.on('close', () => this.room?.leave(this));
     ws.on('error', () => {});
@@ -262,7 +286,7 @@ class Client {
     } catch {
       return;
     }
-    if (!m || typeof m !== 'object') return;
+    if (!m || typeof m !== 'object' || !isFlat(m)) return;
     if (data.length > SMALL && m.t !== 'setup' && m.t !== 'state') return;
     this.alive = true;
     const { room } = this;

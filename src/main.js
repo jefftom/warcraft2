@@ -3,13 +3,17 @@
 import { Game } from './game.js';
 import { STEP, T, TILE, DIFFICULTY, FACTIONS, TALE_LEVELS, TEAM_COLORS } from './config.js';
 import { Renderer, Minimap } from './renderer.js';
-import { Controller } from './controller.js';
+import { Controller, GRID } from './controller.js';
+import { useClearColors } from './colors.js';
 import { UI } from './ui.js';
 import { Coach, STEP_IDS } from './coach.js';
 import { Audio } from './audio.js';
 import { formatTime, length2 } from './util.js';
 import { NetGame } from './net.js';
 import { SLOTS, listSaves, readSave, removeSave, writeSave } from './saves.js';
+import { Recorder, Replay } from './replay.js';
+import { ReplayBar } from './replay-bar.js';
+import { listReplays, readReplay, removeReplay, writeReplay } from './replays.js';
 import { checkScenario } from './scenario.js';
 import { allMaps, forgetMap, keepMap } from './maps.js';
 import { Lobby } from './lobby.js';
@@ -27,6 +31,7 @@ const els = {
   tooltip: $('tooltip'),
   messages: $('messages'),
   objective: $('objective'),
+  idle: $('btn-idle'),
   gold: $('gold'),
   wood: $('wood'),
   oil: $('oil'),
@@ -34,7 +39,7 @@ const els = {
   clock: $('clock'),
   overlay: $('overlay'),
 };
-const SCREENS = ['title', 'campaign', 'brief', 'pause', 'saves', 'maps', 'online', 'room', 'end'];
+const SCREENS = ['title', 'campaign', 'brief', 'pause', 'saves', 'settings', 'maps', 'replays', 'online', 'room', 'end'];
 const screens = Object.fromEntries(SCREENS.map((n) => [n, $(`screen-${n}`)]));
 
 const HELP_HTML = `
@@ -49,10 +54,13 @@ const HELP_HTML = `
 <tr><td>Mouse wheel, + and −</td><td>Zoom in and out (3D view); the wheel scrolls in the classic view</td></tr>
 <tr><td>Minimap</td><td>Click to look; right-click to send the selection</td></tr>
 <tr><td>Space</td><td>Center on the selection</td></tr>
+<tr><td>I</td><td>Go to a worker with nothing to do</td></tr>
+<tr><td>N</td><td>Look where you were attacked last</td></tr>
+<tr><td>Middle button</td><td>Drag the map along</td></tr>
 <tr><td>Enter</td><td>Write to the others in a network game</td></tr>
 <tr><td>Esc</td><td>Cancel an order, or open the menu, where you can also save</td></tr>
 </table>
-<p>Every order button shows its hotkey in the corner. With a town hall or barracks selected, right-click the map to set a rally point.</p>
+<p>Every order button shows its hotkey in the corner. The settings can put these keys in a block on the left of the keyboard instead. With a town hall or barracks selected, right-click the map to set a rally point.</p>
 <h3>Getting started</h3>
 <ul>
 <li>Right-click the gold mine or the forest edge with your workers selected. They carry 10 gold or lumber per trip back to the town hall.</li>
@@ -61,6 +69,12 @@ const HELP_HTML = `
 <li>A Foundry (Smelter) unlocks catapults and the largest warships, and lets you raise an Eagle Loft (Drake Roost) for flyers.</li>
 <li>Humans are better armored and outrange the orcs. Orcs hit harder and ride faster.</li>
 <li>The computer attacks in waves: the first comes around minute 7 on Easy, 5 on Normal and 3½ on Hard. Destroy every enemy building and unit to win.</li>
+</ul>
+<h3>Magic</h3>
+<ul>
+<li>With a Barracks and a Lumber Mill, a town hall can grow into a Keep (Stronghold). It brings in a fifth more gold, and makes room for a Lamp House (Witch Hut), where spellcasters train.</li>
+<li>Spells cost mana, the violet bar, which comes back by itself. Lamplighters mend wounds on their own, and Bog Witches goad your fighters on their own; everything else waits for your word.</li>
+<li>Click a spell, then its target. Hold Shift to cast it again. The Lamp House (Witch Hut) researches the third spell, and after that more mana.</li>
 </ul>
 <h3>At sea</h3>
 <ul>
@@ -82,7 +96,7 @@ const ERROR_RE = /^(Not |No |Can't|Requires|The |That |There is|Too close|You mu
 const AUTOSAVE_EVERY = 60; // seconds of play
 
 const audio = new Audio();
-let settings = loadSettings();
+const settings = loadSettings();
 let session = null;
 let state = 'title'; // title, playing, paused, over
 let acc = 0;
@@ -97,16 +111,22 @@ let Renderer3D = null;
 let renderer3dError = null;
 
 function loadSettings() {
-  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', opponents: 1, map: 'mainland' };
+  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', opponents: 1, map: 'mainland', quality: 'high', size: 1, scroll: 1, edges: true, keys: 'names', colors: 'usual' };
   try {
     const s = JSON.parse(localStorage.getItem('ironvale.settings') || '{}');
     return {
       difficulty: DIFFICULTY[s.difficulty] ? s.difficulty : fallback.difficulty,
       speed: [0.75, 1, 1.5].includes(s.speed) ? s.speed : fallback.speed,
-      view: ['brick', '3d', '2d'].includes(s.view) ? s.view : fallback.view,
+      view: ['brick', 'bedroom', '3d', '2d'].includes(s.view) ? s.view : fallback.view,
       faction: FACTIONS[s.faction] ? s.faction : fallback.faction,
       opponents: [1, 2, 3].includes(s.opponents) ? s.opponents : fallback.opponents,
       map: ['mainland', 'islands'].includes(s.map) ? s.map : fallback.map,
+      quality: ['low', 'medium', 'high'].includes(s.quality) ? s.quality : fallback.quality,
+      size: [0.9, 1, 1.15, 1.3].includes(s.size) ? s.size : fallback.size,
+      scroll: [0.6, 1, 1.6].includes(s.scroll) ? s.scroll : fallback.scroll,
+      edges: s.edges !== false,
+      keys: s.keys === 'grid' ? 'grid' : 'names',
+      colors: s.colors === 'clear' ? 'clear' : 'usual',
     };
   } catch {
     return fallback;
@@ -133,7 +153,7 @@ function saveCoached(known) {
 }
 
 function makeCoach(game, controller) {
-  const look = { game, controller, me: game.localPlayer, center: viewCenter };
+  const look = { game, controller, me: game.localPlayer, center: viewCenter, zooms: !!Renderer3D && settings.view !== '2d' };
   return new Coach(look, $('coach'), coached, (id) => saveCoached(id === null ? 'off' : [...new Set([...coached, id])]));
 }
 
@@ -160,15 +180,37 @@ document.querySelectorAll('.seg[data-setting]').forEach((seg) => {
     const b = e.target.closest('button');
     if (!b) return;
     const key = seg.dataset.setting;
-    settings[key] = key === 'speed' || key === 'opponents' ? Number(b.dataset.v) : b.dataset.v;
+    const { v } = b.dataset;
+    if (v === String(settings[key])) return;
+    settings[key] = typeof settings[key] === 'number' ? Number(v) : typeof settings[key] === 'boolean' ? v === 'true' : v;
     saveSettings();
     syncSettingButtons();
     audio.unlock();
     audio.play('select');
-    // Show the new view straight away behind the title screen.
-    if (key === 'view' && state === 'title') startDemo();
+    applySettings();
+    if (key === 'view' || key === 'quality') moveOver();
+    if (key === 'keys') note('settings-note', v === 'grid' ? `The nine order buttons are now on ${[...keyNames].join(' ')}, laid out like the buttons themselves.` : 'Every order is back on a letter from its name.');
+    // Everything on screen is painted in these colours, so the page starts over.
+    if (key === 'colors' && state === 'title') window.location.reload();
+    else if (key === 'colors') note('settings-note', 'The colors change the next time you open the game.');
   });
 });
+
+// Keyboards differ: a French one has A where others have Q.
+let keyNames = 'QWEASDZXC';
+navigator.keyboard?.getLayoutMap?.().then(
+  (map) => {
+    keyNames = GRID.map((code, i) => map.get(code)?.toUpperCase() || keyNames[i]);
+    if (session) session.controller.keyNames = keyNames;
+  },
+  () => {},
+);
+
+function applySettings() {
+  document.documentElement.style.fontSize = settings.size === 1 ? '' : `${settings.size * 100}%`;
+  els.app.classList.toggle('low', window.innerHeight < 720 * settings.size);
+  resize();
+}
 
 // ---- sessions -----------------------------------------------------------
 
@@ -186,7 +228,8 @@ function freshCanvas() {
 function makeRenderer(game) {
   if (settings.view !== '2d' && Renderer3D) {
     try {
-      return new Renderer3D(freshCanvas(), game, els.stage, { style: settings.view === 'brick' ? 'brick' : 'standard' });
+      const room = settings.view === 'bedroom';
+      return new Renderer3D(freshCanvas(), game, els.stage, { style: room || settings.view === 'brick' ? 'brick' : 'standard', room, quality: settings.quality });
     } catch (err) {
       renderer3dError = err;
       console.warn('3D view unavailable; using the classic view.', err);
@@ -201,10 +244,14 @@ const isCoast = (map) => map.tiles.reduce((n, t) => n + (t === T.WATER), 0) > ma
  * Puts a game on screen.
  * @param {{demo?: boolean, net?: NetGame, again?: () => void, label?: string}} opts
  *   `again` starts another game of the same kind; `label` names it in saved games;
- *   `mission` is the campaign mission being played.
+ *   `mission` is the campaign mission being played, `replay` the replay being watched.
  */
 function createSession(game, opts = {}) {
-  if (session) session.dispose();
+  const same = session?.game === game; // only the view is new
+  if (session) {
+    if (!same) keepReplay();
+    session.dispose();
+  }
   const renderer = makeRenderer(game);
   const minimap = new Minimap(els.minimap, game);
   const controller = new Controller(game, els.canvas, els.minimap, audio, renderer);
@@ -212,10 +259,19 @@ function createSession(game, opts = {}) {
   controller.onMessage = (t) => ui.message(t);
   controller.onMenu = () => togglePause();
   controller.enabled = !opts.demo;
+  controller.isPaused = () => state !== 'playing';
   if (opts.net) controller.send = (cmd) => opts.net.order(cmd);
+  if (opts.replay) controller.watching = () => replayBar.toggle();
+  else replayBar.close();
+  if (!opts.demo && !opts.replay && !opts.testing && !game.recorder) new Recorder(game);
+  controller.options = settings;
+  controller.keyNames = keyNames;
   session = {
     demo: false,
     net: null,
+    replay: null,
+    began: Date.now(),
+    lastSaved: game.time,
     ...opts,
     game,
     renderer,
@@ -226,7 +282,6 @@ function createSession(game, opts = {}) {
     faction: game.players[game.localPlayer].faction,
     tune: isCoast(game.map) ? 'sea' : null, // music and sounds of the coast
     heat: 0,
-    lastSaved: game.time,
     dispose() {
       controller.dispose();
       session.coach?.dispose();
@@ -234,14 +289,34 @@ function createSession(game, opts = {}) {
       renderer.dispose();
     },
   };
-  els.messages.textContent = '';
-  talk.clear();
   acc = 0;
   resize();
+  if (same) return;
+  els.messages.textContent = '';
+  talk.clear();
+  // What was about to end was the last game, unless this one is over already.
+  const { winner, players } = game;
+  const mine = players[game.localPlayer];
+  ending = null;
+  if (!opts.demo && !opts.replay && winner !== null) ending = { won: winner === mine.team };
+  else if (!opts.demo && !opts.net && !opts.replay && mine.defeated) ending = { won: false };
 }
 
-function startDemo() {
-  leaveNet();
+/** Goes on with the same game in another view, or with a new copy of the game in the same one. */
+function moveOver(game = session.game) {
+  const { demo, net, replay, testing, again, label, mission, began, lastSaved, keptAt, controller, coach } = session;
+  const { selection, groups, lastAlarm } = controller;
+  const at = viewCenter();
+  createSession(game, { demo, net, replay, testing, again, label, mission, ...(game === session.game ? { began, lastSaved, keptAt } : {}) });
+  Object.assign(session.controller, { selection, groups, lastAlarm });
+  if (at && !demo) session.renderer.centerOn(at.x, at.y);
+  if (coach && game === session.game) session.coach = makeCoach(game, session.controller);
+  if (replay) watchAs(replayBar.eyes);
+}
+
+/** The battle behind the title. With `again` it only starts over; the screen in front stays. */
+function startDemo(again = false) {
+  if (!again) leaveNet();
   const players = ['human', 'orc'].map((faction) => ({ faction, controller: 'ai', difficulty: 'normal' }));
   const game = new Game({ players, revealMap: true });
   // Skip the quiet opening so the title screen shows towns already growing.
@@ -249,6 +324,7 @@ function startDemo() {
   game.events.length = 0;
   createSession(game, { demo: true });
   demoClock = Math.random() * 100;
+  if (again) return;
   state = 'title';
   els.app.classList.add('attract');
   showScreen('title');
@@ -262,7 +338,7 @@ function play(game, opts) {
   state = 'playing';
   els.app.classList.remove('attract');
   showScreen(null);
-  if (!opts.net && !opts.testing && coached !== 'off' && coached.length < STEP_IDS.length) session.coach = makeCoach(game, session.controller);
+  if (!opts.net && !opts.testing && !opts.replay && coached !== 'off' && coached.length < STEP_IDS.length) session.coach = makeCoach(game, session.controller);
   const own = game.units.filter((u) => u.owner === session.me);
   audio.loadVoices(session.faction, [...new Set(own.map((u) => u.type))]);
   audio.loadStory(game.triggers ? game.triggers.recordings() : []);
@@ -315,6 +391,7 @@ function resumeSave(slot) {
   try {
     game = readSave(slot);
   } catch (err) {
+    showSaves(false); // the button may have been on another screen
     note('saves-note', err.message, true);
     return;
   }
@@ -329,11 +406,110 @@ function resumeSave(slot) {
 }
 
 function autosave() {
-  if (!session || session.demo || session.net || session.testing || session.game.winner !== null) return;
+  if (!session || session.demo || session.net || session.testing || session.replay || session.game.winner !== null) return;
   if (session.game.time - session.lastSaved < 5) return;
   session.lastSaved = session.game.time;
   writeSave('auto', session.game, session.label, session.mission);
 }
+
+// ---- replays ----------------------------------------------------------------
+
+/** Keeps the game that is being played as a replay, unless it has hardly begun. */
+function keepReplay() {
+  const { game, label, mission, began, me } = session;
+  const { recorder } = game;
+  if (!recorder || game.time < 60 || session.keptAt === game.tick) return;
+  session.keptAt = game.tick;
+  const about = { label: label || 'Battle', mission, when: Date.now() };
+  const result = game.winner === null ? (game.players[me].defeated ? 'lost' : '') : game.winner === game.players[me].team ? 'won' : 'lost';
+  writeReplay(began.toString(36), { ...about, time: game.time, result }, recorder.finish(game, about));
+}
+
+const replayBar = new ReplayBar($('replay'), {
+  seek(tick) {
+    const { replay } = session;
+    talk.clear();
+    if (replay.seek(tick)) followReplay();
+  },
+  see: watchAs,
+  takeOver() {
+    const { replay, label, mission, me } = session;
+    const at = viewCenter();
+    const again = findMission(mission) ? () => startMission(mission) : startGame;
+    play(replay.takeOver(me), { label, mission: findMission(mission) ? mission : undefined, again });
+    if (at) session.renderer.centerOn(at.x, at.y);
+    session.ui.message(`You are now playing for ${session.game.players[session.me].name}.`);
+  },
+  leave: () => {
+    startDemo();
+    showReplays();
+  },
+});
+
+function watchReplay(data) {
+  const replay = new Replay(data);
+  play(replay.game, { replay, label: replay.label || 'Replay', mission: replay.mission });
+  replayBar.open(replay);
+  watchAs('all');
+}
+
+/** A jump back in a replay needs a new game object: the screen moves over to it. */
+function followReplay() {
+  moveOver(session.replay.game);
+}
+
+function watchAs(eyes) {
+  const { game, controller, ui } = session;
+  game.seeAll = eyes === 'all';
+  if (eyes === 'all') return;
+  game.localPlayer = eyes;
+  session.me = eyes;
+  controller.seeAs(eyes);
+  ui.seeAs(eyes);
+  // Nobody wants to stare at a black screen.
+  const at = viewCenter();
+  if (at && game.fog.isExplored(Math.floor(at.x / TILE), Math.floor(at.y / TILE))) return;
+  const home = game.homeTile(eyes);
+  if (home) session.renderer.centerOn((home.x + 0.5) * TILE, (home.y + 0.5) * TILE);
+}
+
+function showReplays() {
+  note('replays-note', '');
+  const rows = listReplays().map((r) =>
+    row(r.label || 'Battle', `${formatTime(r.time || 0)} played${r.result ? ` · ${r.result}` : ''} · ${when(r.when)}`, [
+      ['Watch', () => tryReplay(() => watchReplay(readReplay(r.id)))],
+      ['Save file', () => tryReplay(() => download(readReplay(r.id), `${r.label || 'battle'}-replay`))],
+      [
+        'Delete',
+        twice(() => {
+          removeReplay(r.id);
+          showReplays();
+        }),
+      ],
+    ]),
+  );
+  $('replays-list').replaceChildren(...rows);
+  if (!rows.length) note('replays-note', 'Nothing yet. Play a game first.');
+  showScreen('replays');
+}
+
+function tryReplay(fn) {
+  try {
+    fn();
+  } catch (err) {
+    if ($('screen-replays').hidden) showReplays();
+    note('replays-note', err instanceof SyntaxError ? 'That file is not a replay.' : err.message, true);
+  }
+}
+
+$('btn-open-replay').addEventListener('click', () => $('replay-file').click());
+$('replay-file').addEventListener('change', async (e) => {
+  const [file] = e.target.files;
+  e.target.value = '';
+  if (!file) return;
+  const text = await file.text();
+  tryReplay(() => watchReplay(JSON.parse(text)));
+});
 
 // ---- network games ----------------------------------------------------------
 
@@ -344,11 +520,7 @@ const lobby = new Lobby({
     const net = new NetGame(link, msg);
     playNet(net);
     net.onReplaced = (game) => {
-      const at = session.renderer.screenToWorld(session.controller.viewW / 2, session.controller.viewH / 2);
-      const { selection, groups } = session.controller;
-      createSession(game, { net, label: session.label });
-      Object.assign(session.controller, { selection, groups });
-      if (at) session.renderer.centerOn(at.x, at.y);
+      moveOver(game);
       session.ui.message("The games had drifted apart; you now have the host's copy.");
     };
     net.onDropped = (p) => {
@@ -357,10 +529,9 @@ const lobby = new Lobby({
     };
     // Browsers stop drawing hidden tabs, but the others are waiting for us.
     net.onTurn = () => {
-      if (!document.hidden) return;
-      while (net.step());
-      if (net.game.events.length > 500) net.game.events.length = 0;
+      if (document.hidden) playHidden(net);
     };
+    if (document.hidden) playHidden(net);
     link.on({
       chat: (m) => session.ui.message(`${m.from}: ${m.text}`),
       closed: () => {
@@ -374,6 +545,13 @@ const lobby = new Lobby({
   },
 });
 
+function playHidden(net) {
+  while (net.step());
+  // Nobody hears what went on meanwhile, but how it ended still matters.
+  const { game } = net;
+  if (game.events.length > 500) game.events = game.events.filter((e) => e.type !== 'sound' && e.type !== 'alert');
+}
+
 function playNet(net) {
   play(net.game, { net, label: 'Network game' });
   session.ui.message(`Playing against ${net.game.players.filter((p) => p.id !== net.me && !p.defeated && p.controller !== 'idle').map((p) => p.name).join(', ') || 'nobody'}. Press Enter to write to them.`);
@@ -382,6 +560,15 @@ function playNet(net) {
 function leaveNet() {
   if (session?.net) session.net.leave();
 }
+
+// Esc leaves a page the way its Back button does.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const back = document.querySelector('.screen:not([hidden]) .btn-back');
+  if (!back) return;
+  e.stopPropagation();
+  back.click();
+});
 
 const chat = $('chat');
 document.addEventListener('keydown', (e) => {
@@ -430,8 +617,11 @@ function showScreen(name) {
     $('btn-continue').hidden = !auto;
     if (auto) $('btn-continue').textContent = `Continue (${auto.label || 'last game'}, ${formatTime(auto.time)})`;
   }
-  const btn = screens[name].querySelector('button.primary, input[type="text"], button');
-  btn?.focus({ preventScroll: true });
+  // Enter should do what the screen is for.
+  const seen = (e) => e.offsetParent && !e.disabled;
+  const wanted = name === 'online' ? ['input'] : ['button.primary', 'button'];
+  const first = wanted.map((q) => [...screens[name].querySelectorAll(q)].find(seen)).find(Boolean);
+  first?.focus({ preventScroll: true });
 }
 
 function home() {
@@ -445,16 +635,16 @@ function note(id, text, bad = false) {
 }
 
 function togglePause() {
-  if (state === 'playing') {
+  // The game is decided and only the last words are left: skip those.
+  if (state === 'playing' && ending) talk.clear();
+  else if (state === 'playing') {
     state = 'paused';
-    const { net } = session;
-    $('pause-title').textContent = net ? 'Menu' : 'Paused';
-    $('btn-restart').hidden = !!net;
-    $('btn-save').hidden = !!net;
-    $('btn-pause-load').hidden = !!net;
+    const { net, replay } = session;
+    $('pause-title').textContent = net ? 'Menu' : replay ? 'Replay' : 'Paused';
+    for (const id of ['btn-restart', 'btn-save', 'btn-pause-load']) $(id).hidden = !!net || !!replay;
     $('btn-restart').textContent = session.again === startGame ? 'Restart on a new map' : 'Start again';
-    $('btn-quit').textContent = net ? 'Leave the game' : session.testing ? 'Back to the editor' : session.mission ? 'Leave the mission' : 'Quit to title';
-    const goals = session.mission ? findMission(session.mission).mission.goals : [];
+    $('btn-quit').textContent = net ? 'Leave the game' : replay ? 'Leave the replay' : session.testing ? 'Back to the editor' : session.mission ? 'Leave the mission' : 'Quit to title';
+    const goals = session.mission && !replay ? findMission(session.mission).mission.goals : [];
     $('pause-goals').hidden = !goals.length;
     $('pause-goals').replaceChildren(...goals.map((textContent) => Object.assign(document.createElement('li'), { textContent })));
     autosave();
@@ -477,6 +667,22 @@ function row(title, detail, buttons) {
     li.append(b);
   }
   return li;
+}
+
+// What can't be undone takes a second click.
+const twice = (action) => (e) => {
+  const b = e.currentTarget;
+  if (b.dataset.sure) return action();
+  b.dataset.sure = 'yes';
+  b.textContent = 'Really delete?';
+  return undefined;
+};
+
+function download(data, name) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  const file = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'game';
+  Object.assign(document.createElement('a'), { href: url, download: `${file}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 const when = (t) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -510,10 +716,10 @@ function showSaves(saving) {
           ['Load', () => resumeSave(s.slot)],
           [
             'Delete',
-            () => {
+            twice(() => {
               removeSave(s.slot);
               showSaves(false);
-            },
+            }),
           ],
         ]),
       ),
@@ -532,10 +738,10 @@ function showMaps() {
         buttons.push(['Edit', () => openEditor(m)]);
         buttons.push([
           'Delete',
-          () => {
+          twice(() => {
             forgetMap(m.id);
             showMaps();
-          },
+          }),
         ]);
       } else buttons.push(['Edit a copy', () => openEditor({ id: null, make: () => ({ ...m.make(), name: `${m.name} (my copy)` }) })]);
       return row(m.name, m.description, buttons);
@@ -569,17 +775,20 @@ $('map-file').addEventListener('change', async (e) => {
 
 let editor = null;
 async function openEditor(map = null) {
-  if (!editor) {
-    const { Editor } = await import('./editor.js');
-    editor = new Editor(els.app, {
-      onPlay: (scenario) => startMap(scenario, true),
-      onClose: () => showScreen('title'),
-    });
-  }
+  // Kept as a promise, so that a second click while it loads gets the same one.
+  editor ||= import('./editor.js').then(
+    ({ Editor }) =>
+      new Editor(els.app, {
+        onPlay: (scenario) => startMap(scenario, true),
+        onClose: () => showScreen('title'),
+      }),
+  );
+  const page = await editor;
+  if (page.open) return;
   // The title's demo battle waits behind the editor.
   if (state !== 'title') startDemo();
   showScreen(null);
-  editor.show(map);
+  page.show(map);
 }
 
 const WIN_TEXT = 'The enemy stronghold lies in ruins. The land is yours.';
@@ -591,7 +800,9 @@ function endGame(won) {
   state = 'over';
   talk.clear();
   if (won && mission) markDone(mission);
-  removeSave('auto');
+  if (!net && !session.testing) removeSave('auto');
+  keepReplay();
+  $('btn-replay').hidden = !session.keptAt;
   audio.sting(won ? 'victory' : 'defeat');
   audio.ambience(null);
   setTimeout(() => audio.herald(faction, won ? 'victory' : 'defeat'), 1200);
@@ -656,12 +867,28 @@ on('btn-restart', () => (session.again || startGame)());
 on('btn-again', () => (session.again || startGame)());
 function leaveGame() {
   if (session.testing) return openEditor();
+  if (session.replay) {
+    startDemo();
+    return showReplays();
+  }
   autosave();
   if (session.mission) return openCampaign();
   startDemo();
 }
 on('btn-quit', leaveGame);
 on('btn-title', leaveGame);
+on('btn-replay', () => {
+  const id = session.began.toString(36);
+  tryReplay(() => watchReplay(readReplay(id)));
+});
+on('btn-replays', showReplays);
+function showSettings() {
+  note('settings-note', '');
+  showScreen('settings');
+}
+on('btn-settings', showSettings);
+on('btn-pause-settings', showSettings);
+on('btn-idle', () => session.controller.nextIdle());
 on('btn-watch', () => {
   state = 'playing';
   showScreen(null);
@@ -717,11 +944,16 @@ for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () 
 function handleEvents() {
   const { game, controller, ui, demo, me, faction } = session;
   for (const e of game.events) {
+    if (e.type === 'gameOver' && session.replay) {
+      const winners = game.players.filter((p) => p.team === e.winner && p.controller !== 'none' && p.controller !== 'idle').map((p) => p.name);
+      ui.message(`This is where it was decided: victory for ${winners.join(' and ') || 'nobody'}.`);
+      continue;
+    }
     if (e.type === 'gameOver') {
       ending = demo ? 'demo' : { won: e.winner === game.players[me].team };
       continue;
     }
-    if (demo) continue;
+    if (demo || (session.replay && replayBar.speed > 2)) continue; // too fast to follow
     if (e.type === 'sound') playPositional(e);
     else if (e.type === 'message' && e.owner === me) {
       ui.message(e.text);
@@ -731,6 +963,7 @@ function handleEvents() {
     } else if (e.type === 'alert' && e.owner === me) {
       audio.play('alert', 0.6);
       controller.alerts.push({ x: e.x, y: e.y, t: 0 });
+      controller.lastAlarm = { x: e.x, y: e.y };
     } else if (e.type === 'talk' && e.owner === me) {
       talk.add(e);
     } else if (e.type === 'look' && e.owner === me) {
@@ -741,7 +974,7 @@ function handleEvents() {
       const own = game.units.filter((u) => u.owner === me && !u.dead);
       if (own.length === 1) controller.setSelection(own);
     } else if (e.type === 'defeated') {
-      if (e.owner === me) ending = ending || { won: false };
+      if (e.owner === me && !session.replay) ending = ending || { won: false };
       else ui.message(`${game.players[e.owner].name} is out of the game.`);
     }
   }
@@ -784,6 +1017,11 @@ function scoreMusic(dt) {
   else if (heat === 0) audio.music(session.tune || faction);
 }
 
+// A clicked button would keep the focus, and with it the space bar.
+els.app.addEventListener('click', (e) => {
+  if (e.detail && !els.overlay.contains(e.target)) e.target.closest('button')?.blur();
+});
+
 // ---- layout and loop ----------------------------------------------------------
 
 function resize() {
@@ -795,12 +1033,17 @@ function resize() {
   session.controller.setViewSize(w, h);
 }
 
-window.addEventListener('resize', resize);
+window.addEventListener('resize', applySettings);
 if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(els.stage);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && state === 'playing' && !session.net) togglePause();
+  if (!document.hidden) return;
+  if (session?.net) playHidden(session.net);
+  else if (state === 'playing') togglePause();
 });
-window.addEventListener('pagehide', autosave);
+window.addEventListener('pagehide', () => {
+  autosave();
+  if (session) keepReplay();
+});
 
 function panDemo(dt) {
   const { game, renderer } = session;
@@ -811,7 +1054,7 @@ function panDemo(dt) {
 }
 
 function advance(dt) {
-  const { demo, net } = session;
+  const { demo, net, replay } = session;
   if (net) {
     // Everyone's clock runs on its own; one that lags behind catches up.
     acc += dt * net.speed * (net.behind > 4 ? 2 : 1);
@@ -821,6 +1064,19 @@ function advance(dt) {
         break;
       }
       acc -= STEP;
+    }
+    return;
+  }
+  if (replay) {
+    replayBar.update();
+    if (state !== 'playing' || !replayBar.playing) return;
+    acc += dt * replayBar.speed;
+    for (const until = performance.now() + 60; acc >= STEP; acc -= STEP) {
+      if (!replay.step() || performance.now() > until) acc = 0;
+    }
+    if (replay.drifted && !session.warned) {
+      session.warned = true;
+      session.ui.message('This replay has gone astray: the real game went differently from here on.');
     }
     return;
   }
@@ -877,8 +1133,23 @@ function showObjective() {
   if (clock) els.objective.prepend(Object.assign(document.createElement('b'), { textContent: clock }));
 }
 
+// Whoever plays at a crawl should know that the picture can be made lighter.
+const pace = { time: 0, frames: 0, told: false };
+function watchPace(seconds) {
+  if (pace.told || seconds > 1 || settings.view === '2d' || !Renderer3D || document.hidden) return;
+  pace.time += seconds;
+  pace.frames++;
+  if (pace.time < 10) return;
+  if (pace.time / pace.frames > 0.05) {
+    pace.told = true;
+    session.ui.message(settings.quality === 'low' ? 'The picture is slow on this computer. The Classic view in the settings is much lighter.' : 'The picture is slow on this computer. A lower 3D detail in the settings helps.');
+  }
+  pace.time = pace.frames = 0;
+}
+
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const gap = (now - last) / 1000;
+  const dt = Math.min(0.1, gap);
   last = now;
   if (session && !els.app.classList.contains('editing')) {
     advance(dt);
@@ -894,6 +1165,7 @@ function frame(now) {
     ui.update();
     showObjective();
     if (state === 'playing') {
+      watchPace(gap);
       talk.update(dt);
       endGlance();
       scoreMusic(dt);
@@ -905,7 +1177,7 @@ function frame(now) {
   if (ending && !talk.busy) {
     const e = ending;
     ending = null;
-    if (e === 'demo') startDemo();
+    if (e === 'demo') startDemo(true);
     else if (state !== 'over') endGame(e.won);
   }
   requestAnimationFrame(frame);
@@ -927,9 +1199,11 @@ window.__ironvale = {
 
 async function boot(data) {
   if (data && data.settings) {
-    settings = { ...settings, ...data.settings };
+    Object.assign(settings, data.settings);
   }
   syncSettingButtons();
+  applySettings();
+  if (settings.colors === 'clear') useClearColors();
   try {
     ({ Renderer3D } = await import('./three/index.js'));
   } catch (err) {

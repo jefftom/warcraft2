@@ -28,6 +28,7 @@
       <div class="res" title="Food used / food available"><span class="glyph g-food" aria-hidden="true"></span><b id="food">0/0</b></div>
       <div class="spacer"></div>
       <div id="clock" class="clock" title="Game time">0:00</div>
+      <button id="btn-idle" class="bar-btn" type="button" title="Go to a worker with nothing to do (I)" hidden></button>
       <button id="btn-sound" class="bar-btn" type="button" aria-pressed="false">Sound on</button>
       <button id="btn-menu" class="bar-btn" type="button">Menu</button>
     </header>
@@ -41,6 +42,7 @@
         <div><b id="talk-name"></b><p id="talk-text"></p></div>
       </div>
       <div id="tooltip" role="tooltip" hidden></div>
+      <div id="replay" aria-label="Replay" hidden></div>
       <form id="chat" hidden><label for="chat-text">Say</label><input id="chat-text" type="text" maxlength="200" autocomplete="off"></form>
     </div>
   </section>
@@ -106,13 +108,11 @@
           <button id="btn-maps" type="button">Special maps</button>
           <button id="btn-online" type="button">Play with friends</button>
           <button id="btn-load" type="button">Load a game</button>
+          <button id="btn-replays" type="button">Replays</button>
           <button id="btn-editor" type="button">Map editor</button>
+          <button id="btn-settings" type="button">Settings and sound</button>
         </div>
         <p class="touch-note">Kingdoms of Plastic is played with a mouse and keyboard on a wide screen.</p>
-        <details class="help">
-          <summary>Sound</summary>
-          <div class="volumes"></div>
-        </details>
         <details class="help">
           <summary>How to play</summary>
           <div class="help-body"></div>
@@ -129,17 +129,88 @@
           <button id="btn-resume" class="primary" type="button">Resume</button>
           <button id="btn-save" type="button">Save this game</button>
           <button id="btn-pause-load" type="button">Load a game</button>
+          <button id="btn-pause-settings" type="button">Settings and sound</button>
           <button id="btn-restart" type="button">Restart on a new map</button>
           <button id="btn-quit" type="button">Quit to title</button>
         </div>
-        <details class="help" open>
-          <summary>Sound</summary>
-          <div class="volumes"></div>
-        </details>
         <details class="help">
           <summary>How to play</summary>
           <div class="help-body"></div>
         </details>
+      </div>
+    </div>
+
+    <div id="screen-settings" class="screen wide" hidden>
+      <div class="sheet">
+        <h2>Settings</h2>
+        <div class="options">
+          <div class="opt">
+            <span class="opt-label" id="set-view">View</span>
+            <div class="seg" role="radiogroup" aria-labelledby="set-view" data-setting="view">
+              <button type="button" data-v="brick">Bricks</button>
+              <button type="button" data-v="3d">3D</button>
+              <button type="button" data-v="2d">Classic</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="set-quality">3D detail</span>
+            <div class="seg" role="radiogroup" aria-labelledby="set-quality" data-setting="quality">
+              <button type="button" data-v="low">Low</button>
+              <button type="button" data-v="medium">Medium</button>
+              <button type="button" data-v="high">High</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="set-speed">Speed</span>
+            <div class="seg" role="radiogroup" aria-labelledby="set-speed" data-setting="speed">
+              <button type="button" data-v="0.75">Slow</button>
+              <button type="button" data-v="1">Normal</button>
+              <button type="button" data-v="1.5">Fast</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="set-size">Text and buttons</span>
+            <div class="seg" role="radiogroup" aria-labelledby="set-size" data-setting="size">
+              <button type="button" data-v="0.9">90%</button>
+              <button type="button" data-v="1">100%</button>
+              <button type="button" data-v="1.15">115%</button>
+              <button type="button" data-v="1.3">130%</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="set-scroll">Scrolling</span>
+            <div class="seg" role="radiogroup" aria-labelledby="set-scroll" data-setting="scroll">
+              <button type="button" data-v="0.6">Slow</button>
+              <button type="button" data-v="1">Normal</button>
+              <button type="button" data-v="1.6">Fast</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="set-edges">Scroll at the edges</span>
+            <div class="seg" role="radiogroup" aria-labelledby="set-edges" data-setting="edges">
+              <button type="button" data-v="true">On</button>
+              <button type="button" data-v="false">Off</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="set-keys">Order keys</span>
+            <div class="seg" role="radiogroup" aria-labelledby="set-keys" data-setting="keys">
+              <button type="button" data-v="names">By name</button>
+              <button type="button" data-v="grid">By place</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="set-colors">Team colors</span>
+            <div class="seg" role="radiogroup" aria-labelledby="set-colors" data-setting="colors">
+              <button type="button" data-v="usual">Usual</button>
+              <button type="button" data-v="clear">Color-blind</button>
+            </div>
+          </div>
+        </div>
+        <p id="settings-note" class="note-line" role="status"></p>
+        <h3>Sound</h3>
+        <div class="volumes"></div>
+        <div class="stack"><button class="btn-back" type="button">Back</button></div>
       </div>
     </div>
 
@@ -199,6 +270,20 @@
       </div>
     </div>
 
+    <div id="screen-replays" class="screen wide" hidden>
+      <div class="sheet">
+        <h2>Replays</h2>
+        <p class="lede">Your last games are kept here by themselves. Save the good ones as files to keep them for good, or to send them to a friend.</p>
+        <ul id="replays-list" class="rows"></ul>
+        <p id="replays-note" class="note-line" role="status"></p>
+        <div class="stack pair">
+          <button id="btn-open-replay" type="button">Open a replay file</button>
+          <button class="btn-back" type="button">Back</button>
+        </div>
+        <input id="replay-file" type="file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+
     <div id="screen-online" class="screen" hidden>
       <div class="sheet">
         <h2>Play with friends</h2>
@@ -245,6 +330,7 @@
           <button id="btn-again" class="primary" type="button">Play again</button>
           <button id="btn-title" type="button">Title screen</button>
           <button id="btn-watch" type="button" hidden>Keep watching</button>
+          <button id="btn-replay" class="wide" type="button">Watch the replay</button>
         </div>
       </div>
     </div>

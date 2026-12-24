@@ -1,7 +1,8 @@
 // The shared kit for building models: walls, roofs, windows, doors, torches,
 // flags and banners. Used by buildings.js (human and neutral designs),
-// orc-buildings.js, sea-buildings.js and war-buildings.js. A design fills a `Parts` with geometries in footprint-local
-// coordinates; buildings.js merges them.
+// orc-buildings.js, sea-buildings.js, war-buildings.js and magic-buildings.js. A
+// design fills a `Parts` with geometries in footprint-local coordinates;
+// buildings.js merges them.
 
 import * as THREE from 'three';
 import { box, cyl, cone, ico, dodeca, prism, gable, merge, mix, hash, finish } from './geo.js';
@@ -135,7 +136,7 @@ export class Parts {
     this.gunMetal = [];
     this.gunAt = null;
     this.muzzle = null;
-    this.fx = { torches: [], chimneys: [], fires: [], glints: [], anvil: null, forge: null, saw: null, lanterns: [], entrance: null, runes: [] };
+    this.fx = { torches: [], chimneys: [], fires: [], glints: [], anvil: null, forge: null, saw: null, lanterns: [], entrance: null, runes: [], lamps: [], brews: [] };
     this.core = null;
     this.seed = 1;
   }

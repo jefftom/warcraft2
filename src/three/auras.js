@@ -1,6 +1,6 @@
 // Signs under a unit's feet: the gold ring a hero stands on, the pale blue
-// shimmer of a guard and the red blaze of a war cry. One instanced mesh each,
-// refilled every frame by the unit layer.
+// shimmer of a guard, the red blaze of a war cry and the puddle of a mire. One
+// instanced mesh each, refilled every frame by the unit layer.
 
 import * as THREE from 'three';
 
@@ -43,6 +43,24 @@ void main() {
     float ripple = 0.62 + 0.38 * sin( a * 6.0 + uTime * 3.0 + vSeed ) * sin( a * 3.0 - uTime * 1.7 );
     glow = vUp > 0.0 ? pow( 1.0 - vUp, 1.6 ) * 0.55 * ripple : smoothstep( 0.7, 0.98, r ) * 0.75;
     col = mix( uColor, uPale, ripple * 0.6 );
+  } else if ( uKind > 2.5 ) {
+    // Mire: a ragged puddle that clings, with bubbles swelling and bursting in it.
+    float edge = 0.84 + 0.09 * sin( a * 3.0 + vSeed ) + 0.06 * sin( a * 7.0 - vSeed * 2.0 + uTime * 0.7 );
+    float inside = smoothstep( edge, edge - 0.07, r );
+    float swirl = 0.5 + 0.5 * sin( r * 13.0 - uTime * 1.3 + a * 2.0 );
+    col = mix( uColor * 0.6, uColor, swirl );
+    col = mix( col, uPale, smoothstep( edge - 0.24, edge - 0.09, r ) * 0.6 );
+    for ( float i = 0.0; i < 7.0; i++ ) {
+      float t = uTime * 0.55 + fract( sin( i * 7.3 + vSeed ) * 43.7 );
+      float turn = i * 0.9 + 0.8 * sin( floor( t ) * 3.1 + i ) + vSeed;
+      float away = 0.4 + 0.28 * fract( sin( floor( t ) * 5.7 + i * 2.3 ) * 91.3 );
+      float size = 0.13 * smoothstep( 0.0, 0.75, fract( t ) );
+      float d = length( vAt - vec2( cos( turn ), sin( turn ) ) * away );
+      float gone = step( fract( t ), 0.86 );
+      col = mix( col, uPale * 1.15, smoothstep( size, size - 0.035, d ) * smoothstep( size - 0.075, size - 0.02, d ) * gone );
+      col += 0.35 * smoothstep( size * 0.3, 0.0, length( vAt - vec2( cos( turn ), sin( turn ) ) * away + vec2( size * 0.35 ) ) ) * gone;
+    }
+    glow = inside * 0.9;
   } else {
     // War cry: tongues of red that leap up.
     float tongue = 0.5 + 0.5 * sin( a * 9.0 + sin( a * 4.0 + uTime * 5.0 ) * 1.4 + vSeed );
@@ -86,6 +104,7 @@ const KINDS = {
   hero: { max: 24, kind: 0, color: 0xe8a81c, pale: 0xfff0a8, geometry: () => ringGeometry(0.72, 1.04, 0), blend: THREE.NormalBlending },
   guard: { max: 128, kind: 1, color: 0x4aa8ff, pale: 0xdff4ff, geometry: () => ringGeometry(0.66, 1, 0.62), blend: THREE.AdditiveBlending },
   warcry: { max: 128, kind: 2, color: 0xd01205, pale: 0xff6a2a, geometry: () => ringGeometry(0.64, 1, 0.66), blend: THREE.NormalBlending },
+  mire: { max: 128, kind: 3, color: 0x48702a, pale: 0xa3c74a, geometry: () => ringGeometry(0.02, 1, 0), blend: THREE.NormalBlending },
 };
 
 export class Auras {
@@ -127,7 +146,7 @@ export class Auras {
   /** Marks a unit drawn at (x, y, z) whose selection radius is `radius`. */
   add(u, x, y, z, radius) {
     if (u.def.hero) this.put('hero', x, y + 0.045, z, radius * 1.35);
-    if (u.buff && KINDS[u.buff.kind]) this.put(u.buff.kind, x, y + 0.07, z, radius * (u.def.hero ? 1.75 : 1.4));
+    if (u.buff && KINDS[u.buff.kind]) this.put(u.buff.kind, x, y + 0.07, z, radius * (u.def.hero || u.buff.kind === 'mire' ? 1.75 : 1.4));
   }
 
   put(name, x, y, z, r) {

@@ -13,7 +13,7 @@ function card() {
 function setup(known = []) {
   const game = new Game({ seed: 5, players: [{}, { controller: 'idle' }] });
   const picked = [];
-  const controller = { groups: new Map(), ownSelectedUnits: () => picked };
+  const controller = { groups: new Map(), options: { edges: true }, ownSelectedUnits: () => picked, getCommands: () => (picked.length ? [{ id: 'build', hotkey: 'B' }] : []) };
   const at = { x: 0, y: 0 };
   const el = card();
   const done = [];

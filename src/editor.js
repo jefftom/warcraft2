@@ -42,7 +42,6 @@ export class Editor {
   constructor(root, hooks) {
     this.root = root;
     this.hooks = hooks;
-    this.mapId = null;
     this.tool = { kind: 'select' };
     this.owner = 0;
     this.brush = 3;
@@ -54,7 +53,9 @@ export class Editor {
     this.drag = null;
     this.keys = new Set();
     this.scale = 1;
-    this.doc = new EditorDoc(this.draft() || EditorDoc.random(64, 2));
+    const draft = this.draft();
+    this.doc = new EditorDoc(draft?.scenario || EditorDoc.random(64, 2));
+    this.doc.origin.id = draft?.id ?? null;
     this.build();
     this.onKeyDown = (e) => this.keyDown(e);
     this.onKeyUp = (e) => this.keys.delete(e.key);
@@ -64,8 +65,7 @@ export class Editor {
   draft() {
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT));
-      this.mapId = d.id;
-      return checkScenario(d.scenario).scenario;
+      return { id: d.id, scenario: checkScenario(d.scenario, { unfinished: true }).scenario };
     } catch {
       return null;
     }
@@ -74,8 +74,7 @@ export class Editor {
   /** Opens a map from the player's list, or goes on with the last one. */
   show(map = null) {
     if (map) {
-      this.doc.replace(checkScenario(map.make()).scenario);
-      this.mapId = map.id;
+      this.doc.replace(checkScenario(map.make(), { unfinished: true }).scenario, map.id);
       this.changed();
     }
     this.root.classList.add('editing');
@@ -401,7 +400,6 @@ export class Editor {
     const want = { size: 64, players: 2, ground: T.GRASS };
     const start = (s) => {
       this.doc.replace(s);
-      this.mapId = null;
       this.picked = null;
       this.region = null;
       this.tab = 'map';
@@ -457,7 +455,9 @@ export class Editor {
         const name = el('input', { type: 'text', value: r.name, maxLength: 40, ariaLabel: 'Region name' });
         name.onchange = () => {
           let ok = false;
-          this.edit(() => (ok = doc.renameRegion(r, name.value.trim())));
+          // Rebuilding the panel now would swallow the click that ended the typing.
+          this.edit(() => (ok = doc.renameRegion(r, name.value.trim())), false);
+          name.value = r.name;
           if (!ok) this.say('Every region needs a name of its own.', true);
         };
         return el(
@@ -568,15 +568,16 @@ export class Editor {
   saveDraft() {
     clearTimeout(this.draftTimer);
     try {
-      localStorage.setItem(DRAFT, JSON.stringify({ id: this.mapId, scenario: this.doc.toScenario() }));
+      localStorage.setItem(DRAFT, JSON.stringify({ id: this.doc.origin.id, scenario: this.doc.toScenario() }));
     } catch {
       // No room for the draft; Save will say so too.
     }
   }
 
   save() {
-    const id = keepMap(this.doc.check().scenario, this.mapId);
-    if (id) this.mapId = id;
+    const { origin } = this.doc;
+    const id = keepMap(this.doc.check().scenario, origin.id);
+    if (id) origin.id = id;
     this.saveDraft();
     this.say(id ? `Saved. You will find "${this.doc.name}" under Special maps.` : 'The browser has no room for this map. Use Save file instead.', !id);
   }
@@ -594,9 +595,8 @@ export class Editor {
     this.file.value = '';
     if (!file) return;
     try {
-      const { scenario } = checkScenario(JSON.parse(await file.text()));
+      const { scenario } = checkScenario(JSON.parse(await file.text()), { unfinished: true });
       this.doc.replace(scenario);
-      this.mapId = null;
       this.picked = null;
       this.changed();
       this.refresh();
@@ -609,7 +609,7 @@ export class Editor {
   play() {
     let scenario;
     try {
-      ({ scenario } = this.doc.check());
+      ({ scenario } = checkScenario(this.doc.toScenario()));
     } catch (err) {
       this.say(err.message, true);
       return;

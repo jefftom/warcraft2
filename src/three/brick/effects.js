@@ -1,15 +1,17 @@
 // Effects for the brick style. Toys don't bleed: beaten figures topple over,
 // buildings burst into loose bricks that rain down and lie about, and shells
 // scatter small round plates and studs. Ships list and go down shedding bricks,
-// flyers drop and burst, siege engines fall to bits. Spells are built from
-// plates, bars and studs too.
+// flyers drop and burst, siege engines fall to bits. The heroes' powers are
+// built from plates, bars and studs too; the spellcasters' are in spells.js.
 
 import * as THREE from 'three';
 import { PLAYER, T, TILE, UNITS } from '../../config.js';
 import { EffectsLayer, seeded } from '../effects.js';
 import { teamColors } from '../palette.js';
 import { BRICK, BRICK_COLORS, brick, cyl, merge, part, plastic, rbox, roundBrick, sphere, stud, torus } from './kit.js';
+import { boneHeap } from './magic.js';
 import { boulder, scrapTint, scraps } from './siege.js';
+import { duckPuff, frenzy, lightfall, mend, mire, unearth } from './spells.js';
 
 const LOOSE = [
   [2, 2, 3],
@@ -68,8 +70,20 @@ function stormGeometry() {
   return merge(geos);
 }
 
+/** What casters throw: a hot little star with three beads chasing it. */
+function moteGeometry(core, mid, tail) {
+  const ray = (rx, ry, rz) => rbox(0.024, 0.32, 0.024, mid, { rx, ry, rz }, 0.006);
+  return merge([sphere(0.082, core, {}, 12, 9), ray(0, 0, 0), ray(0, 0, Math.PI / 2), ray(0, 0, Math.PI / 4), ray(0, 0, -Math.PI / 4), ...[[-0.15, 0.058], [-0.26, 0.042], [-0.35, 0.028]].map(([z, r], i) => sphere(r, i ? tail : mid, { z, y: (i % 2) * 0.02 }, 8, 6))]);
+}
+
 // The shots drawn as if they were lit from inside.
-const BRIGHT = { fire: fireGeometry, shot: tracerGeometry, storm: stormGeometry };
+const BRIGHT = {
+  spark: () => moteGeometry('#ffe08a', '#ffae24', '#ff7a12'),
+  hex: () => moteGeometry('#d2ff7a', '#6be02a', '#2f9a1c'),
+  fire: fireGeometry,
+  shot: tracerGeometry,
+  storm: stormGeometry,
+};
 const DULL = {
   axe: hatchetGeometry,
   shell: shellGeometry,
@@ -80,6 +94,9 @@ const DULL = {
 };
 
 const SCRAP_COLORS = [BRICK_COLORS.orange, BRICK_COLORS.yellow, BRICK_COLORS.reddishBrown, BRICK_COLORS.darkTan, BRICK_COLORS.darkGrey, BRICK_COLORS.green];
+
+// What each spell looks like: (layer, effect, x, z) => record.
+const SPELLS = { mend, duck: duckPuff, lightfall, frenzy, bones: unearth, mire };
 
 /** The way something was facing when it was beaten, or a repeatable guess. */
 const headingOf = (e) => (e.dirX || e.dirY ? Math.atan2(e.dirX, e.dirY) : (((e.x * 13 + e.y * 7) % 100) / 100) * Math.PI * 2);
@@ -93,9 +110,13 @@ export class BrickEffectsLayer extends EffectsLayer {
     this.looseGeos = LOOSE.map(([w, d, p]) => this.own(brick(w, d, p, '#ffffff').translate(0, (-p * BRICK) / 6, 0)));
   }
 
+  /** Plastic that shines by itself, in its own colours. */
+  get brightMat() {
+    return (this.brightPlastic ??= this.own(this.ctx.fog.patch(new THREE.MeshBasicMaterial({ vertexColors: true }), { key: 'brick-bright' })));
+  }
+
   shotModel(kind) {
     this.toyMat ??= this.own(plastic(this.ctx.fog, { key: 'brick-shots' }));
-    this.brightMat ??= this.own(this.ctx.fog.patch(new THREE.MeshBasicMaterial({ vertexColors: true }), { key: 'brick-bright' }));
     if (BRIGHT[kind]) return [BRIGHT[kind](), this.brightMat];
     if (DULL[kind]) return [DULL[kind](), this.toyMat];
     return super.shotModel(kind);
@@ -153,6 +174,7 @@ export class BrickEffectsLayer extends EffectsLayer {
     if (def?.moves === 'sea') return this.sinkShip(e, wx, wz);
     if (def?.moves === 'air') return this.dropFlyer(e, wx, wz);
     if (e.unitType === 'catapult') return this.breakUp(e, wx, wz);
+    if (e.unitType === 'bones') return this.boneFall(e, wx, wz);
     const { heightAt } = this.ctx;
     const holder = new THREE.Group();
     const figure = this.lastPose(e);
@@ -165,7 +187,8 @@ export class BrickEffectsLayer extends EffectsLayer {
     holder.position.set(wx, ground, wz);
     this.group.add(holder);
     const side = (e.facing || 1) > 0 ? -1 : 1;
-    const rest = big ? 0.2 : 0.16;
+    // How high its middle lies; a caster's robe is wide.
+    const rest = big ? 0.2 : e.unitType === 'caster' ? 0.25 : 0.16;
     return {
       update: (fx) => {
         holder.visible = this.visibleAt(wx, wz);
@@ -181,6 +204,39 @@ export class BrickEffectsLayer extends EffectsLayer {
         if (figure.dispose) figure.dispose();
         holder.removeFromParent();
       },
+    };
+  }
+
+  /** A brawler comes apart all at once, and lies in a heap with his skull on top. */
+  boneFall(e, wx, wz) {
+    const { heightAt, bits } = this.ctx;
+    const owner = e.owner ?? PLAYER;
+    this.heaps ??= {};
+    this.heaps[owner] ??= this.own(boneHeap(owner));
+    const heap = new THREE.Mesh(this.heaps[owner], this.looseMat);
+    heap.castShadow = true;
+    heap.receiveShadow = true;
+    heap.rotation.y = headingOf(e);
+    this.group.add(heap);
+    const ground = heightAt(wx, wz);
+    if (this.visibleAt(wx, wz)) {
+      for (let i = 0; i < 9; i++) {
+        const a = i * 0.7;
+        bits.emit('bone', { x: wx, y: ground + 0.35 + (i % 4) * 0.15, z: wz, vx: Math.cos(a) * (0.8 + (i % 3) * 0.4), vz: Math.sin(a) * (0.8 + (i % 3) * 0.4), vy: 1.6 + (i % 4) * 0.5, gravity: 8, life: 0.75, size: 0.8, spin: 8, color: BRICK_COLORS.bone });
+        if (i % 2) bits.puff(wx, ground + 0.1, wz, { vx: Math.cos(a) * 1.2, vz: Math.sin(a) * 1.2, vy: 0.3, color: '#cbbf9f' });
+      }
+    }
+    return {
+      update: (fx) => {
+        heap.visible = this.visibleAt(wx, wz);
+        // The pieces drop, clatter once and settle.
+        const k = Math.min(1, fx.t / 0.26);
+        const clatter = fx.t > 0.26 && fx.t < 0.46 ? Math.sin(((fx.t - 0.26) / 0.2) * Math.PI) * 0.07 : 0;
+        heap.scale.set(0.55 + 0.45 * k, 1 + (1 - k) * 0.8, 0.55 + 0.45 * k);
+        const left = fx.life - fx.t;
+        heap.position.set(wx, ground + (1 - k * k) * 0.35 + clatter - (left < 4 ? (4 - left) / 4 : 0) * 0.55, wz);
+      },
+      remove: () => heap.removeFromParent(),
     };
   }
 
@@ -603,16 +659,20 @@ export class BrickEffectsLayer extends EffectsLayer {
     }
     const spell = { heal: 'spawnHeal', warcry: 'spawnWarcry', lightning: 'spawnLightning', powder: 'spawnPowder', flood: 'spawnFlood' }[e.type];
     if (spell) return seen || e.type === 'flood' ? this[spell](e, wx, wz) : {};
+    // A mire lasts, so somebody may come upon it later.
+    if (SPELLS[e.type]) return seen || e.type === 'mire' ? SPELLS[e.type](this, e, wx, wz) : {};
     const rec = super.spawn(e);
     if (e.type !== 'explosion' || !this.visibleAt(wx, wz)) return rec;
     const size = e.size || 2;
     const rnd = seeded(Math.floor(e.x + e.y * 3));
-    const loose = this.looseBricks(Math.round(size * 14));
+    // The taller it stood, the more there is to come down.
+    const tall = this.ctx.layers.buildings.fallenHeight?.(wx, wz) ?? size;
+    const loose = this.looseBricks(Math.round(size * 14 * Math.max(1, tall / size)));
     for (let i = 0; i < loose.count; i++) {
       const [mesh, k] = loose.at(i);
       mesh.setColorAt(k, this.brickColor(rnd, i + 40, e.owner ?? -1));
     }
-    return this.fling(loose, wx, wz, { radius: size * 0.3, rise: size * 0.6, speed: 2.6, lift: 3.6, life: e.life });
+    return this.fling(loose, wx, wz, { radius: size * 0.3, rise: Math.max(size, tall) * 0.6, speed: 2.6, lift: 3.6, life: e.life });
   }
 
   ghost(type) {

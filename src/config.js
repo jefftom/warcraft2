@@ -232,6 +232,47 @@ export const UNITS = {
     hotkey: 'S',
     desc: 'Slow and mighty. Its guns outrange every tower. Requires a Foundry.',
   },
+  // Spellcasters. `mana` is what they can hold, `spells` what they can cast
+  // (see SPELLS); the third has to be learned first.
+  caster: {
+    name: 'Lamplighter',
+    hp: 45,
+    armor: 0,
+    damage: 2,
+    pierce: 5,
+    range: 4,
+    cooldown: 1.6,
+    speed: 2.2,
+    sight: 7,
+    cost: { gold: 140, wood: 40 },
+    food: 1,
+    time: 26,
+    projectile: 'spark',
+    antiAir: true,
+    mana: 120,
+    spells: ['mend', 'duck', 'lightfall'],
+    requires: ['sanctum'],
+    hotkey: 'L',
+    desc: 'Mends friends without being asked, and turns enemies into rubber ducks when told to.',
+  },
+  // Called up by a spell, and gone again after `lifetime` seconds.
+  bones: {
+    name: 'Bone Brawler',
+    hp: 40,
+    armor: 0,
+    damage: 5,
+    pierce: 2,
+    range: 1,
+    cooldown: 1.0,
+    speed: 2.6,
+    sight: 5,
+    cost: { gold: 0, wood: 0 },
+    food: 0,
+    time: 1,
+    special: true,
+    lifetime: 45,
+    desc: 'Has no skin in the game. Falls apart again after a while.',
+  },
   // Heroes. Only the campaign and hand-made maps have them; nobody trains them.
   champion: {
     name: 'Marshal Edda Thorne',
@@ -309,6 +350,20 @@ export const BUILDINGS = {
     trains: ['peasant'],
     hotkey: 'H',
     desc: 'Trains Peasants. Gold and lumber are delivered here.',
+    // What it can be turned into. `bonus` is the share of extra gold in every load.
+    keep: {
+      name: 'Keep',
+      hp: 1700,
+      armor: 7,
+      sight: 8,
+      food: 5,
+      bonus: 0.2,
+      cost: { gold: 500, wood: 300 },
+      time: 60,
+      requires: ['barracks', 'lumbermill'],
+      hotkey: 'K',
+      desc: 'Stronger walls, a fifth more gold from every load, and room for a Lamp House.',
+    },
   },
   farm: {
     name: 'Farm',
@@ -414,6 +469,21 @@ export const BUILDINGS = {
     hotkey: 'E',
     desc: 'Trains Eagle Riders.',
   },
+  // `keep` in `requires` means a town hall that has been turned into one.
+  sanctum: {
+    name: 'Lamp House',
+    size: 3,
+    hp: 650,
+    armor: 4,
+    sight: 6,
+    cost: { gold: 300, wood: 200 },
+    time: 45,
+    requires: ['keep'],
+    trains: ['caster'],
+    research: ['lore'],
+    hotkey: 'L',
+    desc: 'Trains Lamplighters, who mend, bewitch and burn. Requires a Keep.',
+  },
   oilplatform: {
     name: 'Oil Platform',
     size: 3,
@@ -486,12 +556,13 @@ export const PROJECTILES = {
   broadside: { speed: 240, sound: 'cannon', splash: 1.3 },
   shot: { speed: 520, sound: 'shot' },
   storm: { speed: 480, sound: 'storm' },
+  spark: { speed: 420, sound: 'spark' },
 };
 
 // What peasants can build, in the order the two menus show it. Tankers only
 // build platforms.
 export const BUILD_MENU = ['farm', 'barracks', 'lumbermill', 'blacksmith', 'tower', 'townhall'];
-export const BUILD_MENU_2 = ['shipyard', 'foundry', 'roost'];
+export const BUILD_MENU_2 = ['shipyard', 'foundry', 'roost', 'sanctum'];
 
 export const RESEARCH = {
   weapons: {
@@ -512,7 +583,38 @@ export const RESEARCH = {
       { gold: 400, wood: 240, time: 55 },
     ],
   },
+  lore: {
+    name: 'Bright Oil',
+    hotkey: 'R',
+    desc: 'First the Lightfall spell, then half as much mana again for every Lamplighter.',
+    levels: [
+      { gold: 350, wood: 150, time: 45 },
+      { gold: 500, wood: 250, time: 55 },
+    ],
+  },
 };
+
+/**
+ * Spells. `target` is 'friend' or 'foe' (a unit) or 'ground' (a spot).
+ *   mana      what it costs
+ *   range     how far away, in tiles
+ *   radius    how wide, for those on the ground
+ *   auto      whether casters use it unasked
+ *   lore      the level of research it takes
+ *   buff      what it does to whoever it hits, for `time` seconds: 'warcry'
+ *             (see the heroes), 'duck' (harmless, slow and unarmored) or
+ *             'mire' (half as fast, on foot and in a fight)
+ */
+export const SPELLS = {
+  mend: { name: 'Mend', hotkey: 'E', target: 'friend', mana: 20, range: 5, heal: 30, auto: true, desc: 'Closes 30 health worth of wounds. Lamplighters also do this on their own.' },
+  duck: { name: 'Rubber Duck', hotkey: 'D', target: 'foe', mana: 70, range: 5, buff: 'duck', time: 10, desc: 'Turns an enemy on land into a rubber duck for 10 seconds. Heroes are too proud for it.' },
+  lightfall: { name: 'Lightfall', hotkey: 'T', target: 'ground', mana: 90, range: 6, radius: 2, damage: 45, lore: 1, desc: 'Burning light falls on every enemy in the area.' },
+  frenzy: { name: 'Frenzy', hotkey: 'E', target: 'friend', mana: 30, range: 5, buff: 'warcry', time: 15, auto: true, desc: 'A friend moves faster and strikes half again as often for 15 seconds. Bog Witches also do this on their own.' },
+  bones: { name: 'Raise Bones', hotkey: 'D', target: 'ground', mana: 60, range: 4, radius: 1, summon: 'bones', count: 2, desc: 'Calls two Bone Brawlers out of the ground. They fall apart after 45 seconds.' },
+  mire: { name: 'Mire', hotkey: 'T', target: 'ground', mana: 80, range: 6, radius: 2.5, buff: 'mire', time: 8, lore: 1, desc: 'Every enemy in the area moves and fights at half speed for 8 seconds.' },
+};
+export const MANA_REGEN = 1; // a second
+export const LORE_MANA = 1.5; // the second level of lore: this much more mana, and faster
 
 export const FACTIONS = {
   human: {
@@ -557,6 +659,13 @@ export const FACTIONS = {
         hotkey: 'D',
         desc: 'A young dragon with an old grudge. Only axes, towers and longships can reach it.',
       },
+      caster: {
+        name: 'Bog Witch',
+        hp: 50,
+        spells: ['frenzy', 'bones', 'mire'],
+        hotkey: 'B',
+        desc: 'Whips friends into a frenzy without being asked, and wakes old bones when told to.',
+      },
       tanker: { name: 'Tar Barge', desc: 'Builds rigs on oil patches and carries the oil home.' },
       transport: { name: 'War Raft', hotkey: 'W' },
       destroyer: { name: 'Longship', hp: 120, armor: 5, damage: 13, range: 3, speed: 3.4, hotkey: 'L' },
@@ -600,7 +709,12 @@ export const FACTIONS = {
       },
     },
     buildings: {
-      townhall: { name: "Chieftain's Hall", hotkey: 'C', desc: 'Trains Peons. Gold and lumber are delivered here.' },
+      townhall: {
+        name: "Chieftain's Hall",
+        hotkey: 'C',
+        desc: 'Trains Peons. Gold and lumber are delivered here.',
+        keep: { ...BUILDINGS.townhall.keep, name: 'Stronghold', desc: 'Stronger walls, a fifth more gold from every load, and room for a Witch Hut.' },
+      },
       farm: { name: 'Hog Pen', hotkey: 'P', desc: 'Provides food for 4 more units.' },
       barracks: { name: 'War Camp', hotkey: 'W', desc: 'Trains Grunts, Axe Throwers, Wolf Riders and Rock Lobbers.' },
       lumbermill: { name: 'Saw Pit', hotkey: 'S', desc: 'Lumber can be delivered here. Unlocks Axe Throwers and Spike Towers.' },
@@ -609,6 +723,7 @@ export const FACTIONS = {
       shipyard: { name: 'Keel Yard', hotkey: 'K', desc: 'Builds ships and takes in oil. Goes on the coast, half in the water.' },
       foundry: { name: 'Smelter', hotkey: 'S', desc: 'Casts heavy guns. Unlocks Rock Lobbers, Ironjaws and the Drake Roost.' },
       roost: { name: 'Drake Roost', hotkey: 'D', desc: 'Hatches Drakes, and feeds them, which is the hard part.' },
+      sanctum: { name: 'Witch Hut', hotkey: 'W', desc: 'Trains Bog Witches, who goad, raise and bog down. Requires a Stronghold.' },
       oilplatform: { name: 'Tar Rig', hotkey: 'T', desc: 'Pumps oil from a patch at sea. Tar Barges fill up here.' },
       goldmine: { desc: 'Send Peons here to mine gold.' },
       oilpatch: { desc: 'A Tar Barge can build a rig here.' },
@@ -616,6 +731,7 @@ export const FACTIONS = {
     research: {
       weapons: { name: 'Jagged Edges' },
       armor: { name: 'Thick Hides' },
+      lore: { name: 'Deep Mud', desc: 'First the Mire spell, then half as much mana again for every Bog Witch.' },
     },
   },
 };
@@ -624,6 +740,9 @@ const merged = {};
 for (const [id, f] of Object.entries(FACTIONS)) {
   const mix = (base, changes) => Object.fromEntries(Object.entries(base).map(([k, v]) => [k, { ...v, ...changes[k] }]));
   merged[id] = { units: mix(UNITS, f.units), buildings: mix(BUILDINGS, f.buildings), research: mix(RESEARCH, f.research) };
+  // A keep is the same building with better numbers.
+  const { townhall } = merged[id].buildings;
+  townhall.keep = { ...townhall, ...townhall.keep, keep: null };
 }
 
 /** A faction's own definitions: { units, buildings, research }. */

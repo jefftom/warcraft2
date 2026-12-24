@@ -247,7 +247,6 @@ const within = (owner, unit, region, op = '>=', count = 1) => ['unitsIn', { owne
 const is = (name, op, count) => ['counter', { name, op, count }];
 
 const set = (name, count = 1) => ['set', { name, count }];
-const add = (name, count = 1) => ['add', { name, count }];
 const goal = (text) => ['objective', { to: YOU, text }];
 const say = (text) => ['say', { to: YOU, text }];
 const look = (region) => ['look', { to: YOU, region }];
@@ -365,7 +364,7 @@ function h1() {
     name: 'Smoke over Pebble Cove',
     elimination: false,
     players: [
-      { name: 'Shore Guard', faction: 'human', team: 0, controller: 'human', gold: 0, wood: 0, locked: ['blacksmith', 'shipyard', 'foundry', 'roost', 'knight', 'catapult'] },
+      { name: 'Shore Guard', faction: 'human', team: 0, controller: 'human', gold: 0, wood: 0, locked: ['blacksmith', 'shipyard', 'foundry', 'roost', 'sanctum', 'knight', 'catapult'] },
       { name: 'Raiders', faction: 'orc', team: 1, controller: 'idle' },
       { name: 'Pebble Cove', faction: 'human', team: 0, controller: 'idle' },
     ],
@@ -495,7 +494,7 @@ function h2() {
     name: 'The Smuggler of Gull Rock',
     elimination: false,
     players: [
-      { name: 'Shore Guard', faction: 'human', team: 0, controller: 'human', gold: 400, wood: 200, locked: ['blacksmith', 'foundry', 'roost', 'knight', 'catapult', 'tanker', 'destroyer', 'battleship', 'oilplatform'] },
+      { name: 'Shore Guard', faction: 'human', team: 0, controller: 'human', gold: 400, wood: 200, locked: ['blacksmith', 'foundry', 'roost', 'sanctum', 'knight', 'catapult', 'tanker', 'destroyer', 'battleship', 'oilplatform'] },
       { name: 'Raiders', faction: 'orc', team: 1, controller: 'idle' },
       { name: 'Gull Rock', faction: 'human', team: 0, controller: 'idle' },
     ],
@@ -622,7 +621,7 @@ function h3() {
   s.once('Captain lost', [none(YOU, 'captain')], lose('Captain Halloway has fallen.'));
   s.once('Town lost', [none(YOU, 'townhall'), none(YOU, 'peasant'), none(YOU, 'destroyer')], lose('The town is lost.'));
 
-  const early = ['foundry', 'roost', 'catapult', 'battleship', 'flyer'];
+  const early = ['foundry', 'roost', 'sanctum', 'catapult', 'battleship', 'flyer'];
   return s.scenario({
     name: 'Black Water',
     elimination: false,

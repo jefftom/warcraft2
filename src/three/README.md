@@ -43,17 +43,21 @@ The models themselves are spread over several files:
 | --- | --- |
 | `unit-kit.js` | bones, rigs, faces, limbs and poses every unit file shares |
 | `units.js` | the land units, and the layer |
-| `ships.js`, `flyers.js`, `siege.js`, `heroes.js` | the other units, each exporting `HUMAN_…` and `ORC_…` tables that `units.js` merges into `RIGS`; `ships.js` also draws foam and wakes (`ShipWater`) |
+| `ships.js`, `flyers.js`, `siege.js`, `heroes.js`, `magic-units.js` | the other units, each exporting `HUMAN_…` and `ORC_…` tables that `units.js` merges into `RIGS`; `ships.js` also draws foam and wakes (`ShipWater`) |
+| `magic-units.js` | the casters, the Bone Brawler, and the rubber duck drawn in place of any unit with the `duck` buff |
 | `auras.js` | rings under heroes and under units with a `buff` |
 | `building-kit.js` | walls, roofs, windows, flags |
 | `buildings.js`, `orc-buildings.js` | the older buildings of both sides, and the layer |
 | `sea-buildings.js` | shipyards, oil rigs, the Tidebell |
 | `war-buildings.js` | foundries and roosts |
+| `magic-buildings.js` | the casters' halls, and what a town hall with `tier` 2 looks like (drawn under the name `keep`) |
 | `water.js` | the sea: depth and shore field, sand and surf in the ground shader, the water material |
 | `wrecks.js` | sinking ships, falling flyers, broken siege engines, floating planks |
 | `spells.js` | hero powers, splashes, the flood wave |
+| `magic-spells.js` | what the casters' spells look like, and the Bone Brawler's heap of bones |
+| `aim.js` | the circle that `frame.aim` asks for: what a spell will cover; for both styles |
 
-`frame` is `{ time, dt, selection: Set<id>, hover, markers, alerts, dragRect, placement }`
+`frame` is `{ time, dt, selection: Set<id>, hover, markers, alerts, dragRect, placement, aim }`
 (see `Controller.frame`). `clock` is real seconds since the renderer started; it
 keeps running while the game is paused, so use it for ambient motion (water,
 smoke, swaying trees, flags) and the game state for gameplay motion.
@@ -86,9 +90,10 @@ Every layer must:
   sheen on the water without walls, smoke or fire.
 - **Shots.** `SHOTS` in `effects.js` describes each projectile: model, arc, trail,
   where it leaves the shooter. Shots from and at flyers start and end in the sky.
-- **Game effects.** `splash`, `heal`, `warcry`, `lightning`, `powder` and `flood` take
-  `size` in tiles as their radius. A `corpse` looks up its `unitType`: ships sink,
-  flyers fall, the catapult breaks up.
+- **Game effects.** `splash`, `heal`, `warcry`, `lightning`, `powder`, `flood`, `mend`,
+  `duck`, `lightfall`, `frenzy`, `bones` and `mire` take `size` in tiles as their
+  radius. A `corpse` looks up its `unitType`: ships sink, flyers fall, the catapult
+  breaks up, the Bone Brawler drops in a heap.
 
 ## Shared helpers
 

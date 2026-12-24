@@ -9,8 +9,8 @@
 //
 // This file holds the layer and the older human and neutral designs. The parts
 // they are made of are in building-kit.js, the orc designs in orc-buildings.js,
-// everything built on water in sea-buildings.js and the foundries and roosts in
-// war-buildings.js.
+// everything built on water in sea-buildings.js, the foundries and roosts in
+// war-buildings.js, and the casters' halls and the keeps in magic-buildings.js.
 //
 // Every model is built once per (faction, type, owner) and merged into a
 // handful of geometries: `body` (matte), `metal`, `glow` (windows, torches,
@@ -59,14 +59,18 @@ import {
 import { ORC_BUILDERS as ORC_LAND, ORC_HEIGHT as ORC_LAND_HEIGHT } from './orc-buildings.js';
 import { SEA_BUILDERS, SEA_HEIGHT, SEA_ORC_BUILDERS, SEA_ORC_HEIGHT } from './sea-buildings.js';
 import { WAR_BUILDERS, WAR_HEIGHT, WAR_ORC_BUILDERS, WAR_ORC_HEIGHT } from './war-buildings.js';
+import { MAGIC_BUILDERS, MAGIC_HEIGHT, MAGIC_ORC_BUILDERS, MAGIC_ORC_HEIGHT } from './magic-buildings.js';
 import { WATER_LEVEL } from './water.js';
 
-const ORC_BUILDERS = { ...ORC_LAND, ...SEA_ORC_BUILDERS, ...WAR_ORC_BUILDERS };
-const ORC_HEIGHT = { ...ORC_LAND_HEIGHT, ...SEA_ORC_HEIGHT, ...WAR_ORC_HEIGHT };
+const ORC_BUILDERS = { ...ORC_LAND, ...SEA_ORC_BUILDERS, ...WAR_ORC_BUILDERS, ...MAGIC_ORC_BUILDERS };
+const ORC_HEIGHT = { ...ORC_LAND_HEIGHT, ...SEA_ORC_HEIGHT, ...WAR_ORC_HEIGHT, ...MAGIC_ORC_HEIGHT };
 
 // Top of the roof, spire or flag, for picking and health bars.
-const HEIGHT = { townhall: 3.25, farm: 1.45, barracks: 2.15, lumbermill: 2.0, blacksmith: 2.35, tower: 3.15, cannon: 1.2, goldmine: 1.45, ...SEA_HEIGHT, ...WAR_HEIGHT };
-const heightOf = (type, faction) => (faction === 'orc' && ORC_HEIGHT[type]) || HEIGHT[type] || (BUILDINGS[type]?.size || 2) * 0.75;
+const HEIGHT = { townhall: 3.25, farm: 1.45, barracks: 2.15, lumbermill: 2.0, blacksmith: 2.35, tower: 3.15, cannon: 1.2, goldmine: 1.45, ...SEA_HEIGHT, ...WAR_HEIGHT, ...MAGIC_HEIGHT };
+// A town hall that has been made a keep is drawn as a design of its own.
+const lookOf = (b) => (b.type === 'townhall' && b.tier === 2 ? 'keep' : b.type);
+const sizeOf = (look) => BUILDINGS[look === 'keep' ? 'townhall' : look]?.size || 2;
+const heightOf = (type, faction) => (faction === 'orc' && ORC_HEIGHT[type]) || HEIGHT[type] || sizeOf(type) * 0.75;
 
 // ---- the buildings -----------------------------------------------------------
 
@@ -793,6 +797,7 @@ const BUILDERS = {
   goldmine: buildGoldmine,
   ...SEA_BUILDERS,
   ...WAR_BUILDERS,
+  ...MAGIC_BUILDERS,
 };
 
 function buildFallback(p, size) {
@@ -847,7 +852,7 @@ function modelDef(type, owner, faction = 'human') {
   if (def) return def;
   const p = new Parts(type, owner);
   p.seed = type.length * 131 + 7;
-  const size = BUILDINGS[type]?.size || 2;
+  const size = sizeOf(type);
   (orc ? ORC_BUILDERS[type] : BUILDERS[type] || ((q) => buildFallback(q, size)))(p);
   const geos = {
     body: p.body.length ? bakeLight(merge(p.body)) : null,
@@ -1212,6 +1217,26 @@ const COL = {
     [1, 0.75, 0.35, 0.3],
     [1, 0.6, 0.2, 0],
   ],
+  beacon: [
+    [1, 0.66, 0.2, 0.16],
+    [1, 0.5, 0.1, 0],
+  ],
+  mote: [
+    [1, 0.85, 0.45, 0.9],
+    [1, 0.6, 0.15, 0],
+  ],
+  brew: [
+    [0.35, 1, 0.15, 0.2],
+    [0.2, 0.8, 0.1, 0],
+  ],
+  bubble: [
+    [0.7, 1, 0.35, 0.95],
+    [0.3, 0.9, 0.15, 0],
+  ],
+  steam: [
+    [0.62, 0.85, 0.42, 0.34],
+    [0.72, 0.82, 0.6, 0],
+  ],
   mineDust: [
     [0.62, 0.55, 0.45, 0.45],
     [0.7, 0.65, 0.58, 0],
@@ -1274,7 +1299,7 @@ export class BuildingLayer {
   }
 
   metrics(b) {
-    const h = heightOf(b.type, b.faction);
+    const h = heightOf(lookOf(b), b.faction);
     if (b.constructing) return { height: Math.max(0.7, Math.min(h, this.cutHeight(h, b.progress) + 0.45)) };
     return { height: h };
   }
@@ -1304,11 +1329,16 @@ export class BuildingLayer {
     for (const b of game.buildings) {
       if (!this.ctx.visible(b)) continue;
       let r = this.records.get(b.id);
-      if (r && (r.type !== b.type || r.owner !== b.owner || r.faction !== b.faction)) {
+      let grown = false;
+      if (r && (r.look !== lookOf(b) || r.owner !== b.owner || r.faction !== b.faction)) {
+        grown = r.type === b.type && r.owner === b.owner;
         this.drop(r);
         r = null;
       }
-      if (!r) r = this.add(b);
+      if (!r) {
+        r = this.add(b);
+        if (grown) this.unveil(r);
+      }
       r.seen = true;
       this.update(r, b, clock, dt);
     }
@@ -1318,7 +1348,8 @@ export class BuildingLayer {
   add(b) {
     if (b.type === 'oilpatch') return this.addSlick(b);
     const { ctx } = this;
-    const def = modelDef(b.type, b.owner, b.faction);
+    const look = lookOf(b);
+    const def = modelDef(look, b.owner, b.faction);
     const model = buildModel(def, ctx.palette, this.mats);
     const s = b.size;
     const cx = b.x + s / 2;
@@ -1329,6 +1360,7 @@ export class BuildingLayer {
     const r = {
       id: b.id,
       type: b.type,
+      look,
       owner: b.owner,
       faction: b.faction,
       def,
@@ -1358,7 +1390,7 @@ export class BuildingLayer {
   addSlick(b) {
     this.slick ??= new Slicks(this.ctx);
     const s = b.size;
-    const r = { id: b.id, type: b.type, owner: b.owner, faction: b.faction, slick: true, model: this.slick.make(b), cx: b.x + s / 2, cz: b.y + s / 2, size: s, bubble: rand() * 2, cut: null, seen: true, inside: 0 };
+    const r = { id: b.id, type: b.type, look: b.type, owner: b.owner, faction: b.faction, slick: true, model: this.slick.make(b), cx: b.x + s / 2, cz: b.y + s / 2, size: s, bubble: rand() * 2, cut: null, seen: true, inside: 0 };
     this.group.add(r.model);
     this.records.set(b.id, r);
     return r;
@@ -1432,7 +1464,7 @@ export class BuildingLayer {
     parts.body.material = r.cut.mat;
     parts.body.castShadow = false;
     for (const n of ['metal', 'glow', 'cloth', 'spin', 'swing', 'turntable']) if (parts[n]) parts[n].visible = false;
-    const kit = constructionKit(r.type, r.def.orc);
+    const kit = constructionKit(r.look, r.def.orc);
     r.scaffold = new THREE.Mesh(kit.stages[0], this.ctx.palette.matte);
     r.scaffold.castShadow = true;
     r.scaffold.receiveShadow = true;
@@ -1455,7 +1487,7 @@ export class BuildingLayer {
     const stage = p < 0.12 ? 0 : p < 0.45 ? 1 : 2;
     if (stage !== r.stage) {
       r.stage = stage;
-      r.scaffold.geometry = constructionKit(r.type, r.def.orc).stages[stage];
+      r.scaffold.geometry = constructionKit(r.look, r.def.orc).stages[stage];
     }
     const core = r.def.core;
     r.cap.visible = cut > PT + 0.02 && cut < core.top - 0.01;
@@ -1550,6 +1582,22 @@ export class BuildingLayer {
     }
   }
 
+  /** A town hall has just become a keep: dust off the walls and a few gold sparks. */
+  unveil(r) {
+    this.burst(r, 26);
+    const { smoke, spark } = this.ctx.particles;
+    const { core, height } = r.def;
+    for (let i = 0; i < 60; i++) {
+      const side = i % 4;
+      const u = rand();
+      const x = side < 2 ? core.x0 + (core.x1 - core.x0) * u : side === 2 ? core.x0 : core.x1;
+      const z = side < 2 ? (side ? core.z0 : core.z1) : core.z0 + (core.z1 - core.z0) * u;
+      const y = 0.2 + rand() * height * 0.75;
+      emit(smoke, COL.burst, r.cx + x, r.gy + y, r.cz + z, x * 0.5, 0.15, z * 0.5, 0.9 + rand() * 0.7, 0.5, 1.2, 0.1, 1.2);
+      if (i % 2) emit(spark, COL.glint, r.cx + x * 1.15, r.gy + y, r.cz + z * 1.15, x * 0.3, 0.7 + rand() * 0.6, z * 0.3, 1 + rand() * 0.6, 0.2, 0.02, 0.6, 0.5);
+    }
+  }
+
   /** Chips and dust knocked off by a hit. */
   debris(r, b) {
     const core = r.def.core;
@@ -1638,6 +1686,33 @@ export class BuildingLayer {
         acc.glint -= 1;
         const [x, y, z] = fx.runes[(rand() * fx.runes.length) | 0];
         emit(glow, COL.rune, ox + x + (rand() - 0.5) * 0.3, oy + y, oz + z, (rand() - 0.5) * 0.08, 0.12 + rand() * 0.14, 0.05, 1.6 + rand(), 0.42, 0.1);
+      }
+    }
+
+    // The Lamp House: a wide warm glow, and sparks that rise from the wick.
+    if (fx.lamps.length) {
+      acc.lantern += dt * 5;
+      while (acc.lantern >= 1) {
+        acc.lantern -= 1;
+        for (const [x, y, z, k] of fx.lamps) {
+          emit(glow, COL.beacon, ox + x, oy + y, oz + z, 0, 0, 0, 0.7, 2.1 * k, 1.9 * k);
+          if (rand() < 0.4) emit(glow, COL.mote, ox + x + (rand() - 0.5) * 0.9 * k, oy + y + 0.3 * k, oz + z + (rand() - 0.5) * 0.9 * k, (rand() - 0.5) * 0.12, 0.2 + rand() * 0.15, (rand() - 0.5) * 0.12, 1.5, 0.1, 0.03);
+        }
+      }
+    }
+
+    // Witches' brew: green light, steam, and bubbles that hop out.
+    if (fx.brews.length) {
+      acc.glint += dt * 6;
+      while (acc.glint >= 1) {
+        acc.glint -= 1;
+        for (const [x, y, z, k] of fx.brews) {
+          const dx = (rand() - 0.5) * 0.5 * k;
+          const dz = (rand() - 0.5) * 0.5 * k;
+          emit(glow, COL.brew, ox + x, oy + y + 0.1 * k, oz + z, 0, 0.1, 0, 0.6, 1.1 * k, 0.9 * k);
+          if (rand() < 0.4) emit(smoke, COL.steam, ox + x + dx, oy + y, oz + z + dz, WIND_X * 0.5, 0.35 + rand() * 0.15, WIND_Z, 1.8, 0.2 * k, 0.75 * k, -0.02, 0.2);
+          if (rand() < 0.5 * k) emit(glow, COL.bubble, ox + x + dx, oy + y, oz + z + dz, dx * 0.6, 0.55 + rand() * 0.4, dz * 0.6, 0.6, 0.11, 0.05, 1.4);
+        }
       }
     }
 

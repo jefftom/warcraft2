@@ -6,9 +6,10 @@ and take the enemy's base before they take yours.
 
 Play a story campaign for either side, a skirmish on a fresh map against up to
 three computer opponents, special maps, maps you made yourself, or a game with
-friends over the network.
+friends over the network. Every game is kept as a replay.
 
-The battlefield can be drawn in three ways, chosen on the title screen: a
+The battlefield can be drawn in three ways, chosen on the title screen or in the
+settings, even in the middle of a game: a
 stylised low-poly 3D view, the same in toy bricks, and a classic top-down 2D
 view, which is also used when WebGL isn't available.
 
@@ -22,7 +23,7 @@ npm start          # serves the game at http://localhost:8080
 Or build a single self-contained file you can open straight from disk:
 
 ```sh
-npm run build      # writes dist/ironvale.html (about 26 MB, sound included)
+npm run build      # writes dist/ironvale.html (about 27 MB, sound included)
 ```
 
 ### Controls
@@ -34,15 +35,29 @@ npm run build      # writes dist/ironvale.html (about 26 MB, sound included)
 | Shift + click | Add or remove a unit from the selection |
 | Double-click / Ctrl + click | Select all units of that type on screen |
 | Ctrl + 1–9, then 1–9 | Save and recall control groups (press twice to jump to the group) |
-| Arrow keys, screen edges | Scroll the map |
+| Arrow keys, screen edges, middle-button drag | Scroll the map |
 | Mouse wheel, + / − | Zoom (3D views); the wheel scrolls in the classic view |
 | Minimap | Click to look, right-click to send the selection |
 | Space | Center on the selection |
+| I, or the *idle* button | Go to the next worker with nothing to do |
+| N | Look where you were attacked last |
 | Enter | Write to the others in a network game |
 | Esc | Cancel the current order, or open the menu |
 
 Every button on the command card shows its hotkey. With a building that trains
 units selected, right-clicking the map sets a rally point.
+
+### Settings
+
+- **Order keys:** letters from the names of the orders, or a block of nine keys on
+  the left of the keyboard, laid out like the buttons.
+- **Text and buttons** from 90% to 130%, and how fast the map scrolls, with or
+  without the screen edges.
+- **Team colors** that stay apart for color-blind players; this covers teams,
+  health bars, rings and marks.
+- **3D detail:** low leaves out shadows and draws fewer pixels, for older
+  computers.
+- Volume of music, voices and effects.
 
 ## What's in the game
 
@@ -71,6 +86,7 @@ the missions too.
 | Rider | Knight | Wolf Rider |
 | Siege engine | Catapult | Rock Lobber |
 | Flyer | Eagle Rider | Drake |
+| Spellcaster | Lamplighter | Bog Witch |
 | Oil | Oil Tanker | Tar Barge |
 | Carries troops | Ferry | War Raft |
 | Light warship | Frigate | Longship |
@@ -80,14 +96,28 @@ the missions too.
 Humans are better armored and outrange the orcs; orcs hit harder and ride
 faster. Each hero has a special ability on F and recovers slowly when left alone.
 
+### Magic
+
+With a barracks and a lumber mill, a town hall can be raised to a **Keep**
+(**Stronghold** for the orcs). It is tougher, gets a fifth more gold out of every
+load, and allows the **Lamp House** (**Witch Hut**), where spellcasters train.
+
+| Lamplighter | Bog Witch |
+| --- | --- |
+| **Mend** closes a friend's wounds; cast by itself | **Frenzy** makes a friend faster and fiercer; cast by itself |
+| **Rubber Duck** turns an enemy on land into one, for a while | **Raise Bones** calls two Bone Brawlers out of the ground |
+| **Lightfall** burns every enemy in an area (needs research) | **Mire** slows every enemy in an area to half speed (needs research) |
+
+Spells cost mana, which comes back slowly.
+
 ### Land and sea
 
 - **Economy:** workers mine gold and chop trees, which run out. Tankers build
   platforms on oil patches and bring the oil home. Farms and town halls feed
   the army.
 - **Buildings:** town hall, farm, barracks, lumber mill, blacksmith, tower,
-  shipyard, foundry and a loft for flyers, with a tech tree and two levels each
-  of weapon and armor research.
+  shipyard, foundry, a loft for flyers and a hall for spellcasters, with a tech
+  tree and two levels each of weapon, armor and magic research.
 - **Maps:** a new map every game, on a mainland or on islands, for two to four
   players. Everyone starts on equal terms.
 - **Computer opponents** (Easy, Normal, Hard) gather, build, expand, defend, and
@@ -100,6 +130,15 @@ faster. Each hero has a special ability on F and recovers slowly when left alone
 Save from the menu (Esc) into one of several slots; the game also saves by
 itself every minute and offers **Continue** on the title screen. Saves are kept in the
 browser, on the device they were made on. Network games can't be saved.
+
+### Replays
+
+The last six games are kept in the browser as replays, also those against
+friends. Watch them from the title screen or right after the battle: jump to any
+moment, up to eight times as fast, seeing everything or only what one player saw.
+**Play on from here** takes over at that point, to find out what would have
+happened. A replay can be saved to a file and sent to somebody with the same
+version of the game.
 
 ### Special maps and the map editor
 
@@ -168,12 +207,14 @@ src/
   maps.js, maps/         the special maps
   campaign/              the ten missions, their story and their screens
   save.js, saves.js      game state to data and back; save slots
+  replay.js, replays.js, replay-bar.js   recording games and watching them again
   net.js, protocol.js, lobby.js   network games
   editor.js, editor-doc.js        map editor
   renderer.js, sprites*.js, water2d.js, portraits.js   classic 2D view; all drawn in code
   three/                 3D view; see src/three/README.md
   three/brick/           the toy-brick style
   controller.js, ui.js   input, selection, command card and side panel
+  colors.js              team and signal colors, usual or for color-blind players
   audio.js, synth.js     recorded sound, and synthesized stand-ins
   main.js                game loop, screens and session handling
 server/relay.js          meeting point for network games
@@ -196,11 +237,13 @@ couple of seconds.
 
 ```sh
 npm test
+npm run lint
 ```
+
+GitHub runs both, and the build, on every pull request.
 
 ## Ideas for later
 
 - A battlefield in a child's bedroom, for the brick style
-- Spellcasters (healing, slow, summons)
 - Camera rotation in the 3D views
 - A desktop version with controller support and achievements

@@ -3,6 +3,8 @@
 // travel to every player and run on the same tick everywhere. They may come
 // from another computer, so nothing in them is trusted.
 
+import { SPELLS } from './config.js';
+
 const MAX_UNITS = 200;
 
 const isTile = (game, c) => Number.isInteger(c.x) && Number.isInteger(c.y) && game.map.inBounds(c.x, c.y);
@@ -81,10 +83,17 @@ const HANDLERS = {
     game.commandUnload(ownUnits(game, owner, c.ids).filter((u) => u.isTransport), c.x, c.y, Number.isInteger(c.only) ? c.only : 0);
     return true;
   },
-  // A hero's ability.
+  // A hero's ability, or a caster's spell.
   cast(game, owner, c) {
-    const [hero] = ownUnits(game, owner, c.ids);
-    return !!hero && isTile(game, c) && game.commandCast(hero, c.x, c.y);
+    const [u] = ownUnits(game, owner, c.ids);
+    if (!u || !isTile(game, c)) return false;
+    if (c.spell === undefined) return game.commandCast(u, c.x, c.y);
+    return typeof c.spell === 'string' && Object.hasOwn(SPELLS, c.spell) && game.commandSpell(u, c.spell, c.x, c.y, target(game, c.target));
+  },
+  // A town hall becomes a keep.
+  keep(game, owner, c) {
+    const b = ownBuilding(game, owner, c.id);
+    return !!b && game.startKeep(b);
   },
   return(game, owner, c) {
     game.commandReturn(ownUnits(game, owner, c.ids).filter((u) => u.isWorker || u.isTanker));
@@ -133,8 +142,13 @@ export function refuseCommand(game, owner, cmd) {
     const u = game.get(cmd.ids[0]);
     return u ? game.refuseBuild(u, cmd.type, cmd.x, cmd.y) : null;
   }
-  const b = cmd.t === 'train' || cmd.t === 'research' ? game.get(cmd.id) : null;
+  if (cmd.t === 'cast' && cmd.spell) {
+    const u = game.get(cmd.ids[0]);
+    return u ? game.refuseSpell(u, cmd.spell) : null;
+  }
+  const b = ['train', 'research', 'keep'].includes(cmd.t) ? game.get(cmd.id) : null;
   if (!b) return null;
+  if (cmd.t === 'keep') return game.refuseKeep(b);
   return cmd.t === 'train' ? game.refuseTrain(b, cmd.type) : game.refuseResearch(b, cmd.type);
 }
 
@@ -144,6 +158,8 @@ export function refuseCommand(game, owner, cmd) {
  */
 export function runCommand(game, owner, cmd) {
   const p = game.players[owner];
-  if (!p || p.defeated || game.winner !== null || !cmd || !Object.hasOwn(HANDLERS, cmd.t)) return false;
+  if (!p || p.defeated || game.winner !== null || !cmd || typeof cmd.t !== 'string' || !Object.hasOwn(HANDLERS, cmd.t)) return false;
+  // Names are looked up in tables, and a list holding one name would pass for it.
+  if (cmd.type !== undefined && typeof cmd.type !== 'string') return false;
   return HANDLERS[cmd.t](game, owner, cmd);
 }

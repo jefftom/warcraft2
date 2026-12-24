@@ -1,6 +1,6 @@
 // Procedural art. Every unit, building and terrain tile is drawn with canvas
 // primitives, so the game needs no image assets. Buildings are cached per
-// type/team/faction; units are cheap enough to draw live (they animate).
+// type/tier/team/faction; units are cheap enough to draw live (they animate).
 
 import { TILE, T, BUILDINGS } from './config.js';
 import { clamp } from './util.js';
@@ -44,6 +44,7 @@ import { SHIP_SIZE, drawShip, drawShipBody } from './sprites-sea.js';
 import { HERO_SCALE, LIFT, drawHeroBody, drawTurning } from './sprites-special.js';
 import { TOPS, WORKS, ORC_WORKS, drawPier, oilPatch } from './sprites-works.js';
 import { drawFlotsam, drawHeroRing, drawWreck } from './sprites-effects.js';
+import { KEEPS, MAGIC_UNITS, SANCTUMS, drawBoneHeap, drawDuck, drawFallenCaster } from './sprites-magic.js';
 
 // ---------------------------------------------------------------------------
 // Terrain
@@ -154,8 +155,8 @@ export function drawTree(ctx, map, x, y) {
 
 const buildingCache = new Map();
 
-/** Pixels a building's picture reaches above its footprint. */
-export const topOf = (type) => TOPS[type] ?? 24;
+/** Pixels a building's picture reaches above its footprint. A town hall of tier 2 is a keep. */
+export const topOf = (type, tier = 1) => TOPS[tier === 2 ? 'keep' : type] ?? 24;
 
 function cachedSprite(key, size, draw, top = 24) {
   let c = buildingCache.get(key);
@@ -168,9 +169,9 @@ function cachedSprite(key, size, draw, top = 24) {
   return c;
 }
 
-export function getBuildingSprite(type, owner, faction = 'human') {
-  const draw = (faction === 'orc' && ORC_BUILDING_DRAW[type]) || BUILDING_DRAW[type];
-  return cachedSprite(`${type}:${owner}:${faction}`, BUILDINGS[type].size, (ctx, S) => draw(ctx, S, team(owner)), topOf(type));
+export function getBuildingSprite(type, owner, faction = 'human', tier = 1) {
+  const draw = tier === 2 ? KEEPS[faction] || KEEPS.human : (faction === 'orc' && ORC_BUILDING_DRAW[type]) || BUILDING_DRAW[type];
+  return cachedSprite(`${type}:${tier}:${owner}:${faction}`, BUILDINGS[type].size, (ctx, S) => draw(ctx, S, team(owner)), topOf(type, tier));
 }
 
 const BUILDING_DRAW = {
@@ -343,6 +344,7 @@ const BUILDING_DRAW = {
   },
 
   oilpatch: oilPatch,
+  sanctum: SANCTUMS.human,
   ...WORKS,
 };
 
@@ -574,6 +576,7 @@ const ORC_BUILDING_DRAW = {
     stake(ctx, c, -18, c, -24, 3, IVORY);
   },
 
+  sanctum: SANCTUMS.orc,
   ...ORC_WORKS,
 };
 
@@ -1039,8 +1042,8 @@ function drawWolfRider(ctx, u, tc) {
 }
 
 const UNIT_DRAW = {
-  human: { peasant: drawPeasant, footman: drawFootman, archer: drawArcher, knight: drawKnight },
-  orc: { peasant: drawPeon, footman: drawGrunt, archer: drawAxeThrower, knight: drawWolfRider },
+  human: { peasant: drawPeasant, footman: drawFootman, archer: drawArcher, knight: drawKnight, ...MAGIC_UNITS.human },
+  orc: { peasant: drawPeon, footman: drawGrunt, archer: drawAxeThrower, knight: drawWolfRider, ...MAGIC_UNITS.orc },
 };
 
 const unitDraw = (type, faction) => (UNIT_DRAW[faction] || UNIT_DRAW.human)[type];
@@ -1053,6 +1056,7 @@ const FORMS = {
   knight: { half: 16, up: 20, down: 13, ring: [16, 7, 11], bar: [26, 30] },
   champion: { half: 13, up: 28, down: 15, ring: [16, 8, 12], bar: [28, 36] },
   captain: { half: 13, up: 28, down: 15, ring: [16, 8, 12], bar: [28, 36] },
+  caster: { half: 12, up: 25, down: 13, ring: [11, 5.5, 10], bar: [22, 34] },
   catapult: { half: 20, up: 22, down: 14, ring: [22, 13, 3], bar: [28, 32] },
   flyer: { half: 26, up: 24, down: 16, ring: [22, 11, 8], bar: [28, 32], lift: LIFT },
   tanker: { half: 23, up: 24, down: 14, ring: [28, 15, 2], bar: [30, 38] },
@@ -1075,7 +1079,15 @@ const headingOf = (u) => (u.dirX || u.dirY ? Math.atan2(u.dirY, u.dirX) : u.faci
 export function drawUnit(ctx, u, x, y, time = 0, angle = headingOf(u)) {
   const tc = team(u.owner);
   const hero = u.type === 'champion' || u.type === 'captain';
-  if (SHIP_SIZE[u.type]) drawShip(ctx, u, tc, x, y, angle, time);
+  const duck = u.buff?.kind === 'duck';
+  if (duck) {
+    ellipse(ctx, x, y + 11.5, 12, 4, 'rgba(0,0,0,0.3)');
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y - (u.moving ? Math.abs(Math.sin(u.walkAnim * Math.PI * 1.6)) * 1.5 : 0)));
+    ctx.scale(u.facing < 0 ? -1 : 1, 1);
+    drawDuck(ctx, u, tc, time);
+    ctx.restore();
+  } else if (SHIP_SIZE[u.type]) drawShip(ctx, u, tc, x, y, angle, time);
   else if (u.type === 'flyer' || u.type === 'catapult') {
     ctx.save();
     if (u.type === 'flyer') ctx.translate(x, y - LIFT + Math.sin(time * 2.1 + (u.id || 0)) * 2);
@@ -1097,7 +1109,7 @@ export function drawUnit(ctx, u, x, y, time = 0, angle = headingOf(u)) {
       ctx.translate(0, -3);
       ctx.scale(HERO_SCALE, HERO_SCALE);
       drawHeroBody(ctx, u, tc, time);
-    } else unitDraw(u.type, u.faction)(ctx, u, tc);
+    } else unitDraw(u.type, u.faction)(ctx, u, tc, time);
     ctx.restore();
   }
   if (u.flash > 0) {
@@ -1111,8 +1123,8 @@ export function drawUnit(ctx, u, x, y, time = 0, angle = headingOf(u)) {
 
 // How unit icons are framed: the width shown and its centre.
 const FRAMES = {
-  human: { knight: [46, 4.5, -7.5], champion: [41, 0.5, -8], captain: [41, 1.5, -6.5], catapult: [54, -4, -8], flyer: [54, 1, -5], tanker: [53, 0, -7], transport: [62, 1, -13], destroyer: [62, 3, -14], battleship: [79, 4, -20] },
-  orc: { peasant: [33, 2.5, -3], footman: [35, 3, -4.5], archer: [35, 1.5, -4.5], knight: [47, 1.5, -8.5], champion: [42, 0, -7.5], captain: [40, 3, -6], catapult: [56, -2, -8], flyer: [58, -1, -6], tanker: [56, 1, -6], transport: [62, 2, -14], destroyer: [62, 1, -15], battleship: [77, 4, -11] },
+  human: { caster: [42, 3.5, -6.5], bones: [40, 2.5, -5.5], knight: [46, 4.5, -7.5], champion: [41, 0.5, -8], captain: [41, 1.5, -6.5], catapult: [54, -4, -8], flyer: [54, 1, -5], tanker: [53, 0, -7], transport: [62, 1, -13], destroyer: [62, 3, -14], battleship: [79, 4, -20] },
+  orc: { peasant: [33, 2.5, -3], footman: [35, 3, -4.5], archer: [35, 1.5, -4.5], caster: [46, 5, -9.5], bones: [40, 2.5, -5.5], knight: [47, 1.5, -8.5], champion: [42, 0, -7.5], captain: [40, 3, -6], catapult: [56, -2, -8], flyer: [58, -1, -6], tanker: [56, 1, -6], transport: [62, 2, -14], destroyer: [62, 1, -15], battleship: [77, 4, -11] },
 };
 
 // The heading each turning unit shows its best side on.
@@ -1135,12 +1147,12 @@ export function drawUnitIcon(ctx, type, owner, size, faction = 'human') {
     drawShipBody(ctx, fake, tc, 0.3, 2.4);
   } else if (POSE[type]) drawTurning(ctx, fake, tc, POSE[type], type === 'flyer' ? 0.13 : 0);
   else if (type === 'champion' || type === 'captain') drawHeroBody(ctx, fake, tc, 1);
-  else unitDraw(type, faction)(ctx, fake, tc);
+  else unitDraw(type, faction)(ctx, fake, tc, 1);
   ctx.restore();
 }
 
-export function drawBuildingIcon(ctx, type, owner, size, faction = 'human') {
-  const sprite = getBuildingSprite(type, owner, faction);
+export function drawBuildingIcon(ctx, type, owner, size, faction = 'human', tier = 1) {
+  const sprite = getBuildingSprite(type, owner, faction, tier);
   const w = sprite.width;
   // An oil patch has nothing above its footprint to show.
   const skip = BUILDINGS[type].flat ? topOf(type) : 0;
@@ -1162,6 +1174,11 @@ export function drawCorpse(ctx, e, faction = 'human', wet = false) {
   const fade = Math.min(1, (e.life - e.t) / 4);
   ctx.save();
   ctx.globalAlpha = fade;
+  if (e.unitType === 'bones') {
+    drawBoneHeap(ctx, e, team(e.owner));
+    ctx.restore();
+    return;
+  }
   ellipse(ctx, e.x, e.y + 6, 9, 4, 'rgba(110,10,10,0.55)');
   if (e.t < e.life * 0.5) {
     ctx.translate(e.x, e.y + 4);
@@ -1169,7 +1186,8 @@ export function drawCorpse(ctx, e, faction = 'human', wet = false) {
     ctx.scale(0.8, 0.8);
     ctx.globalAlpha = fade * 0.75;
     const tc = team(e.owner);
-    if (faction === 'orc') {
+    if (e.unitType === 'caster') drawFallenCaster(ctx, faction === 'orc', tc);
+    else if (faction === 'orc') {
       if (e.unitType === 'knight') {
         ellipse(ctx, 0, 0, 12, 6, '#777b82');
         ellipse(ctx, 12, -2, 5, 4, '#666a71');

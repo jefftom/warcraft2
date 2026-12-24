@@ -258,6 +258,48 @@ UNITS = {
         ],
         'ready': [(36.80, 39.44, 'A drake is hatched. Move the hay.')],
     },
+    'human_caster': {
+        'select': [
+            (0.10, 1.06, "Lamp's lit!"),
+            (2.34, 3.56, 'Mind the glass, please.'),
+            (4.80, 5.84, "Where's it dark?"),
+            (7.02, 9.00, 'Oil, wick, good cheer.'),
+        ],
+        'ack': [
+            (10.04, 11.16, 'Lighting the way!'),
+            (12.20, 13.00, 'Off I trot.'),
+            (14.06, 16.14, 'Steady flame, steady feet.'),
+            (17.10, 18.12, 'Right behind you.'),
+        ],
+        'attack': [(19.14, 20.36, 'Feel the glow!'), (21.30, 22.76, 'Quack, if you please!'), (23.70, 25.12, 'Lights on, everybody!')],
+        'annoyed': [
+            (26.12, 28.72, 'I can see you, you know. I have a lamp.'),
+            (29.64, 34.04, "The flame isn't real. It's see-through orange. Don't tell the others."),
+            (35.10, 37.40, "I've mended worse. With glue."),
+        ],
+        'ready': [(38.42, 41.40, "Lamp filled, sleeves rolled. Who's hurt?")],
+    },
+    'orc_caster': {
+        'select': [
+            (0.14, 1.88, "The mud's warm, dearie."),
+            (3.36, 4.70, "Something's bubbling."),
+            (5.74, 8.40, "What'll it be? Hex or soup?"),
+            (9.36, 10.84, "The frogs said you'd come."),
+        ],
+        'ack': [
+            (11.78, 13.40, 'Squelch, squelch.'),
+            (14.36, 15.72, 'On my way, sweetling.'),
+            (16.66, 17.72, 'Hobbling over.'),
+            (18.66, 20.16, 'The bog goes with me.'),
+        ],
+        'attack': [(22.34, 23.96, 'Into the pot with you!'), (24.94, 26.70, 'Wakey wakey, old bones!'), (27.58, 29.68, 'Up to the knees, all of you!')],
+        'annoyed': [
+            (30.54, 32.56, "Poke me again, and you're soup."),
+            (33.50, 36.44, "There's a frog under this hat. He's not happy."),
+            (37.62, 41.24, 'My nose and my face are one piece. Took them four tries.'),
+        ],
+        'ready': [(42.86, 46.50, "Fresh from the bog! Don't mind the smell.")],
+    },
     'human_herald': {
         'needOil': [(0.00, 1.32, 'We need more oil.')],
         'rigEmpty': [(3.20, 5.31, 'Our oil platform has run dry.')],
@@ -284,6 +326,13 @@ EFFECTS = {
     'powder': (1.95, 0.95, (1, 2, 3)),
     'bell': (5.00, 0.85, (1,)),
     'flood': (3.45, 0.90, (1,)),
+    'mend': (1.00, 0.50, (1, 2, 3)),
+    'duck': (1.20, 0.65, (1, 2, 3, 4)),
+    'lightfall': (1.95, 0.85, (1, 2)),
+    'frenzy': (1.00, 0.60, (1, 2)),
+    'bones': (1.45, 0.70, (1, 2)),
+    'mire': (1.90, 0.65, (1, 2)),
+    'spark': (0.45, 0.35, (1, 2, 3)),
 }
 # Campaign speakers who pause longer inside a line than between two of them.
 SPLITS = {

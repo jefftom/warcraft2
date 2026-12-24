@@ -1,7 +1,7 @@
 // Units move tile-to-tile (one unit per tile, like the classics) and run a
 // small state machine driven by their current order.
 
-import { TILE, defsOf, MINE_TIME, PUMP_TIME, CHOP_TIME, DEPOSIT_TIME, CARRY_AMOUNT } from './config.js';
+import { TILE, defsOf, MINE_TIME, PUMP_TIME, CHOP_TIME, DEPOSIT_TIME, CARRY_AMOUNT, MANA_REGEN, LORE_MANA, SPELLS } from './config.js';
 import { length2, rectDist } from './util.js';
 
 export const NAV = {
@@ -11,6 +11,9 @@ export const NAV = {
   WAITING: 'waiting',
   UNREACHABLE: 'unreachable',
 };
+
+const PACE = { warcry: 1.25, duck: 0.6, mire: 0.5 };
+const FIGHTING = ['attack', 'attackMove', 'hold'];
 
 export class Unit {
   constructor(id, type, owner, tx, ty, faction = 'human') {
@@ -57,8 +60,11 @@ export class Unit {
     this.hidden = false;
     this.inside = 0;
     this.cargo = []; // ids of the units on board a transport
-    this.buff = null; // { kind: 'guard' | 'warcry', t: seconds left }
-    this.recharge = 0; // seconds until a hero's ability is ready
+    this.buff = null; // { kind: 'guard' | 'warcry' | 'duck' | 'mire', t: seconds left }
+    this.recharge = 0; // seconds until a hero's ability, or a caster, is ready
+    this.mana = this.def.mana ? this.def.mana / 2 : 0;
+    this.castTimer = 0;
+    this.life = this.def.lifetime || 0; // seconds until a summoned unit falls apart
 
     // Presentation state.
     this.facing = 1;
@@ -99,8 +105,12 @@ export class Unit {
     return !!this.def.antiAir;
   }
 
+  get isDuck() {
+    return !!this.buff && this.buff.kind === 'duck';
+  }
+
   canAttack() {
-    return this.def.damage > 0 && !this.peaceful;
+    return this.def.damage > 0 && !this.peaceful && !this.isDuck;
   }
 
   isIdle() {
@@ -154,6 +164,18 @@ export class Unit {
       this.buff.t -= dt;
       if (this.buff.t <= 0) this.buff = null;
       else if (this.buff.kind === 'warcry' && this.cooldown > 0) this.cooldown -= dt * 0.5;
+      else if (this.buff.kind === 'mire' && this.cooldown > 0) this.cooldown += dt * 0.5;
+    }
+    if (this.def.mana) {
+      const more = game.players[this.owner].upgrades.lore >= 2 ? LORE_MANA : 1;
+      this.mana = Math.min(this.def.mana * more, this.mana + MANA_REGEN * more * dt);
+    }
+    if (this.life > 0) {
+      this.life -= dt;
+      if (this.life <= 0) {
+        game.kill(this);
+        return;
+      }
     }
 
     if (this.hidden) {
@@ -166,6 +188,12 @@ export class Unit {
     }
 
     const o = this.order;
+    // A duck can waddle off, but it can't fight. It remembers that it wanted to.
+    if (this.isDuck && o && FIGHTING.includes(o.type)) {
+      this.leftover = 0;
+      return;
+    }
+    if (this.def.spells && (!o || FIGHTING.includes(o.type))) this.updateSpells(game, dt);
     if (!o) this.updateIdle(game, dt);
     else {
       switch (o.type) {
@@ -285,7 +313,7 @@ export class Unit {
     if (!this.canAttack()) return;
     let t = o.target ? game.get(o.target) : null;
     const inRange = (d) => d <= this.def.range && d >= (this.def.minRange || 0);
-    if (!t || t.dead || t.hidden || !inRange(rectDist(this.tx, this.ty, t.rect()))) {
+    if (!t || t.dead || t.hidden || !game.isHostile(this, t) || !inRange(rectDist(this.tx, this.ty, t.rect()))) {
       o.target = 0;
       this.scanTimer -= dt;
       if (this.scanTimer > 0) return;
@@ -469,7 +497,8 @@ export class Unit {
       this.timer -= dt;
       if (this.timer > 0) return;
       if (this.carry) {
-        game.addResource(this.owner, this.carry.type, this.carry.amount);
+        const bonus = this.carry.type === 'gold' ? game.get(this.inside)?.def.bonus || 0 : 0;
+        game.addResource(this.owner, this.carry.type, Math.round(this.carry.amount * (1 + bonus)));
         this.carry = null;
       }
       let target = { x: this.tx, y: this.ty };
@@ -569,7 +598,31 @@ export class Unit {
   }
 
   // A hero walks into range, then uses the ability on the spot.
+  // Casters look around now and then for something worth a spell.
+  updateSpells(game, dt) {
+    this.castTimer -= dt;
+    if (this.castTimer > 0) return;
+    this.castTimer = 0.5;
+    if (this.recharge <= 0) game.autoCast(this);
+  }
+
+  updateSpell(game, dt, o) {
+    const s = SPELLS[o.spell];
+    if (game.refuseSpell(this, o.spell)) return this.finishOrder();
+    if (this.recharge > 0) return; // just done with the last one
+    const t = o.target ? game.get(o.target) : null;
+    if (s.target !== 'ground' && !game.spellFits(this, s, t)) return this.finishOrder();
+    const r = this.navigate(game, dt, t && s.target !== 'ground' ? t.rect() : { x: o.x, y: o.y, w: 1, h: 1 }, s.range);
+    if (r === NAV.ARRIVED) {
+      if (t) this.faceTowards(t);
+      else this.faceTile(o.x, o.y);
+      game.castSpell(this, o.spell, o.x, o.y, t);
+      this.finishOrder();
+    } else if (r === NAV.UNREACHABLE) this.finishOrder();
+  }
+
   updateCast(game, dt, o) {
+    if (o.spell) return this.updateSpell(game, dt, o);
     const { ability } = this.def;
     if (!ability || this.recharge > 0) return this.finishOrder();
     const r = this.navigate(game, dt, { x: o.x, y: o.y, w: 1, h: 1 }, ability.range);
@@ -681,7 +734,7 @@ export class Unit {
   }
 
   advanceStep(game, dt) {
-    const speed = this.def.speed * (this.buff && this.buff.kind === 'warcry' ? 1.25 : 1);
+    const speed = this.def.speed * ((this.buff && PACE[this.buff.kind]) || 1);
     this.stepProgress += (speed * dt) / this.stepLen;
     this.walkAnim += dt * speed;
     if (this.stepProgress >= 1) {

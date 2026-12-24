@@ -589,6 +589,60 @@ export const AUDIO = {
       "ready": [
         [28.374, 2.745, "A drake is hatched. Move the hay."]
       ]
+    },
+    "human_caster": {
+      "select": [
+        [0.12, 1.055, "Lamp's lit!"],
+        [1.295, 1.3, "Mind the glass, please."],
+        [2.715, 1.12, "Where's it dark?"],
+        [3.955, 2.06, "Oil, wick, good cheer."]
+      ],
+      "ack": [
+        [6.135, 1.215, "Lighting the way!"],
+        [7.47, 0.88, "Off I trot."],
+        [8.47, 2.16, "Steady flame, steady feet."],
+        [10.75, 1.1, "Right behind you."]
+      ],
+      "attack": [
+        [11.97, 1.3, "Feel the glow!"],
+        [13.39, 1.54, "Quack, if you please!"],
+        [15.05, 1.5, "Lights on, everybody!"]
+      ],
+      "annoyed": [
+        [16.67, 2.68, "I can see you, you know. I have a lamp."],
+        [19.47, 4.48, "The flame isn't real. It's see-through orange. Don't tell the others."],
+        [24.07, 2.395, "I've mended worse. With glue."]
+      ],
+      "ready": [
+        [26.585, 3.06, "Lamp filled, sleeves rolled. Who's hurt?"]
+      ]
+    },
+    "orc_caster": {
+      "select": [
+        [0.12, 1.82, "The mud's warm, dearie."],
+        [2.06, 1.42, "Something's bubbling."],
+        [3.6, 2.755, "What'll it be? Hex or soup?"],
+        [6.475, 1.56, "The frogs said you'd come."]
+      ],
+      "ack": [
+        [8.155, 1.775, "Squelch, squelch."],
+        [10.05, 1.44, "On my way, sweetling."],
+        [11.61, 1.215, "Hobbling over."],
+        [12.945, 1.58, "The bog goes with me."]
+      ],
+      "attack": [
+        [14.645, 1.92, "Into the pot with you!"],
+        [16.685, 1.84, "Wakey wakey, old bones!"],
+        [18.645, 2.18, "Up to the knees, all of you!"]
+      ],
+      "annoyed": [
+        [20.945, 2.1, "Poke me again, and you're soup."],
+        [23.165, 3.05, "There's a frog under this hat. He's not happy."],
+        [26.335, 4.09, "My nose and my face are one piece. Took them four tries."]
+      ],
+      "ready": [
+        [30.545, 3.94, "Fresh from the bog! Don't mind the smell."]
+      ]
     }
   },
   "effects": {
@@ -711,8 +765,40 @@ export const AUDIO = {
     "flood": [
       [87.301, 2.845]
     ],
+    "mend": [
+      [90.266, 0.952],
+      [91.338, 0.928],
+      [92.385, 0.908]
+    ],
+    "duck": [
+      [93.413, 1.038],
+      [94.572, 1.121],
+      [95.812, 0.944],
+      [96.877, 0.873]
+    ],
+    "lightfall": [
+      [97.87, 1.579],
+      [99.569, 1.49]
+    ],
+    "frenzy": [
+      [101.18, 1.0],
+      [102.3, 0.787]
+    ],
+    "bones": [
+      [103.207, 0.994],
+      [104.321, 1.007]
+    ],
+    "mire": [
+      [105.447, 1.262],
+      [106.83, 1.035]
+    ],
+    "spark": [
+      [107.985, 0.45],
+      [108.555, 0.45],
+      [109.125, 0.45]
+    ],
     "sea": [
-      [90.266, 22.8]
+      [109.695, 22.8]
     ]
   },
   "music": {

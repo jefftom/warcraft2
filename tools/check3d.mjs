@@ -16,8 +16,9 @@ const out = resolve(outArg > 0 ? process.argv[outArg + 1] : join(root, `.shots/c
 const viewArg = process.argv.indexOf('--view');
 const view = viewArg > 0 ? process.argv[viewArg + 1] : '3d';
 // Software rendering needs longer between steps in the heavier brick style.
-const pace = view === 'brick' ? 2 : 1;
-const viewport = view === 'brick' ? { width: 1000, height: 620 } : { width: 1400, height: 860 };
+const bricks = view === 'brick' || view === 'bedroom';
+const pace = bricks ? 2 : 1;
+const viewport = bricks ? { width: 1000, height: 620 } : { width: 1400, height: 860 };
 const partArg = process.argv.indexOf('--part');
 const part = partArg > 0 ? process.argv[partArg + 1] : 'all';
 const require = createRequire(import.meta.url);
@@ -62,7 +63,7 @@ try {
   await page.reload();
   await page.waitForTimeout(2500 * pace);
   check('title demo uses the 3D renderer', (await page.evaluate(() => window.__ironvale.session.renderer.constructor.name)) === 'Renderer3D');
-  check('title demo uses the chosen style', (await page.evaluate(() => window.__ironvale.session.renderer.style)) === (view === 'brick' ? 'brick' : 'standard'));
+  check('title demo uses the chosen style', (await page.evaluate(() => window.__ironvale.session.renderer.style)) === (bricks ? 'brick' : 'standard'));
   await page.click('#btn-start');
   await page.waitForTimeout(1500 * pace);
 
@@ -197,7 +198,7 @@ try {
 
   // 8. Swap views repeatedly: no context leaks or errors.
   async function switchViews() {
-    for (let i = 0; i < (view === 'brick' ? 4 : 6); i++) {
+    for (let i = 0; i < (bricks ? 4 : 6); i++) {
       await page.keyboard.press('Escape');
       await page.click('#btn-quit');
       await page.waitForTimeout(500 * pace);

@@ -386,7 +386,7 @@ function o2() {
     name: 'Hungry Shore',
     description: 'Collect gold and lumber for the crossing while the Shore Guard tries to get its beach back.',
     elimination: false,
-    players: [clans({ gold: 350, wood: 200, locked: ['shipyard', 'foundry', 'roost', 'knight', 'catapult', 'flyer'] }), { name: 'Shore Guard', faction: 'human', team: BLUE, controller: 'idle' }],
+    players: [clans({ gold: 350, wood: 200, locked: ['shipyard', 'foundry', 'roost', 'sanctum', 'knight', 'catapult', 'flyer'] }), { name: 'Shore Guard', faction: 'human', team: BLUE, controller: 'idle' }],
   });
 }
 
@@ -531,7 +531,7 @@ function o3() {
     description: 'Build a fleet, land on the prison island and free Old Mog.',
     elimination: false,
     players: [
-      clans({ gold: 900, wood: 600, locked: ['battleship', 'foundry', 'roost', 'catapult', 'flyer'] }),
+      clans({ gold: 900, wood: 600, locked: ['battleship', 'foundry', 'roost', 'sanctum', 'catapult', 'flyer'] }),
       nobody(1),
       { name: 'Clansmen', faction: 'orc', team: YOU, controller: 'idle' },
       nobody(3),
