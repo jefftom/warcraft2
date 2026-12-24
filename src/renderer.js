@@ -111,6 +111,11 @@ export class Renderer {
 
   zoomBy() {}
 
+  // Drawn from one side only.
+  turnBy() {}
+
+  turnStep() {}
+
   screenToWorld(sx, sy) {
     return { x: sx + this.camX, y: sy + this.camY };
   }

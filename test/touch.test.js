@@ -24,11 +24,13 @@ function setup() {
   const minimap = target();
   const pans = [];
   const zooms = [];
+  const turns = [];
   const all = () => [...game.units, ...game.buildings].filter((e) => !e.hidden && !e.dead);
   const view = {
     centerOn: (x, y) => (view.at = { x, y }),
     panBy: (dx, dy) => pans.push([dx, dy]),
     zoomBy: (d) => zooms.push(d),
+    turnBy: (a) => turns.push(a),
     screenToWorld: (x, y) => ({ x, y }),
     unitsInRect: (x0, y0, x1, y1) =>
       game.units.filter((u) => u.x >= Math.min(x0, x1) && u.x <= Math.max(x0, x1) && u.y >= Math.min(y0, y1) && u.y <= Math.max(y0, y1)),
@@ -51,7 +53,7 @@ function setup() {
   const own = game.units.filter((u) => u.owner === 0);
   const at = (e) => (e.kind === 'unit' ? [e.x, e.y] : [e.px, e.py]);
   const tap = (p, el) => (send('touchstart', [p], el), send('touchend', [], el));
-  return { game, c, view, pans, zooms, orders, send, tap, hall, own, at, minimap, resting };
+  return { game, c, view, pans, zooms, turns, orders, send, tap, hall, own, at, minimap, resting };
 }
 
 test('a tap picks one of ours, and then gives the order that fits', () => {
@@ -182,4 +184,24 @@ test('the small map: a tap looks there, or takes an order that is being aimed', 
   send('touchstart', [[480, 480]], minimap);
   send('touchmove', [[240, 480]], minimap);
   assert.equal(view.at.x, (game.map.w * TILE) / 4);
+});
+
+test('two fingers that turn take the map with them, but not at the first tremble', () => {
+  const { send, turns } = setup();
+  const pair = (angle) => [[400 - 100 * Math.cos(angle), 400 - 100 * Math.sin(angle)], [400 + 100 * Math.cos(angle), 400 + 100 * Math.sin(angle)]];
+  send('touchstart', pair(0));
+  send('touchmove', pair(0.1));
+  send('touchmove', pair(0.2));
+  send('touchmove', pair(0.1));
+  assert.deepEqual(turns, []);
+  for (const a of [0.2, 0.3, 0.6, 1]) send('touchmove', pair(a));
+  assert.ok(turns.reduce((sum, a) => sum + a, 0) > 0.6);
+  // Past half a turn the angle jumps; the map doesn't.
+  for (const a of [2, 3, 3.5, 4]) send('touchmove', pair(a));
+  assert.ok(turns.every((a) => a > 0 && a < 1.2));
+  send('touchend', []);
+  turns.length = 0;
+  send('touchstart', pair(0));
+  send('touchmove', pair(0.1));
+  assert.deepEqual(turns, [], 'the next pinch starts anew');
 });

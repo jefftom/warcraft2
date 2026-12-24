@@ -9,8 +9,21 @@ import { TILE } from './config.js';
 
 const SLACK = 10; // pixels a finger may tremble
 const HOLD = 420; // milliseconds until a still finger counts as held
+const TWIST = 0.22; // radians that two fingers turn before the map turns with them
 const ZOOM = 830; // turns the logarithm of a pinch into what a mouse wheel sends
 const AROUND = [[0, 0], [0, -12], [12, 0], [0, 12], [-12, 0], [0, 22], [16, 16], [-16, 16]];
+
+// What an order given beside something may be meant for. Everybody else in the way is only in the way.
+const MEANT = {
+  move: () => false,
+  patrol: () => false,
+  unload: () => false,
+  cast: () => false,
+  attack: (e, ctl) => ctl.game.isHostile({ owner: ctl.me }, e),
+  blast: (e, ctl) => ctl.game.isHostile({ owner: ctl.me }, e),
+  harvest: (e, ctl) => e.type === 'goldmine' || (e.type === 'oilplatform' && e.owner === ctl.me),
+  repair: (e, ctl) => ctl.game.canRepair(ctl.me, e),
+};
 
 export class TouchInput {
   /** @param onFirst called once, when it turns out that there are fingers at work */
@@ -19,7 +32,7 @@ export class TouchInput {
     this.onFirst = onFirst;
     this.seen = false;
     this.one = null; // the finger down: { id, x0, y0, x, y, how } with how = 'tap', 'pan', 'held', 'box' or 'aim'
-    this.two = null; // the pinch: { x, y, spread }
+    this.two = null; // the pinch: { x, y, spread, angle }, and `twist` once the map turns too
     const opt = { signal: controller.abort.signal, passive: false };
     const on = (el, type, f) =>
       el.addEventListener(
@@ -81,7 +94,7 @@ export class TouchInput {
 
   pinch(e) {
     const [a, b] = [...e.targetTouches].map((t) => this.ctl.canvasPoint(t));
-    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, spread: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) };
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, spread: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), angle: Math.atan2(b.y - a.y, b.x - a.x) };
   }
 
   move(e) {
@@ -90,7 +103,10 @@ export class TouchInput {
       const now = this.pinch(e);
       ctl.view.panBy(two.x - now.x, two.y - now.y);
       ctl.view.zoomBy(Math.log(two.spread / now.spread) * ZOOM);
-      this.two = now;
+      const turn = Math.atan2(Math.sin(now.angle - two.angle), Math.cos(now.angle - two.angle));
+      if (two.twist) ctl.view.turnBy(turn);
+      else if (Math.abs(turn) < TWIST) now.angle = two.angle; // most pinches are a little crooked
+      this.two = { ...now, twist: two.twist || Math.abs(turn) >= TWIST };
       return;
     }
     const t = one && [...e.targetTouches].find((x) => x.identifier === one.id);
@@ -138,8 +154,11 @@ export class TouchInput {
   }
 
   /** A finger is wide: the closest place around it with something on it. */
-  near({ x, y }) {
-    for (const [dx, dy] of AROUND) if (this.ctl.pickAt(x + dx, y + dy)) return [x + dx, y + dy];
+  near({ x, y }, meant = () => true) {
+    for (const [dx, dy] of AROUND) {
+      const e = this.ctl.pickAt(x + dx, y + dy);
+      if (e && meant(e, this.ctl)) return [x + dx, y + dy];
+    }
     return [x, y];
   }
 
@@ -147,8 +166,11 @@ export class TouchInput {
     const { ctl } = this;
     if (ctl.mode?.type === 'place') ctl.tryPlace(keep);
     else if (ctl.mode) {
-      const [x, y] = this.near(one);
-      const target = ctl.pickAt(x, y);
+      const { cmd } = ctl.mode;
+      const [x, y] = this.near(one, MEANT[cmd]);
+      let target = ctl.pickAt(x, y);
+      // Behind a worker there may be a tree.
+      if (target && cmd === 'harvest' && !MEANT.harvest(target, ctl)) target = null;
       const w = ctl.view.screenToWorld(target ? x : one.x, target ? y : one.y);
       if (w) ctl.executeTarget(w.x, w.y, target, keep);
     }

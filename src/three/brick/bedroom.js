@@ -19,6 +19,7 @@ const FAR_WALL = -7.8;
 const LEFT_WALL = -24;
 const RIGHT_WALL = 27; // past the right edge of the map
 const WALL = 46;
+const TALL = 17; // higher than anything that stands on the floor
 const BOARD = 2.7;
 const STRETCH = 74; // how far along an edge one mesh reaches
 
@@ -170,7 +171,7 @@ export class Bedroom {
     this.raiseWalls(patch);
     this.bins = new Map();
     this.furnish();
-    for (const bin of this.bins.values()) this.build(bin);
+    this.sides = [...this.bins].map(([key, bin]) => ({ side: key.slice(0, -1), meshes: this.build(bin) }));
     this.startTrain();
   }
 
@@ -314,7 +315,7 @@ export class Bedroom {
       const t = { x: w * at, y: 15 + (i % 2) * 2.2, z: z + 0.06, rz: (hash(i * 3) - 0.5) * 0.14 };
       matte.push(rbox(6, 4.6, 0.05, '#f1ead8', t, 0.01), rbox(4.6, 1.5, 0.06, c, { ...t, y: t.y - 0.9 }, 0.01), cyl(0.7, 0.7, 0.06, 16, '#d8a23e', { x: t.x + 1.4, y: t.y + 1.1, z: t.z + 0.01, rx: Math.PI / 2 }));
     });
-    this.build({ matte, glow }, false);
+    this.hanging = this.build({ matte, glow }, false);
   }
 
   curtain(x, y, z, w, h) {
@@ -326,6 +327,7 @@ export class Bedroom {
   }
 
   build(bin, casts = true) {
+    const meshes = [];
     for (const [kind, mat] of Object.entries(this.mats)) {
       if (!bin[kind]) continue;
       const geo = merge(bin[kind]);
@@ -334,7 +336,17 @@ export class Bedroom {
       mesh.castShadow = casts && kind !== 'glow';
       mesh.receiveShadow = kind !== 'glow';
       this.group.add(mesh);
+      meshes.push(mesh);
     }
+    return meshes;
+  }
+
+  /** Whatever a turned view would look at from behind or from inside steps aside. */
+  makeWay({ x, y, z }) {
+    for (const mesh of this.hanging) mesh.visible = z > FAR_WALL + 2;
+    // The south side has nothing tall on it.
+    const out = { north: -z, west: -x, east: x - this.w, south: 0 };
+    for (const { side, meshes } of this.sides) for (const mesh of meshes) mesh.visible = out[side] < 1 || y > TALL;
   }
 
   // The train goes round and round, unhurried.
@@ -357,6 +369,7 @@ export class Bedroom {
     const { rig } = this.ctx;
     // Farther out one may look farther into the room.
     rig.margin = 3 + rig.distance * 0.2;
+    this.makeWay(rig.camera.position);
     if (!this.railway) return;
     const { L, R, x, z } = this.railway;
     for (let i = 0; i < 3; i++) {

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Controller } from '../src/controller.js';
 import { Game } from '../src/game.js';
-import { TILE } from '../src/config.js';
+import { T, TILE } from '../src/config.js';
 
 const target = (more = {}) => {
   const on = {};
@@ -30,7 +30,7 @@ globalThis.window = target();
 globalThis.document = target({ hasFocus: () => true, body: target(), createElement: () => ({ append() {} }) });
 document.activeElement = document.body;
 globalThis.innerWidth = globalThis.innerHeight = 960;
-const pad = { id: 'pad', index: 0, connected: true, timestamp: 1, axes: [0, 0, 0, 0], buttons: [] };
+const pad = { id: 'pad', mapping: 'standard', index: 0, connected: true, timestamp: 1, axes: [0, 0, 0, 0], buttons: [] };
 Object.defineProperty(navigator, 'getGamepads', { value: () => [null, pad], configurable: true });
 for (const name of ['MouseEvent', 'PointerEvent', 'KeyboardEvent']) globalThis[name] = class { constructor(type, more) { Object.assign(this, { type }, more); } };
 const { GamePad, labelsFor, placeOf, stick } = await import('../src/pad.js');
@@ -50,6 +50,7 @@ function setup() {
     centerOn: (x, y) => (view.at = { x, y }),
     panBy: (dx, dy) => pans.push([dx, dy]),
     zoomBy: (d) => (view.zoomed = d),
+    turnBy: (a) => (view.turned = (view.turned || 0) + a),
     screenToWorld: (x, y) => ({ x, y }),
     isOnScreen: () => true,
     unitsInRect: (x0, y0, x1, y1) => game.units.filter((u) => u.x >= Math.min(x0, x1) && u.x <= Math.max(x0, x1) && u.y >= Math.min(y0, y1) && u.y <= Math.max(y0, y1)),
@@ -241,4 +242,92 @@ test('on a page, the buttons press what is there and go back', () => {
   assert.equal(hand.on, false);
   assert.equal(page.on, false);
   assert.equal(page.pointer.hidden, true);
+});
+
+test('a wheel or a worn stick at rest leaves the mouse alone', () => {
+  const { page, step } = setup();
+  const nudge = () => window.on.pointermove({ isTrusted: true, movementX: 2, type: 'pointermove' });
+  pad.axes = [0, -1, 0, 0];
+  nudge();
+  assert.equal(page.on, false);
+  step(5);
+  assert.equal(page.on, false, 'it rests there');
+  pad.axes = [0.6, -1, 0, 0];
+  step();
+  assert.equal(page.on, true, 'now somebody moved it');
+  pad.mapping = '';
+  step();
+  assert.equal(page.on, false, 'nobody knows its buttons');
+  pad.buttons[0] = { pressed: true, value: 1 };
+  step(3);
+  assert.equal(page.on, false);
+  pad.mapping = 'standard';
+});
+
+test('a menu or the mouse puts an end to a box that is being drawn', () => {
+  const { ctl, set, to, page, step } = setup();
+  to(100, 100);
+  set('a', true);
+  to(200, 200);
+  assert.ok(ctl.dragRect());
+  page.front = target({ querySelectorAll: () => [] });
+  step();
+  assert.equal(ctl.drag, null);
+  set('a', false);
+  page.front = null;
+  step();
+  set('a', true);
+  assert.ok(ctl.drag);
+  window.on.pointermove({ isTrusted: true, movementX: 2, type: 'pointermove' });
+  assert.equal(ctl.drag, null);
+});
+
+test('the orders let go of the small map', () => {
+  const { ctl, set, press, to, at, own, canvas } = setup();
+  to(...at(own[0]));
+  press('a');
+  const mini = ctl.minimapCanvas;
+  document.elementFromPoint = () => mini;
+  set('a', true);
+  assert.equal(ctl.minimapDrag, true);
+  const up = window.on.mouseup;
+  assert.ok(up, 'the controller listens for it');
+  mini.on.mouseup = up; // it bubbles
+  set('lt', true);
+  assert.equal(ctl.minimapDrag, false);
+  document.elementFromPoint = () => canvas;
+});
+
+test('move and harvest are not caught by a worker nearby', () => {
+  const { game, ctl, orders, press, to, own } = setup();
+  const [a, b] = own;
+  const give = (id, x, y) => {
+    ctl.setSelection([a]);
+    ctl.runCommand(ctl.getCommands().find((c) => c.id === id));
+    to(x, y);
+    press('a');
+    return orders.at(-1);
+  };
+  assert.deepEqual([give('move', b.x + 20, b.y).t, orders.at(-1).x], ['move', Math.floor((b.x + 20) / TILE)]);
+  assert.equal(give('move', b.x, b.y).t, 'follow', 'but whoever points right at one means it');
+  const i = game.map.tiles.findIndex((t, k) => t === T.TREE && k % game.map.w > 2);
+  const [tx, ty] = [i % game.map.w, Math.floor(i / game.map.w)];
+  Object.assign(b, { x: (tx + 1) * TILE + 6, y: (ty + 0.5) * TILE });
+  assert.deepEqual([give('harvest', (tx + 1) * TILE - 8, (ty + 0.5) * TILE).t, orders.at(-1).x], ['wood', tx]);
+  const mine = game.buildings.find((e) => e.type === 'goldmine');
+  assert.deepEqual([give('harvest', mine.px + (mine.def.size * TILE) / 2 + 8, mine.py).t, orders.at(-1).target], ['gold', mine.id]);
+});
+
+test('with both shoulder buttons the right stick turns the view', () => {
+  const { view, pans, set, step } = setup();
+  set('lb', true);
+  set('rb', true);
+  view.zoomed = 0;
+  pans.length = 0;
+  pad.axes = [0, 0, 1, 0];
+  step(30);
+  assert.ok(view.turned < -0.5, 'the view turns to the right');
+  assert.deepEqual([pans.length, view.zoomed], [0, 0]);
+  set('lb', false);
+  assert.ok(pans.length > 0);
 });

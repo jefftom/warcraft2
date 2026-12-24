@@ -13,7 +13,7 @@ function setup(faction = 'human') {
   const game = new Game({ seed: 5, players: [{ faction }, { controller: 'human' }] });
   Object.assign(game.players[0], { gold: 9999, wood: 9999, oil: 9999 });
   const audio = { play() {}, selected() {}, ordered() {}, unlock() {}, loadVoices() {} };
-  const view = { at: null, centerOn: (x, y) => (view.at = { x, y }), panBy() {}, zoomBy() {}, wheel() {}, screenToWorld: (x, y) => ({ x, y }) };
+  const view = { at: null, centerOn: (x, y) => (view.at = { x, y }), panBy() {}, zoomBy() {}, turnBy: (a) => (view.turned = a), turnStep: (way) => (view.steps ??= []).push(way), wheel() {}, screenToWorld: (x, y) => ({ x, y }) };
   const c = new Controller(game, target(), target(), audio, view);
   const press = (key, code = `Key${key.toUpperCase()}`) => c.onKeyDown({ key, code, preventDefault() {}, target: null });
   return { game, c, view, press };
@@ -132,4 +132,22 @@ test('I goes from one idle worker to the next, and N to where the trouble was', 
   c.lastAlarm = { x: 111, y: 222 };
   press('n');
   assert.deepEqual(view.at, { x: 111, y: 222 });
+});
+
+test('the view turns by key, and with Ctrl and the middle button', () => {
+  const { c, view, press } = setup();
+  for (const key of [',', '.', '>', 'Home']) press(key, 'x');
+  assert.deepEqual(view.steps, [1, -1, -1, 0]);
+  const at = (clientX, more) => ({ clientX, clientY: 50, preventDefault() {}, ...more });
+  let panned = 0;
+  view.panBy = (dx) => (panned += dx);
+  c.enabled = true;
+  c.onMouseDown(at(100, { button: 1, ctrlKey: true }));
+  c.onMouseMove(at(80));
+  assert.ok(view.turned > 0 && panned === 0);
+  c.onMouseUp(at(80, { button: 1 }));
+  view.turned = 0;
+  c.onMouseDown(at(100, { button: 1 }));
+  c.onMouseMove(at(80));
+  assert.deepEqual([view.turned, panned], [0, 20]);
 });

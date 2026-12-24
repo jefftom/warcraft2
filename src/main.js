@@ -64,8 +64,9 @@ const HELP_HTML = `
 <tr><td>Space</td><td>Center on the selection</td></tr>
 <tr><td>I</td><td>Go to a worker with nothing to do</td></tr>
 <tr><td>N</td><td>Look where you were attacked last</td></tr>
-<tr><td>Middle button</td><td>Drag the map along</td></tr>
-<tr><td>Touch screen</td><td>Tap to pick and to give orders, drag to look around, two fingers to zoom. Hold a finger still for the other mouse button, or to draw a box; hold it on an order to read about it</td></tr>
+<tr><td>Middle button</td><td>Drag the map along. With Ctrl, turn it (3D view)</td></tr>
+<tr><td>, and .</td><td>Turn the map by an eighth (3D view). Home turns it back</td></tr>
+<tr><td>Touch screen</td><td>Tap to pick and to give orders, drag to look around, two fingers to zoom, or twist them to turn the map. Hold a finger still for the other mouse button, or to draw a box; hold it on an order to read about it</td></tr>
 <tr><td>Enter</td><td>Write to the others in a network game</td></tr>
 <tr><td>Esc</td><td>Cancel an order, or open the menu, where you can also save</td></tr>
 </table>
@@ -79,7 +80,7 @@ const HELP_HTML = `
 <tr><td>B</td><td>Cancel, let go, or back to the last page</td></tr>
 <tr><td>Hold LT</td><td>The orders in the panel: point the left stick at one of the nine, then A</td></tr>
 <tr><td>Hold RT</td><td>Like Shift: add to the selection, or give an order for afterwards</td></tr>
-<tr><td>LB, RB</td><td>Zoom</td></tr>
+<tr><td>LB, RB</td><td>Zoom. Hold both to turn the map with the right stick (3D view)</td></tr>
 <tr><td>D-pad</td><td>Up: everybody who can fight. Right: a worker with nothing to do. Down: the last alarm. Left: your town hall</td></tr>
 <tr><td>RT + D-pad</td><td>Pick one of four groups. Keep it pressed to make the group</td></tr>
 <tr><td>View</td><td>The next line of a conversation, or back to the selection</td></tr>
@@ -378,12 +379,14 @@ function createSession(game, opts = {}) {
 
 /** Goes on with the same game in another view, or with a new copy of the game in the same one. */
 function moveOver(game = session.game) {
-  const { demo, net, replay, testing, again, label, mission, began, lastSaved, keptAt, newDeeds, controller, coach } = session;
+  const { demo, net, replay, testing, again, fresh, label, mission, began, lastSaved, keptAt, newDeeds, controller, coach } = session;
   const { selection, groups, lastAlarm } = controller;
+  const { turned } = session.renderer;
   const at = viewCenter();
-  createSession(game, { demo, net, replay, testing, again, label, mission, ...(game === session.game ? { began, lastSaved, keptAt, newDeeds } : {}) });
+  createSession(game, { demo, net, replay, testing, again, fresh, label, mission, ...(game === session.game ? { began, lastSaved, keptAt, newDeeds } : {}) });
   Object.assign(session.controller, { selection, groups, lastAlarm });
   if (at && !demo) session.renderer.centerOn(at.x, at.y);
+  if (turned) session.renderer.turnBy(turned);
   if (coach && coached !== 'off' && game === session.game) session.coach = makeCoach(game, session.controller);
   if (replay) watchAs(replayBar.eyes);
 }
@@ -425,11 +428,11 @@ function lookAround() {
   if (settings.view === 'bedroom' && !matchMedia('(prefers-reduced-motion: reduce)').matches) session.renderer.arrive?.();
 }
 
-function startGame() {
-  const { label, ...opts } = skirmish(settings);
+function startGame(faction = settings.faction) {
+  const { label, ...opts } = skirmish({ ...settings, faction });
   const game = new Game(opts);
-  if (settings.faction === 'watch') return watchBattle(game, label);
-  play(game, { again: startGame, label });
+  if (faction === 'watch') return watchBattle(game, label);
+  play(game, { again: () => startGame(faction), fresh: true, label });
   lookAround();
   const { units, buildings } = game.defs(0);
   const first = settings.map === 'islands' ? `, a ${buildings.barracks.name} and a ${buildings.shipyard.name} on the coast` : ` and a ${buildings.barracks.name}`;
@@ -472,10 +475,10 @@ function resumeSave(slot) {
   const { label, mission } = listSaves().find((s) => s.slot === slot) || {};
   // A special map is saved under its name.
   const map = game.triggers && !mission && allMaps().find((m) => m.name === label);
-  let again = startGame;
+  let again = () => startGame(game.players[game.localPlayer].faction);
   if (findMission(mission)) again = () => startMission(mission);
   else if (map) again = () => startMap(checkScenario(map.make()).scenario);
-  play(game, { again, label, mission });
+  play(game, { again, fresh: !map && !findMission(mission), label, mission });
   session.ui.message('Game loaded.');
 }
 
@@ -509,8 +512,10 @@ const replayBar = new ReplayBar($('replay'), {
   takeOver() {
     const { replay, label, mission, me } = session;
     const at = viewCenter();
-    const again = findMission(mission) ? () => startMission(mission) : startGame;
-    play(replay.takeOver(me), { label, mission: findMission(mission) ? mission : undefined, again });
+    const story = !!findMission(mission);
+    const { faction } = replay.game.players[me];
+    const again = story ? () => startMission(mission) : () => startGame(faction);
+    play(replay.takeOver(me), { label, mission: story ? mission : undefined, again, fresh: !story });
     if (at) session.renderer.centerOn(at.x, at.y);
     session.ui.message(`You are now playing for ${session.game.players[session.me].name}.`);
   },
@@ -530,7 +535,7 @@ function watchReplay(data) {
 
 function watchBattle(game, label) {
   const live = new Live(game, label);
-  play(live.game, { replay: live, label, again: startGame });
+  play(live.game, { replay: live, label, again: () => startGame('watch'), fresh: true });
   replayBar.open(live);
   watchAs('all');
   lookAround();
@@ -651,7 +656,7 @@ function playNet(net) {
 // Esc leaves a page the way its Back button does.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  const back = document.querySelector('.screen:not([hidden]) .btn-back');
+  const back = document.querySelector('.screen:not([hidden]) :is(.btn-back, #btn-brief-back, #btn-room-leave, #btn-title):not([hidden])');
   if (!back) return;
   e.stopPropagation();
   back.click();
@@ -732,7 +737,7 @@ function togglePause() {
     const { net, replay } = session;
     $('pause-title').textContent = net ? 'Menu' : replay && !replay.live ? 'Replay' : 'Paused';
     for (const id of ['btn-restart', 'btn-save', 'btn-pause-load']) $(id).hidden = !!net || (!!replay && !(replay.live && id === 'btn-restart'));
-    $('btn-restart').textContent = session.again === startGame ? 'Restart on a new map' : 'Start again';
+    $('btn-restart').textContent = session.fresh ? 'Restart on a new map' : 'Start again';
     $('btn-quit').textContent = net ? 'Leave the game' : replay ? (replay.live ? 'Leave the battle' : 'Leave the replay') : session.testing ? 'Back to the editor' : session.mission ? 'Leave the mission' : 'Quit to title';
     const goals = session.mission && !replay ? findMission(session.mission).mission.goals : [];
     $('pause-goals').hidden = !goals.length;
@@ -1055,7 +1060,7 @@ $('end-tabs').addEventListener('click', (e) => {
 });
 
 const on = (id, fn) => $(id).addEventListener('click', fn);
-on('btn-start', startGame);
+on('btn-start', () => startGame());
 on('btn-continue', () => resumeSave(listSaves()[0].slot));
 on('btn-campaign', openCampaign);
 on('btn-hints', () => {
@@ -1195,6 +1200,9 @@ function handleEvents() {
       // With a single unit to command, have it ready.
       const own = game.units.filter((u) => u.owner === me && !u.dead);
       if (own.length === 1) controller.setSelection(own);
+    } else if (e.type === 'adrift') {
+      if (session.replay || e.owner !== me) ui.message(`${game.players[e.owner].name} has nothing left but a few ships.`);
+      else ui.message('Nothing is left ashore. The fleet can hold out for five more minutes.');
     } else if (e.type === 'defeated') {
       if (e.owner === me && !session.replay) ending = ending || { won: false };
       else ui.message(`${game.players[e.owner].name} is out of the game.`);

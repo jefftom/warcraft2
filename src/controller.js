@@ -10,6 +10,7 @@ import { isEntityVisible } from './visibility.js';
 const SCROLL_SPEED = 900;
 export const GRID = ['KeyQ', 'KeyW', 'KeyE', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyX', 'KeyC']; // the key for each place on the command card
 const EDGE = 10;
+const TURN = 0.006; // radians for a pixel of the mouse
 export const RESEARCH_GLYPHS = { weapons: 'upWeapons', armor: 'upArmor', lore: 'upLore' };
 
 // What a right-click turns into -> the colour of the marker where it lands.
@@ -342,7 +343,7 @@ export class Controller {
       return;
     }
     if (e.button === 1) {
-      this.panDrag = { x: e.clientX, y: e.clientY };
+      this.panDrag = { x: e.clientX, y: e.clientY, turn: e.ctrlKey || e.metaKey || e.altKey };
       e.preventDefault();
       return;
     }
@@ -372,8 +373,10 @@ export class Controller {
       this.drag.y1 = p.y;
     }
     if (this.panDrag) {
-      this.view.panBy(this.panDrag.x - e.clientX, this.panDrag.y - e.clientY);
-      this.panDrag = { x: e.clientX, y: e.clientY };
+      const { x, y, turn } = this.panDrag;
+      if (turn) this.view.turnBy((x - e.clientX) * TURN);
+      else this.view.panBy(x - e.clientX, y - e.clientY);
+      this.panDrag = { x: e.clientX, y: e.clientY, turn };
     }
     if (this.minimapDrag) {
       const mp = this.minimapPoint(e);
@@ -663,6 +666,13 @@ export class Controller {
     if (key === '+' || key === '=' || key === '-' || key === '_') {
       e.preventDefault();
       this.view.zoomBy(key === '-' || key === '_' ? 240 : -240);
+      return;
+    }
+    // Turning the view: by where the keys sit too, since what is printed on them varies.
+    const way = { ',': 1, '<': 1, Insert: 1, '.': -1, '>': -1, Delete: -1, Home: 0 }[key];
+    if (way !== undefined && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      this.view.turnStep(way);
       return;
     }
     if (key === ' ') {

@@ -1,5 +1,5 @@
 // RTS camera: looks down at a ground target from a fixed pitch, pans across
-// the map and zooms in and out. Also converts between screen pixels and the
+// the map, zooms in and out and turns around its target. Also converts between screen pixels and the
 // ground plane for picking.
 
 import * as THREE from 'three';
@@ -8,6 +8,8 @@ const PITCH = THREE.MathUtils.degToRad(56);
 // The first look of an opening shot: from farther off and lower down.
 const FAR = 54;
 const FAR_PITCH = THREE.MathUtils.degToRad(27);
+const QUARTER = Math.PI / 2;
+const CATCH = 0.09; // this close to north, east, south or west, a turn stops there
 
 export class CameraRig {
   constructor(mapW, mapH) {
@@ -19,6 +21,9 @@ export class CameraRig {
     this.goalDistance = 25;
     this.minDistance = 11;
     this.maxDistance = 44;
+    // 0 looks north, up the map; a turn to the left is positive. `wish` is where the hand is.
+    this.yaw = 0;
+    this.wish = 0;
     this.margin = 2; // tiles the view may go past the edge of the map
     this.width = 1;
     this.height = 1;
@@ -46,6 +51,8 @@ export class CameraRig {
   update(dt) {
     const k = Math.min(1, dt * 10);
     this.distance += (this.goalDistance - this.distance) * k;
+    const turn = this.goalYaw - this.yaw;
+    this.yaw = Math.abs(turn) < 0.0005 ? this.goalYaw : this.yaw + turn * k;
     if (this.arrival) {
       const a = this.arrival;
       a.time += dt;
@@ -54,6 +61,29 @@ export class CameraRig {
     } else if (this.away) this.away = this.away < 0.002 ? 0 : this.away * (1 - k);
     this.clamp();
     this.apply();
+  }
+
+  get goalYaw() {
+    const main = Math.round(this.wish / QUARTER) * QUARTER;
+    return Math.abs(this.wish - main) < CATCH ? main : this.wish;
+  }
+
+  /** Turns the view around the middle: to the left if `angle` is positive. */
+  turnBy(angle) {
+    this.arrival = null;
+    this.wish += angle;
+  }
+
+  /** To the next eighth on the left (1) or on the right (-1), or back to where north is up (0). */
+  turnStep(way) {
+    this.arrival = null;
+    const eighth = QUARTER / 2;
+    if (way) this.wish = (Math.round(this.goalYaw / eighth) + way) * eighth;
+    else {
+      // The short way around.
+      this.yaw -= Math.round(this.yaw / (4 * QUARTER)) * 4 * QUARTER;
+      this.wish = 0;
+    }
   }
 
   apply() {
@@ -69,7 +99,8 @@ export class CameraRig {
     }
     this.reach = d;
     const t = this.focus;
-    this.camera.position.set(t.x, t.y + Math.sin(pitch) * d, t.z + Math.cos(pitch) * d);
+    const back = Math.cos(pitch) * d;
+    this.camera.position.set(t.x + Math.sin(this.yaw) * back, t.y + Math.sin(pitch) * d, t.z + Math.cos(this.yaw) * back);
     this.camera.lookAt(t);
     this.camera.updateMatrixWorld();
   }
@@ -83,18 +114,23 @@ export class CameraRig {
 
   // Keep the view over the map, allowing a small margin past each edge.
   clamp() {
-    const halfW = this.visibleHalfWidth();
-    const mx = Math.min(halfW * 0.85, this.mapW / 2);
-    this.target.x = THREE.MathUtils.clamp(this.target.x, mx - this.margin, this.mapW - mx + this.margin);
+    const side = this.visibleHalfWidth() * 0.85;
     // How far the top and bottom screen edges reach past the target on the ground.
     const half = THREE.MathUtils.degToRad(this.camera.fov) / 2;
     const camH = Math.sin(PITCH) * this.distance;
     const back = Math.cos(PITCH) * this.distance;
     const far = camH / Math.tan(PITCH - half) - back;
     const near = back - camH / Math.tan(PITCH + half);
-    const lo = Math.min(far - this.margin, this.mapH / 2);
-    const hi = Math.max(this.mapH - near + this.margin, this.mapH / 2);
-    this.target.z = THREE.MathUtils.clamp(this.target.z, lo, hi);
+    // How much of that lies along each edge of the map. Seen from a corner it is less,
+    // or that corner could never be brought into view.
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    const k = 1 - 1.8 * s * s * c * c;
+    const reach = (ahead, along) => ((ahead > 0 ? far : near) * ahead * ahead + side * along * along) * k;
+    const keep = (at, size, before, after) =>
+      THREE.MathUtils.clamp(at, Math.min(before - this.margin, size / 2), Math.max(size - after + this.margin, size / 2));
+    this.target.x = keep(this.target.x, this.mapW, reach(s, c), reach(-s, c));
+    this.target.z = keep(this.target.z, this.mapH, reach(c, s), reach(-c, s));
   }
 
   visibleHalfWidth() {
@@ -119,8 +155,12 @@ export class CameraRig {
   panBy(dxPx, dyPx) {
     this.arrival = null;
     const k = this.unitsPerPixel();
-    this.target.x += dxPx * k;
-    this.target.z += (dyPx * k) / Math.sin(PITCH);
+    const right = dxPx * k;
+    const back = (dyPx * k) / Math.sin(PITCH);
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    this.target.x += right * c + back * s;
+    this.target.z += back * c - right * s;
     this.clamp();
     this.apply();
   }

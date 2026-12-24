@@ -203,9 +203,31 @@ try {
     const d1 = await page.evaluate(() => window.__ironvale.session.renderer.rig.goalDistance);
     check('mouse wheel zooms out', d1 > d0, `${d0} -> ${d1}`);
     await page.screenshot({ path: join(out, '3-zoomed.png') });
+
+    // 8. Turned by a quarter and a bit, people are still picked where they are drawn.
+    await page.keyboard.press(',');
+    await page.keyboard.press(',');
+    await page.keyboard.press(',');
+    const turned = await page.evaluate(() => {
+      const s = window.__ironvale.session;
+      const u = s.game.units.find((v) => v.owner === 0 && !v.hidden);
+      s.renderer.centerOn(u.x, u.y);
+      s.renderer.rig.yaw = s.renderer.rig.wish; // no need to watch it turn
+      s.controller.selection = [];
+      return s.renderer.turned;
+    });
+    await page.waitForTimeout(600 * pace);
+    check('a key turns the view', Math.abs(turned - (Math.PI * 3) / 4) < 0.01, String(turned));
+    us = await unitScreen();
+    const mid = us.map((u) => ({ ...u, off: Math.hypot(u.x - stage.width / 2, u.y - stage.height / 2) })).sort((a, b) => a.off - b.off)[0];
+    await page.mouse.click(stage.x + mid.x, stage.y + mid.y);
+    await page.waitForTimeout(200 * pace);
+    sel = await page.evaluate(() => window.__ironvale.session.controller.selection);
+    check('clicking a unit selects it in a turned view', sel.length === 1 && sel[0] === mid.id, JSON.stringify({ sel, mid }));
+    await page.screenshot({ path: join(out, '4-turned.png') });
   }
 
-  // 8. Swap views repeatedly: no context leaks or errors.
+  // 9. Swap views repeatedly: no context leaks or errors.
   async function switchViews() {
     for (let i = 0; i < (bricks ? 4 : 6); i++) {
       await page.keyboard.press('Escape');

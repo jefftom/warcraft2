@@ -21,6 +21,7 @@ const DEAD = 0.18; // how far a stick at rest may be off
 const SPEED = 1100; // pixels a second with the stick pushed all the way
 const SCROLL = 1100;
 const ZOOM = 900;
+const TURN = 1.6; // radians a second
 const SLACK = 5; // pixels the pointer may move in a press that is no box
 const KEEP = 0.5; // seconds until a held arrow stores a group instead of picking it
 const PRESSABLE = 'button, a[href], summary, label, select, input, textarea, [role="button"]';
@@ -74,7 +75,8 @@ export class GamePad {
 
   /** The controller that moved last. */
   find() {
-    const pads = [...(navigator.getGamepads?.() || [])].filter((p) => p?.connected);
+    // On wheels, pedals and the like, nobody knows which button is which.
+    const pads = [...(navigator.getGamepads?.() || [])].filter((p) => p?.connected && p.mapping === 'standard');
     for (const p of pads) {
       if (this.stamps.get(p.index) === p.timestamp) continue;
       this.stamps.set(p.index, p.timestamp);
@@ -100,8 +102,9 @@ export class GamePad {
     const left = stick(pad.axes[0], pad.axes[1]);
     const right = stick(pad.axes[2], pad.axes[3]);
     if (!this.on) {
-      // The first press only says that somebody is there.
-      if (hit.length || Math.abs(left.x) + Math.abs(left.y) > 0.3) this.wake(pad);
+      // The first press only says that somebody is there. A worn stick may never rest in the middle.
+      this.rest ||= left;
+      if (hit.length || Math.abs(left.x - this.rest.x) + Math.abs(left.y - this.rest.y) > 0.3) this.wake(pad);
       return;
     }
     const root = this.page.root();
@@ -125,9 +128,11 @@ export class GamePad {
   /** The mouse is back, or the controller is gone. */
   sleep() {
     this.release();
+    this.dropBox();
     this.leaveCard();
     this.look(null);
     this.on = false;
+    this.rest = null;
     const ctl = this.page.session()?.controller;
     if (ctl) ctl.buttons = null;
     this.page.pointer.hidden = true;
@@ -139,11 +144,18 @@ export class GamePad {
   /** Another page is in front: start at its main button. On the field, in the middle. */
   arrive(root) {
     this.release();
+    this.dropBox();
     this.leaveCard();
     this.root = root;
     const at = root && document.activeElement !== document.body && root.contains(document.activeElement) ? document.activeElement : root ? null : this.page.session()?.controller.canvas;
     if (at) this.goTo(at);
     else if (!this.x && !this.y) Object.assign(this, { x: innerWidth / 2, y: innerHeight / 2 });
+  }
+
+  /** Forgets a box that was being drawn. */
+  dropBox() {
+    const ctl = this.page.session()?.controller;
+    if (ctl) ctl.drag = null;
   }
 
   goTo(el) {
@@ -176,7 +188,10 @@ export class GamePad {
     const pace = SCROLL * ctl.options.scroll * dt;
     // The pointer slows down over what can be picked, and pushes the map at the edge.
     const push = this.move(left, dt, ctl.hover ? 0.55 : 1);
-    if (push.x || push.y || right.x || right.y) ctl.view.panBy(push.x + right.x * pace, push.y + right.y * pace);
+    // Both shoulder buttons: the right stick turns the view instead.
+    const turning = held.lb && held.rb;
+    if (turning) ctl.view.turnBy(-right.x * TURN * dt);
+    if (push.x || push.y || (!turning && (right.x || right.y))) ctl.view.panBy(push.x + (turning ? 0 : right.x * pace), push.y + (turning ? 0 : right.y * pace));
     if (held.lb !== held.rb) ctl.view.zoomBy((held.lb ? 1 : -1) * ZOOM * dt);
     ctl.onMouseMove({ clientX: this.x, clientY: this.y });
     ctl.mouse.inWindow = false; // the map scrolls at the edges, but not by itself
@@ -271,7 +286,8 @@ export class GamePad {
     if (this.place === null) {
       this.place = 4;
       ctl.mouse.inside = false;
-      if (ctl.drag) ctl.drag = null;
+      this.release();
+      this.dropBox();
     }
     if (left.x * left.x + left.y * left.y > 0.2) {
       const far = Math.sqrt(left.x * left.x + left.y * left.y);
@@ -348,7 +364,7 @@ export class GamePad {
     let best = null;
     let least = Infinity;
     for (const e of root.querySelectorAll(PRESSABLE)) {
-      if (e === here || e.disabled || !e.offsetParent || e.closest('[inert]') || (e.matches('label') && e.control)) continue;
+      if (e === here || e.disabled || !(e.checkVisibility ? e.checkVisibility() : e.offsetParent) || e.closest('[inert]') || (e.matches('label') && e.control)) continue;
       const r = e.getBoundingClientRect();
       if (!r.width) continue;
       // The closest point of it counts, so that wide ones are not left out.

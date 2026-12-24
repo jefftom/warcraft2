@@ -351,6 +351,19 @@ export class Renderer3D {
     this.rig.zoomBy(delta);
   }
 
+  turnBy(angle) {
+    this.rig.turnBy(angle);
+  }
+
+  turnStep(way) {
+    this.rig.turnStep(way);
+  }
+
+  /** How far the view is turned to the left, for a view that takes over from this one. */
+  get turned() {
+    return this.rig.goalYaw;
+  }
+
   screenToWorld(sx, sy) {
     const g = this.rig.screenToGround(sx, sy);
     return g ? { x: g.x * TILE, y: g.z * TILE } : null;
@@ -417,6 +430,7 @@ export class Renderer3D {
     if (best) return best;
 
     const ground = this.rig.screenToGround(sx, sy);
+    const [backX, backZ] = [Math.sin(this.rig.yaw), Math.cos(this.rig.yaw)];
     let bestNear = -Infinity;
     for (const b of game.buildings) {
       if (!this.ctx.visible(b)) continue;
@@ -444,7 +458,7 @@ export class Renderer3D {
       }
       // When silhouettes overlap, the one nearer the camera wins; patches lying
       // flat on the water only count where nothing else is.
-      const near = b.y + s - (b.def.flat ? 1e4 : 0);
+      const near = (b.x + s / 2) * backX + (b.y + s / 2) * backZ + ((Math.abs(backX) + Math.abs(backZ)) * s) / 2 - (b.def.flat ? 1e4 : 0);
       if (hit && near > bestNear) {
         bestNear = near;
         best = b;

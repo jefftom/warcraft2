@@ -56,6 +56,7 @@ enter `ws://<your computer's address>:8080/play` as the server.
 | Ctrl + 1–9, then 1–9 | Save and recall control groups (press twice to jump to the group) |
 | Arrow keys, screen edges, middle-button drag | Scroll the map |
 | Mouse wheel, + / − | Zoom (3D views); the wheel scrolls in the classic view |
+| , and . or Ctrl + middle-button drag | Turn the view (3D views); Home puts north back up |
 | Minimap | Click to look, right-click to send the selection |
 | Space | Center on the selection |
 | I, or the *idle* button | Go to the next worker with nothing to do |
@@ -67,15 +68,15 @@ Every button on the command card shows its hotkey. With a building that trains
 units selected, right-clicking the map sets a rally point.
 
 On a touch screen, tap to pick somebody and to give orders, drag to move the map
-and use two fingers to zoom. A finger held still for a moment is the right mouse
+and use two fingers to zoom, or to turn the map in the 3D views. A finger held still for a moment is the right mouse
 button; if it moves after that, it draws a box around a group. Hold a finger on an
 order to read what it does. Phones have to be held sideways.
 
-With a game controller, the left stick moves a pointer and the right one scrolls. **A**
-picks (hold it to draw a box), **X** sends, **Y** attacks, **B** goes back. Hold the left
-trigger to choose an order in the panel, and the right one as you would hold Shift. This
-works on every page; the full list is under **How to play**. Any key or mouse still works
-alongside.
+With a game controller, the left stick moves a pointer and the right one scrolls,
+or turns the view while both shoulder buttons are held. **A** picks (hold it to draw a
+box), **X** sends, **Y** attacks, **B** goes back. Hold the left trigger to choose an order
+in the panel, and the right one as you would hold Shift. This works on every page; the
+full list is under **How to play**. Any key or mouse still works alongside.
 
 ### Deeds
 
@@ -304,6 +305,5 @@ GitHub runs both, and the build, on every pull request.
 
 ## Ideas for later
 
-- Camera rotation in the 3D views
 - A Steam release: the desktop program, controllers and deeds are there; what is missing
   is the connection to Steam's own achievements and cloud saves

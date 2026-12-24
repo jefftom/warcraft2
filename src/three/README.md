@@ -3,7 +3,7 @@
 `index.js` (`Renderer3D`) draws the game with three.js and implements the same
 view interface as the classic 2D renderer (`src/renderer.js`): `resize`,
 `render(frame)`, `syncTerrain(minimap)`, `pick`, `unitsInRect`, `screenToWorld`,
-`isOnScreen`, `centerOn`, `panBy`, `wheel`, `zoomBy`, `footprint`, `dispose`.
+`isOnScreen`, `centerOn`, `panBy`, `wheel`, `zoomBy`, `turnBy`, `turnStep`, `footprint`, `dispose`.
 The game simulation knows nothing about rendering.
 
 ## Coordinates
@@ -19,9 +19,12 @@ The game simulation knows nothing about rendering.
   a unit is drawn (ground, water, or `FLY_HEIGHT` = 2.7 above both) and
   `siteHeight(x, y, size)` where a building on those tiles sits. The water stands at
   `WATER_LEVEL` = -0.2 (`water.js`).
-- The camera looks north (toward −z) from the south, pitched ~56° down. The sun
-  comes from the upper left and behind (`sunOffset = (-20, 34, -13)`), so shadows fall
-  toward the lower right of the screen.
+- The camera starts looking north (toward −z) from the south, pitched ~56° down. Players
+  can turn it (`rig.yaw`), so models need a back, and whatever has to face the camera
+  must ask `rig.camera`. Things taller than the trees beside the map have to step aside
+  when the camera is behind them (`Bedroom.makeWay`). With
+  north up, the sun comes from the upper left and behind (`sunOffset = (-20, 34, -13)`),
+  so shadows fall toward the lower right of the screen.
 
 ## Layers
 
