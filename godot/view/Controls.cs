@@ -1,0 +1,446 @@
+// The mouse and the keys: picking, orders, groups and the camera.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Kop.Rules;
+
+namespace Kop;
+
+public enum Aim { None, Move, Attack, Patrol, Harvest, Repair, Rally, Build }
+
+public sealed partial class Controls : Node3D
+{
+    readonly Battle battle;
+    Game G => battle.Game;
+    public readonly List<int> Selected = [];
+    public int Hover;
+    public Aim Aiming;
+    public string BuildType;
+    public bool BuildMenu;
+    public Action Changed;
+
+    readonly List<int>[] groups = new List<int>[10];
+    Vector2 dragFrom, mouse;
+    bool dragging, maybeDrag, panning;
+    double lastClick, lastGroup;
+    int lastClicked, lastGroupKey = -1;
+    Node3D ghost;
+    List<MeshInstance3D> ghostParts;
+    string ghostType;
+    double clock;
+    int idleAt;
+
+    public Controls(Battle battle)
+    {
+        this.battle = battle;
+        Name = "Controls";
+        for (int i = 0; i < 10; i++) groups[i] = [];
+    }
+
+    bool Off => battle.Demo || battle.Hud == null;
+
+    public IEnumerable<Unit> Units => Selected.Select(id => G.Get(id)).OfType<Unit>().Where(u => !u.Dead);
+    public Building House => Selected.Count == 1 ? G.Get(Selected[0]) as Building : null;
+    public List<Unit> Mine => Units.Where(u => u.Owner == battle.Me).ToList();
+    public Rect2? Box => dragging ? new Rect2(dragFrom, mouse - dragFrom).Abs() : null;
+
+    public void Pick(IEnumerable<int> ids, bool voice = true)
+    {
+        Selected.Clear();
+        Selected.AddRange(ids.Take(200));
+        Aiming = Aim.None;
+        BuildMenu = false;
+        Changed?.Invoke();
+        if (!voice || Selected.Count == 0) return;
+        if (G.Get(Selected[0]) is Unit u && u.Owner == battle.Me) battle.Sounds?.Selected(u);
+        else battle.Sounds?.Play("build", 0.35f);
+    }
+
+    /// <summary>Sends an order to the rules, and lets whoever got it answer.</summary>
+    public bool Issue(Command c, bool answer = true)
+    {
+        bool ok = G.Issue(battle.Me, c);
+        if (ok && answer && c.Ids?.Length > 0 && G.Get(c.Ids[0]) is Unit u) battle.Sounds?.Ordered(u, c.T == "attack" || c.Attack);
+        Changed?.Invoke();
+        return ok;
+    }
+
+    // ---- finding what is under the pointer -------------------------------------------------------
+
+    Entity At(Vector2 p)
+    {
+        Entity best = null;
+        float near = 1e9f;
+        var cam = battle.Rig.Camera;
+        foreach (var u in G.Units)
+        {
+            if (!battle.Crowd.Looks.TryGetValue(u.Id, out var st) || !st.Seen) continue;
+            var foot = cam.UnprojectPosition(new Vector3(st.X, st.Y, st.Z));
+            var head = cam.UnprojectPosition(new Vector3(st.X, st.Y + 0.95f, st.Z));
+            float tall = foot.Y - head.Y;
+            var mid = (foot + head) / 2;
+            float dx = Math.Abs(p.X - mid.X) / (tall * 0.42f + 4), dy = Math.Abs(p.Y - mid.Y) / (tall * 0.62f + 4);
+            if (dx > 1 || dy > 1) continue;
+            float d = dx * dx + dy * dy;
+            if (d < near)
+            {
+                near = d;
+                best = u;
+            }
+        }
+        if (best != null) return best;
+        var g = battle.Rig.Ground(p);
+        // What is tall reaches over the tiles behind it: look a little in front, too.
+        foreach (float ahead in new[] { 0f, 0.8f, 1.5f })
+        {
+            var b = G.BuildingAt((int)MathF.Floor(g.X + Mathf.Sin(battle.Rig.Yaw) * ahead), (int)MathF.Floor(g.Z + Mathf.Cos(battle.Rig.Yaw) * ahead));
+            if (b != null && battle.Knows(b) && (ahead == 0 || battle.Houses.Top(b) > ahead)) return b;
+        }
+        return null;
+    }
+
+    List<int> Within(Rect2 r)
+    {
+        var cam = battle.Rig.Camera;
+        var list = new List<Unit>();
+        foreach (var u in G.Units)
+        {
+            if (u.Owner != battle.Me || u.Hidden || !battle.Crowd.Looks.TryGetValue(u.Id, out var st)) continue;
+            if (r.Grow(4).HasPoint(cam.UnprojectPosition(new Vector3(st.X, st.Y + 0.45f, st.Z)))) list.Add(u);
+        }
+        // Soldiers and workers together: most likely the soldiers were meant.
+        if (list.Exists(u => u.IsMilitary) && list.Exists(u => !u.IsMilitary)) list.RemoveAll(u => !u.IsMilitary);
+        return list.OrderBy(u => u.Type == "footman" ? 0 : 1).ThenBy(u => u.Id).Select(u => u.Id).ToList();
+    }
+
+    // ---- input -------------------------------------------------------------------------------------
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (Off) return;
+        if (e is InputEventMouseMotion m)
+        {
+            mouse = m.Position;
+            if (panning) battle.Rig.Pan(-m.Relative, GetViewport().GetVisibleRect().Size.Y);
+            if (maybeDrag && !dragging && mouse.DistanceTo(dragFrom) > 6) dragging = true;
+        }
+        else if (e is InputEventMouseButton b) Button(b);
+        else if (e is InputEventKey { Pressed: true } k) Key(k);
+    }
+
+    void Button(InputEventMouseButton b)
+    {
+        mouse = b.Position;
+        switch (b.ButtonIndex)
+        {
+            case MouseButton.WheelUp when b.Pressed:
+                battle.Rig.Zoom(-0.12f);
+                return;
+            case MouseButton.WheelDown when b.Pressed:
+                battle.Rig.Zoom(0.12f);
+                return;
+            case MouseButton.Middle:
+                panning = b.Pressed;
+                return;
+            case MouseButton.Left when b.Pressed:
+                if (Aiming != Aim.None)
+                {
+                    Target(b.Position, b.ShiftPressed);
+                    return;
+                }
+                maybeDrag = true;
+                dragFrom = b.Position;
+                return;
+            case MouseButton.Left:
+                if (dragging)
+                {
+                    var ids = Within(Box.Value);
+                    dragging = maybeDrag = false;
+                    if (b.ShiftPressed) ids = Selected.Union(ids).ToList();
+                    if (ids.Count > 0) Pick(ids);
+                }
+                else if (maybeDrag) Click(b.Position, b.ShiftPressed, b.CtrlPressed);
+                maybeDrag = false;
+                return;
+            case MouseButton.Right when b.Pressed:
+                if (Aiming != Aim.None)
+                {
+                    Cancel();
+                    return;
+                }
+                Smart(b.Position, b.ShiftPressed);
+                return;
+        }
+    }
+
+    void Click(Vector2 p, bool shift, bool ctrl)
+    {
+        var e = At(p);
+        bool twice = clock - lastClick < 0.35 && e != null && e.Id == lastClicked;
+        lastClick = clock;
+        lastClicked = e?.Id ?? 0;
+        if (e == null)
+        {
+            if (!shift && Selected.Count > 0) Pick([], false);
+            return;
+        }
+        if ((twice || ctrl) && e is Unit u && u.Owner == battle.Me)
+        {
+            var view = GetViewport().GetVisibleRect();
+            Pick(G.Units.Where(o => o.Owner == battle.Me && o.Type == u.Type && !o.Hidden && battle.Crowd.Looks.TryGetValue(o.Id, out var st) && view.HasPoint(battle.Rig.Camera.UnprojectPosition(new Vector3(st.X, st.Y, st.Z)))).Select(o => o.Id));
+            return;
+        }
+        if (shift && e is Unit && e.Owner == battle.Me && Mine.Count > 0)
+        {
+            Pick(Selected.Contains(e.Id) ? Selected.Where(i => i != e.Id).ToList() : Selected.Append(e.Id).ToList());
+            return;
+        }
+        Pick([e.Id]);
+    }
+
+    static readonly Color Go = new(0.3f, 1, 0.4f), Fight = new(1, 0.25f, 0.15f), Work = new(1, 0.8f, 0.25f);
+
+    void Smart(Vector2 p, bool queue)
+    {
+        var e = At(p);
+        var at = battle.Rig.Ground(p);
+        SmartAt(e, at, queue);
+    }
+
+    public void SmartAt(Entity e, Vector3 at, bool queue)
+    {
+        int x = Math.Clamp((int)MathF.Floor(at.X), 0, G.Map.W - 1), y = Math.Clamp((int)MathF.Floor(at.Z), 0, G.Map.H - 1);
+        if (House is { } b && b.Owner == battle.Me)
+        {
+            if (b.Def.Trains.Length == 0 || b.Constructing) return;
+            Issue(new Command { T = "rally", Id = b.Id, X = x, Y = y, Target = e?.Id ?? 0 });
+            battle.Marks.Note(at, Work);
+            return;
+        }
+        var mine = Mine;
+        if (mine.Count == 0) return;
+        string kind = G.SmartKind(mine, x, y, e);
+        if (!Issue(new Command { T = "smart", Ids = mine.Select(u => u.Id).ToArray(), X = x, Y = y, Target = e?.Id ?? 0, Queue = queue }, false)) return;
+        battle.Sounds?.Ordered(mine[0], kind == "attack");
+        var spot = e != null ? new Vector3((float)(e.Px / Util.TILE), 0, (float)(e.Py / Util.TILE)) : at;
+        battle.Marks.Note(spot, kind == "attack" ? Fight : kind == "move" ? Go : Work, e is Building h ? h.Size * 1.3f : 0.9f);
+    }
+
+    /// <summary>The click after a button that asks where.</summary>
+    void Target(Vector2 p, bool queue)
+    {
+        var at = battle.Rig.Ground(p);
+        if (Aiming == Aim.Build)
+        {
+            var spot = Site(at);
+            var u = Mine.FirstOrDefault(o => o.IsWorker);
+            if (u == null)
+            {
+                Cancel();
+                return;
+            }
+            if (Issue(new Command { T = "build", Ids = [Builder(spot).Id], Type = BuildType, X = spot.X, Y = spot.Y, Queue = queue }) && !queue) Cancel();
+            return;
+        }
+        TargetAt(At(p), at, queue);
+    }
+
+    public void TargetAt(Entity e, Vector3 at, bool queue)
+    {
+        int x = Math.Clamp((int)MathF.Floor(at.X), 0, G.Map.W - 1), y = Math.Clamp((int)MathF.Floor(at.Z), 0, G.Map.H - 1);
+        var ids = Mine.Select(u => u.Id).ToArray();
+        bool hostile = e != null && G.IsHostile(battle.Me, e.Owner);
+        switch (Aiming)
+        {
+            case Aim.Move:
+                Issue(new Command { T = "move", Ids = ids, X = x, Y = y, Queue = queue });
+                battle.Marks.Note(at, Go);
+                break;
+            case Aim.Attack when hostile:
+                Issue(new Command { T = "attack", Ids = ids, Target = e.Id, Queue = queue });
+                battle.Marks.Note(at, Fight);
+                break;
+            case Aim.Attack:
+                Issue(new Command { T = "move", Ids = ids, X = x, Y = y, Attack = true, Queue = queue });
+                battle.Marks.Note(at, Fight);
+                break;
+            case Aim.Patrol:
+                Issue(new Command { T = "patrol", Ids = ids, X = x, Y = y, Queue = queue });
+                battle.Marks.Note(at, Go);
+                break;
+            case Aim.Harvest:
+                if (e?.Type == "goldmine") Issue(new Command { T = "gold", Ids = ids, Target = e.Id, Queue = queue });
+                else Issue(new Command { T = "wood", Ids = ids, X = x, Y = y, Queue = queue });
+                battle.Marks.Note(at, Work);
+                break;
+            case Aim.Repair:
+                if (e == null || !Issue(new Command { T = "repair", Ids = ids, Target = e.Id, Queue = queue })) battle.Hud.Say("Nothing to mend there.");
+                break;
+            case Aim.Rally when House != null:
+                Issue(new Command { T = "rally", Id = House.Id, X = x, Y = y, Target = e?.Id ?? 0 });
+                battle.Marks.Note(at, Work);
+                break;
+        }
+        if (!queue) Cancel();
+    }
+
+    /// <summary>Whoever of the picked workers is nearest and not at a site already.</summary>
+    Unit Builder(Pt spot) => Mine.Where(u => u.IsWorker && !u.Hidden).DefaultIfEmpty(Mine.First(u => u.IsWorker)).MinBy(u => Math.Abs(u.Tx - spot.X) + Math.Abs(u.Ty - spot.Y) + (u.Order?.Type == OrderType.Build ? 100 : 0));
+
+    Pt Site(Vector3 at)
+    {
+        int s = G.Defs(battle.Me).Buildings[BuildType].Size;
+        return new Pt((int)MathF.Round(at.X - s / 2f), (int)MathF.Round(at.Z - s / 2f));
+    }
+
+    public void Cancel()
+    {
+        if (Aiming == Aim.None && BuildMenu) BuildMenu = false;
+        Aiming = Aim.None;
+        Changed?.Invoke();
+    }
+
+    public void StartAim(Aim a, string build = null)
+    {
+        Aiming = a;
+        BuildType = build;
+        Changed?.Invoke();
+    }
+
+    void Key(InputEventKey k)
+    {
+        var code = k.PhysicalKeycode != Godot.Key.None && k.Keycode is >= Godot.Key.Key0 and <= Godot.Key.Key9 ? k.Keycode : k.Keycode;
+        if (code is >= Godot.Key.Key1 and <= Godot.Key.Key9)
+        {
+            int n = (int)(code - Godot.Key.Key0);
+            if (k.CtrlPressed)
+            {
+                groups[n] = Mine.Select(u => u.Id).ToList();
+                battle.Hud.Say($"Group {n}: {groups[n].Count}");
+                return;
+            }
+            var ids = groups[n].Where(id => G.Get(id) is Unit { Dead: false }).ToList();
+            if (ids.Count == 0) return;
+            if (lastGroupKey == n && clock - lastGroup < 0.4) Centre(ids);
+            else Pick(k.ShiftPressed ? Selected.Union(ids) : ids);
+            lastGroup = clock;
+            lastGroupKey = n;
+            return;
+        }
+        if (k.Echo) return;
+        switch (code)
+        {
+            case Godot.Key.Escape:
+                if (Aiming != Aim.None || BuildMenu) Cancel();
+                else battle.Hud.Menu();
+                return;
+            case Godot.Key.F10:
+                battle.Hud.Menu();
+                return;
+            case Godot.Key.Space:
+                if (Selected.Count > 0) Centre(Selected);
+                return;
+            case Godot.Key.Comma:
+                battle.Rig.GoalYaw += Mathf.Pi / 4;
+                return;
+            case Godot.Key.Period:
+                battle.Rig.GoalYaw -= Mathf.Pi / 4;
+                return;
+            case Godot.Key.Home:
+                battle.Rig.GoalYaw = 0;
+                return;
+            case Godot.Key.I:
+                NextIdle();
+                return;
+            case Godot.Key.N:
+                battle.Hud.LookAtAlarm();
+                return;
+        }
+        if (!k.CtrlPressed && !k.AltPressed) battle.Hud.Hotkey(OS.GetKeycodeString(code));
+    }
+
+    public List<Unit> Idle => G.Units.Where(u => u.Owner == battle.Me && u.IsWorker && u.IsIdle).ToList();
+
+    public void NextIdle()
+    {
+        var list = Idle;
+        if (list.Count == 0) return;
+        var u = list[idleAt++ % list.Count];
+        Pick([u.Id]);
+        Centre([u.Id]);
+    }
+
+    void Centre(List<int> ids)
+    {
+        float x = 0, z = 0;
+        int n = 0;
+        foreach (int id in ids)
+        {
+            if (G.Get(id) is not { } e) continue;
+            x += (float)(e.Px / Util.TILE);
+            z += (float)(e.Py / Util.TILE);
+            n++;
+        }
+        if (n > 0) battle.Rig.CentreOn(x / n, z / n);
+    }
+
+    // ---- every frame ----------------------------------------------------------------------------------
+
+    public void Update(float dt)
+    {
+        clock += dt;
+        if (Off) return;
+        int before = Selected.Count;
+        Selected.RemoveAll(id => G.Get(id) is not { Dead: false } e || (e.Owner != battle.Me && e is Unit u && !battle.Sees(u)));
+        if (Selected.Count != before) Changed?.Invoke();
+        var size = GetViewport().GetVisibleRect().Size;
+        mouse = GetViewport().GetMousePosition();
+        var push = Vector2.Zero;
+        if (Input.IsKeyPressed(Godot.Key.Left)) push.X--;
+        if (Input.IsKeyPressed(Godot.Key.Right)) push.X++;
+        if (Input.IsKeyPressed(Godot.Key.Up)) push.Y--;
+        if (Input.IsKeyPressed(Godot.Key.Down)) push.Y++;
+        if (!dragging && !panning && battle.Hud.EdgeScroll && GetWindow().HasFocus() && new Rect2(-4, -4, size.X + 8, size.Y + 8).HasPoint(mouse))
+        {
+            if (mouse.X < 3) push.X--;
+            if (mouse.X > size.X - 4) push.X++;
+            if (mouse.Y < 3) push.Y--;
+            if (mouse.Y > size.Y - 4) push.Y++;
+        }
+        if (push != Vector2.Zero) battle.Rig.Pan(push.LimitLength(1) * dt * size.Y * 1.15f, size.Y);
+        bool over = GetViewport().GuiGetHoveredControl() != null;
+        Hover = over || dragging ? 0 : At(mouse)?.Id ?? 0;
+        Ghost(over);
+        battle.Hud.Pointer(over ? null : Hover != 0 ? G.Get(Hover) : null);
+    }
+
+    void Ghost(bool over)
+    {
+        if (Aiming != Aim.Build || over)
+        {
+            if (ghost != null) ghost.Visible = false;
+            return;
+        }
+        if (ghostType != BuildType)
+        {
+            ghost?.QueueFree();
+            (ghost, ghostParts, _) = Houses.Build(G.Players[battle.Me].Faction, BuildType, battle.Me);
+            ghostType = BuildType;
+            foreach (var p in ghostParts) p.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            AddChild(ghost);
+        }
+        var u = Mine.FirstOrDefault(o => o.IsWorker);
+        if (u == null)
+        {
+            Cancel();
+            return;
+        }
+        var spot = Site(battle.Rig.Ground(mouse));
+        int s = G.Defs(battle.Me).Buildings[BuildType].Size;
+        var check = G.CanPlace(BuildType, battle.Me, spot.X, spot.Y, u);
+        ghost.Visible = true;
+        ghost.Position = new Vector3(spot.X + s / 2f, battle.Land.Height(spot.X + s / 2f, spot.Y + s / 2f), spot.Y + s / 2f);
+        foreach (var p in ghostParts) p.SetInstanceShaderParameter("ghost", check.Ok || check.Units != null ? 1f : 2f);
+    }
+}

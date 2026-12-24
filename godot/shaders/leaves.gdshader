@@ -1,0 +1,40 @@
+shader_type spatial;
+render_mode skip_vertex_transform, cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx, depth_prepass_alpha;
+
+global uniform float wind_time;
+uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float fir = 0.0;
+
+varying vec3 tint;
+varying float deep;
+
+void vertex() {
+	vec3 root = MODEL_MATRIX[3].xyz;
+	float sway = sin(wind_time * 1.1 + root.x * 0.7 + root.z * 0.5) * 0.6 + sin(wind_time * 2.3 + root.z * 1.3) * 0.4;
+	float h = VERTEX.y;
+	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	at.xz += vec2(0.8, 0.45) * sway * 0.022 * h * h * 0.5;
+	at += normalize(NORMAL) * sin(wind_time * 3.0 + VERTEX.x * 9.0 + VERTEX.z * 7.0 + root.x) * 0.008;
+	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
+	NORMAL = normalize((VIEW_MATRIX * vec4(mat3(MODEL_MATRIX) * NORMAL, 0.0)).xyz);
+	float r = INSTANCE_CUSTOM.x;
+	tint = mix(vec3(0.82, 0.95, 0.80), vec3(1.25, 1.10, 0.72), r) * mix(1.0, 0.95, fir);
+	deep = COLOR.r; // how far out in the crown: what lies inside gets less light
+}
+
+void fragment() {
+	vec4 t = texture(tex, UV);
+	ALPHA = t.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.42;
+	ALPHA_ANTIALIASING_EDGE = 0.3;
+	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(tex, 0));
+	vec3 c = t.rgb * tint * mix(1.25, 1.35, fir);
+	ALBEDO = c * mix(0.42, 1.08, deep);
+	ROUGHNESS = 0.72;
+	SPECULAR = 0.22;
+	AO = mix(0.35, 1.0, deep);
+	AO_LIGHT_AFFECT = 0.35;
+	BACKLIGHT = c * 0.55 * deep;
+	// Both sides are lit as the outside of the crown is.
+	if (!FRONT_FACING) NORMAL = -NORMAL;
+}

@@ -1,0 +1,789 @@
+// What lies over the picture: stores, the small map, who is picked, and the orders they take.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Kop.Rules;
+
+namespace Kop;
+
+public sealed class Act
+{
+    public string Name, Desc = "", Key = "", Sign, Picture;
+    public Cost Cost;
+    public int Food;
+    public Func<Refusal> Refuse;
+    public Action Do;
+    public bool On;
+    public int Slot = -1;
+}
+
+public sealed partial class Hud : CanvasLayer
+{
+    readonly Battle battle;
+    Game G => battle.Game;
+    Controls C => battle.Controls;
+    Player Me => G.Players[battle.Me];
+    string Side => Me.Faction;
+
+    Control root;
+    Label gold, wood, food, clock, tipName, tipText, tipCost, hoverText, hint;
+    Button idle;
+    HBoxContainer pickBox;
+    PanelContainer tip;
+    VBoxContainer messages;
+    readonly List<(Label l, double t)> said = [];
+    readonly Button[] slots = new Button[9];
+    List<Act> acts = [];
+    SmallMap map;
+    Vector2? alarm;
+    double alarmAt = -100, now;
+    bool dirty = true;
+    double refresh;
+    public bool EdgeScroll = true;
+    public Action Leave;
+    Control menu;
+
+    public Hud(Battle battle)
+    {
+        this.battle = battle;
+        battle.Hud = this;
+        Layer = 5;
+    }
+
+    public override void _Ready()
+    {
+        Ui.Load();
+        root = new Control { Theme = Ui.Theme, MouseFilter = Control.MouseFilterEnum.Ignore };
+        root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        AddChild(root);
+        root.AddChild(new DragBox(battle));
+        MakeTop();
+        MakeBottom();
+        C.Changed = () => dirty = true;
+        ProcessMode = ProcessModeEnum.Always;
+    }
+
+    void MakeTop()
+    {
+        var bar = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
+        bar.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color(0.10f, 0.075f, 0.05f, 0.92f), BorderColor = new Color("#6d5330"), BorderWidthBottom = 2, ContentMarginLeft = 18, ContentMarginRight = 10, ContentMarginTop = 4, ContentMarginBottom = 5 });
+        bar.SetAnchorsPreset(Control.LayoutPreset.TopWide);
+        root.AddChild(bar);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 10);
+        bar.AddChild(row);
+        Label Store(Color c, string tip, bool square = false)
+        {
+            row.AddChild(new Coin { Paint = c, Square = square, CustomMinimumSize = new Vector2(20, 24), TooltipText = tip });
+            var l = Ui.Label("", 21, null, Ui.Bold);
+            l.CustomMinimumSize = new Vector2(74, 0);
+            row.AddChild(l);
+            return l;
+        }
+        gold = Store(new Color("#f2c33c"), "Gold");
+        wood = Store(new Color("#a8713f"), "Lumber", true);
+        food = Store(new Color("#d9c08a"), "Food: used / there is");
+        row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+        clock = Ui.Label("0:00", 18, Ui.Dim);
+        row.AddChild(clock);
+        idle = Ui.Button("", () => C.NextIdle(), 16);
+        idle.TooltipText = "Go to the next worker with nothing to do (I)";
+        row.AddChild(idle);
+        row.AddChild(Ui.Button("Menu", Menu, 16));
+    }
+
+    void MakeBottom()
+    {
+        const int H = 206;
+        PanelContainer Panel(Control.LayoutPreset at, float x0, float x1)
+        {
+            var p = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
+            p.SetAnchorsPreset(at);
+            p.OffsetTop = -H;
+            p.OffsetBottom = 0;
+            p.OffsetLeft = x0;
+            p.OffsetRight = x1;
+            root.AddChild(p);
+            return p;
+        }
+        var left = Panel(Control.LayoutPreset.BottomLeft, 0, 210);
+        map = new SmallMap(battle) { CustomMinimumSize = new Vector2(186, 182) };
+        left.AddChild(map);
+
+        var mid = Panel(Control.LayoutPreset.BottomLeft, 214, 760);
+        pickBox = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        pickBox.AddThemeConstantOverride("separation", 14);
+        mid.AddChild(pickBox);
+
+        var right = Panel(Control.LayoutPreset.BottomRight, -262, 0);
+        right.OffsetTop = -H - 24;
+        var grid = new GridContainer { Columns = 3, MouseFilter = Control.MouseFilterEnum.Ignore };
+        grid.AddThemeConstantOverride("h_separation", 5);
+        grid.AddThemeConstantOverride("v_separation", 5);
+        right.AddChild(grid);
+        for (int i = 0; i < 9; i++)
+        {
+            int k = i;
+            var b = new Button { CustomMinimumSize = new Vector2(76, 66), FocusMode = Control.FocusModeEnum.None, ClipContents = true };
+            b.Pressed += () => Press(k);
+            b.MouseEntered += () => Tip(k);
+            b.MouseExited += () => tip.Visible = false;
+            slots[i] = b;
+            grid.AddChild(b);
+        }
+
+        tip = new PanelContainer { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        tip.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
+        tip.GrowVertical = Control.GrowDirection.Begin;
+        tip.GrowHorizontal = Control.GrowDirection.Begin;
+        tip.OffsetBottom = tip.OffsetTop = -H - 30;
+        tip.OffsetRight = -6;
+        tip.OffsetLeft = -306;
+        root.AddChild(tip);
+        var box = new VBoxContainer();
+        box.AddThemeConstantOverride("separation", 2);
+        tip.AddChild(box);
+        box.AddChild(tipName = Ui.Label("", 19, Ui.Gold, Ui.Bold));
+        box.AddChild(tipCost = Ui.Label("", 17, Ui.Paper, Ui.Bold));
+        box.AddChild(tipText = Ui.Label("", 16, Ui.Paper));
+        tipText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        tipText.CustomMinimumSize = new Vector2(280, 0);
+
+        messages = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.End };
+        messages.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
+        messages.OffsetTop = -H - 170;
+        messages.OffsetBottom = -H - 14;
+        messages.OffsetLeft = 18;
+        messages.OffsetRight = 700;
+        root.AddChild(messages);
+
+        hoverText = Ui.Label("", 17, Ui.Paper);
+        hoverText.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
+        hoverText.Position = new Vector2(18, 44);
+        hoverText.AddThemeConstantOverride("outline_size", 5);
+        hoverText.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.7f));
+        root.AddChild(hoverText);
+
+        hint = Ui.Label("", 19, new Color("#fff0c0"), Ui.Bold);
+        hint.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
+        hint.GrowHorizontal = Control.GrowDirection.Both;
+        hint.OffsetTop = 48;
+        hint.AddThemeConstantOverride("outline_size", 6);
+        hint.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.75f));
+        root.AddChild(hint);
+    }
+
+    // ---- telling things ------------------------------------------------------------------------------
+
+    public void Say(string text)
+    {
+        if (said.Count > 0 && said[^1].l.Text == text)
+        {
+            said[^1] = (said[^1].l, now);
+            return;
+        }
+        var l = Ui.Label(text, 19, new Color("#fff0c0"), Ui.Bold);
+        l.AddThemeConstantOverride("outline_size", 6);
+        l.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.75f));
+        messages.AddChild(l);
+        said.Add((l, now));
+        if (said.Count <= 5) return;
+        said[0].l.QueueFree();
+        said.RemoveAt(0);
+    }
+
+    public void Alarm(float x, float y)
+    {
+        alarm = new Vector2(x, y);
+        alarmAt = now;
+    }
+
+    public void LookAtAlarm()
+    {
+        if (alarm is Vector2 a) battle.Rig.CentreOn(a.X, a.Y);
+    }
+
+    public (Vector2 at, double age)? Alarmed => alarm is Vector2 a && now - alarmAt < 6 ? (a, now - alarmAt) : null;
+
+    public void Pointer(Entity e)
+    {
+        hoverText.Text = e == null ? "" : e.Owner < 0 ? $"{e.Def.Name}: {(e as Building)?.Gold} gold left" : $"{e.Def.Name}  {Math.Ceiling(e.Hp)}/{e.MaxHp}{(e.Owner == battle.Me ? "" : $"  ({G.Players[e.Owner].Name})")}";
+        hint.Text = C.Aiming switch
+        {
+            Aim.None => "",
+            Aim.Build => $"Where should the {G.Defs(battle.Me).Buildings[C.BuildType].Name} go?   Right-click to leave it",
+            Aim.Attack => "Attack whom, or march where?",
+            Aim.Harvest => "Which mine, or which trees?",
+            Aim.Repair => "Mend what?",
+            _ => "Where to?",
+        };
+    }
+
+    // ---- the orders -------------------------------------------------------------------------------------
+
+    List<Act> Orders()
+    {
+        var list = new List<Act>();
+        var units = C.Mine;
+        var defs = G.Defs(battle.Me);
+        Act Aimed(string name, string sign, string key, Aim a, string desc, int slot) => new() { Name = name, Sign = sign, Key = key, Desc = desc, On = C.Aiming == a, Slot = slot, Do = () => C.StartAim(a) };
+        if (C.Aiming != Aim.None)
+        {
+            list.Add(new Act { Name = "Cancel", Sign = "cancel", Key = "Escape", Slot = 8, Do = C.Cancel });
+            return list;
+        }
+        if (units.Count > 0)
+        {
+            int[] ids = units.Select(u => u.Id).ToArray();
+            bool workers = units.Exists(u => u.IsWorker);
+            if (C.BuildMenu && workers)
+            {
+                string[] what = ["farm", "barracks", "lumbermill", "blacksmith", "tower", "townhall"];
+                for (int i = 0; i < what.Length; i++)
+                {
+                    string type = what[i];
+                    var d = defs.Buildings[type];
+                    list.Add(new Act { Name = d.Name, Picture = type, Key = d.Hotkey, Desc = d.Desc, Cost = d.Cost, Slot = i, Refuse = () => G.RefuseBuildType(battle.Me, type), Do = () => C.StartAim(Aim.Build, type) });
+                }
+                list.Add(new Act { Name = "Back", Sign = "cancel", Key = "Escape", Slot = 8, Do = C.Cancel });
+                return list;
+            }
+            list.Add(Aimed("Move", "move", "M", Aim.Move, "Walk there without stopping for anybody.", 0));
+            list.Add(new Act { Name = "Stop", Sign = "stop", Key = "S", Desc = "Leave off whatever they are doing.", Slot = 1, Do = () => C.Issue(new Command { T = "stop", Ids = ids }) });
+            list.Add(Aimed("Attack", "attack", "A", Aim.Attack, "Attack somebody, or march and fight whoever is met on the way.", 2));
+            if (workers)
+            {
+                list.Add(Aimed("Harvest", "harvest", "H", Aim.Harvest, "Dig in a mine or fell trees. A right-click on either does the same.", 3));
+                list.Add(Aimed("Repair", "repair", "R", Aim.Repair, "Mend a building for less than half the price of a new one.", 4));
+                if (units.Exists(u => u.Carry != Res.None)) list.Add(new Act { Name = "Deliver", Sign = "return", Key = "G", Desc = "Bring home what they carry.", Slot = 5, Do = () => C.Issue(new Command { T = "return", Ids = ids }) });
+                list.Add(new Act
+                {
+                    Name = "Build", Sign = "build", Key = "B", Desc = "Show what can be built.", Slot = 6,
+                    Do = () =>
+                    {
+                        C.BuildMenu = true;
+                        dirty = true;
+                    },
+                });
+            }
+            else
+            {
+                list.Add(Aimed("Patrol", "patrol", "P", Aim.Patrol, "Back and forth between here and there, attacking whoever turns up.", 3));
+                list.Add(new Act { Name = "Hold", Sign = "hold", Key = "H", Desc = "Stay on the spot, whatever happens.", Slot = 4, Do = () => C.Issue(new Command { T = "hold", Ids = ids }) });
+            }
+            return list;
+        }
+        if (C.House is { } b && b.Owner == battle.Me)
+        {
+            if (b.Constructing)
+            {
+                list.Add(new Act { Name = "Give up", Sign = "cancel", Key = "Escape", Desc = "Take the site down for three quarters of the price.", Slot = 8, Do = () => C.Issue(new Command { T = "abort", Id = b.Id }) });
+                return list;
+            }
+            int slot = 0;
+            foreach (var type in b.Def.Trains)
+            {
+                var d = defs.Units[type];
+                if (d.Hero || Me.Locked.Contains(type)) continue;
+                list.Add(new Act { Name = d.Name, Picture = type, Key = d.Hotkey, Desc = d.Desc, Cost = d.Cost, Food = d.Food, Slot = slot++, Refuse = () => G.RefuseTrain(b, type), Do = () => C.Issue(new Command { T = "train", Id = b.Id, Type = type }) });
+            }
+            foreach (var type in b.Def.Research)
+            {
+                var d = defs.Research[type];
+                int level = Me.Upgrades[type];
+                if (level >= d.Levels.Length) continue;
+                list.Add(new Act { Name = $"{d.Name} {level + 1}", Sign = type, Key = d.Hotkey, Desc = d.Desc, Cost = d.Levels[level], Slot = slot++, Refuse = () => G.RefuseResearch(b, type), Do = () => C.Issue(new Command { T = "research", Id = b.Id, Type = type }) });
+            }
+            if (b.Def.Trains.Length > 0) list.Add(Aimed("Meeting place", "rally", "Y", Aim.Rally, "Where new people go. A right-click on the map does the same.", 6));
+            if (b.Queue.Count > 0) list.Add(new Act { Name = "Cancel the last", Sign = "cancel", Key = "Escape", Desc = "Paid back in full.", Slot = 8, Do = () => C.Issue(new Command { T = "cancel", Id = b.Id }) });
+        }
+        return list;
+    }
+
+    void Press(int slot)
+    {
+        var a = acts.Find(x => x.Slot == slot);
+        if (a == null) return;
+        var why = a.Refuse?.Invoke();
+        if (why != null)
+        {
+            Say(why.Message);
+            if (why.Cue != "") battle.Sounds?.Say($"{Side}_herald", why.Cue, 2);
+            return;
+        }
+        a.Do();
+        dirty = true;
+    }
+
+    public void Hotkey(string key)
+    {
+        var a = acts.Find(x => x.Key == key);
+        if (a != null) Press(a.Slot);
+    }
+
+    void Tip(int slot)
+    {
+        var a = acts.Find(x => x.Slot == slot);
+        tip.Visible = a != null;
+        if (a == null) return;
+        tipName.Text = a.Name + (a.Key is "" or "Escape" ? "" : $"  [{a.Key}]");
+        var cost = new List<string>();
+        if (a.Cost?.Gold > 0) cost.Add($"{a.Cost.Gold} gold");
+        if (a.Cost?.Wood > 0) cost.Add($"{a.Cost.Wood} lumber");
+        if (a.Food > 0) cost.Add($"{a.Food} food");
+        if (a.Cost?.Time > 0) cost.Add($"{a.Cost.Time:0} s");
+        tipCost.Text = string.Join("   ", cost);
+        tipCost.Visible = cost.Count > 0;
+        var why = a.Refuse?.Invoke();
+        tipText.Text = why != null ? $"{a.Desc}\n{why.Message}" : a.Desc;
+        tipText.AddThemeColorOverride("font_color", why != null ? Ui.Bad : Ui.Paper);
+        tipText.Visible = tipText.Text != "";
+        tip.ResetSize();
+        tip.OffsetTop = tip.OffsetBottom;
+    }
+
+    void ShowOrders()
+    {
+        acts = battle.Game.Winner != null ? [] : Orders();
+        for (int i = 0; i < 9; i++)
+        {
+            var b = slots[i];
+            foreach (var c in b.GetChildren()) c.QueueFree();
+            var a = acts.Find(x => x.Slot == i);
+            b.Disabled = a == null;
+            b.Modulate = a == null ? new Color(1, 1, 1, 0.45f) : Colors.White;
+            if (a == null) continue;
+            bool can = a.Refuse?.Invoke() == null;
+            Control face;
+            if (a.Picture != null && Ui.Picture(Side, a.Picture) is { } t) face = new TextureRect { Texture = t, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered };
+            else if (a.Sign != null) face = new Glyph { Sign = a.Sign, Team = Look.Team(battle.Me) };
+            else face = Ui.Label(a.Name, 13);
+            face.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            float pad = a.Picture != null ? 2 : 9;
+            (face.OffsetLeft, face.OffsetTop, face.OffsetRight, face.OffsetBottom) = (pad, pad, -pad, -pad);
+            face.MouseFilter = Control.MouseFilterEnum.Ignore;
+            face.Modulate = can ? Colors.White : new Color(0.5f, 0.45f, 0.42f);
+            b.AddChild(face);
+            var k = Ui.Label(a.Key == "Escape" ? "Esc" : a.Key, 14, a.On ? Ui.Gold : new Color("#fff0c0"), Ui.Bold);
+            k.AddThemeConstantOverride("outline_size", 5);
+            k.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.8f));
+            k.Position = new Vector2(5, 0);
+            b.AddChild(k);
+        }
+    }
+
+    // ---- who is picked --------------------------------------------------------------------------------------
+
+    static ColorRect Meter(float wide, float share, Color c, float tall = 7)
+    {
+        var back = new ColorRect { Color = new Color("#0d0a07"), CustomMinimumSize = new Vector2(wide, tall), MouseFilter = Control.MouseFilterEnum.Ignore };
+        back.AddChild(new ColorRect { Color = c, Size = new Vector2((wide - 2) * Math.Clamp(share, 0, 1), tall - 2), Position = Vector2.One, MouseFilter = Control.MouseFilterEnum.Ignore });
+        return back;
+    }
+
+    static Color Health(double s) => s > 0.6 ? new Color("#4bd15a") : s > 0.3 ? new Color("#e9b92f") : new Color("#e8412c");
+
+    Control Picture(Entity e, float size)
+    {
+        var frame = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        frame.AddThemeStyleboxOverride("panel", Ui.Box("#120d09", "#7b5f38", 1, 3, 2));
+        frame.AddChild(new TextureRect { Texture = Ui.Picture(e.Faction, e.Type), CustomMinimumSize = Vector2.One * size, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, MouseFilter = Control.MouseFilterEnum.Ignore });
+        return frame;
+    }
+
+    void ShowPicked()
+    {
+        foreach (var c in pickBox.GetChildren()) c.QueueFree();
+        var list = C.Selected.Select(id => G.Get(id)).Where(e => e != null).ToList();
+        if (list.Count == 0)
+        {
+            var l = Ui.Label("Drag a box around your people, or click one.\nRight-click sends them: to a mine, to trees, at an enemy.\n\nWheel: zoom.  Arrows, screen edges or middle mouse button: scroll.\nCtrl + 1 to 9: make a group.  Shift: after what they are doing now.", 16, Ui.Dim);
+            pickBox.AddChild(l);
+            return;
+        }
+        if (list.Count == 1)
+        {
+            var e = list[0];
+            var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            col.AddThemeConstantOverride("separation", 5);
+            col.AddChild(Picture(e, 118));
+            if (e.Owner >= 0)
+            {
+                col.AddChild(Meter(122, (float)(e.Hp / e.MaxHp), Health(e.Hp / e.MaxHp), 9));
+                col.AddChild(Ui.Label($"{Math.Ceiling(e.Hp)} / {e.MaxHp}", 16, Ui.Dim));
+            }
+            pickBox.AddChild(col);
+            var info = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            info.AddThemeConstantOverride("separation", 3);
+            info.AddChild(Ui.Label(e.Def.Name, 24, Ui.Gold, Ui.Bold));
+            if (e is Unit u)
+            {
+                var p = G.Players[u.Owner];
+                int w = u.IsMilitary ? 2 * p.Upgrades["weapons"] : 0, a = u.IsMilitary ? 2 * p.Upgrades["armor"] : 0;
+                double low = Math.Max(1, Math.Round((u.Def.Damage + u.Def.Pierce) * 0.5)), high = u.Def.Damage + u.Def.Pierce + w;
+                info.AddChild(Ui.Label($"Damage {low:0} to {high:0}{(w > 0 ? $"  (+{w})" : "")}     Armor {u.Def.Armor + a:0}{(a > 0 ? $"  (+{a})" : "")}", 17));
+                info.AddChild(Ui.Label($"Range {u.Def.Range}     Sight {u.Def.Sight}     Speed {u.Def.Speed:0.0}", 17));
+                if (u.Carry != Res.None) info.AddChild(Ui.Label($"Carries {u.CarryAmount} {(u.Carry == Res.Gold ? "gold" : "lumber")}", 17, Ui.Gold));
+                var d = Ui.Label(u.Def.Desc, 15, Ui.Dim);
+                d.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                d.CustomMinimumSize = new Vector2(360, 0);
+                info.AddChild(d);
+            }
+            else if (e is Building b)
+            {
+                if (b.Type == "goldmine") info.AddChild(Ui.Label($"{b.Gold} gold left", 18));
+                else if (b.Constructing)
+                {
+                    info.AddChild(Ui.Label($"Being built: {b.Progress * 100:0}%", 18));
+                    info.AddChild(Meter(300, (float)b.Progress, Ui.Gold, 10));
+                }
+                else if (b.Owner == battle.Me && b.Queue.Count > 0)
+                {
+                    var q = b.Queue[0];
+                    string name = q.Kind == "unit" ? G.Defs(b.Owner).Units[q.Type].Name : G.Defs(b.Owner).Research[q.Type].Name;
+                    info.AddChild(Ui.Label($"{(q.Kind == "unit" ? "Training" : "Researching")}: {name}", 18));
+                    info.AddChild(Meter(300, (float)(q.Elapsed / q.Time), Ui.Gold, 10));
+                    var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+                    for (int i = 0; i < b.Queue.Count; i++)
+                    {
+                        int k = i;
+                        var x = new Button { CustomMinimumSize = new Vector2(50, 50), FocusMode = Control.FocusModeEnum.None, TooltipText = "Click to cancel" };
+                        Control face = b.Queue[i].Kind == "unit" ? new TextureRect { Texture = Ui.Picture(b.Faction, b.Queue[i].Type), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize } : new Glyph { Sign = b.Queue[i].Type, Team = Look.Team(b.Owner) };
+                        face.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+                        (face.OffsetLeft, face.OffsetTop, face.OffsetRight, face.OffsetBottom) = (3, 3, -3, -3);
+                        face.MouseFilter = Control.MouseFilterEnum.Ignore;
+                        x.AddChild(face);
+                        x.Pressed += () => C.Issue(new Command { T = "cancel", Id = b.Id, Index = k });
+                        row.AddChild(x);
+                    }
+                    info.AddChild(row);
+                }
+                else
+                {
+                    if (b.Def.Food > 0) info.AddChild(Ui.Label($"Feeds {b.Def.Food}", 17));
+                    if (b.Def.Attack != null) info.AddChild(Ui.Label($"Damage {(b.Def.Attack.Damage + b.Def.Attack.Pierce) / 2:0} to {b.Def.Attack.Damage + b.Def.Attack.Pierce:0}     Range {b.Def.Attack.Range}", 17));
+                    var d = Ui.Label(b.Def.Desc, 16, Ui.Dim);
+                    d.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                    d.CustomMinimumSize = new Vector2(360, 0);
+                    info.AddChild(d);
+                }
+            }
+            pickBox.AddChild(info);
+            return;
+        }
+        var grid = new GridContainer { Columns = 9, MouseFilter = Control.MouseFilterEnum.Ignore };
+        grid.AddThemeConstantOverride("h_separation", 4);
+        grid.AddThemeConstantOverride("v_separation", 4);
+        pickBox.AddChild(grid);
+        foreach (var e in list.Take(list.Count > 27 ? 26 : 27))
+        {
+            var b = new Button { CustomMinimumSize = new Vector2(52, 57), FocusMode = Control.FocusModeEnum.None };
+            var t = new TextureRect { Texture = Ui.Picture(e.Faction, e.Type), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, Position = new Vector2(2, 2), Size = new Vector2(48, 45), StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, MouseFilter = Control.MouseFilterEnum.Ignore };
+            b.AddChild(t);
+            var m = Meter(48, (float)(e.Hp / e.MaxHp), Health(e.Hp / e.MaxHp), 6);
+            m.Position = new Vector2(2, 49);
+            m.Size = new Vector2(48, 6);
+            b.AddChild(m);
+            int id = e.Id;
+            b.Pressed += () => C.Pick([id]);
+            grid.AddChild(b);
+        }
+        if (list.Count > 27) grid.AddChild(Ui.Label($"+{list.Count - 26}", 20, Ui.Gold, Ui.Bold));
+    }
+
+    // ---- menu and end --------------------------------------------------------------------------------------------
+
+    public void Menu()
+    {
+        if (menu != null)
+        {
+            CloseMenu();
+            return;
+        }
+        battle.Frozen = true;
+        menu = Sheet("The battle waits", out var box);
+        box.AddChild(Ui.Button("Go on", CloseMenu, 21, 340));
+        box.AddChild(SettingsRow.Make(battle));
+        box.AddChild(Ui.Button("Give up this battle", () =>
+        {
+            CloseMenu();
+            G.Issue(battle.Me, new Command { T = "surrender" });
+        }, 19));
+        box.AddChild(Ui.Button("Back to the title page", () => Leave?.Invoke(), 19));
+    }
+
+    void CloseMenu()
+    {
+        menu?.QueueFree();
+        menu = null;
+        battle.Frozen = false;
+    }
+
+    Control Sheet(string title, out VBoxContainer box)
+    {
+        var cover = new ColorRect { Color = new Color(0, 0, 0, 0.5f), MouseFilter = Control.MouseFilterEnum.Stop };
+        cover.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        root.AddChild(cover);
+        var mid = new CenterContainer();
+        mid.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        cover.AddChild(mid);
+        var p = new PanelContainer();
+        p.AddThemeStyleboxOverride("panel", Ui.Box("#231a12", "#a5803f", 2, 8, 24, 0.98f));
+        mid.AddChild(p);
+        box = new VBoxContainer();
+        box.AddThemeConstantOverride("separation", 10);
+        p.AddChild(box);
+        var l = Ui.Label(title, 46, Ui.Gold, Ui.Title);
+        l.HorizontalAlignment = HorizontalAlignment.Center;
+        box.AddChild(l);
+        return cover;
+    }
+
+    public void End(bool won)
+    {
+        menu?.QueueFree();
+        menu = Sheet(won ? "Victory!" : "Defeat", out var box);
+        var grid = new GridContainer { Columns = 3 };
+        grid.AddThemeConstantOverride("h_separation", 34);
+        box.AddChild(grid);
+        void Row(string what, params string[] v)
+        {
+            grid.AddChild(Ui.Label(what, 18, Ui.Dim));
+            foreach (var s in v) grid.AddChild(Ui.Label(s, 18, null, Ui.Bold));
+        }
+        var (a, b) = (G.Players[0], G.Players[1]);
+        Row("", a.Name, b.Name);
+        Row("Trained", $"{a.UnitsTrained}", $"{b.UnitsTrained}");
+        Row("Beaten in battle", $"{a.Kills}", $"{b.Kills}");
+        Row("Buildings razed", $"{a.Razed}", $"{b.Razed}");
+        Row("Gold mined", $"{a.GoldMined}", $"{b.GoldMined}");
+        Row("Lumber cut", $"{a.WoodHarvested}", $"{b.WoodHarvested}");
+        box.AddChild(Ui.Label($"After {(int)G.Time / 60}:{(int)G.Time % 60:00} minutes", 17, Ui.Dim));
+        box.AddChild(Ui.Button("Back to the title page", () => Leave?.Invoke(), 21, 340));
+    }
+
+    // ---- every frame ------------------------------------------------------------------------------------------------
+
+    public override void _Process(double delta)
+    {
+        now += delta;
+        refresh -= delta;
+        gold.Text = $"{Me.Gold}";
+        wood.Text = $"{Me.Wood}";
+        food.Text = $"{Me.Food}/{Me.FoodCap}";
+        food.AddThemeColorOverride("font_color", Me.Food >= Me.FoodCap ? Ui.Bad : Ui.Paper);
+        clock.Text = $"{(int)G.Time / 60}:{(int)G.Time % 60:00}";
+        int n = C.Idle.Count;
+        idle.Visible = n > 0;
+        idle.Text = $"{n} idle";
+        if (dirty || refresh <= 0)
+        {
+            // Not under a finger that is just pressing.
+            if (dirty || !Input.IsMouseButtonPressed(MouseButton.Left))
+            {
+                dirty = false;
+                refresh = 0.25;
+                ShowOrders();
+                ShowPicked();
+            }
+        }
+        for (int i = said.Count - 1; i >= 0; i--)
+        {
+            double age = now - said[i].t;
+            said[i].l.Modulate = new Color(1, 1, 1, (float)Math.Clamp(6 - age, 0, 1));
+            if (age < 6) continue;
+            said[i].l.QueueFree();
+            said.RemoveAt(i);
+        }
+    }
+}
+
+public sealed partial class Coin : Control
+{
+    public Color Paint;
+    public bool Square;
+
+    public override void _Draw()
+    {
+        var c = Size / 2;
+        if (Square)
+        {
+            DrawRect(new Rect2(c - new Vector2(9, 7), new Vector2(18, 14)), Paint.Darkened(0.35f));
+            DrawCircle(c, 5, Paint.Lightened(0.35f));
+            DrawArc(c, 3, 0, Mathf.Tau, 16, Paint.Darkened(0.2f), 1, true);
+            return;
+        }
+        DrawCircle(c, 9, Paint.Darkened(0.35f));
+        DrawCircle(c, 7.5f, Paint);
+        DrawCircle(c - new Vector2(2, 2.5f), 2.5f, Paint.Lightened(0.5f));
+    }
+}
+
+/// <summary>The box that is dragged around a group.</summary>
+public sealed partial class DragBox : Control
+{
+    readonly Battle battle;
+
+    public DragBox(Battle battle)
+    {
+        this.battle = battle;
+        MouseFilter = MouseFilterEnum.Ignore;
+        SetAnchorsPreset(LayoutPreset.FullRect);
+    }
+
+    public override void _Process(double delta) => QueueRedraw();
+
+    public override void _Draw()
+    {
+        if (battle.Controls.Box is not Rect2 r) return;
+        DrawRect(r, new Color(0.35f, 1, 0.45f, 0.10f));
+        DrawRect(r, new Color(0.45f, 1, 0.55f, 0.95f), false, 1.5f);
+    }
+}
+
+/// <summary>The small map: click to look there, right-click to send people there.</summary>
+public sealed partial class SmallMap : Control
+{
+    readonly Battle battle;
+    readonly Image image;
+    readonly ImageTexture tex;
+    double next;
+    bool held;
+
+    public SmallMap(Battle battle)
+    {
+        this.battle = battle;
+        image = Image.CreateEmpty(battle.Game.Map.W, battle.Game.Map.H, false, Image.Format.Rgb8);
+        tex = ImageTexture.CreateFromImage(image);
+        MouseFilter = MouseFilterEnum.Stop;
+        TextureFilter = TextureFilterEnum.Linear;
+    }
+
+    static readonly Color[] SOIL = [new("#55752f"), new("#24451f"), new("#2d6170"), new("#7d766a"), new("#5a6b35"), new("#86683f")];
+
+    float Zoom => Math.Min(Size.X / image.GetWidth(), Size.Y / image.GetHeight());
+    Vector2 Corner => (Size - new Vector2(image.GetWidth(), image.GetHeight()) * Zoom) / 2;
+
+    public override void _Process(double delta)
+    {
+        next -= delta;
+        if (next <= 0)
+        {
+            next = 0.2;
+            Paint();
+        }
+        QueueRedraw();
+    }
+
+    void Paint()
+    {
+        var g = battle.Game;
+        var fog = g.Fog;
+        int w = g.Map.W, h = g.Map.H;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int i = y * w + x;
+                image.SetPixel(x, y, fog.Explored[i] == 0 ? Colors.Black : fog.Visible[i] == 1 ? SOIL[(int)g.Map.Tiles[i]] : SOIL[(int)g.Map.Tiles[i]].Darkened(0.45f));
+            }
+        foreach (var b in g.Buildings) if (battle.Knows(b)) image.FillRect(new Rect2I(b.X, b.Y, b.Size, b.Size), b.Owner < 0 ? new Color("#f0c63c") : Look.TeamLine(b.Owner));
+        foreach (var u in g.Units) if (!u.Hidden && battle.Sees(u)) image.SetPixel(u.Tx, u.Ty, u.Owner == battle.Me ? new Color("#9fd0ff") : new Color("#ff6a58"));
+        tex.Update(image);
+    }
+
+    public override void _Draw()
+    {
+        DrawTextureRect(tex, new Rect2(Corner, new Vector2(image.GetWidth(), image.GetHeight()) * Zoom), false);
+        var size = GetViewport().GetVisibleRect().Size;
+        var p = new Vector2[5];
+        var ends = new[] { Vector2.Zero, new(size.X, 0), size, new(0, size.Y) };
+        var all = new Rect2(Corner, new Vector2(image.GetWidth(), image.GetHeight()) * Zoom);
+        for (int i = 0; i < 4; i++)
+        {
+            var g = battle.Rig.Ground(ends[i]);
+            p[i] = (Corner + new Vector2(g.X, g.Z) * Zoom).Clamp(all.Position, all.End);
+        }
+        p[4] = p[0];
+        DrawPolyline(p, new Color(1, 1, 1, 0.85f), 1.3f, true);
+        if (battle.Hud?.Alarmed is var (at, age)) DrawArc(Corner + at * Zoom, (float)(4 + age * 9 % 14), 0, Mathf.Tau, 24, new Color(1, 0.3f, 0.2f), 2, true);
+    }
+
+    Vector3 Spot(Vector2 p)
+    {
+        var q = (p - Corner) / Zoom;
+        return new Vector3(Math.Clamp(q.X, 0, image.GetWidth() - 1), 0, Math.Clamp(q.Y, 0, image.GetHeight() - 1));
+    }
+
+    public override void _GuiInput(InputEvent e)
+    {
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } b)
+        {
+            held = b.Pressed;
+            if (!held) return;
+            var at = Spot(b.Position);
+            if (battle.Controls.Aiming is not (Aim.None or Aim.Build)) battle.Controls.TargetAt(null, at, b.ShiftPressed);
+            else battle.Rig.CentreOn(at.X, at.Z);
+        }
+        else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } r) battle.Controls.SmartAt(null, Spot(r.Position), r.ShiftPressed);
+        else if (e is InputEventMouseMotion m && held)
+        {
+            var at = Spot(m.Position);
+            battle.Rig.CentreOn(at.X, at.Z);
+        }
+    }
+}
+
+/// <summary>The few settings there are, for the title page and the menu alike.</summary>
+public static class SettingsRow
+{
+    public static Control Make(Battle battle)
+    {
+        var box = new VBoxContainer();
+        box.AddThemeConstantOverride("separation", 7);
+        void Row(string name, Control c)
+        {
+            var row = new HBoxContainer();
+            var l = Ui.Label(name, 18);
+            l.CustomMinimumSize = new Vector2(120, 0);
+            row.AddChild(l);
+            c.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            row.AddChild(c);
+            box.AddChild(row);
+        }
+        var q = new OptionButton { FocusMode = Control.FocusModeEnum.None };
+        foreach (var n in Settings.Names) q.AddItem(n);
+        q.Selected = Settings.Quality;
+        q.ItemSelected += i =>
+        {
+            Settings.Quality = (int)i;
+            Settings.Save();
+            if (battle == null) return;
+            Settings.Apply(battle.GetViewport(), battle.Sun, battle.Env);
+            battle.Land.Sow();
+        };
+        Row("Picture", q);
+        var f = new CheckButton { Text = "Whole screen", ButtonPressed = Settings.Fullscreen, FocusMode = Control.FocusModeEnum.None };
+        f.Toggled += on =>
+        {
+            Settings.Fullscreen = on;
+            Settings.Save();
+            Settings.ApplyWindow();
+        };
+        box.AddChild(f);
+        void Slide(string name, float at, Action<float> set)
+        {
+            var s = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.05, Value = at, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(200, 24) };
+            s.ValueChanged += v =>
+            {
+                set((float)v);
+                Settings.Save();
+            };
+            Row(name, s);
+        }
+        Slide("Music", Settings.Music, v => Settings.Music = v);
+        Slide("Voices", Settings.Voices, v => Settings.Voices = v);
+        Slide("Effects", Settings.Effects, v => Settings.Effects = v);
+        return box;
+    }
+}

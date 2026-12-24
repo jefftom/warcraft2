@@ -1,0 +1,73 @@
+using System;
+using Godot;
+
+namespace Kop;
+
+/// <summary>What the player has chosen, kept in user://settings.cfg.</summary>
+public static class Settings
+{
+    const string FILE = "user://settings.cfg";
+    public static readonly string[] Names = ["Low (Steam Deck, laptops)", "Medium", "High", "Ultra"];
+
+    public static int Quality = 2;
+    public static bool Fullscreen = true, VSync = true;
+    public static float Effects = 0.8f, Voices = 0.9f, Music = 0.5f;
+
+    public static int GrassPerTile => new[] { 5, 12, 22, 34 }[Quality];
+    public static bool Shadows => true;
+    /// <summary>Up to so many figures in view are drawn with every detail.</summary>
+    public static int FullFigures => new[] { 0, 60, 160, 1200 }[Quality];
+
+    public static void Load()
+    {
+        var f = new ConfigFile();
+        if (f.Load(FILE) != Error.Ok) return;
+        Quality = Math.Clamp((int)f.GetValue("video", "quality", Quality), 0, 3);
+        Fullscreen = (bool)f.GetValue("video", "fullscreen", Fullscreen);
+        VSync = (bool)f.GetValue("video", "vsync", VSync);
+        Effects = (float)f.GetValue("sound", "effects", Effects);
+        Voices = (float)f.GetValue("sound", "voices", Voices);
+        Music = (float)f.GetValue("sound", "music", Music);
+    }
+
+    public static void Save()
+    {
+        var f = new ConfigFile();
+        f.SetValue("video", "quality", Quality);
+        f.SetValue("video", "fullscreen", Fullscreen);
+        f.SetValue("video", "vsync", VSync);
+        f.SetValue("sound", "effects", Effects);
+        f.SetValue("sound", "voices", Voices);
+        f.SetValue("sound", "music", Music);
+        f.Save(FILE);
+    }
+
+    /// <summary>Everything about the picture that hangs on the quality chosen.</summary>
+    public static void Apply(Viewport view, DirectionalLight3D sun, Godot.Environment env)
+    {
+        view.Msaa3D = Quality switch { 0 => Viewport.Msaa.Disabled, 1 => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Msaa4X };
+        view.ScreenSpaceAA = Quality == 0 ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
+        view.Scaling3DMode = Viewport.Scaling3DModeEnum.Fsr;
+        view.Scaling3DScale = Quality == 0 ? 0.8f : 1;
+        view.PositionalShadowAtlasSize = 0;
+        RenderingServer.DirectionalShadowAtlasSetSize(new[] { 2048, 4096, 4096, 8192 }[Quality], Quality < 2);
+        RenderingServer.DirectionalSoftShadowFilterSetQuality(Quality switch { 0 => RenderingServer.ShadowQuality.SoftVeryLow, 1 => RenderingServer.ShadowQuality.SoftLow, 2 => RenderingServer.ShadowQuality.SoftMedium, _ => RenderingServer.ShadowQuality.SoftHigh });
+        if (sun != null)
+        {
+            sun.DirectionalShadowMode = Quality == 0 ? DirectionalLight3D.ShadowMode.Orthogonal : DirectionalLight3D.ShadowMode.Parallel2Splits;
+            sun.LightAngularDistance = Quality >= 2 ? 0.6f : 0;
+        }
+        if (env != null)
+        {
+            env.SsaoEnabled = Quality >= 1;
+            env.SsilEnabled = Quality >= 3;
+            env.GlowEnabled = Quality >= 1;
+        }
+    }
+
+    public static void ApplyWindow()
+    {
+        DisplayServer.WindowSetMode(Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
+        DisplayServer.WindowSetVsyncMode(VSync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
+    }
+}
