@@ -126,6 +126,12 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
 - `reference_sheets.py` renders front, left, back, right and three-quarter
   views of each figure in its rest pose into `assets/source/reference/`, as
   input for image-to-3D tools.
+- `unpack.mjs` and `tripo.py` turn a model from Tripo into a game figure: the
+  first undoes the file's compression, the second scales it, cuts the single skin
+  into parts along the figure built by hand, and gives it flat colours, team
+  colour, skeleton and clips. The raw download is `assets/source/tripo/orc_grunt.glb`.
+  Another figure needs an entry in `SOURCES`; only those on the simple skeleton in
+  `figures.py` work so far.
 - Conventions: Blender is Z-up and figures face −Y; the glTF export turns that
   into Y-up facing +Z, which the game expects. `import bpy` must come before
   `bmesh` and `mathutils`. Budget is about 7–9k triangles and under 500 KB
@@ -133,16 +139,11 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
 
 ## Next steps
 
-1. **Tripo test with the orc grunt.** Generate a model in Tripo from
-   `assets/source/reference/orc_grunt_*.png` (multi-view, textured) and keep
-   the raw download as `assets/source/tripo/orc_grunt.glb`. Then write a Blender
-   import script that sets scale and facing (about 1.1 tall, feet at z=0,
-   facing −Y), decimates to about 8k triangles, binds the mesh to the skeleton
-   from `figures.build_rig(ORC_RIG)` with automatic weights, reuses the
-   actions from `figures.build_actions(arm, heavy=True)` and exports to
-   `assets/models/`. Textured models need a team-colour mask: the current
-   swap in `figures.js` only reads vertex colours. Compare the result with the
-   current grunt in `tools/showcase.html?style=brick&focus=brickarmies`.
+1. **Better figures from Tripo.** The test with the orc grunt is done: the import
+   works (see `tripo.py` above), but Tripo copies what it is shown. Given our own
+   reference sheets it returned our own grunt, a little softer, so the game keeps
+   the one built by hand. A step up needs new concept art as the input, in the
+   rest pose of the figure it replaces.
 2. Ideas the owner has raised: a kid's-bedroom battlefield, and a Steam release
    (desktop wrapper, controller support, achievements).
 
