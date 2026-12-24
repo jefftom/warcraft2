@@ -11,7 +11,7 @@ import { AIController } from './ai.js';
 import { Triggers } from './triggers.js';
 import { packBytes, unpackBytes } from './pack.js';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 // ---- packing ---------------------------------------------------------------
 
@@ -53,6 +53,7 @@ export function saveGame(game) {
     units: game.units.map(strip),
     buildings: game.buildings.map(strip),
     unitGrid: packGrid(game.unitGrid),
+    airGrid: packGrid(game.airGrid),
     projectiles: game.projectiles,
     effects: game.effects,
     fogs: game.fogs.map((f) => packBytes(f.explored)),
@@ -83,8 +84,9 @@ export function loadGame(data) {
   game.buildings = s.buildings.map((e) => revive(Building, e));
   for (const e of [...game.units, ...game.buildings]) game.entities.set(e.id, e);
   unpackGrid(s.unitGrid, game.unitGrid);
+  unpackGrid(s.airGrid, game.airGrid);
   for (const b of game.buildings) {
-    if (b.dead) continue;
+    if (b.dead || b.def.flat) continue;
     for (let y = b.y; y < b.y + b.size; y++) for (let x = b.x; x < b.x + b.size; x++) game.buildingGrid[y * w + x] = b.id;
   }
   s.fogs.forEach((f, i) => {
@@ -125,6 +127,7 @@ export function checksum(game) {
   for (const p of game.players) {
     add(p.gold);
     add(p.wood);
+    add(p.oil);
     add(p.food);
   }
   for (const u of game.units) {
@@ -139,6 +142,7 @@ export function checksum(game) {
     add(b.id);
     add(b.hp);
     add(b.gold);
+    add(b.oil);
     add(b.progress);
   }
   for (const p of game.projectiles) {

@@ -1,5 +1,7 @@
 // Computer opponent: runs an economy, follows a loose build order, trains an
-// army, defends its base and sends growing attack waves at the enemy.
+// army, defends its base and sends growing attack waves at the enemy. When the
+// enemy lives across the water it takes up seafaring: oil, warships and
+// landings (the second half of this file).
 
 import { DIFFICULTY, MAX_FOOD, RESEARCH } from './config.js';
 import { length2, rectDist, rectRectDist } from './util.js';
@@ -14,20 +16,43 @@ export class AIController {
     this.wave = 0;
     this.attacking = false;
     this.waveIds = new Set();
+    this.waveSince = 0;
     this.nextAttackTime = this.cfg.firstWave;
     this.saving = false;
+    this.overseas = false; // nobody to fight can be reached on foot
+    this.noShore = false; // there is nowhere to put a shipyard
+    this.needShips = false;
+    this.landing = null; // { phase: 'board' | 'sail', ids, ships, since }
+    this.nextRaid = 0;
     this.home = game.homeTile(owner);
     const c = { x: game.map.w / 2, y: game.map.h / 2 };
     const dx = c.x - this.home.x;
     const dy = c.y - this.home.y;
     const len = length2(dx, dy) || 1;
-    this.rally = { x: Math.round(this.home.x + (dx / len) * 8), y: Math.round(this.home.y + (dy / len) * 8) };
+    this.rally = this.dryLand({ x: Math.round(this.home.x + (dx / len) * 8), y: Math.round(this.home.y + (dy / len) * 8) });
+  }
+
+  /** Someone standing at home, for asking what can be reached on foot. */
+  get walker() {
+    return { moves: 'land', tx: this.home.x, ty: this.home.y };
+  }
+
+  // The nearest spot on the home island.
+  dryLand(p) {
+    const { map } = this.game;
+    const region = map.region(this.home.x, this.home.y);
+    for (let r = 0; r < 12; r++) {
+      for (let y = p.y - r; y <= p.y + r; y++) {
+        for (let x = p.x - r; x <= p.x + r; x++) if (map.isWalkable(x, y) && map.region(x, y) === region) return { x, y };
+      }
+    }
+    return this.home;
   }
 
   /** Everything a saved game needs to rebuild this controller. */
   save() {
-    const { owner, difficulty, timer, wave, attacking, nextAttackTime, saving, underThreat, home, rally } = this;
-    return { owner, difficulty, timer, wave, attacking, nextAttackTime, saving, underThreat: !!underThreat, home, rally, waveIds: [...this.waveIds] };
+    const { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat, home, rally, overseas, noShore, needShips, landing, nextRaid } = this;
+    return { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat: !!underThreat, home, rally, overseas, noShore, needShips, landing, nextRaid, waveIds: [...this.waveIds] };
   }
 
   static load(game, data) {
@@ -51,17 +76,25 @@ export class AIController {
     const owner = this.owner;
     const units = g.units.filter((u) => !u.dead && u.owner === owner);
     const workers = units.filter((u) => u.isWorker);
-    const army = units.filter((u) => !u.isWorker);
+    const army = units.filter((u) => u.isMilitary && u.moves !== 'sea');
     const buildings = g.buildings.filter((b) => !b.dead && b.owner === owner);
     const halls = buildings.filter((b) => b.type === 'townhall' && !b.constructing);
     if (halls.length) this.home = g.centerTile(halls[0]);
     const ctx = { units, workers, army, buildings, halls };
+    this.overseas = !this.canWalkToEnemy();
 
     this.manageConstruction(ctx);
     this.manageWorkers(ctx);
     this.manageProduction(ctx);
     this.manageResearch(ctx);
     this.manageArmy(ctx);
+    this.manageSea(ctx);
+  }
+
+  canWalkToEnemy() {
+    const g = this.game;
+    const near = (e) => !e.dead && !e.hidden && e.moves !== 'air' && e.moves !== 'sea' && g.isHostile(this, e) && g.canReach(this.walker, e.rect());
+    return g.buildings.some(near) || g.units.some(near);
   }
 
   count(ctx, type, completeOnly = false) {
@@ -97,6 +130,16 @@ export class AIController {
         gold++;
       }
     }
+    // And the other way round when there is gold but nothing to build with.
+    if (p.wood < 200 && p.gold > 1000 && gold > 3) {
+      const miner = ctx.workers.find((u) => !u.hidden && !u.carry && u.order && u.order.type === 'harvest' && u.order.res === 'gold');
+      const tree = miner && g.findTreeNear(this.home.x, this.home.y, miner, null, null, 18);
+      if (tree) {
+        g.commandHarvestWood([miner], tree.x, tree.y);
+        gold--;
+        wood++;
+      }
+    }
     for (const u of ctx.workers) {
       if (!u.isIdle()) continue;
       if (u.carry) {
@@ -127,7 +170,7 @@ export class AIController {
     let bestD = Infinity;
     for (const hall of ctx.halls) {
       const c = g.centerTile(hall);
-      const m = g.nearestMine(c.x, c.y, 14);
+      const m = g.nearestMine(c.x, c.y, 14, { moves: 'land', tx: c.x, ty: c.y });
       if (!m) continue;
       const d = rectRectDist(hall.rect(), m.rect());
       if (d < bestD) {
@@ -147,7 +190,13 @@ export class AIController {
       if (hall) g.train(hall, 'peasant');
     }
     if (this.saving && !this.underThreat) return;
+    // An army that can't get off its island is no use: ships come first then.
+    if (this.overseas && !this.underThreat && this.needShips && ctx.army.length >= this.waveSize(ctx)) return;
     for (const b of ctx.buildings) {
+      if (b.type === 'roost' && !b.constructing && !b.queue.length) {
+        const flyers = ctx.army.filter((u) => u.type === 'flyer').length;
+        if (flyers < 2 + ctx.army.length * 0.2) g.train(b, 'flyer');
+      }
       if (b.type !== 'barracks' || b.constructing || b.queue.length > 0) continue;
       const type = this.pickUnitType(ctx);
       if (!g.train(b, type) && type !== 'footman') g.train(b, 'footman');
@@ -162,6 +211,7 @@ export class AIController {
     const total = ctx.army.length + 1;
     const canArcher = g.requirementsMet(this.owner, ['lumbermill']);
     const canKnight = g.requirementsMet(this.owner, ['blacksmith']);
+    if (g.requirementsMet(this.owner, ['foundry']) && (counts.catapult || 0) < Math.min(3, total / 6)) return 'catapult';
     if (canKnight && counts.knight / total < 0.25) return 'knight';
     if (canArcher && counts.archer / total < 0.35) return 'archer';
     return 'footman';
@@ -195,7 +245,7 @@ export class AIController {
       this.saving = want.priority;
       return;
     }
-    const spot = this.findBuildSpot(want.type, want.near || this.home);
+    const spot = want.type === 'shipyard' ? this.findShoreSpot() : this.findBuildSpot(want.type, want.near || this.home);
     if (!spot) return;
     const builder = this.pickBuilder(ctx, spot);
     if (!builder) return;
@@ -215,6 +265,9 @@ export class AIController {
     }
     if (barracksCount === 0 && ctx.workers.length >= 5) return { type: 'barracks', priority: true };
     if (n('lumbermill') === 0 && this.count(ctx, 'barracks') > 0) return { type: 'lumbermill', priority: true };
+    if (this.overseas && !this.noShore && n('shipyard') === 0 && g.requirementsMet(this.owner, ['lumbermill'])) {
+      return { type: 'shipyard', priority: true };
+    }
     if (n('blacksmith') === 0 && g.requirementsMet(this.owner, ['barracks']) && ctx.army.length >= 4) {
       return { type: 'blacksmith', priority: false };
     }
@@ -224,6 +277,10 @@ export class AIController {
     }
     if (barracksCount < 2 && this.cfg.label !== 'Easy' && t > 280 && p.gold > 350) {
       return { type: 'barracks', priority: false };
+    }
+    if (this.cfg.label !== 'Easy' && t > 420 && ctx.army.length >= 6 && g.requirementsMet(this.owner, ['blacksmith'])) {
+      if (n('foundry') === 0 && p.gold > 350) return { type: 'foundry', priority: false };
+      if (n('roost') === 0 && t > 600 && p.gold > 450 && g.requirementsMet(this.owner, ['foundry'])) return { type: 'roost', priority: false };
     }
     // Expand once the home mine is running low.
     const mine = this.pickMine(ctx);
@@ -239,7 +296,7 @@ export class AIController {
     let best = null;
     let bestD = Infinity;
     for (const b of g.buildings) {
-      if (b.dead || b.type !== 'goldmine' || b.gold < 3000) continue;
+      if (b.dead || b.type !== 'goldmine' || b.gold < 3000 || !g.canReach(this.walker, b.rect())) continue;
       if (ctx.halls.some((h) => rectRectDist(h.rect(), b.rect()) < 10)) continue;
       const d = rectDist(this.home.x, this.home.y, b.rect());
       if (d < bestD) {
@@ -327,7 +384,8 @@ export class AIController {
     let best = null;
     let bestD = Infinity;
     for (const e of g.units) {
-      if (e.dead || e.hidden || !g.isHostile(this, e)) continue;
+      if (e.dead || e.hidden || !g.isHostile(this, e) || e.moves === 'sea') continue;
+      if (e.moves === 'land' && !g.canReach(this.walker, e.rect())) continue;
       for (const b of ctx.buildings) {
         const d = rectDist(e.tx, e.ty, b.rect());
         if (d <= 10 && d < bestD) {
@@ -339,12 +397,14 @@ export class AIController {
     return best;
   }
 
-  pickAttackTarget(from) {
+  /** The nearest enemy to a spot; with `unit`, the nearest one it can get at. */
+  pickAttackTarget(from, unit = null) {
     const g = this.game;
+    const range = unit ? unit.def.range : 1;
     let best = null;
     let bestD = Infinity;
     for (const b of g.buildings) {
-      if (b.dead || !g.isHostile(this, b)) continue;
+      if (b.dead || b.invincible || !g.isHostile(this, b) || (unit && !g.canReach(unit, b.rect(), range))) continue;
       const d = rectDist(from.x, from.y, b.rect());
       if (d < bestD) {
         bestD = d;
@@ -353,7 +413,7 @@ export class AIController {
     }
     if (best) return best;
     for (const u of g.units) {
-      if (u.dead || u.hidden || !g.isHostile(this, u)) continue;
+      if (u.dead || u.hidden || !g.isHostile(this, u) || (unit && (!g.canHit(unit, u) || !g.canReach(unit, u.rect(), range)))) continue;
       const d = length2(u.tx - from.x, u.ty - from.y);
       if (d < bestD) {
         bestD = d;
@@ -386,6 +446,8 @@ export class AIController {
       const u = g.get(id);
       if (!u || u.dead) this.waveIds.delete(id);
     }
+    // A few stragglers don't hold up the next wave for ever.
+    if (this.attacking && this.waveIds.size < 4 && g.time - this.waveSince > 240) this.waveIds.clear();
     if (this.attacking && this.waveIds.size === 0) {
       this.attacking = false;
       this.wave++;
@@ -395,25 +457,314 @@ export class AIController {
       for (const id of this.waveIds) {
         const u = g.get(id);
         if (!u || u.hidden || !u.isIdle()) continue;
-        const target = this.pickAttackTarget({ x: u.tx, y: u.ty });
+        const target = this.pickAttackTarget({ x: u.tx, y: u.ty }, u);
         if (target) g.commandMove([u], target.x, target.y, true);
+        else this.waveIds.delete(id); // done here
       }
     }
 
     if (threat) return;
-    const home = visible.filter((u) => !this.waveIds.has(u.id));
+    const island = g.map.region(this.home.x, this.home.y);
+    const boarding = new Set(this.landing ? [...this.landing.ids, ...this.landing.flyers] : []);
+    const home = visible.filter((u) => !this.waveIds.has(u.id) && !boarding.has(u.id) && (u.moves === 'air' || g.map.region(u.tx, u.ty) === island));
     for (const u of home) {
       if (u.isIdle() && length2(u.tx - this.rally.x, u.ty - this.rally.y) > 5) {
         g.commandMove([u], this.rally.x, this.rally.y);
       }
     }
-    const waveSize = this.cfg.wave + this.wave * this.cfg.waveGrowth;
-    if (!this.attacking && g.time >= this.nextAttackTime && home.length >= waveSize) {
+    if (!ctx.halls.length && !ctx.workers.length) {
+      // The town is gone and won't come back: everyone goes down fighting.
+      for (const u of visible) {
+        if (!u.isIdle() || boarding.has(u.id)) continue;
+        const target = this.pickAttackTarget({ x: u.tx, y: u.ty }, u);
+        if (target) g.commandMove([u], target.x, target.y, true);
+      }
+    }
+    const waveSize = this.waveSize(ctx);
+    if (!this.attacking && !this.landing && g.time >= this.nextAttackTime && home.length >= waveSize) {
+      if (this.overseas) return this.startLanding(ctx, home);
       const target = this.pickAttackTarget(this.home);
       if (!target) return;
-      this.attacking = true;
-      for (const u of home) this.waveIds.add(u.id);
+      this.launch(home);
       g.commandMove(home, target.x, target.y, true);
     }
+  }
+
+  // Waves grow, until there is no more gold to be had: then whoever is left goes.
+  waveSize(ctx) {
+    const size = this.cfg.wave + this.wave * this.cfg.waveGrowth;
+    const spent = this.game.players[this.owner].gold < 400 && !this.pickMine(ctx);
+    return spent ? Math.min(size, 3) : Math.min(size, 40);
+  }
+
+  // ---- at sea -------------------------------------------------------------
+
+  // A spot on the home coast with room for ships to leave.
+  findShoreSpot() {
+    const g = this.game;
+    for (let r = 4; r <= 26; r++) {
+      const fits = [];
+      for (let y = this.home.y - r; y <= this.home.y + r; y++) {
+        const edge = Math.abs(y - this.home.y) === r;
+        for (let x = this.home.x - r; x <= this.home.x + r; x += edge ? 1 : 2 * r) {
+          if (g.canPlace('shipyard', this.owner, x, y).ok && g.canReach(this.walker, { x, y, w: 3, h: 3 })) fits.push({ x, y });
+        }
+      }
+      if (fits.length) return g.rng.pick(fits);
+    }
+    this.noShore = true;
+    return null;
+  }
+
+  manageSea(ctx) {
+    const g = this.game;
+    const yards = ctx.buildings.filter((b) => b.type === 'shipyard' && !b.constructing);
+    this.needShips = false;
+    const afloat = ctx.units.filter((u) => u.moves === 'sea' && !u.hidden);
+    if (!yards.length && !afloat.length) return;
+    const tankers = ctx.units.filter((u) => u.isTanker);
+    const transports = ctx.units.filter((u) => u.isTransport);
+    const warships = afloat.filter((u) => u.isMilitary);
+    if (yards.length) {
+      this.manageOil(ctx, yards[0], tankers);
+      this.manageShipyard(ctx, yards[0], tankers, transports, warships);
+    }
+    this.manageNavy(ctx, yards[0], warships);
+    if (this.landing) this.runLanding(ctx, yards[0], warships);
+    else this.fetchStrays(ctx);
+  }
+
+  manageOil(ctx, yard, tankers) {
+    const g = this.game;
+    const rigs = ctx.buildings.filter((b) => b.type === 'oilplatform');
+    const building = tankers.some((u) => u.order && u.order.type === 'build') || rigs.some((b) => b.constructing);
+    const want = g.time > 600 && this.cfg.label !== 'Easy' ? 2 : 1;
+    for (const u of tankers) {
+      if (!u.isIdle()) continue;
+      if (!building && rigs.length < want && g.canAfford(this.owner, g.defs(this.owner).buildings.oilplatform.cost)) {
+        const patch = this.nearestPatch(yard, u);
+        if (patch) {
+          g.commandBuild(u, 'oilplatform', patch.x, patch.y);
+          return;
+        }
+      }
+      if (u.carry) g.commandReturn([u]);
+      else {
+        const rig = g.nearestRig(u);
+        if (rig) g.commandHarvestOil([u], rig);
+      }
+    }
+  }
+
+  nearestPatch(yard, tanker) {
+    const g = this.game;
+    let best = null;
+    let bestD = 45;
+    for (const b of g.buildings) {
+      if (b.dead || b.type !== 'oilpatch' || !g.canReach(tanker, b.rect())) continue;
+      if (g.buildings.some((e) => !e.dead && e.canAttack() && g.isHostile(this, e) && rectRectDist(e.rect(), b.rect()) <= e.def.attack.range)) continue;
+      const d = rectRectDist(yard.rect(), b.rect());
+      if (d < bestD) {
+        bestD = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  fleetWanted() {
+    if (!this.overseas) return 2;
+    return this.cfg.label === 'Easy' ? 2 : this.cfg.label === 'Normal' ? 4 : 6;
+  }
+
+  manageShipyard(ctx, yard, tankers, transports, warships) {
+    const g = this.game;
+    const wants = (type) => {
+      this.needShips = !g.canAfford(this.owner, g.defs(this.owner).units[type].cost);
+      if (!yard.queue.length && !this.needShips) g.train(yard, type);
+    };
+    const rigs = ctx.buildings.filter((b) => b.type === 'oilplatform');
+    if (tankers.length < (rigs.length ? 1 + rigs.length : 1)) {
+      return wants('tanker');
+    }
+    const waveSize = this.waveSize(ctx);
+    // A big army waiting at home calls for more ferries.
+    const crowd = ctx.army.filter((u) => u.moves === 'land' && !u.hidden).length;
+    const wantTransports = this.overseas ? Math.min(5, Math.max(Math.min(3, Math.ceil(waveSize / 6)), Math.floor(crowd / 8))) : 0;
+    if (transports.length < wantTransports && ctx.army.length >= waveSize * 0.5) {
+      return wants('transport');
+    }
+    if (this.saving || g.players[this.owner].oil < 120) return;
+    const big = warships.filter((u) => u.type === 'battleship').length;
+    if (big * 3 < warships.length && g.requirementsMet(this.owner, ['foundry']) && g.players[this.owner].oil >= 350) wants('battleship');
+    else if (warships.length < this.fleetWanted() + this.wave) wants('destroyer');
+  }
+
+  manageNavy(ctx, yard, warships) {
+    const g = this.game;
+    if (!warships.length) return;
+    // Enemy ships near our coast, platforms or tankers come first.
+    const ours = [...ctx.buildings, ...ctx.units.filter((u) => u.moves === 'sea' && !u.isMilitary)];
+    let threat = null;
+    let bestD = 13;
+    for (const e of g.units) {
+      if (e.dead || e.hidden || e.moves !== 'sea' || !g.isHostile(this, e)) continue;
+      for (const o of ours) {
+        const d = rectRectDist(o.rect(), e.rect());
+        if (d < bestD) {
+          bestD = d;
+          threat = e;
+        }
+      }
+    }
+    if (threat) {
+      const free = warships.filter((u) => !u.order || u.order.type === 'move');
+      g.commandMove(free, threat.tx, threat.ty, true);
+      return;
+    }
+    const idle = warships.filter((u) => u.isIdle());
+    if (idle.length >= (ctx.halls.length ? Math.max(2, this.fleetWanted() - 1) : 1) && g.time >= this.nextRaid) {
+      const target = this.pickSeaTarget(idle[0]);
+      this.nextRaid = g.time + 60;
+      if (target) g.commandAttack(idle, target);
+      return;
+    }
+    if (!yard) return;
+    const c = g.centerTile(yard);
+    for (const u of idle) if (length2(u.tx - c.x, u.ty - c.y) > 14 && g.time < this.nextRaid - 20) g.commandMove([u], c.x, c.y);
+  }
+
+  // Something of the enemy's within reach of a ship's guns: rigs and ships first.
+  pickSeaTarget(ship) {
+    const g = this.game;
+    let best = null;
+    let bestD = Infinity;
+    for (const e of [...g.buildings, ...g.units]) {
+      if (e.dead || e.hidden || e.invincible || !g.isHostile(this, e) || (e.kind === 'unit' && e.moves !== 'sea')) continue;
+      if (!g.canReach(ship, e.rect(), ship.def.range)) continue;
+      const d = rectDist(ship.tx, ship.ty, e.rect()) + (e.kind === 'unit' || e.def.site ? 0 : 15) + (e.canAttack() ? 10 : 0);
+      if (d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  // The nearest enemy building on dry land, or whoever is left standing there.
+  pickBeachhead() {
+    const g = this.game;
+    let best = null;
+    let bestD = Infinity;
+    for (const e of [...g.buildings, ...g.units]) {
+      if (e.dead || e.hidden || !g.isHostile(this, e) || e.def.site || (e.kind === 'unit' && e.moves !== 'land')) continue;
+      const d = rectDist(this.home.x, this.home.y, e.rect()) + (e.kind === 'unit' ? 1000 : 0);
+      if (d < bestD) {
+        bestD = d;
+        best = g.centerTile(e);
+      }
+    }
+    return best;
+  }
+
+  // Fetches soldiers left behind on some other island.
+  fetchStrays(ctx) {
+    const g = this.game;
+    const ships = ctx.units.filter((u) => u.isTransport && u.isIdle());
+    const full = ships.filter((s) => s.cargo.length);
+    if (full.length) g.commandUnload(full, this.home.x, this.home.y);
+    const ship = ships.find((s) => !s.cargo.length);
+    if (!ship) return;
+    const island = g.map.region(this.home.x, this.home.y);
+    const stray = ctx.army.find((u) => u.moves === 'land' && u.isIdle() && !this.waveIds.has(u.id) && g.map.region(u.tx, u.ty) !== island);
+    if (!stray) return;
+    const near = ctx.army.filter((u) => u.moves === 'land' && u.isIdle() && length2(u.tx - stray.tx, u.ty - stray.ty) < 12 && g.map.region(u.tx, u.ty) === g.map.region(stray.tx, stray.ty));
+    g.commandBoard(near, ship);
+  }
+
+  startLanding(ctx, home) {
+    const g = this.game;
+    const ships = ctx.units.filter((u) => u.isTransport && !u.hidden && !u.cargo.length);
+    const flyers = home.filter((u) => u.moves === 'air');
+    if (!ships.length) {
+      // No transport yet, but whoever has wings needs none.
+      if (flyers.length >= 4) this.launch(flyers);
+      return;
+    }
+    const seats = ships.reduce((n, s) => n + s.def.cargo, 0);
+    const walkers = home.filter((u) => u.moves === 'land').slice(0, seats);
+    if (walkers.length < Math.min(4, seats, this.waveSize(ctx))) return;
+    this.landing = { phase: 'board', ids: walkers.map((u) => u.id), flyers: flyers.map((u) => u.id), ships: ships.map((s) => s.id), since: g.time };
+  }
+
+  launch(units) {
+    if (units.length && !this.attacking) {
+      this.attacking = true;
+      this.waveSince = this.game.time;
+    }
+    for (const u of units) this.waveIds.add(u.id);
+  }
+
+  runLanding(ctx, yard, warships) {
+    const g = this.game;
+    const { landing } = this;
+    const alive = (id) => {
+      const u = g.get(id);
+      return u && !u.dead ? u : null;
+    };
+    const ships = landing.ships.map(alive).filter(Boolean);
+    const troops = landing.ids.map(alive).filter(Boolean);
+    if (!ships.length || !troops.length) {
+      return this.endLanding(troops.filter((u) => !u.hidden));
+    }
+    const aboard = troops.filter((u) => u.hidden);
+    const waited = g.time - landing.since;
+    if (landing.phase === 'board') {
+      const ashore = troops.filter((u) => !u.hidden);
+      if (ashore.length && waited < 50) {
+        let queue = ashore.filter((u) => u.isIdle() || u.order?.type === 'move');
+        for (const s of ships) {
+          const coming = ashore.filter((u) => u.order?.type === 'board' && u.order.target === s.id).length;
+          const room = s.def.cargo - s.cargo.length - coming;
+          if (room > 0 && queue.length) {
+            g.commandBoard(queue.slice(0, room), s);
+            queue = queue.slice(room);
+          }
+        }
+        return;
+      }
+      if (!aboard.length) return this.endLanding([]);
+      const target = this.pickBeachhead();
+      if (!target) return this.endLanding([]);
+      landing.phase = 'sail';
+      landing.since = g.time;
+      landing.ids = aboard.map((u) => u.id);
+      landing.target = target;
+      g.commandUnload(ships, target.x, target.y);
+      this.launch(landing.flyers.map(alive).filter(Boolean));
+      const escort = warships.filter((u) => u.isIdle());
+      if (escort.length) {
+        const at = g.findLanding(escort[0], target.x, target.y);
+        if (at) g.commandMove(escort, at.x, at.y, true);
+      }
+      return;
+    }
+    // Under way: whoever is ashore joins the attack.
+    this.launch(troops.filter((u) => !u.hidden));
+    if (!aboard.length || waited > 150) {
+      if (aboard.length) g.commandUnload(ships, this.home.x, this.home.y);
+      this.endLanding([]);
+      const c = yard ? g.centerTile(yard) : this.home;
+      g.commandMove(ships.filter((s) => !s.cargo.length), c.x, c.y);
+      return;
+    }
+    const lost = ships.filter((s) => s.cargo.length && s.isIdle());
+    if (lost.length) g.commandUnload(lost, landing.target.x, landing.target.y);
+  }
+
+  endLanding(troops) {
+    this.landing = null;
+    this.nextAttackTime = this.game.time + 45;
+    this.launch(troops);
   }
 }

@@ -47,6 +47,14 @@ export class Fog {
     this.version++;
   }
 
+  /** Marks a rectangle as explored, as if someone had been there. */
+  explore(r) {
+    for (let y = Math.max(0, r.y); y < Math.min(this.h, r.y + r.h); y++) {
+      for (let x = Math.max(0, r.x); x < Math.min(this.w, r.x + r.w); x++) this.explored[y * this.w + x] = 1;
+    }
+    this.version++;
+  }
+
   isVisible(x, y) {
     return x >= 0 && y >= 0 && x < this.w && y < this.h && this.visible[y * this.w + x] === 1;
   }

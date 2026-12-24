@@ -65,8 +65,29 @@ const HANDLERS = {
     game.commandHarvestWood(ownUnits(game, owner, c.ids).filter((u) => u.isWorker), c.x, c.y);
     return true;
   },
+  oil(game, owner, c) {
+    const rig = target(game, c.target);
+    if (!rig || rig.type !== 'oilplatform' || rig.owner !== owner) return false;
+    game.commandHarvestOil(ownUnits(game, owner, c.ids).filter((u) => u.isTanker), rig);
+    return true;
+  },
+  board(game, owner, c) {
+    const ship = target(game, c.target);
+    return !!ship && ship.kind === 'unit' && ship.isTransport && ship.owner === owner && game.commandBoard(ownUnits(game, owner, c.ids), ship);
+  },
+  // With `only`, a single passenger gets off.
+  unload(game, owner, c) {
+    if (!isTile(game, c)) return false;
+    game.commandUnload(ownUnits(game, owner, c.ids).filter((u) => u.isTransport), c.x, c.y, Number.isInteger(c.only) ? c.only : 0);
+    return true;
+  },
+  // A hero's ability.
+  cast(game, owner, c) {
+    const [hero] = ownUnits(game, owner, c.ids);
+    return !!hero && isTile(game, c) && game.commandCast(hero, c.x, c.y);
+  },
   return(game, owner, c) {
-    game.commandReturn(ownUnits(game, owner, c.ids).filter((u) => u.isWorker));
+    game.commandReturn(ownUnits(game, owner, c.ids).filter((u) => u.isWorker || u.isTanker));
     return true;
   },
   build(game, owner, c) {

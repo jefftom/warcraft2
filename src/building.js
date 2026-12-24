@@ -25,6 +25,7 @@ export class Building {
     this.queue = [];
     this.rally = null;
     this.gold = 0;
+    this.oil = 0;
 
     this.cooldown = 0;
     this.scanTimer = 0;
@@ -51,6 +52,10 @@ export class Building {
 
   canAttack() {
     return !!this.def.attack && !this.constructing;
+  }
+
+  get antiAir() {
+    return !!this.def.attack?.antiAir;
   }
 
   update(game, dt) {

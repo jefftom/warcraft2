@@ -2,17 +2,18 @@
 //   format, name, description
 //   size         tiles along each side (maps are square)
 //   tiles        terrain, packed by pack.js
-//   players      1 to 5, people in the first four places, of { name, faction, team, controller, difficulty, gold, wood, optional }
+//   players      1 to 5, people in the first four places, of { name, faction, team, controller, difficulty, gold, wood, oil, optional, locked, calm }
 //                controller: human, ai, or idle (nobody plays it, but its towers shoot)
-//   entities     { type, owner (-1 for neutral), x, y, invincible, hold, peaceful, gold }
+//                locked: units and buildings it can't have; calm: seconds before a computer player's first attack
+//   entities     { type, owner (-1 for neutral), x, y, invincible, hold, peaceful, gold, oil }
 //   regions      { name, x, y, w, h } rectangles for the triggers
 //   triggers     see triggers.js
 //   elimination  whether a player with nothing left has lost
 //   reveal       no fog of war
 
-import { T, NEUTRAL, MAX_PEOPLE, MAX_PLAYERS, MINE_GOLD, FACTIONS, DIFFICULTY, UNITS, BUILDINGS, TREE_WOOD } from './config.js';
+import { T, NEUTRAL, MAX_PEOPLE, MAX_PLAYERS, MINE_GOLD, PATCH_OIL, FACTIONS, DIFFICULTY, UNITS, BUILDINGS, TREE_WOOD } from './config.js';
 import { GameMap } from './map.js';
-import { ACTIONS, CONDITIONS, OPS, Triggers } from './triggers.js';
+import { ACTIONS, CONDITIONS, OPS, SPEAKERS, Triggers } from './triggers.js';
 import { packBytes, unpackBytes } from './pack.js';
 
 export const SCENARIO_FORMAT = 1;
@@ -36,7 +37,8 @@ export function buildScenario(game, s) {
   for (const e of s.entities) {
     if (e.owner !== NEUTRAL && game.players[e.owner].defeated) continue;
     if (UNITS[e.type]) {
-      if (!game.isPassable(e.x, e.y) || game.unitAt(e.x, e.y)) continue;
+      const { moves } = UNITS[e.type];
+      if (!game.isPassable(e.x, e.y, moves) || game.unitAt(e.x, e.y, moves)) continue;
       const u = game.addUnit(e.type, e.owner, e.x, e.y);
       if (e.invincible) u.invincible = true;
       if (e.peaceful) u.peaceful = true;
@@ -46,14 +48,18 @@ export function buildScenario(game, s) {
       const b = game.addBuilding(e.type, e.owner, e.x, e.y);
       if (e.invincible) b.invincible = true;
       if (e.type === 'goldmine') b.gold = e.gold ?? MINE_GOLD;
+      if (OILY.includes(e.type)) b.oil = e.oil ?? PATCH_OIL;
     }
   }
   game.triggers = new Triggers(game, { triggers: s.triggers, regions: s.regions });
 }
 
+const OILY = ['oilpatch', 'oilplatform'];
+
 function canHold(map, game, e) {
-  const { size } = BUILDINGS[e.type];
-  for (let y = e.y; y < e.y + size; y++) for (let x = e.x; x < e.x + size; x++) if (!game.isPassable(x, y)) return false;
+  const { size, site } = BUILDINGS[e.type];
+  const fits = (x, y) => (OILY.includes(e.type) ? game.isPassable(x, y, 'sea') : game.isPassable(x, y) || (site === 'shore' && game.isPassable(x, y, 'sea')));
+  for (let y = e.y; y < e.y + size; y++) for (let x = e.x; x < e.x + size; x++) if (!fits(x, y)) return false;
   return true;
 }
 
@@ -75,6 +81,9 @@ function part(kinds, c, players, regions, problems, where) {
     else if (kind === 'text') out[key] = text(v, 300);
     else if (kind === 'name') out[key] = text(v, 40, 'counter') || 'counter';
     else if (kind === 'flag') out[key] = !!v;
+    else if (kind === 'res') out[key] = ['gold', 'wood', 'oil'].includes(v) ? v : 'gold';
+    else if (kind === 'who') out[key] = Object.hasOwn(SPEAKERS, v) ? v : 'narrator';
+    else if (kind === 'clip') out[key] = text(v, 40).replace(/[^a-z0-9_]/g, '');
     else if (kind === 'op') out[key] = Object.hasOwn(OPS, v) ? v : '>=';
     else if (kind === 'owner') out[key] = v === 'me' ? 'me' : int(v, 0, players - 1, 0);
     else if (kind === 'to') out[key] = v === 'me' || v === 'all' ? v : int(v, 0, players - 1, 0);
@@ -110,6 +119,9 @@ export function checkScenario(raw) {
     difficulty: Object.hasOwn(DIFFICULTY, p.difficulty) ? p.difficulty : 'normal',
     gold: int(p.gold, 0, 100000, 0),
     wood: int(p.wood, 0, 100000, 0),
+    oil: int(p.oil, 0, 100000, 0),
+    locked: Array.isArray(p.locked) ? p.locked.filter((t) => Object.hasOwn(UNITS, t) || Object.hasOwn(BUILDINGS, t)).slice(0, 40) : [],
+    calm: int(p.calm, 0, 7200, 0),
     optional: !!p.optional,
   }));
   if (!players.some((p) => p.controller === 'human')) throw new Error('The map needs at least one player that a person can play.');
@@ -119,13 +131,14 @@ export function checkScenario(raw) {
     const isUnit = Object.hasOwn(UNITS, e.type);
     if (!isUnit && !Object.hasOwn(BUILDINGS, e.type)) continue;
     const size = isUnit ? 1 : BUILDINGS[e.type].size;
-    const owner = e.type === 'goldmine' ? NEUTRAL : int(e.owner, 0, players.length - 1, 0);
+    const owner = !isUnit && BUILDINGS[e.type].neutral ? NEUTRAL : int(e.owner, 0, players.length - 1, 0);
     if (!Number.isInteger(e.x) || !Number.isInteger(e.y) || e.x < 0 || e.y < 0 || e.x + size > raw.size || e.y + size > raw.size) continue;
     const out = { type: e.type, owner, x: e.x, y: e.y };
     if (e.invincible) out.invincible = true;
     if (e.hold && isUnit) out.hold = true;
     if (e.peaceful && isUnit) out.peaceful = true;
     if (e.type === 'goldmine') out.gold = int(e.gold, 10, 1000000, MINE_GOLD);
+    if (OILY.includes(e.type)) out.oil = int(e.oil, 10, 1000000, PATCH_OIL);
     entities.push(out);
   }
 

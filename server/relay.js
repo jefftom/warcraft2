@@ -8,7 +8,7 @@ import { randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { MAX_PLAYERS } from '../src/config.js';
-import { PROTOCOL, DELAY, MAX_SEATS, SPEEDS, MAP_SIZES } from '../src/protocol.js';
+import { PROTOCOL, DELAY, MAX_SEATS, SPEEDS, MAP_SIZES, LANDS } from '../src/protocol.js';
 
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
 const MAX_ROOMS = 500;
@@ -30,7 +30,7 @@ class Room {
     this.code = code;
     this.rules = rules;
     this.host = null;
-    this.setup = { size: 80, speed: 1, scenario: null };
+    this.setup = { size: 80, land: 'mainland', speed: 1, scenario: null };
     this.seats = Array.from({ length: MAX_SEATS }, (_, i) => this.emptySeat(i));
     this.playing = false;
   }
@@ -74,6 +74,7 @@ class Room {
 
   changeSetup(m) {
     if ('size' in m) this.setup.size = oneOf(m.size, MAP_SIZES, 80);
+    if ('land' in m) this.setup.land = oneOf(m.land, LANDS, 'mainland');
     if ('speed' in m) this.setup.speed = oneOf(m.speed, SPEEDS, 1);
     if ('scenario' in m) {
       const s = m.scenario;
@@ -106,7 +107,7 @@ class Room {
   }
 
   start(client) {
-    const { scenario, size, speed } = this.setup;
+    const { scenario, size, land, speed } = this.setup;
     const factionOf = (s) => (s.faction === 'random' ? ['human', 'orc'][randomInt(2)] : s.faction);
     let players;
     if (scenario) {
@@ -144,7 +145,7 @@ class Room {
       if (p.seat !== undefined) this.playerOf.set(this.seats[p.seat].client, i);
       delete p.seat;
     });
-    const game = { seed: randomInt(2 ** 31), mapSize: size, scenario, players };
+    const game = { seed: randomInt(2 ** 31), map: land, mapSize: size, scenario, players };
     for (const [c, you] of this.playerOf) c.send({ t: 'start', game: { ...game, localPlayer: you }, speed, host: c === this.host });
   }
 

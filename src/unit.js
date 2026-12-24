@@ -1,7 +1,7 @@
 // Units move tile-to-tile (one unit per tile, like the classics) and run a
 // small state machine driven by their current order.
 
-import { TILE, defsOf, MINE_TIME, CHOP_TIME, DEPOSIT_TIME, CARRY_AMOUNT } from './config.js';
+import { TILE, defsOf, MINE_TIME, PUMP_TIME, CHOP_TIME, DEPOSIT_TIME, CARRY_AMOUNT } from './config.js';
 import { length2, rectDist } from './util.js';
 
 export const NAV = {
@@ -56,6 +56,9 @@ export class Unit {
     this.lastHarvest = null;
     this.hidden = false;
     this.inside = 0;
+    this.cargo = []; // ids of the units on board a transport
+    this.buff = null; // { kind: 'guard' | 'warcry', t: seconds left }
+    this.recharge = 0; // seconds until a hero's ability is ready
 
     // Presentation state.
     this.facing = 1;
@@ -75,8 +78,25 @@ export class Unit {
     return !!this.def.worker;
   }
 
+  get isTanker() {
+    return !!this.def.tanker;
+  }
+
+  get isTransport() {
+    return !!this.def.cargo;
+  }
+
   get isMilitary() {
-    return !this.def.worker;
+    return this.def.damage > 0 && !this.def.worker;
+  }
+
+  /** 'land', 'sea' or 'air'. */
+  get moves() {
+    return this.def.moves || 'land';
+  }
+
+  get antiAir() {
+    return !!this.def.antiAir;
   }
 
   canAttack() {
@@ -128,6 +148,13 @@ export class Unit {
     if (this.attackAnim > 0) this.attackAnim -= dt;
     if (this.nudgeCooldown > 0) this.nudgeCooldown -= dt;
     if (this.flash > 0) this.flash -= dt;
+    if (this.recharge > 0) this.recharge = Math.max(0, this.recharge - dt);
+    if (this.def.regen && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + this.def.regen * dt);
+    if (this.buff) {
+      this.buff.t -= dt;
+      if (this.buff.t <= 0) this.buff = null;
+      else if (this.buff.kind === 'warcry' && this.cooldown > 0) this.cooldown -= dt * 0.5;
+    }
 
     if (this.hidden) {
       this.updateHidden(game, dt);
@@ -160,6 +187,18 @@ export class Unit {
         case 'build':
           this.updateBuild(game, dt, o);
           break;
+        case 'board':
+          this.updateBoard(game, dt, o);
+          break;
+        case 'pickup':
+          this.updatePickup(game, dt, o);
+          break;
+        case 'unload':
+          this.updateUnload(game, dt, o);
+          break;
+        case 'cast':
+          this.updateCast(game, dt, o);
+          break;
         default:
           this.finishOrder();
           break;
@@ -190,8 +229,9 @@ export class Unit {
     const r = this.navigate(game, dt, rect, o.range || 0);
     if (r === NAV.ARRIVED || r === NAV.UNREACHABLE) return this.finishOrder();
     if (r === NAV.BLOCKED) {
-      const remaining = this.path ? this.path.length - this.pathIndex : 0;
-      if ((remaining <= 2 && this.blockedTime > 0.4) || this.blockedTime > 5) this.finishOrder();
+      // Close enough counts from the goal itself: in a crowd the path often leads
+      // only around the next few units.
+      if ((rectDist(this.tx, this.ty, rect) <= 2 && this.blockedTime > 0.4) || this.blockedTime > 5) this.finishOrder();
     }
   }
 
@@ -208,20 +248,22 @@ export class Unit {
         }
       }
     }
-    const r = this.navigate(game, dt, { x: o.x, y: o.y, w: 1, h: 1 }, o.range || 0);
+    const rect = { x: o.x, y: o.y, w: 1, h: 1 };
+    const r = this.navigate(game, dt, rect, o.range || 0);
     if (r === NAV.ARRIVED || r === NAV.UNREACHABLE) return this.finishOrder();
     if (r === NAV.BLOCKED) {
-      const remaining = this.path ? this.path.length - this.pathIndex : 0;
-      if ((remaining <= 3 && this.blockedTime > 0.6) || this.blockedTime > 6) this.finishOrder();
+      if ((rectDist(this.tx, this.ty, rect) <= 3 && this.blockedTime > 0.6) || this.blockedTime > 6) this.finishOrder();
     }
   }
 
   updateAttack(game, dt, o) {
     const t = game.get(o.target);
-    if (!t || t.dead || t.hidden || !game.isHostile(this, t)) return this.finishOrder();
+    if (!t || t.dead || t.hidden || !game.isHostile(this, t) || !game.canHit(this, t)) return this.finishOrder();
     const range = this.def.range;
     const tr = t.rect();
-    if (rectDist(this.tx, this.ty, tr) <= range) {
+    const dist = rectDist(this.tx, this.ty, tr);
+    if (dist < (this.def.minRange || 0)) return this.finishOrder();
+    if (dist <= range) {
       this.path = null;
       this.blockedTime = 0;
       this.faceTowards(t);
@@ -242,7 +284,8 @@ export class Unit {
   updateHold(game, dt, o) {
     if (!this.canAttack()) return;
     let t = o.target ? game.get(o.target) : null;
-    if (!t || t.dead || t.hidden || rectDist(this.tx, this.ty, t.rect()) > this.def.range) {
+    const inRange = (d) => d <= this.def.range && d >= (this.def.minRange || 0);
+    if (!t || t.dead || t.hidden || !inRange(rectDist(this.tx, this.ty, t.rect()))) {
       o.target = 0;
       this.scanTimer -= dt;
       if (this.scanTimer > 0) return;
@@ -256,6 +299,10 @@ export class Unit {
   }
 
   performAttack(game, t) {
+    if (this.def.ability && this.recharge <= 0 && game.players[this.owner].controller !== 'human') {
+      const c = game.centerTile(t);
+      if (game.cast(this, c.x, c.y)) return;
+    }
     this.cooldown = this.def.cooldown;
     this.attackAnim = 0.3;
     if (this.def.projectile) {
@@ -274,7 +321,7 @@ export class Unit {
         o.phase = 'toResource';
         return;
       }
-      const depot = game.nearestDepot(this.owner, this.carry.type, this.tx, this.ty);
+      const depot = game.nearestDepot(this.owner, this.carry.type, this.tx, this.ty, this);
       if (!depot) return; // wait until a depot exists
       const r = this.navigate(game, dt, depot.rect(), 1);
       if (r === NAV.ARRIVED) {
@@ -295,7 +342,7 @@ export class Unit {
       if (o.res === 'gold') {
         let mine = game.get(o.mine);
         if (!mine || mine.dead) {
-          mine = game.nearestMine(this.tx, this.ty, 30);
+          mine = game.nearestMine(this.tx, this.ty, 30, this);
           if (!mine) return this.finishOrder();
           o.mine = mine.id;
           this.lastHarvest = { res: 'gold', mine: mine.id };
@@ -305,6 +352,26 @@ export class Unit {
           game.enterBuilding(this, mine);
           o.phase = 'mining';
           this.timer = MINE_TIME / game.gatherBonus(this.owner);
+        } else if (r === NAV.UNREACHABLE) {
+          this.finishOrder();
+        }
+        return;
+      }
+      if (o.res === 'oil') {
+        const rig = game.get(o.mine);
+        if (!rig || rig.dead || rig.owner !== this.owner) {
+          const other = game.nearestRig(this);
+          if (!other) return this.finishOrder();
+          o.mine = other.id;
+          this.lastHarvest = { res: 'oil', mine: other.id };
+          return;
+        }
+        if (rig.constructing) return;
+        const r = this.navigate(game, dt, rig.rect(), 1);
+        if (r === NAV.ARRIVED) {
+          game.enterBuilding(this, rig);
+          o.phase = 'mining';
+          this.timer = PUMP_TIME / game.gatherBonus(this.owner);
         } else if (r === NAV.UNREACHABLE) {
           this.finishOrder();
         }
@@ -360,6 +427,14 @@ export class Unit {
   updateHidden(game, dt) {
     const o = this.order;
     const host = game.get(this.inside);
+    if (host && host.kind === 'unit') {
+      // On board a ship: it carries us along until it sets us ashore.
+      this.tx = host.tx;
+      this.ty = host.ty;
+      this.x = host.x;
+      this.y = host.y;
+      return;
+    }
     if (!host || host.dead) {
       // Our mine ran dry or the building was destroyed around us.
       if (game.ejectUnit(this, this.tx, this.ty)) {
@@ -380,11 +455,12 @@ export class Unit {
       this.timer -= dt;
       if (this.timer > 0) return;
       const mine = game.get(this.inside);
+      const what = o.res === 'oil' ? 'oil' : 'gold';
       if (mine && !mine.dead && !this.carry) {
-        const got = game.mineGold(mine, CARRY_AMOUNT);
-        if (got > 0) this.carry = { type: 'gold', amount: got };
+        const got = what === 'oil' ? game.pumpOil(mine, this.def.load) : game.mineGold(mine, CARRY_AMOUNT);
+        if (got > 0) this.carry = { type: what, amount: got };
       }
-      const depot = game.nearestDepot(this.owner, 'gold', this.tx, this.ty);
+      const depot = game.nearestDepot(this.owner, what, this.tx, this.ty, this);
       const target = depot ? game.centerTile(depot) : { x: this.tx, y: this.ty };
       if (game.ejectUnit(this, target.x, target.y)) o.phase = 'toDepot';
       return;
@@ -397,7 +473,7 @@ export class Unit {
         this.carry = null;
       }
       let target = { x: this.tx, y: this.ty };
-      if (o.res === 'gold') {
+      if (o.res === 'gold' || o.res === 'oil') {
         const mine = game.get(o.mine);
         if (mine && !mine.dead) target = game.centerTile(mine);
       } else if (o.res === 'wood' && o.tx !== undefined) {
@@ -433,6 +509,75 @@ export class Unit {
     }
     o.paid = false;
     game.startConstruction(this, o.btype, o.x, o.y);
+  }
+
+  // ---- ships and passengers ------------------------------------------------
+
+  // Walking up to a transport and climbing in.
+  updateBoard(game, dt, o) {
+    const ship = game.get(o.target);
+    if (!ship || ship.dead || ship.hidden || ship.owner !== this.owner) return this.finishOrder();
+    // Full, or nobody lets us through: try the next ship.
+    const full = ship.cargo.length >= ship.def.cargo;
+    if (full || o.stuck > 2) {
+      const other = game.otherFerry(this, ship);
+      o.stuck = 0;
+      if (other) o.target = other.id;
+      else if (full) this.finishOrder();
+      return;
+    }
+    const r = this.navigate(game, dt, ship.rect(), 1);
+    if (r === NAV.BLOCKED) o.stuck = (o.stuck || 0) + dt;
+    if (r === NAV.ARRIVED) {
+      if (ship.moving) return;
+      game.board(this, ship);
+    } else if (r === NAV.UNREACHABLE) {
+      // The ship may still be on its way to the shore.
+      if (ship.order && ship.order.type === 'pickup') this.resetNav();
+      else this.finishOrder();
+    }
+  }
+
+  // A transport comes to the shore and waits for the units boarding it.
+  updatePickup(game, dt, o) {
+    const waiting = game.units.some((u) => u.order && u.order.type === 'board' && u.order.target === this.id && !u.dead);
+    if (!waiting || this.cargo.length >= this.def.cargo) return this.finishOrder();
+    this.navigate(game, dt, { x: o.x, y: o.y, w: 1, h: 1 }, 0);
+  }
+
+  updateUnload(game, dt, o) {
+    if (!this.cargo.length) return this.finishOrder();
+    if (o.sail) {
+      const r = this.navigate(game, dt, { x: o.sail.x, y: o.sail.y, w: 1, h: 1 }, 0);
+      if (r === NAV.UNREACHABLE) return this.finishOrder();
+      if (r === NAV.BLOCKED && this.blockedTime > 3 && game.hasShore(this.tx, this.ty)) o.sail = null;
+      if (r !== NAV.ARRIVED && o.sail) return;
+      o.sail = null;
+    }
+    this.timer -= dt;
+    if (this.timer > 0) return;
+    this.timer = 0.25;
+    const id = o.only && this.cargo.includes(o.only) ? o.only : this.cargo[0];
+    if (!game.disembark(this, game.get(id), o)) {
+      o.wait = (o.wait || 0) + 1;
+      if (o.wait < 32) return;
+      game.message(this.owner, 'There is no room to land here.');
+      return this.finishOrder();
+    }
+    o.wait = 0;
+    if (o.only) this.finishOrder();
+  }
+
+  // A hero walks into range, then uses the ability on the spot.
+  updateCast(game, dt, o) {
+    const { ability } = this.def;
+    if (!ability || this.recharge > 0) return this.finishOrder();
+    const r = this.navigate(game, dt, { x: o.x, y: o.y, w: 1, h: 1 }, ability.range);
+    if (r === NAV.ARRIVED) {
+      this.faceTile(o.x, o.y);
+      game.cast(this, o.x, o.y);
+      this.finishOrder();
+    } else if (r === NAV.UNREACHABLE) this.finishOrder();
   }
 
   failBuild(game, o, message) {
@@ -494,15 +639,15 @@ export class Unit {
     if (
       Math.abs(next.x - this.tx) > 1 ||
       Math.abs(next.y - this.ty) > 1 ||
-      !game.isPassable(next.x, next.y) ||
-      (next.x !== this.tx && next.y !== this.ty && (!game.isPassable(next.x, this.ty) || !game.isPassable(this.tx, next.y)))
+      !game.isPassable(next.x, next.y, this.moves) ||
+      (next.x !== this.tx && next.y !== this.ty && (!game.isPassable(next.x, this.ty, this.moves) || !game.isPassable(this.tx, next.y, this.moves)))
     ) {
       this.path = null;
       this.repathTimer = 0;
       return NAV.WAITING;
     }
 
-    const occ = game.unitAt(next.x, next.y);
+    const occ = game.unitAt(next.x, next.y, this.moves);
     if (occ && occ !== this) {
       this.blockedTime += dt;
       if (occ.owner === this.owner && occ.isIdle()) occ.nudge(game, this, null);
@@ -536,7 +681,7 @@ export class Unit {
   }
 
   advanceStep(game, dt) {
-    const speed = this.def.speed;
+    const speed = this.def.speed * (this.buff && this.buff.kind === 'warcry' ? 1.25 : 1);
     this.stepProgress += (speed * dt) / this.stepLen;
     this.walkAnim += dt * speed;
     if (this.stepProgress >= 1) {
@@ -572,7 +717,7 @@ export class Unit {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
           const nx = this.tx + dx;
           const ny = this.ty + dy;
-          if (!game.isPassable(nx, ny) || game.unitAt(nx, ny)) continue;
+          if (!game.isPassable(nx, ny, this.moves) || game.unitAt(nx, ny, this.moves)) continue;
           if (blocked.has(ny * game.map.w + nx)) continue;
           if (avoidRect && rectDist(nx, ny, avoidRect) === 0) continue;
           let score = game.rng();

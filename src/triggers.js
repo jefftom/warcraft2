@@ -13,7 +13,8 @@ const MAX_UNITS = 400;
 
 // Field kinds: owner (0-3 or 'me'), to (owner or 'all'), region, unit (a unit
 // type or 'any'), type (unit or building type, or 'any'), number, text, name
-// (a counter's name), op, flag.
+// (a counter's name), op, flag, res (gold, wood or oil), who (a speaker), clip
+// (the name of a recording, or nothing).
 export const OPS = { '>=': (a, b) => a >= b, '<=': (a, b) => a <= b, '=': (a, b) => a === b };
 
 export const CONDITIONS = {
@@ -30,9 +31,14 @@ export const CONDITIONS = {
     test: (t, c, me) => OPS[c.op](t.owned(c.owner, c.what, me), c.count),
   },
   resource: {
-    label: 'Player has gold',
-    fields: { owner: 'owner', op: 'op', count: 'number' },
-    test: (t, c, me) => OPS[c.op](t.game.players[t.who(c.owner, me)]?.gold ?? 0, c.count),
+    label: 'Player has gold, lumber or oil',
+    fields: { owner: 'owner', what: 'res', op: 'op', count: 'number' },
+    test: (t, c, me) => OPS[c.op](t.game.players[t.who(c.owner, me)]?.[c.what] ?? 0, c.count),
+  },
+  hurt: {
+    label: 'Unit is down to so much health (%)',
+    fields: { owner: 'owner', unit: 'unit', percent: 'number' },
+    test: (t, c, me) => t.game.units.some((u) => !u.dead && u.owner === t.who(c.owner, me) && (c.unit === 'any' || u.type === c.unit) && u.hp <= (u.maxHp * c.percent) / 100),
   },
   kills: {
     label: 'Player has slain',
@@ -47,7 +53,26 @@ export const CONDITIONS = {
   countdown: { label: 'Countdown has run out', fields: {}, test: (t) => t.countdown !== null && t.game.time >= t.countdown.at },
 };
 
+// Who can speak in a map's conversations; portraits.js draws them.
+export const SPEAKERS = {
+  edda: 'Marshal Edda Thorne',
+  wren: 'Captain Wren Halloway',
+  gorra: 'Warlord Gorra Splitoak',
+  mog: 'Old Mog',
+  regent: 'Lord Regent Cassius Grey',
+  peasant: 'Villager',
+  footman: 'Sergeant',
+  peon: 'Peon',
+  grunt: 'Grunt',
+  narrator: '',
+};
+
 export const ACTIONS = {
+  talk: {
+    label: 'Someone speaks',
+    fields: { to: 'to', who: 'who', text: 'text', clip: 'clip' },
+    run: (t, a, me) => t.each(a.to, me, (p) => p.controller === 'human' && t.game.emit({ type: 'talk', owner: p.id, who: a.who, text: t.fill(a.text, p.id), clip: a.clip })),
+  },
   say: { label: 'Show a message', fields: { to: 'to', text: 'text' }, run: (t, a, me) => t.each(a.to, me, (p) => t.game.message(p.id, t.fill(a.text, p.id))) },
   objective: {
     label: 'Set the objective',
@@ -98,14 +123,49 @@ export const ACTIONS = {
     fields: { owner: 'owner', unit: 'unit', region: 'region' },
     run: (t, a, me) => t.unitsIn(a.owner, a.unit, a.region, me).forEach((u) => (u.hp = u.maxHp)),
   },
+  join: {
+    label: 'Units change sides',
+    fields: { owner: 'owner', unit: 'unit', region: 'region', to: 'owner' },
+    run: (t, a, me) => t.unitsIn(a.owner, a.unit, a.region, me).forEach((u) => t.join(u, t.who(a.to, me))),
+  },
+  ally: {
+    label: 'Two sides make peace',
+    fields: { owner: 'owner', to: 'owner' },
+    run: (t, a, me) => t.ally(t.who(a.owner, me), t.who(a.to, me)),
+  },
+  wake: {
+    label: 'Let the computer play a side',
+    fields: { owner: 'owner' },
+    run(t, a, me) {
+      const p = t.game.players[t.who(a.owner, me)];
+      if (p && p.controller === 'idle' && !p.defeated) t.game.addAI(p.id, t.game.difficulty);
+    },
+  },
+  show: {
+    label: 'Uncover a region on the map',
+    fields: { to: 'to', region: 'region' },
+    run(t, a, me) {
+      const r = t.region(a.region, me);
+      if (r) t.each(a.to, me, (p) => t.game.fogs[p.id].explore(r));
+    },
+  },
+  flood: {
+    label: 'The sea takes a region',
+    fields: { region: 'region' },
+    run(t, a, me) {
+      const r = t.region(a.region, me);
+      if (r) t.game.flood(r);
+    },
+  },
   blast: { label: 'Blow up a region', fields: { region: 'region' }, run: (t, a, me) => t.blast(t.region(a.region, me)) },
   give: {
-    label: 'Give gold and lumber',
-    fields: { to: 'to', gold: 'number', wood: 'number' },
+    label: 'Give gold, lumber and oil',
+    fields: { to: 'to', gold: 'number', wood: 'number', oil: 'number' },
     run: (t, a, me) =>
       t.each(a.to, me, (p) => {
         p.gold = Math.max(0, p.gold + (a.gold || 0));
         p.wood = Math.max(0, p.wood + (a.wood || 0));
+        p.oil = Math.max(0, p.oil + (a.oil || 0));
       }),
   },
   set: {
@@ -168,6 +228,11 @@ export class Triggers {
 
   static load(game, data) {
     return Object.assign(new Triggers(game, {}), data);
+  }
+
+  /** The names of all recordings that the map's conversations use. */
+  recordings() {
+    return this.list.flatMap((t) => t.then).filter((a) => a.clip).map((a) => a.clip);
   }
 
   update() {
@@ -238,9 +303,10 @@ export class Triggers {
     const owner = this.who(a.owner, me);
     const c = this.center(a.region, me);
     const p = game.players[owner];
-    if (!c || !p || p.defeated || !defsOf(p.faction).units[a.unit]) return;
+    const def = p && defsOf(p.faction).units[a.unit];
+    if (!c || !def || p.defeated) return;
     for (let i = 0; i < a.count && game.units.length < MAX_UNITS; i++) {
-      const spot = game.findFreeTileAround({ x: c.x, y: c.y, w: 1, h: 1 }, c.x, c.y, 8);
+      const spot = game.findFreeTileAround({ x: c.x, y: c.y, w: 1, h: 1 }, c.x, c.y, 8, def.moves);
       if (!spot) return;
       const u = game.addUnit(a.unit, owner, spot.x, spot.y);
       if (a.peaceful) u.peaceful = true;
@@ -249,7 +315,7 @@ export class Triggers {
 
   teleport(u, c) {
     const { game } = this;
-    const spot = game.findFreeTileAround({ x: c.x, y: c.y, w: 1, h: 1 }, c.x, c.y, 8);
+    const spot = game.findFreeTileAround({ x: c.x, y: c.y, w: 1, h: 1 }, c.x, c.y, 8, u.moves);
     if (!spot) return;
     game.release(u, u.tx, u.ty);
     if (u.moving) game.release(u, u.toX, u.toY);
@@ -260,6 +326,29 @@ export class Triggers {
     u.y = (spot.y + 0.5) * TILE;
     game.occupy(u, spot.x, spot.y);
     u.setOrder(game, null);
+  }
+
+  // The unit starts a new life in the other player's colours.
+  join(old, to) {
+    const { game } = this;
+    const p = game.players[to];
+    if (!p || p.defeated || old.owner === to) return;
+    game.release(old, old.tx, old.ty);
+    if (old.moving) game.release(old, old.toX, old.toY);
+    old.dead = true;
+    game.needsCleanup = true;
+    const u = game.addUnit(old.type, to, old.tx, old.ty, old.faction);
+    u.hp = old.hp;
+    u.facing = old.facing;
+    u.dirX = old.dirX;
+    u.dirY = old.dirY;
+  }
+
+  ally(a, b) {
+    const { players } = this.game;
+    if (!players[a] || !players[b]) return;
+    const { team } = players[a];
+    for (const p of players) if (p.team === team) p.team = players[b].team;
   }
 
   // Everyone standing in the region is lost, whoever they belong to.

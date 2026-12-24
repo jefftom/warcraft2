@@ -7,6 +7,7 @@ import {
   FACTIONS,
   PROJECTILES,
   MINE_GOLD,
+  PATCH_OIL,
   MAX_FOOD,
   MAX_QUEUE,
   PLAYER,
@@ -18,6 +19,7 @@ import {
 } from './config.js';
 import { length2, mulberry32, rectDist, rectRectDist } from './util.js';
 import { generateMap } from './map.js';
+import { generateIslands } from './islands.js';
 import { PathFinder } from './pathfinding.js';
 import { Unit } from './unit.js';
 import { Building } from './building.js';
@@ -42,6 +44,9 @@ export class Player {
     this.defeated = false;
     this.gold = opts.gold ?? START_RESOURCES.gold;
     this.wood = opts.wood ?? START_RESOURCES.wood;
+    this.oil = opts.oil ?? START_RESOURCES.oil;
+    // Units and buildings this player can't have on a hand-made map.
+    this.locked = opts.locked || [];
     this.food = 0;
     this.foodCap = 0;
     this.unitCount = 0;
@@ -53,6 +58,7 @@ export class Player {
     this.stats = {
       goldMined: 0,
       woodHarvested: 0,
+      oilPumped: 0,
       unitsTrained: 0,
       unitsLost: 0,
       kills: 0,
@@ -109,11 +115,12 @@ export class Game {
     if (opts.scenario) {
       buildScenario(this, opts.scenario);
     } else {
-      const gen = generateMap(this.rng, opts.mapSize || MAP_SIZE, slots.length);
+      const make = opts.map === 'islands' ? generateIslands : generateMap;
+      const gen = make(this.rng, opts.mapSize || MAP_SIZE, slots.length);
       this.setMap(gen.map);
       this.placeStarts(gen);
     }
-    slots.forEach((p, i) => p.controller === 'ai' && this.addAI(i, p.difficulty || this.difficulty));
+    slots.forEach((p, i) => p.controller === 'ai' && this.addAI(i, p.difficulty || this.difficulty, p.calm));
     this.updatePlayers();
     this.updateFog();
   }
@@ -121,6 +128,7 @@ export class Game {
   setMap(map) {
     this.map = map;
     this.unitGrid = new Int32Array(map.w * map.h);
+    this.airGrid = new Int32Array(map.w * map.h); // flyers pass over everyone else
     this.buildingGrid = new Int32Array(map.w * map.h);
     this.pathfinder = new PathFinder(map.w, map.h);
     this.fogs = this.players.map(() => new Fog(map.w, map.h));
@@ -131,8 +139,9 @@ export class Game {
     this.starts = gen.starts;
     for (const m of gen.mines) {
       const mine = this.addBuilding('goldmine', NEUTRAL, m.x, m.y);
-      mine.gold = MINE_GOLD;
+      mine.gold = gen.mineGold || MINE_GOLD;
     }
+    for (const p of gen.patches || []) this.addPatch(p.x, p.y);
     for (const { id: owner } of this.players) {
       const s = gen.starts[owner];
       const hall = this.addBuilding('townhall', owner, s.x, s.y);
@@ -146,8 +155,9 @@ export class Game {
   }
 
   /** Hands a player over to the computer. */
-  addAI(owner, difficulty) {
+  addAI(owner, difficulty, calm = 0) {
     const ai = new AIController(this, owner, difficulty);
+    if (calm) ai.nextAttackTime = calm;
     this.players[owner].controller = 'ai';
     this.players[owner].gatherBonus = ai.cfg.gatherBonus;
     this.ai = this.ai.filter((x) => x.owner !== owner);
@@ -187,8 +197,8 @@ export class Game {
     return id ? this.entities.get(id) : undefined;
   }
 
-  addUnit(type, owner, x, y) {
-    const u = new Unit(this.nextId++, type, owner, x, y, this.players[owner]?.faction);
+  addUnit(type, owner, x, y, faction = this.players[owner]?.faction) {
+    const u = new Unit(this.nextId++, type, owner, x, y, faction);
     this.units.push(u);
     this.entities.set(u.id, u);
     this.occupy(u, x, y);
@@ -199,35 +209,158 @@ export class Game {
     const b = new Building(this.nextId++, type, owner, x, y, this.players[owner]?.faction);
     this.buildings.push(b);
     this.entities.set(b.id, b);
+    if (b.def.flat) return b;
     for (let ty = y; ty < y + b.size; ty++) {
       for (let tx = x; tx < x + b.size; tx++) this.buildingGrid[ty * this.map.w + tx] = b.id;
     }
     return b;
   }
 
+  addPatch(x, y, oil = PATCH_OIL) {
+    const patch = this.addBuilding('oilpatch', NEUTRAL, x, y);
+    patch.oil = oil;
+    return patch;
+  }
+
+  gridFor(moves) {
+    return moves === 'air' ? this.airGrid : this.unitGrid;
+  }
+
   occupy(u, x, y) {
-    this.unitGrid[y * this.map.w + x] = u.id;
+    this.gridFor(u.moves)[y * this.map.w + x] = u.id;
   }
 
   release(u, x, y) {
+    const grid = this.gridFor(u.moves);
     const i = y * this.map.w + x;
-    if (this.unitGrid[i] === u.id) this.unitGrid[i] = 0;
+    if (grid[i] === u.id) grid[i] = 0;
   }
 
-  unitAt(x, y) {
+  /** The unit on a tile: whoever stands or floats there, or with 'air' the flyer above. */
+  unitAt(x, y, moves = 'land') {
     if (!this.map.inBounds(x, y)) return null;
-    const id = this.unitGrid[y * this.map.w + x];
+    const id = this.gridFor(moves)[y * this.map.w + x];
     return id ? this.entities.get(id) || null : null;
   }
 
   buildingAt(x, y) {
     if (!this.map.inBounds(x, y)) return null;
     const id = this.buildingGrid[y * this.map.w + x];
-    return id ? this.entities.get(id) || null : null;
+    if (id) return this.entities.get(id) || null;
+    return this.map.isSea(x, y) ? this.patchAt(x, y) : null;
   }
 
-  isPassable(x, y) {
-    return this.map.isWalkable(x, y) && this.buildingGrid[y * this.map.w + x] === 0;
+  patchAt(x, y) {
+    return this.buildings.find((b) => b.def.flat && !b.dead && rectDist(x, y, b.rect()) === 0) || null;
+  }
+
+  isPassable(x, y, moves = 'land') {
+    if (moves === 'air') return this.map.inBounds(x, y);
+    const open = moves === 'sea' ? this.map.isSea(x, y) : this.map.isWalkable(x, y);
+    return open && this.buildingGrid[y * this.map.w + x] === 0;
+  }
+
+  /** Whether a unit could ever get within `range` of a rectangle. */
+  canReach(u, rect, range = 1) {
+    if (u.moves === 'air') return true;
+    const { map } = this;
+    const home = map.region(u.tx, u.ty);
+    if (rect.w === 1 && rect.h === 1 && map.region(rect.x, rect.y) === home) return true;
+    for (let y = rect.y - range; y < rect.y + rect.h + range; y++) {
+      for (let x = rect.x - range; x < rect.x + rect.w + range; x++) if (map.region(x, y) === home) return true;
+    }
+    return false;
+  }
+
+  /** Only some weapons reach flyers. */
+  canHit(src, target) {
+    return target.kind !== 'unit' || target.moves !== 'air' || src.antiAir;
+  }
+
+  /** Whether passengers could step ashore from this water tile. */
+  hasShore(x, y, region = 0, ground = null) {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const tx = x + dx;
+        const ty = y + dy;
+        if (!this.isPassable(tx, ty) || (region && this.map.region(tx, ty) !== region)) continue;
+        if (ground ? ground[ty * this.map.w + tx] : this.roomy(tx, ty)) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Whether one can walk about here, rather than being shut in by trees and walls. */
+  roomy(x, y) {
+    return this.onFoot(x, y, 12).size >= 12;
+  }
+
+  /** The walkable tile nearest to a spot, or null. */
+  footing(x, y) {
+    for (let r = 0; r <= 6; r++) {
+      for (let ty = y - r; ty <= y + r; ty++) {
+        for (let tx = x - r; tx <= x + r; tx++) if (this.isPassable(tx, ty) && this.roomy(tx, ty)) return { x: tx, y: ty };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The ground that can be walked to from a tile as things stand: 1 for each
+   * tile, and `size` tiles in all. It stops looking after `limit` tiles.
+   */
+  onFoot(x, y, limit = Infinity) {
+    const { w } = this.map;
+    const ground = new Uint8Array(w * this.map.h);
+    const queue = [];
+    const add = (tx, ty) => {
+      if (!this.isPassable(tx, ty) || ground[ty * w + tx]) return;
+      ground[ty * w + tx] = 1;
+      queue.push(ty * w + tx);
+    };
+    add(x, y);
+    for (let i = 0; i < queue.length && queue.length < limit; i++) {
+      const tx = queue[i] % w;
+      const ty = (queue[i] - tx) / w;
+      add(tx + 1, ty);
+      add(tx - 1, ty);
+      add(tx, ty + 1);
+      add(tx, ty - 1);
+    }
+    ground.size = queue.length;
+    return ground;
+  }
+
+  /**
+   * The nearest open water to a spot from which a ship can reach that shore, or
+   * null. With `ground` (see onFoot), only shores from which one can walk on.
+   */
+  findLanding(ship, x, y, region = 0, maxRing = 24, ground = null) {
+    // Where other ships are headed; one that is just alongside gets in the way.
+    const taken = this.units.filter((u) => u.isTransport && u !== ship && !u.dead).map((u) => (u.order?.type === 'pickup' ? u.order : u.order?.sail)).filter(Boolean);
+    const sea = this.map.region(ship.tx, ship.ty);
+    const near = this.map.region(x, y);
+    const shore = region || (this.map.isSea(x, y) ? 0 : near);
+    for (let r = 0; r <= maxRing; r++) {
+      let best = null;
+      let bestD = Infinity;
+      for (let ty = y - r; ty <= y + r; ty++) {
+        const edge = Math.abs(ty - y) === r;
+        for (let tx = x - r; tx <= x + r; tx += edge || r === 0 ? 1 : 2 * r) {
+          if (!this.isPassable(tx, ty, 'sea') || this.map.region(tx, ty) !== sea) continue;
+          const other = this.unitAt(tx, ty);
+          if ((other && other !== ship) || !this.hasShore(tx, ty, shore, ground)) continue;
+          if (taken.some((t) => Math.abs(t.x - tx) <= 1 && Math.abs(t.y - ty) <= 1)) continue;
+          const d = sq(tx - x) + sq(ty - y) + 0.01 * (sq(tx - ship.tx) + sq(ty - ship.ty));
+          if (d < bestD) {
+            bestD = d;
+            best = { x: tx, y: ty };
+          }
+        }
+      }
+      if (best) return best;
+    }
+    return null;
   }
 
   centerTile(e) {
@@ -255,11 +388,13 @@ export class Game {
 
   findPath(unit, rect, range, avoidUnits) {
     const w = this.map.w;
+    const { moves } = unit;
+    const grid = this.gridFor(moves);
     let passable;
     if (avoidUnits) {
       passable = (x, y) => {
-        if (!this.isPassable(x, y)) return false;
-        const id = this.unitGrid[y * w + x];
+        if (!this.isPassable(x, y, moves)) return false;
+        const id = grid[y * w + x];
         if (id && id !== unit.id) {
           const d = Math.max(Math.abs(x - unit.tx), Math.abs(y - unit.ty));
           if (d <= 5) {
@@ -270,19 +405,20 @@ export class Game {
         return true;
       };
     } else {
-      passable = (x, y) => this.isPassable(x, y);
+      passable = (x, y) => this.isPassable(x, y, moves);
     }
     return this.pathfinder.find(unit.tx, unit.ty, rect, range, passable);
   }
 
-  findFreeTileAround(rect, prefX, prefY, maxRing = 6) {
+  findFreeTileAround(rect, prefX, prefY, maxRing = 6, moves = 'land') {
+    const grid = this.gridFor(moves);
     for (let r = rect.w === 1 && rect.h === 1 ? 0 : 1; r <= maxRing; r++) {
       let best = null;
       let bestD = Infinity;
       for (let y = rect.y - r; y < rect.y + rect.h + r; y++) {
         for (let x = rect.x - r; x < rect.x + rect.w + r; x++) {
           if (rectDist(x, y, rect) !== r) continue;
-          if (!this.isPassable(x, y) || this.unitGrid[y * this.map.w + x]) continue;
+          if (!this.isPassable(x, y, moves) || grid[y * this.map.w + x]) continue;
           const d = sq(x - prefX) + sq(y - prefY);
           if (d < bestD) {
             bestD = d;
@@ -298,14 +434,18 @@ export class Game {
   // Finds the most attractive hostile target within `radius` tiles.
   findTarget(src, radius) {
     const sr = src.rect();
+    const near = src.def.minRange || 0;
+    const range = src.kind === 'unit' ? src.def.range : radius;
+    // Nobody sets out for something on another island or out at sea.
+    const inReach = (d, e) => d >= near && (d <= range || this.canReach(src, e.rect(), range));
     let best = null;
     let bestScore = Infinity;
     for (const u of this.units) {
-      if (u.dead || u.hidden || u.invincible || !this.isHostile(src, u)) continue;
+      if (u.dead || u.hidden || u.invincible || !this.isHostile(src, u) || !this.canHit(src, u)) continue;
       const d = rectRectDist(sr, u.rect());
       if (d > radius) continue;
-      const score = d + (u.isWorker ? 3 : 0);
-      if (score < bestScore) {
+      const score = d + (u.isMilitary ? 0 : 3);
+      if (score < bestScore && inReach(d, u)) {
         bestScore = score;
         best = u;
       }
@@ -314,8 +454,8 @@ export class Game {
       if (b.dead || b.invincible || !this.isHostile(src, b)) continue;
       const d = rectRectDist(sr, b.rect());
       if (d > radius) continue;
-      const score = d + (b.canAttack() ? 2 : 6);
-      if (score < bestScore) {
+      const score = d + (b.canAttack() ? 2 : src.def.siege ? 3 : 6);
+      if (score < bestScore && inReach(d, b)) {
         bestScore = score;
         best = b;
       }
@@ -323,13 +463,13 @@ export class Game {
     return best;
   }
 
-  nearestDepot(owner, res, x, y) {
+  nearestDepot(owner, res, x, y, unit = null) {
     let best = null;
     let bestD = Infinity;
     for (const b of this.buildings) {
       if (b.dead || b.owner !== owner || b.constructing || !b.def.depot || !b.def.depot.includes(res)) continue;
       const d = rectDist(x, y, b.rect());
-      if (d < bestD) {
+      if (d < bestD && (!unit || this.canReach(unit, b.rect()))) {
         bestD = d;
         best = b;
       }
@@ -337,13 +477,13 @@ export class Game {
     return best;
   }
 
-  nearestMine(x, y, maxDist = Infinity) {
+  nearestMine(x, y, maxDist = Infinity, unit = null) {
     let best = null;
     let bestD = Infinity;
     for (const b of this.buildings) {
       if (b.dead || b.type !== 'goldmine' || b.gold <= 0) continue;
       const d = rectDist(x, y, b.rect());
-      if (d < bestD && d <= maxDist) {
+      if (d < bestD && d <= maxDist && (!unit || this.canReach(unit, b.rect()))) {
         bestD = d;
         best = b;
       }
@@ -351,10 +491,25 @@ export class Game {
     return best;
   }
 
-  hasStandingSpot(x, y) {
+  /** The nearest oil platform a tanker can draw from. */
+  nearestRig(tanker, maxDist = Infinity) {
+    let best = null;
+    let bestD = Infinity;
+    for (const b of this.buildings) {
+      if (b.dead || b.type !== 'oilplatform' || b.owner !== tanker.owner || b.oil <= 0) continue;
+      const d = rectDist(tanker.tx, tanker.ty, b.rect());
+      if (d < bestD && d <= maxDist && this.canReach(tanker, b.rect())) {
+        bestD = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  hasStandingSpot(x, y, region = 0) {
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
-        if ((dx || dy) && this.isPassable(x + dx, y + dy)) return true;
+        if ((dx || dy) && this.isPassable(x + dx, y + dy) && (!region || this.map.region(x + dx, y + dy) === region)) return true;
       }
     }
     return false;
@@ -363,6 +518,7 @@ export class Game {
   findTreeNear(cx, cy, unit, bad = null, avoid = null, maxR = 14) {
     const ux = unit ? unit.tx : cx;
     const uy = unit ? unit.ty : cy;
+    const region = unit ? this.map.region(ux, uy) : 0;
     let best = null;
     let bestScore = Infinity;
     for (let y = cy - maxR; y <= cy + maxR; y++) {
@@ -370,7 +526,7 @@ export class Game {
         if (!this.map.isTree(x, y)) continue;
         const i = y * this.map.w + x;
         if (bad && bad.includes(i)) continue;
-        if (!this.hasStandingSpot(x, y)) continue;
+        if (!this.hasStandingSpot(x, y, region)) continue;
         const score = length2(x - cx, y - cy) + 0.6 * length2(x - ux, y - uy) + (avoid && avoid.has(i) ? 3 : 0);
         if (score < bestScore) {
           bestScore = score;
@@ -393,13 +549,14 @@ export class Game {
 
   canAfford(owner, cost) {
     const p = this.players[owner];
-    return p.gold >= (cost.gold || 0) && p.wood >= (cost.wood || 0);
+    return p.gold >= (cost.gold || 0) && p.wood >= (cost.wood || 0) && p.oil >= (cost.oil || 0);
   }
 
   affordMessage(owner, cost) {
     const p = this.players[owner];
     if (p.gold < (cost.gold || 0)) return ['Not enough gold.', 'needGold'];
     if (p.wood < (cost.wood || 0)) return ['Not enough lumber.', 'needWood'];
+    if (p.oil < (cost.oil || 0)) return ['Not enough oil.', 'needOil'];
     return [''];
   }
 
@@ -407,12 +564,14 @@ export class Game {
     const p = this.players[owner];
     p.gold -= cost.gold || 0;
     p.wood -= cost.wood || 0;
+    p.oil -= cost.oil || 0;
   }
 
   refund(owner, cost, fraction = 1) {
     const p = this.players[owner];
     p.gold += Math.floor((cost.gold || 0) * fraction);
     p.wood += Math.floor((cost.wood || 0) * fraction);
+    p.oil += Math.floor((cost.oil || 0) * fraction);
   }
 
   addResource(owner, type, amount) {
@@ -420,6 +579,9 @@ export class Game {
     if (type === 'gold') {
       p.gold += amount;
       p.stats.goldMined += amount;
+    } else if (type === 'oil') {
+      p.oil += amount;
+      p.stats.oilPumped += amount;
     } else {
       p.wood += amount;
       p.stats.woodHarvested += amount;
@@ -431,22 +593,32 @@ export class Game {
   }
 
   canPlace(type, owner, x, y, ignoreUnit = null) {
-    const s = this.defs(owner).buildings[type].size;
+    const { size: s, site } = this.defs(owner).buildings[type];
     const fog = owner >= 0 && this.players[owner].controller === 'human' ? this.fogs[owner] : null;
     const { w, h } = this.map;
     if (x < 0 || y < 0 || x + s > w || y + s > h) return { ok: false, reason: 'bounds', message: "Can't build there." };
+    if (site === 'oil') {
+      const patch = this.buildings.find((b) => b.type === 'oilpatch' && !b.dead && b.x === x && b.y === y);
+      if (!patch) return { ok: false, reason: 'site', message: 'That goes on an oil patch.' };
+    }
     const units = [];
+    let wet = 0;
     for (let ty = y; ty < y + s; ty++) {
       for (let tx = x; tx < x + s; tx++) {
         if (fog && !fog.isExplored(tx, ty)) {
           return { ok: false, reason: 'fog', message: 'You must explore that area first.' };
         }
-        if (!this.map.isBuildable(tx, ty) || this.buildingGrid[ty * w + tx]) {
+        const sea = this.map.isSea(tx, ty);
+        if (sea) wet++;
+        if (!(sea ? site : this.map.isBuildable(tx, ty)) || this.buildingGrid[ty * w + tx]) {
           return { ok: false, reason: 'blocked', message: "Can't build there." };
         }
         const u = this.unitAt(tx, ty);
         if (u && u !== ignoreUnit && !units.includes(u)) units.push(u);
       }
+    }
+    if (site === 'shore' && !this.onShore(x, y, s, wet)) {
+      return { ok: false, reason: 'site', message: 'That goes on the coast, partly in the water.' };
     }
     if (type === 'townhall') {
       const rect = { x, y, w: s, h: s };
@@ -458,6 +630,14 @@ export class Game {
     }
     if (units.length) return { ok: false, reason: 'units', units, message: 'Something is in the way.' };
     return { ok: true };
+  }
+
+  // Enough of the footprint in the water, some of it on land, and room for ships.
+  onShore(x, y, s, wet) {
+    if (wet < 2 || wet > s * s - 2) return false;
+    let sea = 0;
+    for (let ty = y - 1; ty <= y + s; ty++) for (let tx = x - 1; tx <= x + s; tx++) if (this.isPassable(tx, ty, 'sea')) sea++;
+    return sea - wet >= 2;
   }
 
   // ---- unit/building lifecycle -----------------------------------------
@@ -473,7 +653,7 @@ export class Game {
     if (!u.hidden) return true;
     const host = this.get(u.inside);
     const rect = host ? host.rect() : { x: u.tx, y: u.ty, w: 1, h: 1 };
-    const spot = this.findFreeTileAround(rect, prefX, prefY, 8);
+    const spot = this.findFreeTileAround(rect, prefX, prefY, 8, u.moves);
     if (!spot) return false;
     u.hidden = false;
     u.inside = 0;
@@ -487,8 +667,84 @@ export class Game {
     return true;
   }
 
+  /** A unit climbs into a transport. */
+  board(u, ship) {
+    this.enterBuilding(u, ship);
+    u.order = null;
+    u.resetNav();
+    ship.cargo.push(u.id);
+    this.emit({ type: 'sound', name: 'board', x: ship.x, y: ship.y, owner: ship.owner });
+  }
+
+  /** Sets one passenger ashore, as near to (x, y) as there is room. */
+  disembark(ship, u, { x, y }) {
+    if (u && !u.dead) {
+      const shore = this.map.region(x, y);
+      const foot = this.map.isSea(x, y) ? null : this.footing(x, y);
+      const ground = foot && this.onFoot(foot.x, foot.y);
+      let best = null;
+      let bestD = Infinity;
+      for (let ty = ship.ty - 2; ty <= ship.ty + 2; ty++) {
+        for (let tx = ship.tx - 2; tx <= ship.tx + 2; tx++) {
+          if (!this.isPassable(tx, ty) || this.unitAt(tx, ty)) continue;
+          if (!this.roomy(tx, ty)) continue;
+          const d = sq(tx - x) + sq(ty - y) + (this.map.region(tx, ty) === shore ? 0 : 1000) + (!ground || ground[ty * this.map.w + tx] ? 0 : 500) + 4 * (rectDist(tx, ty, ship.rect()) - 1);
+          if (d < bestD) {
+            bestD = d;
+            best = { x: tx, y: ty };
+          }
+        }
+      }
+      if (!best) {
+        this.clearBeach(ship);
+        return false;
+      }
+      u.hidden = false;
+      u.inside = 0;
+      u.tx = best.x;
+      u.ty = best.y;
+      u.x = (best.x + 0.5) * TILE;
+      u.y = (best.y + 0.5) * TILE;
+      u.moving = false;
+      u.faceTile(x, y);
+      this.occupy(u, best.x, best.y);
+      if (best.x !== x || best.y !== y) u.setOrder(this, { type: 'move', x, y, range: 1 });
+    }
+    ship.cargo = ship.cargo.filter((id) => id !== u?.id && this.get(id));
+    this.emit({ type: 'sound', name: 'board', x: ship.x, y: ship.y, owner: ship.owner });
+    return true;
+  }
+
+  // Those already ashore and idle walk a little inland, so that the rest can land.
+  clearBeach(ship) {
+    const taken = new Set();
+    const ashore = this.units.filter((u) => u.owner === ship.owner && u.moves === 'land' && !u.hidden && u.isIdle() && rectDist(u.tx, u.ty, ship.rect()) <= 3);
+    for (const u of ashore) {
+      let best = null;
+      let bestD = Infinity;
+      for (let y = u.ty - 7; y <= u.ty + 7; y++) {
+        for (let x = u.tx - 7; x <= u.tx + 7; x++) {
+          const d = sq(x - u.tx) + sq(y - u.ty);
+          if (d >= bestD || rectDist(x, y, ship.rect()) < 4 || taken.has(y * this.map.w + x)) continue;
+          if (!this.isPassable(x, y) || this.unitAt(x, y) || this.map.region(x, y) !== this.map.region(u.tx, u.ty)) continue;
+          bestD = d;
+          best = { x, y };
+        }
+      }
+      if (!best) continue;
+      taken.add(best.y * this.map.w + best.x);
+      u.setOrder(this, { type: 'move', x: best.x, y: best.y });
+    }
+  }
+
   startConstruction(builder, type, x, y) {
+    const patch = this.defs(builder.owner).buildings[type].site === 'oil' ? this.patchAt(x, y) : null;
     const b = this.addBuilding(type, builder.owner, x, y);
+    if (patch) {
+      b.oil = patch.oil;
+      patch.dead = true;
+      this.needsCleanup = true;
+    }
     b.constructing = true;
     b.progress = 0;
     b.hp = Math.max(1, Math.round(b.maxHp * 0.1));
@@ -509,7 +765,11 @@ export class Game {
     const u = this.get(b.builder);
     if (u && u.hidden && u.inside === b.id) {
       const c = this.centerTile(b);
-      if (this.ejectUnit(u, c.x, b.y + b.size)) u.finishOrder();
+      if (this.ejectUnit(u, c.x, b.y + b.size)) {
+        u.finishOrder();
+        // A tanker starts pumping from the platform it has just finished.
+        if (u.isTanker && !u.order) this.commandHarvestOil([u], b);
+      }
     }
     this.emit({ type: 'sound', name: 'complete', x: b.px, y: b.py, owner: b.owner });
     this.message(b.owner, `${b.def.name} complete.`, 'built');
@@ -536,6 +796,8 @@ export class Game {
     }
     b.queue.length = 0;
     this.needsCleanup = true;
+    // The oil is still down there.
+    if (b.oil > 0 && !b.def.flat) this.addPatch(b.x, b.y, b.oil).seenBy = b.seenBy;
   }
 
   kill(e, killerOwner = null) {
@@ -548,9 +810,20 @@ export class Game {
         this.release(e, e.fromX, e.fromY);
         this.release(e, e.toX, e.toY);
       }
+      // Everyone on board goes down with the ship.
+      for (const id of e.cargo) {
+        const u = this.get(id);
+        if (u) this.kill(u, killerOwner);
+      }
+      e.cargo = [];
       this.needsCleanup = true;
+      if (e.hidden) {
+        if (e.owner >= 0) this.players[e.owner].stats.unitsLost++;
+        if (killerOwner !== null && killerOwner >= 0) this.players[killerOwner].stats.kills++;
+        return;
+      }
       this.addEffect({ type: 'corpse', x: e.x, y: e.y, unitType: e.type, owner: e.owner, facing: e.facing, life: 18 });
-      this.emit({ type: 'sound', name: 'death', x: e.x, y: e.y, owner: e.owner });
+      this.emit({ type: 'sound', name: e.moves === 'sea' ? 'sink' : 'death', x: e.x, y: e.y, owner: e.owner, unit: e.type });
       if (e.owner >= 0) this.players[e.owner].stats.unitsLost++;
       if (killerOwner !== null && killerOwner >= 0) this.players[killerOwner].stats.kills++;
       return;
@@ -589,6 +862,16 @@ export class Game {
     return take;
   }
 
+  pumpOil(rig, amount) {
+    const take = Math.min(amount, rig.oil);
+    rig.oil -= take;
+    if (rig.oil <= 0) {
+      this.message(rig.owner, `${rig.def.name} has run dry.`, 'rigEmpty');
+      this.kill(rig);
+    }
+    return take;
+  }
+
   spawnTrained(b, type) {
     let prefX = b.x + Math.floor(b.size / 2);
     let prefY = b.y + b.size;
@@ -596,7 +879,7 @@ export class Game {
       prefX = b.rally.x;
       prefY = b.rally.y;
     }
-    const spot = this.findFreeTileAround(b.rect(), prefX, prefY, 3);
+    const spot = this.findFreeTileAround(b.rect(), prefX, prefY, 3, this.defs(b.owner).units[type].moves);
     if (!spot) return false;
     const u = this.addUnit(type, b.owner, spot.x, spot.y);
     this.players[b.owner].stats.unitsTrained++;
@@ -623,6 +906,35 @@ export class Game {
 
   // ---- combat --------------------------------------------------------------
 
+  /** A hero's special ability, on the spot (x, y) or around the hero. */
+  cast(hero, x, y) {
+    const { ability } = hero.def;
+    if (!ability || hero.recharge > 0) return false;
+    hero.recharge = ability.cooldown;
+    hero.attackAnim = 0.3;
+    const aimed = ability.range !== undefined;
+    const cx = aimed ? (x + 0.5) * TILE : hero.x;
+    const cy = aimed ? (y + 0.5) * TILE : hero.y;
+    const inside = (u) => !u.dead && !u.hidden && length2(u.x - cx, u.y - cy) <= ability.radius * TILE;
+    const effect = { guard: 'heal', warcry: 'warcry', powder: 'powder', storm: 'lightning' }[ability.id];
+    this.addEffect({ type: effect, x: cx, y: cy, size: ability.radius, life: 1.2 });
+    this.emit({ type: 'sound', name: ability.id, x: cx, y: cy, owner: hero.owner });
+    if (ability.damage) {
+      const stats = { damage: ability.damage, pierce: 0 };
+      for (const u of [...this.units]) if (inside(u) && this.isHostile(hero, u)) this.applyHit(u, stats, hero.id, hero.owner);
+      for (const b of [...this.buildings]) {
+        if (!b.dead && this.isHostile(hero, b) && rectDist(Math.floor(cx / TILE), Math.floor(cy / TILE), b.rect()) < ability.radius) this.applyHit(b, stats, hero.id, hero.owner);
+      }
+      return true;
+    }
+    for (const u of this.units) {
+      if (!inside(u) || !this.isAlly(hero.owner, u.owner)) continue;
+      u.buff = { kind: ability.id, t: ability.time };
+      if (ability.heal) u.hp = Math.min(u.maxHp, u.hp + ability.heal);
+    }
+    return true;
+  }
+
   attackStats(src) {
     if (src.kind === 'building') return { damage: src.def.attack.damage, pierce: src.def.attack.pierce };
     const bonus = src.isMilitary ? 2 * this.players[src.owner].upgrades.weapons : 0;
@@ -643,7 +955,8 @@ export class Game {
   applyHit(target, stats, attackerId, attackerOwner) {
     if (target.dead || target.invincible) return;
     const base = Math.max(0, stats.damage - this.armorOf(target)) + stats.pierce;
-    const dmg = Math.max(1, Math.round(base * (0.5 + this.rng() * 0.5)));
+    const guarded = target.buff && target.buff.kind === 'guard' ? 0.5 : 1;
+    const dmg = Math.max(1, Math.round(base * guarded * (0.5 + this.rng() * 0.5)));
     target.hp -= dmg;
     target.flash = 0.12;
     const px = target.kind === 'building' ? target.px : target.x;
@@ -668,7 +981,7 @@ export class Game {
     }
     if (target.kind === 'unit' && !target.order && target.canAttack()) {
       const a = this.get(attackerId);
-      if (a && !a.dead && !a.hidden && this.isHostile(target, a)) {
+      if (a && !a.dead && !a.hidden && this.isHostile(target, a) && this.canHit(target, a) && this.canReach(target, a.rect(), target.def.range)) {
         const c = this.centerTile(target);
         target.setOrder(this, { type: 'attack', target: a.id, leash: { x: c.x, y: c.y, d: 12 } });
       }
@@ -739,10 +1052,13 @@ export class Game {
   // A shell lands: everyone hostile nearby is hurt, less so towards the edge.
   burst(p) {
     const radius = PROJECTILES[p.kind].splash * TILE;
-    this.addEffect({ type: 'blast', x: p.tx, y: p.ty, size: PROJECTILES[p.kind].splash, life: 0.6 });
-    this.emit({ type: 'sound', name: 'burst', x: p.tx, y: p.ty });
+    const bx = Math.floor(p.tx / TILE);
+    const by = Math.floor(p.ty / TILE);
+    const wet = this.map.isSea(bx, by) && !this.unitAt(bx, by) && !this.buildingGrid[by * this.map.w + bx];
+    this.addEffect({ type: wet ? 'splash' : 'blast', x: p.tx, y: p.ty, size: PROJECTILES[p.kind].splash, life: wet ? 0.8 : 0.6 });
+    this.emit({ type: 'sound', name: wet ? 'splash' : 'burst', x: p.tx, y: p.ty });
     for (const u of [...this.units]) {
-      if (u.dead || u.hidden || !this.isHostile(p, u)) continue;
+      if (u.dead || u.hidden || u.moves === 'air' || !this.isHostile(p, u)) continue;
       const d = length2(u.x - p.tx, u.y - p.ty);
       if (d > radius) continue;
       const k = d < radius * 0.5 ? 1 : 0.5;
@@ -750,7 +1066,7 @@ export class Game {
     }
     for (const b of [...this.buildings]) {
       if (b.dead || !this.isHostile(p, b)) continue;
-      if (rectDist(Math.floor(p.tx / TILE), Math.floor(p.ty / TILE), b.rect()) === 0) this.applyHit(b, p.stats, p.src, p.owner);
+      if (rectDist(bx, by, b.rect()) === 0) this.applyHit(b, p.stats, p.src, p.owner);
     }
   }
 
@@ -774,15 +1090,20 @@ export class Game {
     return units.filter((u) => u && !u.dead && !u.hidden && u.kind === 'unit' && u.owner === owner);
   }
 
+  // Ships and flyers are longer than a tile, so they keep every other one free.
   formationTiles(x, y, n, group) {
+    const { moves } = group[0];
+    const loose = moves !== 'land';
+    const home = moves === 'air' ? 0 : this.map.region(group[0].tx, group[0].ty);
     const w = this.map.w;
     const groupIds = new Set(group.map((u) => u.id));
     let start = null;
-    for (let r = 0; r <= 6 && !start; r++) {
+    for (let r = 0; r <= (loose ? 24 : 6) && !start; r++) {
       let bestD = Infinity;
       for (let ty = y - r; ty <= y + r; ty++) {
         for (let tx = x - r; tx <= x + r; tx++) {
-          if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) !== r || !this.isPassable(tx, ty)) continue;
+          if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) !== r || !this.isPassable(tx, ty, moves)) continue;
+          if (loose && home && this.map.region(tx, ty) !== home) continue;
           const d = sq(tx - x) + sq(ty - y);
           if (d < bestD) {
             bestD = d;
@@ -797,13 +1118,14 @@ export class Game {
     const queue = [start];
     for (let qi = 0; qi < queue.length && tiles.length < n && qi < 600; qi++) {
       const c = queue[qi];
-      const occ = this.unitAt(c.x, c.y);
-      if (!occ || groupIds.has(occ.id) || occ.moving) tiles.push(c);
+      const occ = this.unitAt(c.x, c.y, moves);
+      const spaced = !loose || ((c.x - start.x) % 2 === 0 && (c.y - start.y) % 2 === 0);
+      if (spaced && (!occ || groupIds.has(occ.id) || occ.moving)) tiles.push(c);
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
         const nx = c.x + dx;
         const ny = c.y + dy;
         const i = ny * w + nx;
-        if (seen.has(i) || !this.isPassable(nx, ny)) continue;
+        if (seen.has(i) || !this.isPassable(nx, ny, moves)) continue;
         seen.add(i);
         queue.push({ x: nx, y: ny });
       }
@@ -813,9 +1135,16 @@ export class Game {
 
   commandMove(units, x, y, attackMove = false) {
     if (!units.length) return;
+    const kinds = new Set(units.map((u) => u.moves));
+    if (kinds.size > 1) {
+      for (const k of kinds) this.commandMove(units.filter((u) => u.moves === k), x, y, attackMove);
+      return;
+    }
     const make = (tx, ty) => (attackMove ? { type: 'attackMove', x: tx, y: ty } : { type: 'move', x: tx, y: ty });
     if (units.length === 1) {
-      units[0].setOrder(this, make(x, y));
+      const [only] = units;
+      const [spot] = only.moves === 'sea' ? this.formationTiles(x, y, 1, units) : [];
+      only.setOrder(this, spot ? make(spot.x, spot.y) : make(x, y));
       return;
     }
     const tiles = this.formationTiles(x, y, units.length, units);
@@ -837,7 +1166,7 @@ export class Game {
 
   commandAttack(units, target) {
     for (const u of units) {
-      if (u.canAttack()) u.setOrder(this, { type: 'attack', target: target.id });
+      if (u.canAttack() && this.canHit(u, target)) u.setOrder(this, { type: 'attack', target: target.id });
       else u.setOrder(this, { type: 'move', target: target.id, range: 1 });
     }
   }
@@ -864,6 +1193,72 @@ export class Game {
     }
   }
 
+  commandHarvestOil(tankers, rig) {
+    for (const u of tankers) u.setOrder(this, { type: 'harvest', res: 'oil', mine: rig.id, phase: 'toResource' });
+  }
+
+  /** Land units walk to a transport, which comes to meet them if it lies off shore. */
+  commandBoard(units, ship) {
+    const walkers = units.filter((u) => u.moves === 'land' && u !== ship);
+    const room = ship.def.cargo - ship.cargo.length;
+    if (!walkers.length) return false;
+    if (room <= 0) {
+      this.message(ship.owner, 'The ship is full.');
+      return false;
+    }
+    walkers.sort((a, b) => rectDist(a.tx, a.ty, ship.rect()) - rectDist(b.tx, b.ty, ship.rect()));
+    const going = walkers.slice(0, room);
+    const [first] = going;
+    const island = this.map.region(first.tx, first.ty);
+    for (const u of going) u.setOrder(this, { type: 'board', target: ship.id });
+    const ground = this.onFoot(first.tx, first.ty);
+    if (this.hasShore(ship.tx, ship.ty, island, ground) && !ship.moving) {
+      if (ship.order) ship.setOrder(this, null);
+      return true;
+    }
+    const at = this.findLanding(ship, first.tx, first.ty, island, 40, ground);
+    if (at) ship.setOrder(this, { type: 'pickup', x: at.x, y: at.y });
+    return true;
+  }
+
+  /** Another transport taking people on board, for someone who can't get to theirs. */
+  otherFerry(unit, ship) {
+    let best = null;
+    let bestD = 8;
+    for (const s of this.units) {
+      if (s === ship || !s.isTransport || s.owner !== unit.owner || s.dead || s.hidden || s.cargo.length >= s.def.cargo) continue;
+      const d = rectDist(unit.tx, unit.ty, s.rect());
+      if (d >= bestD || !(s.cargo.length || this.units.some((u) => u.order?.type === 'board' && u.order.target === s.id))) continue;
+      bestD = d;
+      best = s;
+    }
+    return best;
+  }
+
+  /** A transport sails to the shore nearest (x, y) and lands its passengers there. */
+  commandUnload(ships, x, y, only = 0) {
+    for (const ship of ships) {
+      if (!ship.cargo.length) continue;
+      const close = this.hasShore(ship.tx, ship.ty, this.map.isWalkable(x, y) ? this.map.region(x, y) : 0) && rectDist(x, y, ship.rect()) <= 2;
+      const foot = this.map.isSea(x, y) ? null : this.footing(x, y);
+      const ground = foot && this.onFoot(foot.x, foot.y);
+      const sail = close ? null : this.findLanding(ship, x, y, 0, 24, ground) || this.findLanding(ship, x, y);
+      if (!close && !sail) {
+        this.message(ship.owner, 'No ship can land there.');
+        continue;
+      }
+      ship.setOrder(this, { type: 'unload', x, y, sail, only });
+    }
+  }
+
+  commandCast(hero, x, y) {
+    const { ability } = hero.def;
+    if (!ability || hero.recharge > 0) return false;
+    if (ability.range === undefined) return this.cast(hero, hero.tx, hero.ty);
+    hero.setOrder(this, { type: 'cast', x, y });
+    return true;
+  }
+
   commandReturn(workers) {
     for (const u of workers) {
       if (!u.carry) continue;
@@ -872,9 +1267,39 @@ export class Game {
     }
   }
 
-  /** What a right-click will turn into: 'attack', 'harvest' or 'move'. */
+  // What ships do on a right-click where land units would do something else.
+  smartShips(units, x, y, target, act) {
+    const { owner } = units[0];
+    if (target && !target.dead) {
+      if (target.isTransport && target.owner === owner) {
+        const walkers = units.filter((u) => u.moves === 'land');
+        if (walkers.length) return act && this.commandBoard(walkers, target), 'board';
+      }
+      const tankers = units.filter((u) => u.isTanker);
+      if (tankers.length && target.type === 'oilplatform' && target.owner === owner) {
+        return act && this.commandHarvestOil(tankers, target), 'harvest';
+      }
+      if (tankers.length && target.type === 'oilpatch') {
+        return act && this.commandBuild(tankers[0], 'oilplatform', target.x, target.y), 'harvest';
+      }
+      return null;
+    }
+    const loaded = units.filter((u) => u.isTransport && u.cargo.length);
+    if (loaded.length && this.map.isWalkable(x, y)) {
+      if (act) {
+        this.commandUnload(loaded, x, y);
+        this.commandMove(units.filter((u) => !loaded.includes(u)), x, y);
+      }
+      return 'unload';
+    }
+    return null;
+  }
+
+  /** What a right-click will turn into: 'attack', 'harvest', 'board', 'unload' or 'move'. */
   smartKind(units, x, y, target) {
-    const workers = units.filter((u) => u.isWorker);
+    const workers = units.filter((u) => u.isWorker || u.isTanker);
+    const ships = this.smartShips(units, x, y, target, false);
+    if (ships) return ships;
     if (target && !target.dead) {
       if (this.isHostile(units[0], target)) return 'attack';
       if (target.type === 'goldmine') return workers.length ? 'harvest' : 'move';
@@ -890,6 +1315,8 @@ export class Game {
     const owner = units[0].owner;
     const workers = units.filter((u) => u.isWorker);
     const others = units.filter((u) => !u.isWorker);
+    const ships = this.smartShips(units, x, y, target, true);
+    if (ships) return ships;
     if (target && !target.dead) {
       if (this.isHostile(units[0], target)) {
         this.commandAttack(units, target);
@@ -901,7 +1328,7 @@ export class Game {
         return workers.length ? 'harvest' : 'move';
       }
       if (target.kind === 'building' && target.owner === owner && target.def.depot && !target.constructing) {
-        const carriers = workers.filter((u) => u.carry && target.def.depot.includes(u.carry.type));
+        const carriers = units.filter((u) => u.carry && target.def.depot.includes(u.carry.type));
         for (const u of carriers) {
           const last = u.lastHarvest || {};
           u.setOrder(this, { type: 'harvest', res: last.res, mine: last.mine, tx: last.tx, ty: last.ty, phase: 'toDepot' });
@@ -930,7 +1357,9 @@ export class Game {
     const { owner } = unit;
     const { buildings } = this.defs(owner);
     const def = buildings[type];
-    if (!unit.isWorker || !def || def.neutral || def.special) return ["Can't build that."];
+    const builder = def && def.site === 'oil' ? unit.isTanker : unit.isWorker;
+    if (!builder || def.neutral || def.special) return ["Can't build that."];
+    if (this.players[owner].locked.includes(type)) return ['Not available on this map.'];
     const missing = this.missingRequirements(owner, def.requires);
     if (missing.length) return [`Requires: ${missing.map((m) => buildings[m].name).join(', ')}.`];
     if (!this.canAfford(owner, def.cost)) return this.affordMessage(owner, def.cost);
@@ -943,6 +1372,7 @@ export class Game {
     const { units, buildings } = this.defs(owner);
     const def = units[type];
     if (b.dead || b.constructing || !def || !b.def.trains || !b.def.trains.includes(type)) return ["Can't train that here."];
+    if (this.players[owner].locked.includes(type)) return ['Not available on this map.'];
     const missing = this.missingRequirements(owner, def.requires);
     if (missing.length) return [`Requires: ${missing.map((m) => buildings[m].name).join(', ')}.`];
     if (b.queue.length >= MAX_QUEUE) return ['The training queue is full.'];
@@ -963,6 +1393,17 @@ export class Game {
     if (level >= def.levels.length) return ['Already fully upgraded.'];
     if (b.queue.length >= MAX_QUEUE) return ['The queue is full.'];
     return this.canAfford(owner, def.levels[level]) ? null : this.affordMessage(owner, def.levels[level]);
+  }
+
+  /** The sea takes a stretch of land, with everyone and everything on it. */
+  flood(r) {
+    const { map } = this;
+    const wet = (x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+    for (const u of [...this.units]) if (!u.dead && !u.hidden && u.moves === 'land' && (wet(u.tx, u.ty) || (u.moving && wet(u.toX, u.toY)))) this.kill(u);
+    for (const b of [...this.buildings]) if (!b.dead && !b.def.site && !b.def.flat && rectRectDist(r, b.rect()) === 0) this.kill(b);
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (!map.isSea(x, y)) map.set(x, y, T.WATER);
+    this.addEffect({ type: 'flood', x: (r.x + r.w / 2) * TILE, y: (r.y + r.h / 2) * TILE, size: Math.max(r.w, r.h) / 2, life: 1.6 });
+    this.emit({ type: 'sound', name: 'flood', x: (r.x + r.w / 2) * TILE, y: (r.y + r.h / 2) * TILE });
   }
 
   // Tells the player and returns true if the order was refused.
@@ -1062,8 +1503,9 @@ export class Game {
   checkVictory() {
     if (this.winner !== null) return;
     const alive = this.players.map(() => false);
-    for (const u of this.units) if (!u.dead && u.owner >= 0) alive[u.owner] = true;
-    for (const b of this.buildings) if (!b.dead && b.owner >= 0) alive[b.owner] = true;
+    // Tankers, empty ferries and platforms can't keep a lost war going.
+    for (const u of this.units) if (!u.dead && u.owner >= 0 && !u.isTanker && !(u.isTransport && !u.cargo.length)) alive[u.owner] = true;
+    for (const b of this.buildings) if (!b.dead && b.owner >= 0 && b.def.site !== 'oil') alive[b.owner] = true;
     for (const p of this.players) {
       if (alive[p.id] || p.defeated) continue;
       if (this.elimination) this.defeat(p.id);
@@ -1083,7 +1525,7 @@ export class Game {
     if (this.players.length > 2) this.emit({ type: 'defeated', owner });
     // Scripted maps decide who wins, but with nobody left to play, it's over.
     if (!this.elimination && !this.players.some((q) => q.controller === 'human' && !q.defeated)) {
-      this.endGame(this.players.find((q) => !q.defeated)?.team ?? -1);
+      this.endGame(this.players.find((q) => !q.defeated && q.team !== p.team)?.team ?? -1);
     }
   }
 

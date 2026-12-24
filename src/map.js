@@ -13,6 +13,7 @@ export class GameMap {
     this.variant = new Uint8Array(w * h);
     // Indices of tiles whose terrain changed; the renderer drains this.
     this.dirty = [];
+    this.regions = null; // see region()
   }
 
   inBounds(x, y) {
@@ -26,6 +27,7 @@ export class GameMap {
   set(x, y, t) {
     if (!this.inBounds(x, y)) return;
     const i = y * this.w + x;
+    if (kindOf(this.tiles[i]) !== kindOf(t)) this.regions = null;
     this.tiles[i] = t;
     this.wood[i] = t === T.TREE ? TREE_WOOD : 0;
     this.dirty.push(i);
@@ -43,7 +45,51 @@ export class GameMap {
   isBuildable(x, y) {
     return this.isWalkable(x, y);
   }
+
+  isSea(x, y) {
+    return this.get(x, y) === T.WATER;
+  }
+
+  /**
+   * A number that is the same for all tiles of one island or one sea, and 0 for
+   * rock. Woods count as part of the island: they can be felled.
+   */
+  region(x, y) {
+    if (!this.inBounds(x, y)) return 0;
+    if (!this.regions) this.findRegions();
+    return this.regions[y * this.w + x];
+  }
+
+  findRegions() {
+    const { w, h, tiles } = this;
+    const regions = new Uint16Array(w * h);
+    const stack = [];
+    let next = 0;
+    for (let i = 0; i < regions.length; i++) {
+      const kind = kindOf(tiles[i]);
+      if (regions[i] || !kind) continue;
+      regions[i] = ++next;
+      stack.push(i);
+      while (stack.length) {
+        const c = stack.pop();
+        const x = c % w;
+        const visit = (n) => {
+          if (regions[n] || kindOf(tiles[n]) !== kind) return;
+          regions[n] = next;
+          stack.push(n);
+        };
+        if (x > 0) visit(c - 1);
+        if (x < w - 1) visit(c + 1);
+        if (c >= w) visit(c - w);
+        if (c < w * (h - 1)) visit(c + w);
+      }
+    }
+    this.regions = regions;
+  }
 }
+
+// 0: nothing gets through, 1: land, 2: sea.
+const kindOf = (t) => (t === T.ROCK ? 0 : t === T.WATER ? 2 : 1);
 
 function stamp(map, rng, cx, cy, r, type) {
   const R = Math.ceil(r + 1);
@@ -56,7 +102,7 @@ function stamp(map, rng, cx, cy, r, type) {
   }
 }
 
-function clearCircle(map, cx, cy, r, type = T.GRASS) {
+export function clearCircle(map, cx, cy, r, type = T.GRASS) {
   const R = Math.ceil(r);
   for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) {
     for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
@@ -65,7 +111,7 @@ function clearCircle(map, cx, cy, r, type = T.GRASS) {
   }
 }
 
-function mirrorRect(map, r) {
+export function mirrorRect(map, r) {
   return { x: map.w - r.w - r.x, y: map.h - r.h - r.y, w: r.w, h: r.h };
 }
 
