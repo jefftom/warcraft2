@@ -32,6 +32,18 @@ load when they are needed, so it starts sooner. Served over HTTPS it can be inst
 an app on a computer, tablet or phone. After the first visit it starts without a connection;
 **Keep the whole game here** in the settings fetches the remaining music and voices, too.
 
+As a desktop program, in a window of its own or on the full screen (F11):
+
+```sh
+npm install                  # once, in the main folder
+cd desktop && npm install    # once; fetches Electron
+npm start                    # builds the game and opens it
+npm run pack                 # a program to pass on, in desktop/out/
+```
+
+It can host network games without anything else running: friends on the same network
+enter `ws://<your computer's address>:8080/play` as the server.
+
 ### Controls
 
 | Input | Action |
@@ -265,6 +277,7 @@ src/
   audio.js, synth.js     recorded sound, and synthesized stand-ins
   main.js                game loop, screens and session handling
 server/relay.js          meeting point for network games
+desktop/                 the desktop program: a window around the web build
 assets/                  recorded sound, and soldier models built with Blender
 scripts/                 local server and single-file build
 tools/                   showcase scenes, screenshots, 3D checks, Blender and sound scripts
@@ -292,4 +305,5 @@ GitHub runs both, and the build, on every pull request.
 ## Ideas for later
 
 - Camera rotation in the 3D views
-- A desktop version with controller support and achievements
+- A Steam release: the desktop program, controllers and deeds are there; what is missing
+  is the connection to Steam's own achievements and cloud saves

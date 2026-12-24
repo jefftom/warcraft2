@@ -41,8 +41,17 @@ async function embeddedAssets() {
   return `globalThis.__KOP_ASSETS__=${JSON.stringify(out)};`;
 }
 
+/** The style sheet with the fonts inside. */
+async function withFonts(css) {
+  let out = css;
+  for (const [, file] of css.matchAll(/url\((assets\/fonts\/[^)]+)\)/g)) {
+    out = out.replace(`url(${file})`, `url(data:font/woff2;base64,${(await readFile(join(root, file))).toString('base64')})`);
+  }
+  return out;
+}
+
 // What the service worker has to have before the game can start without a connection.
-const CORE = /^(index\.html|styles\.css|game\.js|manifest\.webmanifest|icons\/.*|assets\/audio\/effects\.mp3)$/;
+const CORE = /^(index\.html|styles\.css|game\.js|manifest\.webmanifest|icons\/.*|assets\/audio\/effects\.mp3|assets\/fonts\/[a-z0-9-]+(?<!-ext)\.woff2)$/;
 
 /** The service worker, with the list of everything in `web`. */
 async function worker(web) {
@@ -73,15 +82,16 @@ async function build() {
   const script = result.outputFiles[0].text;
   const js = `${await embeddedAssets()}\n${script}`;
   const css = await readFile(join(root, 'styles.css'), 'utf8');
+  const cssAlone = await withFonts(css);
   const html = await readFile(join(root, 'index.html'), 'utf8');
   const head = html.match(/<!-- BUILD:HEAD -->([\s\S]*?)<!-- \/BUILD:HEAD -->/)[1].trim();
   const body = html.match(/<!-- BUILD:BODY -->([\s\S]*?)<!-- \/BUILD:BODY -->/)[1].trim();
   const safeJs = js.replace(/<\/script/gi, '<\\/script');
 
-  const fragment = `${head}\n<style>\n${css}\n</style>\n${body}\n<script>\n${safeJs}\n</script>\n`;
+  const fragment = `${head}\n<style>\n${cssAlone}\n</style>\n${body}\n<script>\n${safeJs}\n</script>\n`;
   const page = (style, code) => `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n${head}\n${style}\n</head>\n<body>\n${body}\n${code}\n</body>\n</html>\n`;
   const icon = (await readFile(join(root, 'web/icons/icon-64.png'))).toString('base64');
-  const standalone = page(`<link rel="icon" href="data:image/png;base64,${icon}">\n<style>\n${css}\n</style>`, `<script>\n${safeJs}\n</script>`);
+  const standalone = page(`<link rel="icon" href="data:image/png;base64,${icon}">\n<style>\n${cssAlone}\n</style>`, `<script>\n${safeJs}\n</script>`);
 
   await mkdir(join(root, 'dist'), { recursive: true });
   await writeFile(join(root, 'dist/ironvale.html'), standalone);
@@ -94,8 +104,8 @@ async function build() {
   await writeFile(join(web, 'index.html'), page(WEB_HEAD, '<script src="game.js" data-worker="sw.js"></script>'));
   await writeFile(join(web, 'styles.css'), css);
   await writeFile(join(web, 'game.js'), script);
-  for (const dir of ['assets/models', 'assets/audio']) {
-    await cp(join(root, dir), join(web, dir), { recursive: true, filter: (from) => !/\.\w+$/.test(from) || /\.(glb|mp3)$/.test(from) });
+  for (const dir of ['assets/models', 'assets/audio', 'assets/fonts']) {
+    await cp(join(root, dir), join(web, dir), { recursive: true, filter: (from) => !/\.\w+$/.test(from) || /\.(glb|mp3|woff2|txt)$/.test(from) });
   }
   await cp(join(root, 'web/icons'), join(web, 'icons'), { recursive: true });
   await cp(join(root, 'web/manifest.webmanifest'), join(web, 'manifest.webmanifest'));

@@ -157,6 +157,15 @@ manifest, and `sw.js`, the service worker that keeps the game for playing withou
 connection. `scripts/build.js` writes the list of files and hashes into it. The page's side
 is `src/offline.js`, which does nothing unless the script tag names a worker.
 
+## The desktop program
+
+`desktop/` is a package of its own, so that nobody else has to fetch Electron. `assemble.mjs`
+puts the web build, `main.js` and the relay (bundled into one file) into `desktop/app/`.
+The page gets no special powers and no preload script; it learns from `?desktop` in its
+address that there is a program to quit. Saved games belong to the address `kop://game`:
+changing it would lose them. In a container it starts with
+`xvfb-run electron --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader app`.
+
 ## Sound
 
 Recordings are in `assets/audio/`, made with ElevenLabs; `src/audio-manifest.js` is
@@ -196,8 +205,9 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
    reference sheets it returned our own grunt, a little softer, so the game keeps
    the one built by hand. A step up needs new concept art as the input, in the
    rest pose of the figure it replaces.
-2. An idea the owner has raised: a Steam release
-   (desktop wrapper, controller support, achievements).
+2. An idea the owner has raised: a Steam release. The desktop program (`desktop/`),
+   controllers (`src/pad.js`) and deeds (`src/deeds.js`) are ready for it; Steam's
+   achievements and cloud saves need its SDK and an app id.
 
 ## Gotchas
 

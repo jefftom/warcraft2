@@ -1424,6 +1424,28 @@ window.__ironvale = {
   startMission,
 };
 
+// The desktop program (desktop/main.js) says so in the address.
+$('btn-exit').hidden = !new URLSearchParams(location.search).has('desktop');
+on('btn-exit', () => window.close());
+
+const screenChoice = [...document.querySelectorAll('[data-full]')];
+function showFull() {
+  const full = !!document.fullscreenElement;
+  for (const b of screenChoice) b.setAttribute('aria-checked', String(!!b.dataset.full === full));
+  // Esc is the menu here; where the browser allows it, only holding it down leaves the full screen.
+  if (full) navigator.keyboard?.lock?.(['Escape']).catch(() => {});
+  else navigator.keyboard?.unlock?.();
+}
+$('opt-screen').hidden = !document.fullscreenEnabled;
+for (const b of screenChoice) {
+  b.addEventListener('click', () => {
+    if (!b.dataset.full) document.exitFullscreen?.().catch(() => {});
+    else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  });
+}
+document.addEventListener('fullscreenchange', showFull);
+showFull();
+
 startOffline({ section: $('offline'), keep: $('btn-keep'), install: $('btn-install'), note: $('offline-note') });
 
 async function boot(data) {

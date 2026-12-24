@@ -7,8 +7,6 @@
 
 const FILES = {}; // path: [hash, size, needed at once]
 const CACHE = 'kingdoms-of-plastic';
-const FONTS = 'kingdoms-of-plastic-fonts';
-const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 const key = (path) => new URL(`${path}?h=${FILES[path][0]}`, self.registration.scope).href;
 const paths = Object.keys(FILES);
@@ -45,6 +43,7 @@ self.addEventListener('activate', (e) => {
       const cache = await caches.open(CACHE);
       const wanted = new Set(paths.map(key));
       await Promise.all((await cache.keys()).filter((r) => !wanted.has(r.url)).map((r) => cache.delete(r)));
+      await caches.delete('kingdoms-of-plastic-fonts'); // earlier versions got them from elsewhere
       await self.clients.claim();
     })(),
   );
@@ -75,20 +74,10 @@ async function serve(path, request) {
   return part(res, request.headers.get('Range'));
 }
 
-async function font(request) {
-  const cache = await caches.open(FONTS);
-  const kept = await cache.match(request);
-  if (kept) return kept;
-  const res = await fetch(request);
-  if (res.ok || res.type === 'opaque') await cache.put(request, res.clone());
-  return res;
-}
-
 self.addEventListener('fetch', (e) => {
   const { request } = e;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (FONT_HOSTS.includes(url.hostname)) return void e.respondWith(font(request));
   const { scope } = self.registration;
   if (!url.href.startsWith(scope)) return;
   const path = decodeURIComponent(`${url.origin}${url.pathname}`.slice(scope.length)) || 'index.html';

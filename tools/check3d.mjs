@@ -51,7 +51,7 @@ const browser = await playwright.chromium.launch({ args: ['--enable-unsafe-swift
 const page = await browser.newPage({ viewport });
 const errors = [];
 page.on('console', (m) => {
-  if ((m.type() === 'error' || m.type() === 'warning') && !/ERR_CERT|fonts\.g/.test(m.text())) errors.push(`${m.type()}: ${m.text()}`);
+  if ((m.type() === 'error' || m.type() === 'warning') && !/ERR_CERT/.test(m.text())) errors.push(`${m.type()}: ${m.text()}`);
 });
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 const checks = [];

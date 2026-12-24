@@ -4,3 +4,5 @@ dist/
 *.log
 .shots/
 __pycache__/
+desktop/app/
+desktop/out/
