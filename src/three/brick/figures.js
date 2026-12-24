@@ -184,5 +184,7 @@ export class GltfFigure {
   dispose() {
     this.mixer.stopAllAction();
     this.root.removeFromParent();
+    // Every figure has bones of its own, kept in a small texture.
+    this.root.traverse((o) => o.isSkinnedMesh && o.skeleton.dispose());
   }
 }
