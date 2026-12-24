@@ -35,8 +35,8 @@ siteHeight, visible, layers`.
 | File | Class | Called each frame | Also exports |
 | --- | --- | --- | --- |
 | `terrain.js` | `Terrain` | `update(clock)`, `onTilesChanged(indices)` | `heightAt(x, z)`, `surfaceAt(x, z)` |
-| `foliage.js` | `FoliageLayer` | `update(frame, clock)`, `onTileChanged(x, y, tile)`, `onFlood(indices)` | |
-| `buildings.js` | `BuildingLayer` | `sync(frame, clock)`, `metrics(b) → { height }` | `createBuildingModel(type, owner, palette, faction = 'human')` |
+| `foliage.js` | `FoliageLayer` | `update(frame, clock)`, `onTileChanged(x, y, tile)`, `onFlood(indices)`, `clear(rect)` where a building stands | |
+| `buildings.js` | `BuildingLayer` | `sync(frame, clock)`, `metrics(b) → { height }`, `records` (a map by id of what is shown) | `createBuildingModel(type, owner, palette, faction = 'human')` |
 | `units.js` | `UnitLayer` | `sync(frame, clock)`, `metrics(u) → { height, radius }` | `createUnitModel(type, owner, palette, faction = 'human')` |
 | `effects.js` | `EffectsLayer` | `sync(frame, clock)` | |
 
