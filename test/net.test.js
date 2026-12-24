@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { WebSocket } from 'ws';
 import { Relay } from '../server/relay.js';
+import { dropSeat, findSeat, keepSeat, seatKept } from '../src/lobby.js';
 import { Link, NetGame } from '../src/net.js';
 import { checksum, saveGame } from '../src/save.js';
 import { checkScenario } from '../src/scenario.js';
@@ -400,6 +401,47 @@ test('and is told if they never return', async (t) => {
   assert.equal(a.answer, 'gone');
   assert.equal(a.link.gone, true);
   assert.equal(relay.rooms.size, 0);
+});
+
+test('a page finds the way back into its game, also when the server is out of reach at first', async (t) => {
+  const { relay, people: [a, b], quit, step } = await under(t, ['Ann', 'Bob']);
+  const store = new Map();
+  globalThis.sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  t.after(() => delete globalThis.sessionStorage);
+  assert.equal(await findSeat(), null);
+  // The way to the server is shut to begin with.
+  const [room] = relay.rooms.values();
+  const front = createServer();
+  await new Promise((r) => front.listen(0, r));
+  const { port } = front.address();
+  await new Promise((r) => front.close(r));
+  keepSeat({ url: `ws://localhost:${port}/play`, code: room.code, key: b.seat.key });
+  quit(b);
+  const looking = findSeat();
+  await sleep(300);
+  assert.equal(seatKept().key, b.seat.key);
+  relay.wss.options.server.close();
+  const door = createServer();
+  door.on('upgrade', (req, socket, head) => relay.wss.handleUpgrade(req, socket, head, (ws) => relay.wss.emit('connection', ws, req)));
+  await new Promise((r) => door.listen(port, r));
+  t.after(() => door.close());
+  const [link, msg] = await looking;
+  assert.equal(msg.key, b.seat.key);
+  b.link = link;
+  b.net = new NetGame(link, msg);
+  await until('the copy', () => (step(a, b), b.net.game));
+  // Somebody else's old key opens nothing, and is forgotten; a newer seat is not.
+  keepSeat({ url: `ws://localhost:${port}/play`, code: room.code, key: 'x' });
+  dropSeat('y');
+  assert.equal(seatKept().key, 'x');
+  assert.equal(await findSeat(), null);
+  assert.equal(seatKept(), null);
+  // Whoever begins something else is not looked for any longer.
+  keepSeat({ url: 'ws://localhost:1/play', code: 'ABCD', key: 'z' });
+  let wanted = true;
+  setTimeout(() => (wanted = false), 100);
+  assert.equal(await findSeat(() => wanted), null);
+  assert.equal(seatKept().key, 'z');
 });
 
 test('the lobby: seats, computer players, chat and refusals', async (t) => {

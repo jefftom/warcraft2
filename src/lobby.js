@@ -68,11 +68,13 @@ export async function findSeat(wanted = () => true) {
     let link = null;
     try {
       link = await Link.connect(seat.url);
+      let timer = 0;
       const msg = await new Promise((resolve) => {
         link.on({ start: resolve, closed: () => resolve(null) });
         link.send(Link.back(seat));
-        setTimeout(() => resolve(null), ANSWER_MS);
+        timer = setTimeout(() => resolve(null), ANSWER_MS);
       });
+      clearTimeout(timer);
       if (msg) return [link, msg];
     } catch {
       // Out of reach, perhaps only for a moment.

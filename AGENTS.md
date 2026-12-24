@@ -60,7 +60,8 @@ input, views or the controller; screenshots after visual changes.
   (`src/replay.js`). Whatever changes a running game from outside has to go
   through `issue()` or, like `game.leave()` and `game.comeBack()`, record itself.
 - Players of a network game may drop out and come back (`src/protocol.js` tells how).
-  `player.person` marks those who left; their fog is kept up to date for that.
+  `player.person` marks those who left; their fog is kept up to date for that. In the relay,
+  `client.ready` says who has the game: nobody else may be the host or hand out copies.
 - An order with `queue: true` waits in `unit.plans`: while it runs, `game.queueing`
   is set and `setOrder` adds to the plans instead. Code that changes a unit's order by
   hand must keep that in mind (`dropPlans` pays back buildings that were only planned).
@@ -145,7 +146,8 @@ doesn't make a keep; ask for the type as well, or for `requirementsMet(owner, ['
 `def.wall` marks the one-tile wall. Nobody aims at one by themselves: `findTarget` skips them,
 and `breach()` in `unit.js` turns on one when the way to a goal is blocked. They count
 for nothing (deeds, razed buildings, still being in the war), and `raze` takes down one's own.
-Computer players build none. The controller lays them in lines (`startWall`, `layWall`); a
+Computer players build none, and take down other people's in their own town
+(`manageWalls` in `ai.js`). The controller lays them in lines (`startWall`, `layWall`); a
 preview with `cells` has more than one spot, which every view must draw.
 
 ## Heroes
