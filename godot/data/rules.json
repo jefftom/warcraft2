@@ -1,0 +1,1902 @@
+{
+ "numbers": {
+  "TILE": 32,
+  "CARRY_AMOUNT": 10,
+  "TREE_WOOD": 40,
+  "MINE_GOLD": 10000,
+  "MINE_TIME": 2,
+  "CHOP_TIME": 3.2,
+  "KNOCK_TIME": 0.55,
+  "REPAIR_HP": 3,
+  "REPAIR_PRICE": 0.4,
+  "DEPOSIT_TIME": 0.35,
+  "MAX_FOOD": 100,
+  "MAX_QUEUE": 5,
+  "HISTORY_EVERY": 15
+ },
+ "trade": {
+  "lot": 200,
+  "gold": {
+   "wood": 80,
+   "oil": 100
+  },
+  "price": {
+   "wood": 320
+  }
+ },
+ "start": {
+  "gold": 500,
+  "wood": 250,
+  "oil": 0
+ },
+ "factions": {
+  "human": {
+   "name": "Humans",
+   "units": {
+    "peasant": {
+     "name": "Peasant",
+     "hp": 30,
+     "armor": 0,
+     "damage": 3,
+     "pierce": 1,
+     "range": 1,
+     "cooldown": 1.2,
+     "speed": 2.4,
+     "sight": 4,
+     "cost": {
+      "gold": 75,
+      "wood": 0
+     },
+     "food": 1,
+     "time": 10,
+     "worker": true,
+     "hotkey": "P",
+     "desc": "Gathers gold and lumber and constructs buildings."
+    },
+    "footman": {
+     "name": "Footman",
+     "hp": 60,
+     "armor": 2,
+     "damage": 6,
+     "pierce": 3,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 2.2,
+     "sight": 4,
+     "cost": {
+      "gold": 90,
+      "wood": 0
+     },
+     "food": 1,
+     "time": 14,
+     "requires": [
+      "barracks"
+     ],
+     "hotkey": "F",
+     "desc": "Sturdy infantry armed with sword and shield."
+    },
+    "archer": {
+     "name": "Archer",
+     "hp": 40,
+     "armor": 0,
+     "damage": 3,
+     "pierce": 6,
+     "range": 4,
+     "cooldown": 1.3,
+     "speed": 2.2,
+     "sight": 6,
+     "cost": {
+      "gold": 80,
+      "wood": 30
+     },
+     "food": 1,
+     "time": 15,
+     "projectile": "arrow",
+     "antiAir": true,
+     "requires": [
+      "barracks",
+      "lumbermill"
+     ],
+     "hotkey": "A",
+     "desc": "Ranged attacker. Requires a Lumber Mill."
+    },
+    "knight": {
+     "name": "Knight",
+     "hp": 100,
+     "armor": 4,
+     "damage": 8,
+     "pierce": 4,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 3.4,
+     "sight": 5,
+     "cost": {
+      "gold": 160,
+      "wood": 40
+     },
+     "food": 1,
+     "time": 22,
+     "requires": [
+      "barracks",
+      "blacksmith"
+     ],
+     "hotkey": "K",
+     "desc": "Fast, heavily armored cavalry. Requires a Blacksmith."
+    },
+    "catapult": {
+     "machine": true,
+     "name": "Catapult",
+     "hp": 90,
+     "armor": 0,
+     "damage": 36,
+     "pierce": 8,
+     "range": 7,
+     "minRange": 2,
+     "cooldown": 3.6,
+     "speed": 1.5,
+     "sight": 7,
+     "cost": {
+      "gold": 220,
+      "wood": 160
+     },
+     "food": 1,
+     "time": 30,
+     "projectile": "rock",
+     "siege": true,
+     "requires": [
+      "barracks",
+      "foundry"
+     ],
+     "hotkey": "C",
+     "desc": "Lobs rocks over walls. Slow, and helpless up close. Requires a Foundry."
+    },
+    "barrow": {
+     "machine": true,
+     "name": "Powder Barrow",
+     "hp": 45,
+     "armor": 0,
+     "damage": 80,
+     "pierce": 20,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 2.3,
+     "sight": 4,
+     "cost": {
+      "gold": 140,
+      "wood": 60
+     },
+     "food": 1,
+     "time": 18,
+     "bomb": {
+      "radius": 1.5,
+      "walls": 4
+     },
+     "requires": [
+      "barracks",
+      "foundry"
+     ],
+     "hotkey": "P",
+     "desc": "One keg, one fuse, one trip. Blows holes in buildings, woods and rocks, and in whoever stands there. Requires a Foundry."
+    },
+    "flyer": {
+     "name": "Eagle Rider",
+     "moves": "air",
+     "hp": 80,
+     "armor": 2,
+     "damage": 7,
+     "pierce": 8,
+     "range": 3,
+     "cooldown": 1.8,
+     "speed": 4.4,
+     "sight": 7,
+     "spots": 7,
+     "cost": {
+      "gold": 260,
+      "wood": 90
+     },
+     "food": 1,
+     "time": 28,
+     "projectile": "spear",
+     "antiAir": true,
+     "requires": [
+      "roost"
+     ],
+     "hotkey": "E",
+     "desc": "Flies over trees, walls and water. Only arrows, towers and frigates can reach it."
+    },
+    "scout": {
+     "machine": true,
+     "name": "Spyglass Balloon",
+     "moves": "air",
+     "scout": true,
+     "hp": 60,
+     "armor": 0,
+     "damage": 0,
+     "pierce": 0,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 4.8,
+     "sight": 9,
+     "spots": 9,
+     "cost": {
+      "gold": 120,
+      "wood": 40
+     },
+     "food": 1,
+     "time": 15,
+     "requires": [
+      "foundry"
+     ],
+     "hotkey": "B",
+     "desc": "Unarmed, but it sees farther than anybody, also what swims under water. Can explore the map by itself."
+    },
+    "tanker": {
+     "name": "Oil Tanker",
+     "moves": "sea",
+     "hp": 90,
+     "armor": 5,
+     "damage": 0,
+     "pierce": 0,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 2.6,
+     "sight": 4,
+     "cost": {
+      "gold": 200,
+      "wood": 80
+     },
+     "food": 1,
+     "time": 18,
+     "tanker": true,
+     "load": 20,
+     "hotkey": "T",
+     "desc": "Builds platforms on oil patches and carries the oil home."
+    },
+    "transport": {
+     "name": "Ferry",
+     "moves": "sea",
+     "hp": 140,
+     "armor": 5,
+     "damage": 0,
+     "pierce": 0,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 3,
+     "sight": 4,
+     "cost": {
+      "gold": 200,
+      "wood": 150
+     },
+     "food": 1,
+     "time": 20,
+     "cargo": 6,
+     "hotkey": "F",
+     "desc": "Carries up to six land units. Right-click it with your army to board, right-click a shore to land."
+    },
+    "destroyer": {
+     "name": "Frigate",
+     "moves": "sea",
+     "hp": 110,
+     "armor": 6,
+     "damage": 12,
+     "pierce": 5,
+     "range": 4,
+     "cooldown": 1.9,
+     "speed": 3.2,
+     "sight": 7,
+     "cost": {
+      "gold": 280,
+      "wood": 120,
+      "oil": 120
+     },
+     "food": 1,
+     "time": 26,
+     "projectile": "ball",
+     "antiAir": true,
+     "hotkey": "G",
+     "desc": "Quick warship that can also shoot at flyers."
+    },
+    "battleship": {
+     "name": "Ship of the Line",
+     "moves": "sea",
+     "hp": 190,
+     "armor": 9,
+     "damage": 40,
+     "pierce": 12,
+     "range": 7,
+     "cooldown": 3.4,
+     "speed": 1.9,
+     "sight": 8,
+     "cost": {
+      "gold": 550,
+      "wood": 250,
+      "oil": 350
+     },
+     "food": 1,
+     "time": 45,
+     "projectile": "broadside",
+     "siege": true,
+     "requires": [
+      "shipyard",
+      "foundry"
+     ],
+     "hotkey": "S",
+     "desc": "Slow and mighty. Its guns outrange every tower. Requires a Foundry."
+    },
+    "diver": {
+     "name": "Brass Pike",
+     "moves": "sea",
+     "hp": 70,
+     "armor": 2,
+     "damage": 42,
+     "pierce": 8,
+     "range": 4,
+     "cooldown": 4.5,
+     "speed": 2.2,
+     "sight": 5,
+     "spots": 5,
+     "cost": {
+      "gold": 380,
+      "wood": 120,
+      "oil": 220
+     },
+     "food": 1,
+     "time": 34,
+     "projectile": "torpedo",
+     "submerged": true,
+     "surface": 2,
+     "afloat": true,
+     "requires": [
+      "shipyard",
+      "foundry"
+     ],
+     "hotkey": "B",
+     "desc": "A clockwork fish with a crew of two. Only towers, flyers and others of its kind can spot it, until it fires. Sinks ships and rigs; no use against land. Requires a Foundry."
+    },
+    "caster": {
+     "name": "Lamplighter",
+     "hp": 45,
+     "armor": 0,
+     "damage": 2,
+     "pierce": 5,
+     "range": 4,
+     "cooldown": 1.6,
+     "speed": 2.2,
+     "sight": 7,
+     "cost": {
+      "gold": 140,
+      "wood": 40
+     },
+     "food": 1,
+     "time": 26,
+     "projectile": "spark",
+     "antiAir": true,
+     "mana": 120,
+     "spells": [
+      "mend",
+      "duck",
+      "lightfall"
+     ],
+     "requires": [
+      "sanctum"
+     ],
+     "hotkey": "L",
+     "desc": "Mends friends without being asked, and turns enemies into rubber ducks when told to."
+    },
+    "bones": {
+     "name": "Bone Brawler",
+     "hp": 40,
+     "armor": 0,
+     "damage": 5,
+     "pierce": 2,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 2.6,
+     "sight": 5,
+     "cost": {
+      "gold": 0,
+      "wood": 0
+     },
+     "food": 0,
+     "time": 1,
+     "special": true,
+     "lifetime": 45,
+     "desc": "Has no skin in the game. Falls apart again after a while."
+    },
+    "champion": {
+     "name": "Marshal Edmund Thorne",
+     "title": "Marshal",
+     "hero": true,
+     "hp": 260,
+     "armor": 5,
+     "damage": 13,
+     "pierce": 6,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 2.8,
+     "sight": 6,
+     "regen": 1.5,
+     "cost": {
+      "gold": 400,
+      "wood": 0
+     },
+     "food": 0,
+     "time": 40,
+     "hotkey": "M",
+     "special": true,
+     "ability": {
+      "id": "guard",
+      "name": "Stand Fast",
+      "hotkey": "F",
+      "cooldown": 40,
+      "radius": 4.5,
+      "heal": 30,
+      "time": 8,
+      "desc": "Friends close by recover 30 health and take half damage for 8 seconds."
+     },
+     "desc": "Commander of the Shore Guard. He has never once run from a wave."
+    },
+    "captain": {
+     "name": "Captain Wren Halloway",
+     "title": "Captain",
+     "hero": true,
+     "hp": 190,
+     "armor": 2,
+     "damage": 8,
+     "pierce": 10,
+     "range": 5,
+     "cooldown": 1.1,
+     "speed": 2.8,
+     "sight": 7,
+     "regen": 1.5,
+     "cost": {
+      "gold": 400,
+      "wood": 100
+     },
+     "food": 0,
+     "time": 40,
+     "hotkey": "C",
+     "requires": [
+      "keep"
+     ],
+     "projectile": "shot",
+     "antiAir": true,
+     "special": true,
+     "ability": {
+      "id": "powder",
+      "name": "Powder Keg",
+      "hotkey": "F",
+      "cooldown": 25,
+      "range": 6,
+      "radius": 2,
+      "damage": 60,
+      "desc": "Throws a lit keg that blows up everything hostile where it lands."
+     },
+     "desc": "Smuggler, sailor and the best shot on the Shallow Sea."
+    }
+   },
+   "buildings": {
+    "townhall": {
+     "name": "Town Hall",
+     "size": 4,
+     "hp": 1200,
+     "armor": 5,
+     "sight": 6,
+     "cost": {
+      "gold": 400,
+      "wood": 250
+     },
+     "time": 60,
+     "food": 5,
+     "depot": [
+      "gold",
+      "wood"
+     ],
+     "trains": [
+      "peasant",
+      "champion",
+      "captain"
+     ],
+     "hotkey": "H",
+     "desc": "Trains Peasants. Gold and lumber are delivered here.",
+     "keep": {
+      "name": "Keep",
+      "size": 4,
+      "hp": 1700,
+      "armor": 7,
+      "sight": 8,
+      "cost": {
+       "gold": 500,
+       "wood": 300
+      },
+      "time": 60,
+      "food": 5,
+      "depot": [
+       "gold",
+       "wood"
+      ],
+      "trains": [
+       "peasant",
+       "champion",
+       "captain"
+      ],
+      "hotkey": "K",
+      "desc": "Stronger walls, a fifth more gold from every load, and room for a Lamp House.",
+      "keep": null,
+      "bonus": 0.2,
+      "requires": [
+       "barracks",
+       "lumbermill"
+      ]
+     }
+    },
+    "farm": {
+     "name": "Farm",
+     "size": 2,
+     "hp": 400,
+     "armor": 3,
+     "sight": 3,
+     "cost": {
+      "gold": 80,
+      "wood": 30
+     },
+     "time": 18,
+     "food": 4,
+     "hotkey": "F",
+     "desc": "Provides food for 4 more units."
+    },
+    "barracks": {
+     "name": "Barracks",
+     "size": 3,
+     "hp": 800,
+     "armor": 5,
+     "sight": 4,
+     "cost": {
+      "gold": 180,
+      "wood": 80
+     },
+     "time": 35,
+     "trains": [
+      "footman",
+      "archer",
+      "knight",
+      "catapult",
+      "barrow"
+     ],
+     "hotkey": "B",
+     "desc": "Trains Footmen, Archers, Knights, Catapults and Powder Barrows."
+    },
+    "lumbermill": {
+     "name": "Lumber Mill",
+     "size": 3,
+     "hp": 600,
+     "armor": 5,
+     "sight": 4,
+     "cost": {
+      "gold": 150,
+      "wood": 60
+     },
+     "time": 30,
+     "depot": [
+      "wood"
+     ],
+     "hotkey": "L",
+     "desc": "Lumber can be delivered here. Unlocks Archers and Guard Towers."
+    },
+    "blacksmith": {
+     "name": "Blacksmith",
+     "size": 3,
+     "hp": 700,
+     "armor": 5,
+     "sight": 4,
+     "cost": {
+      "gold": 180,
+      "wood": 100
+     },
+     "time": 35,
+     "requires": [
+      "barracks"
+     ],
+     "research": [
+      "weapons",
+      "armor"
+     ],
+     "hotkey": "S",
+     "desc": "Researches upgrades. Unlocks Knights."
+    },
+    "tower": {
+     "name": "Guard Tower",
+     "size": 2,
+     "hp": 500,
+     "armor": 8,
+     "sight": 7,
+     "cost": {
+      "gold": 120,
+      "wood": 80
+     },
+     "time": 30,
+     "requires": [
+      "lumbermill"
+     ],
+     "spots": 6,
+     "attack": {
+      "damage": 4,
+      "pierce": 8,
+      "range": 6,
+      "cooldown": 1.6,
+      "antiAir": true
+     },
+     "hotkey": "T",
+     "desc": "Defensive tower that fires bolts at nearby enemies, and spots what swims under water.",
+     "keep": {
+      "name": "Cannon Tower",
+      "size": 2,
+      "hp": 650,
+      "armor": 10,
+      "sight": 7,
+      "cost": {
+       "gold": 220,
+       "wood": 120
+      },
+      "time": 35,
+      "requires": [
+       "foundry"
+      ],
+      "spots": 6,
+      "attack": {
+       "damage": 26,
+       "pierce": 8,
+       "range": 6,
+       "cooldown": 3,
+       "projectile": "shell"
+      },
+      "hotkey": "C",
+      "desc": "Its shells hurt every enemy near where they land. Useless against flyers. Requires a Foundry.",
+      "keep": null
+     }
+    },
+    "shipyard": {
+     "name": "Shipyard",
+     "size": 3,
+     "hp": 900,
+     "armor": 5,
+     "sight": 5,
+     "cost": {
+      "gold": 300,
+      "wood": 150
+     },
+     "time": 40,
+     "site": "shore",
+     "requires": [
+      "lumbermill"
+     ],
+     "depot": [
+      "oil"
+     ],
+     "trains": [
+      "tanker",
+      "transport",
+      "destroyer",
+      "battleship",
+      "diver"
+     ],
+     "hotkey": "S",
+     "desc": "Builds ships and takes in oil. Goes on the coast, half in the water."
+    },
+    "foundry": {
+     "name": "Foundry",
+     "size": 3,
+     "hp": 700,
+     "armor": 5,
+     "sight": 4,
+     "cost": {
+      "gold": 250,
+      "wood": 150
+     },
+     "time": 40,
+     "requires": [
+      "blacksmith"
+     ],
+     "hotkey": "F",
+     "trains": [
+      "scout"
+     ],
+     "desc": "Casts heavy guns and sews balloons. Unlocks Catapults, Powder Barrows, Cannon Towers, Ships of the Line, Brass Pikes and the Eagle Loft."
+    },
+    "roost": {
+     "name": "Eagle Loft",
+     "size": 3,
+     "hp": 600,
+     "armor": 5,
+     "sight": 6,
+     "cost": {
+      "gold": 350,
+      "wood": 200
+     },
+     "time": 45,
+     "requires": [
+      "foundry"
+     ],
+     "trains": [
+      "flyer"
+     ],
+     "hotkey": "E",
+     "desc": "Trains Eagle Riders."
+    },
+    "sanctum": {
+     "name": "Lamp House",
+     "size": 3,
+     "hp": 650,
+     "armor": 4,
+     "sight": 6,
+     "cost": {
+      "gold": 300,
+      "wood": 200
+     },
+     "time": 45,
+     "requires": [
+      "keep"
+     ],
+     "trains": [
+      "caster"
+     ],
+     "research": [
+      "lore"
+     ],
+     "hotkey": "L",
+     "desc": "Trains Lamplighters, who mend, bewitch and burn. Requires a Keep."
+    },
+    "wall": {
+     "name": "Wall",
+     "size": 1,
+     "hp": 260,
+     "armor": 5,
+     "sight": 1,
+     "cost": {
+      "gold": 15,
+      "wood": 10
+     },
+     "time": 5,
+     "requires": [
+      "lumbermill"
+     ],
+     "wall": true,
+     "hotkey": "W",
+     "desc": "Keeps everyone out on foot, your own men too: leave a gap. Drag to lay a whole line."
+    },
+    "oilplatform": {
+     "name": "Oil Platform",
+     "size": 3,
+     "hp": 650,
+     "armor": 5,
+     "sight": 4,
+     "cost": {
+      "gold": 250,
+      "wood": 150
+     },
+     "time": 30,
+     "site": "oil",
+     "hotkey": "P",
+     "desc": "Pumps oil from a patch at sea. Tankers fill up here."
+    },
+    "belltower": {
+     "name": "Tidebell",
+     "size": 3,
+     "hp": 1500,
+     "armor": 6,
+     "sight": 6,
+     "cost": {
+      "gold": 0,
+      "wood": 0
+     },
+     "time": 60,
+     "special": true,
+     "desc": "The bell that calls the sea."
+    },
+    "cannon": {
+     "name": "Cannon",
+     "size": 2,
+     "hp": 700,
+     "armor": 8,
+     "sight": 7,
+     "cost": {
+      "gold": 200,
+      "wood": 120
+     },
+     "time": 30,
+     "special": true,
+     "attack": {
+      "damage": 30,
+      "pierce": 10,
+      "range": 8,
+      "cooldown": 2.4,
+      "projectile": "shell"
+     },
+     "desc": "Lobs explosive shells. Keep moving, and change direction."
+    },
+    "goldmine": {
+     "name": "Gold Mine",
+     "size": 3,
+     "hp": 1,
+     "armor": 0,
+     "sight": 0,
+     "neutral": true,
+     "desc": "Send Peasants here to mine gold."
+    },
+    "oilpatch": {
+     "name": "Oil Patch",
+     "size": 3,
+     "hp": 1,
+     "armor": 0,
+     "sight": 0,
+     "neutral": true,
+     "flat": true,
+     "desc": "A Tanker can build a platform here."
+    }
+   },
+   "research": {
+    "weapons": {
+     "name": "Forged Blades",
+     "hotkey": "W",
+     "desc": "+2 damage for all military units.",
+     "levels": [
+      {
+       "gold": 200,
+       "wood": 100,
+       "time": 40
+      },
+      {
+       "gold": 400,
+       "wood": 200,
+       "time": 55
+      }
+     ]
+    },
+    "armor": {
+     "name": "Reinforced Plate",
+     "hotkey": "R",
+     "desc": "+2 armor for all military units.",
+     "levels": [
+      {
+       "gold": 200,
+       "wood": 120,
+       "time": 40
+      },
+      {
+       "gold": 400,
+       "wood": 240,
+       "time": 55
+      }
+     ]
+    },
+    "lore": {
+     "name": "Bright Oil",
+     "hotkey": "R",
+     "desc": "First the Lightfall spell, then half as much mana again for every Lamplighter.",
+     "levels": [
+      {
+       "gold": 350,
+       "wood": 150,
+       "time": 45
+      },
+      {
+       "gold": 500,
+       "wood": 250,
+       "time": 55
+      }
+     ]
+    }
+   }
+  },
+  "orc": {
+   "name": "Orcs",
+   "units": {
+    "peasant": {
+     "name": "Peon",
+     "hp": 30,
+     "armor": 0,
+     "damage": 3,
+     "pierce": 1,
+     "range": 1,
+     "cooldown": 1.2,
+     "speed": 2.4,
+     "sight": 4,
+     "cost": {
+      "gold": 75,
+      "wood": 0
+     },
+     "food": 1,
+     "time": 10,
+     "worker": true,
+     "hotkey": "P",
+     "desc": "Digs gold, hauls lumber and builds the camp."
+    },
+    "footman": {
+     "name": "Grunt",
+     "hp": 62,
+     "armor": 1,
+     "damage": 7,
+     "pierce": 3,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 2.2,
+     "sight": 4,
+     "cost": {
+      "gold": 90,
+      "wood": 0
+     },
+     "food": 1,
+     "time": 14,
+     "requires": [
+      "barracks"
+     ],
+     "hotkey": "G",
+     "desc": "Big, loud and armed with a bigger axe."
+    },
+    "archer": {
+     "name": "Axe Thrower",
+     "hp": 44,
+     "armor": 0,
+     "damage": 3,
+     "pierce": 7,
+     "range": 3,
+     "cooldown": 1.45,
+     "speed": 2.2,
+     "sight": 6,
+     "cost": {
+      "gold": 80,
+      "wood": 30
+     },
+     "food": 1,
+     "time": 15,
+     "projectile": "axe",
+     "antiAir": true,
+     "requires": [
+      "barracks",
+      "lumbermill"
+     ],
+     "hotkey": "A",
+     "desc": "Hits harder than a bow, but from closer. Requires a Saw Pit."
+    },
+    "knight": {
+     "name": "Wolf Rider",
+     "hp": 90,
+     "armor": 3,
+     "damage": 9,
+     "pierce": 4,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 3.7,
+     "sight": 5,
+     "cost": {
+      "gold": 160,
+      "wood": 40
+     },
+     "food": 1,
+     "time": 22,
+     "requires": [
+      "barracks",
+      "blacksmith"
+     ],
+     "hotkey": "W",
+     "desc": "Fast, savage raider. Requires a War Forge."
+    },
+    "catapult": {
+     "machine": true,
+     "name": "Rock Lobber",
+     "hp": 90,
+     "armor": 0,
+     "damage": 36,
+     "pierce": 8,
+     "range": 7,
+     "minRange": 2,
+     "cooldown": 3.6,
+     "speed": 1.5,
+     "sight": 7,
+     "cost": {
+      "gold": 220,
+      "wood": 160
+     },
+     "food": 1,
+     "time": 30,
+     "projectile": "rock",
+     "siege": true,
+     "requires": [
+      "barracks",
+      "foundry"
+     ],
+     "hotkey": "R",
+     "desc": "Lobs rocks over walls. Slow, and helpless up close. Requires a Smelter."
+    },
+    "barrow": {
+     "machine": true,
+     "name": "Keg Roller",
+     "hp": 55,
+     "armor": 0,
+     "damage": 80,
+     "pierce": 20,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 2.1,
+     "sight": 4,
+     "cost": {
+      "gold": 140,
+      "wood": 60
+     },
+     "food": 1,
+     "time": 18,
+     "bomb": {
+      "radius": 1.5,
+      "walls": 4
+     },
+     "requires": [
+      "barracks",
+      "foundry"
+     ],
+     "hotkey": "K",
+     "desc": "Lights it, rolls it, forgets to let go. Blows holes in buildings, woods and rocks, and in whoever stands there. Requires a Smelter."
+    },
+    "flyer": {
+     "name": "Drake",
+     "moves": "air",
+     "hp": 90,
+     "armor": 2,
+     "damage": 9,
+     "pierce": 7,
+     "range": 2,
+     "cooldown": 1.8,
+     "speed": 4.1,
+     "sight": 7,
+     "spots": 7,
+     "cost": {
+      "gold": 260,
+      "wood": 90
+     },
+     "food": 1,
+     "time": 28,
+     "projectile": "fire",
+     "antiAir": true,
+     "requires": [
+      "roost"
+     ],
+     "hotkey": "D",
+     "desc": "A young dragon with an old grudge. Only axes, towers and longships can reach it."
+    },
+    "scout": {
+     "machine": true,
+     "name": "Hide Kite",
+     "moves": "air",
+     "scout": true,
+     "hp": 50,
+     "armor": 0,
+     "damage": 0,
+     "pierce": 0,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 5.2,
+     "sight": 9,
+     "spots": 9,
+     "cost": {
+      "gold": 120,
+      "wood": 40
+     },
+     "food": 1,
+     "time": 15,
+     "requires": [
+      "foundry"
+     ],
+     "hotkey": "K",
+     "desc": "A small orc under a large hide. Unarmed, but sees farther than anybody, also what swims under water. Can explore the map by itself."
+    },
+    "tanker": {
+     "name": "Tar Barge",
+     "moves": "sea",
+     "hp": 90,
+     "armor": 5,
+     "damage": 0,
+     "pierce": 0,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 2.6,
+     "sight": 4,
+     "cost": {
+      "gold": 200,
+      "wood": 80
+     },
+     "food": 1,
+     "time": 18,
+     "tanker": true,
+     "load": 20,
+     "hotkey": "T",
+     "desc": "Builds rigs on oil patches and carries the oil home."
+    },
+    "transport": {
+     "name": "War Raft",
+     "moves": "sea",
+     "hp": 140,
+     "armor": 5,
+     "damage": 0,
+     "pierce": 0,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 3,
+     "sight": 4,
+     "cost": {
+      "gold": 200,
+      "wood": 150
+     },
+     "food": 1,
+     "time": 20,
+     "cargo": 6,
+     "hotkey": "W",
+     "desc": "Carries up to six land units. Right-click it with your army to board, right-click a shore to land."
+    },
+    "destroyer": {
+     "name": "Longship",
+     "moves": "sea",
+     "hp": 120,
+     "armor": 5,
+     "damage": 13,
+     "pierce": 5,
+     "range": 3,
+     "cooldown": 1.9,
+     "speed": 3.4,
+     "sight": 7,
+     "cost": {
+      "gold": 280,
+      "wood": 120,
+      "oil": 120
+     },
+     "food": 1,
+     "time": 26,
+     "projectile": "ball",
+     "antiAir": true,
+     "hotkey": "L",
+     "desc": "Quick warship that can also shoot at flyers."
+    },
+    "battleship": {
+     "name": "Ironjaw",
+     "moves": "sea",
+     "hp": 190,
+     "armor": 9,
+     "damage": 40,
+     "pierce": 12,
+     "range": 7,
+     "cooldown": 3.4,
+     "speed": 1.9,
+     "sight": 8,
+     "cost": {
+      "gold": 550,
+      "wood": 250,
+      "oil": 350
+     },
+     "food": 1,
+     "time": 45,
+     "projectile": "broadside",
+     "siege": true,
+     "requires": [
+      "shipyard",
+      "foundry"
+     ],
+     "hotkey": "R",
+     "desc": "Slow and mighty. Its guns outrange every tower. Requires a Smelter."
+    },
+    "diver": {
+     "name": "Deep Angler",
+     "moves": "sea",
+     "hp": 80,
+     "armor": 0,
+     "damage": 45,
+     "pierce": 8,
+     "range": 4,
+     "cooldown": 4.5,
+     "speed": 2.2,
+     "sight": 5,
+     "spots": 5,
+     "cost": {
+      "gold": 380,
+      "wood": 120,
+      "oil": 220
+     },
+     "food": 1,
+     "time": 34,
+     "projectile": "torpedo",
+     "submerged": true,
+     "surface": 2,
+     "afloat": true,
+     "requires": [
+      "shipyard",
+      "foundry"
+     ],
+     "hotkey": "D",
+     "desc": "A hungry fish with a saddle and an air barrel. Only towers, flyers and others of its kind can spot it, until it spits. Sinks ships and rigs; no use against land. Requires a Smelter."
+    },
+    "caster": {
+     "name": "Bog Witch",
+     "hp": 50,
+     "armor": 0,
+     "damage": 2,
+     "pierce": 5,
+     "range": 4,
+     "cooldown": 1.6,
+     "speed": 2.2,
+     "sight": 7,
+     "cost": {
+      "gold": 140,
+      "wood": 40
+     },
+     "food": 1,
+     "time": 26,
+     "projectile": "spark",
+     "antiAir": true,
+     "mana": 120,
+     "spells": [
+      "frenzy",
+      "bones",
+      "mire"
+     ],
+     "requires": [
+      "sanctum"
+     ],
+     "hotkey": "B",
+     "desc": "Whips friends into a frenzy without being asked, and wakes old bones when told to."
+    },
+    "bones": {
+     "name": "Bone Brawler",
+     "hp": 40,
+     "armor": 0,
+     "damage": 5,
+     "pierce": 2,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 2.6,
+     "sight": 5,
+     "cost": {
+      "gold": 0,
+      "wood": 0
+     },
+     "food": 0,
+     "time": 1,
+     "special": true,
+     "lifetime": 45,
+     "desc": "Has no skin in the game. Falls apart again after a while."
+    },
+    "champion": {
+     "name": "Warlord Gorra Splitoak",
+     "title": "Warlord",
+     "hero": true,
+     "hp": 280,
+     "armor": 4,
+     "damage": 15,
+     "pierce": 6,
+     "range": 1,
+     "cooldown": 1,
+     "speed": 2.8,
+     "sight": 6,
+     "regen": 1.5,
+     "cost": {
+      "gold": 400,
+      "wood": 0
+     },
+     "food": 0,
+     "time": 40,
+     "hotkey": "W",
+     "special": true,
+     "ability": {
+      "id": "warcry",
+      "name": "War Cry",
+      "hotkey": "F",
+      "cooldown": 40,
+      "radius": 4.5,
+      "time": 10,
+      "desc": "Friends close by move faster and strike half again as often for 10 seconds."
+     },
+     "desc": "She led the Drowned Clans out of the sea, and she would like a word with whoever sent it."
+    },
+    "captain": {
+     "name": "Old Mog the Storm-Caller",
+     "title": "Storm-Caller",
+     "hero": true,
+     "hp": 170,
+     "armor": 1,
+     "damage": 9,
+     "pierce": 9,
+     "range": 5,
+     "cooldown": 1.1,
+     "speed": 2.8,
+     "sight": 7,
+     "regen": 1.5,
+     "cost": {
+      "gold": 400,
+      "wood": 100
+     },
+     "food": 0,
+     "time": 40,
+     "hotkey": "M",
+     "requires": [
+      "keep"
+     ],
+     "projectile": "storm",
+     "antiAir": true,
+     "special": true,
+     "ability": {
+      "id": "storm",
+      "name": "Thunderhead",
+      "hotkey": "F",
+      "cooldown": 28,
+      "range": 7,
+      "radius": 2.5,
+      "damage": 50,
+      "desc": "Calls down lightning on everything hostile in the area."
+     },
+     "desc": "Talks to the weather. The weather, regrettably, talks back."
+    }
+   },
+   "buildings": {
+    "townhall": {
+     "name": "Chieftain's Hall",
+     "size": 4,
+     "hp": 1200,
+     "armor": 5,
+     "sight": 6,
+     "cost": {
+      "gold": 400,
+      "wood": 250
+     },
+     "time": 60,
+     "food": 5,
+     "depot": [
+      "gold",
+      "wood"
+     ],
+     "trains": [
+      "peasant",
+      "champion",
+      "captain"
+     ],
+     "hotkey": "C",
+     "desc": "Trains Peons. Gold and lumber are delivered here.",
+     "keep": {
+      "name": "Stronghold",
+      "size": 4,
+      "hp": 1700,
+      "armor": 7,
+      "sight": 8,
+      "cost": {
+       "gold": 500,
+       "wood": 300
+      },
+      "time": 60,
+      "food": 5,
+      "depot": [
+       "gold",
+       "wood"
+      ],
+      "trains": [
+       "peasant",
+       "champion",
+       "captain"
+      ],
+      "hotkey": "K",
+      "desc": "Stronger walls, a fifth more gold from every load, and room for a Witch Hut.",
+      "keep": null,
+      "bonus": 0.2,
+      "requires": [
+       "barracks",
+       "lumbermill"
+      ]
+     }
+    },
+    "farm": {
+     "name": "Hog Pen",
+     "size": 2,
+     "hp": 400,
+     "armor": 3,
+     "sight": 3,
+     "cost": {
+      "gold": 80,
+      "wood": 30
+     },
+     "time": 18,
+     "food": 4,
+     "hotkey": "P",
+     "desc": "Provides food for 4 more units."
+    },
+    "barracks": {
+     "name": "War Camp",
+     "size": 3,
+     "hp": 800,
+     "armor": 5,
+     "sight": 4,
+     "cost": {
+      "gold": 180,
+      "wood": 80
+     },
+     "time": 35,
+     "trains": [
+      "footman",
+      "archer",
+      "knight",
+      "catapult",
+      "barrow"
+     ],
+     "hotkey": "W",
+     "desc": "Trains Grunts, Axe Throwers, Wolf Riders and Rock Lobbers."
+    },
+    "lumbermill": {
+     "name": "Saw Pit",
+     "size": 3,
+     "hp": 600,
+     "armor": 5,
+     "sight": 4,
+     "cost": {
+      "gold": 150,
+      "wood": 60
+     },
+     "time": 30,
+     "depot": [
+      "wood"
+     ],
+     "hotkey": "S",
+     "desc": "Lumber can be delivered here. Unlocks Axe Throwers and Spike Towers."
+    },
+    "blacksmith": {
+     "name": "War Forge",
+     "size": 3,
+     "hp": 700,
+     "armor": 5,
+     "sight": 4,
+     "cost": {
+      "gold": 180,
+      "wood": 100
+     },
+     "time": 35,
+     "requires": [
+      "barracks"
+     ],
+     "research": [
+      "weapons",
+      "armor"
+     ],
+     "hotkey": "F",
+     "desc": "Researches upgrades. Unlocks Wolf Riders."
+    },
+    "tower": {
+     "name": "Spike Tower",
+     "size": 2,
+     "hp": 500,
+     "armor": 8,
+     "sight": 7,
+     "cost": {
+      "gold": 120,
+      "wood": 80
+     },
+     "time": 30,
+     "requires": [
+      "lumbermill"
+     ],
+     "spots": 6,
+     "attack": {
+      "damage": 4,
+      "pierce": 8,
+      "range": 6,
+      "cooldown": 1.6,
+      "antiAir": true
+     },
+     "hotkey": "T",
+     "desc": "Defensive tower that hurls bolts at nearby enemies, and spots what swims under water.",
+     "keep": {
+      "name": "Boom Tower",
+      "size": 2,
+      "hp": 650,
+      "armor": 10,
+      "sight": 7,
+      "cost": {
+       "gold": 220,
+       "wood": 120
+      },
+      "time": 35,
+      "requires": [
+       "foundry"
+      ],
+      "spots": 6,
+      "attack": {
+       "damage": 26,
+       "pierce": 8,
+       "range": 6,
+       "cooldown": 3,
+       "projectile": "shell"
+      },
+      "hotkey": "B",
+      "desc": "Its shells hurt every enemy near where they land. Useless against flyers. Requires a Smelter.",
+      "keep": null
+     }
+    },
+    "shipyard": {
+     "name": "Keel Yard",
+     "size": 3,
+     "hp": 900,
+     "armor": 5,
+     "sight": 5,
+     "cost": {
+      "gold": 300,
+      "wood": 150
+     },
+     "time": 40,
+     "site": "shore",
+     "requires": [
+      "lumbermill"
+     ],
+     "depot": [
+      "oil"
+     ],
+     "trains": [
+      "tanker",
+      "transport",
+      "destroyer",
+      "battleship",
+      "diver"
+     ],
+     "hotkey": "K",
+     "desc": "Builds ships and takes in oil. Goes on the coast, half in the water."
+    },
+    "foundry": {
+     "name": "Smelter",
+     "size": 3,
+     "hp": 700,
+     "armor": 5,
+     "sight": 4,
+     "cost": {
+      "gold": 250,
+      "wood": 150
+     },
+     "time": 40,
+     "requires": [
+      "blacksmith"
+     ],
+     "hotkey": "S",
+     "trains": [
+      "scout"
+     ],
+     "desc": "Casts heavy guns and stitches kites. Unlocks Rock Lobbers, Keg Rollers, Boom Towers, Ironjaws, Deep Anglers and the Drake Roost."
+    },
+    "roost": {
+     "name": "Drake Roost",
+     "size": 3,
+     "hp": 600,
+     "armor": 5,
+     "sight": 6,
+     "cost": {
+      "gold": 350,
+      "wood": 200
+     },
+     "time": 45,
+     "requires": [
+      "foundry"
+     ],
+     "trains": [
+      "flyer"
+     ],
+     "hotkey": "D",
+     "desc": "Hatches Drakes, and feeds them, which is the hard part."
+    },
+    "sanctum": {
+     "name": "Witch Hut",
+     "size": 3,
+     "hp": 650,
+     "armor": 4,
+     "sight": 6,
+     "cost": {
+      "gold": 300,
+      "wood": 200
+     },
+     "time": 45,
+     "requires": [
+      "keep"
+     ],
+     "trains": [
+      "caster"
+     ],
+     "research": [
+      "lore"
+     ],
+     "hotkey": "W",
+     "desc": "Trains Bog Witches, who goad, raise and bog down. Requires a Stronghold."
+    },
+    "wall": {
+     "name": "Palisade",
+     "size": 1,
+     "hp": 260,
+     "armor": 5,
+     "sight": 1,
+     "cost": {
+      "gold": 15,
+      "wood": 10
+     },
+     "time": 5,
+     "requires": [
+      "lumbermill"
+     ],
+     "wall": true,
+     "hotkey": "P",
+     "desc": "Keeps everyone out on foot, your own warriors too: leave a gap. Drag to lay a whole line."
+    },
+    "oilplatform": {
+     "name": "Tar Rig",
+     "size": 3,
+     "hp": 650,
+     "armor": 5,
+     "sight": 4,
+     "cost": {
+      "gold": 250,
+      "wood": 150
+     },
+     "time": 30,
+     "site": "oil",
+     "hotkey": "T",
+     "desc": "Pumps oil from a patch at sea. Tar Barges fill up here."
+    },
+    "belltower": {
+     "name": "Tidebell",
+     "size": 3,
+     "hp": 1500,
+     "armor": 6,
+     "sight": 6,
+     "cost": {
+      "gold": 0,
+      "wood": 0
+     },
+     "time": 60,
+     "special": true,
+     "desc": "The bell that calls the sea."
+    },
+    "cannon": {
+     "name": "Cannon",
+     "size": 2,
+     "hp": 700,
+     "armor": 8,
+     "sight": 7,
+     "cost": {
+      "gold": 200,
+      "wood": 120
+     },
+     "time": 30,
+     "special": true,
+     "attack": {
+      "damage": 30,
+      "pierce": 10,
+      "range": 8,
+      "cooldown": 2.4,
+      "projectile": "shell"
+     },
+     "desc": "Lobs explosive shells. Keep moving, and change direction."
+    },
+    "goldmine": {
+     "name": "Gold Mine",
+     "size": 3,
+     "hp": 1,
+     "armor": 0,
+     "sight": 0,
+     "neutral": true,
+     "desc": "Send Peons here to mine gold."
+    },
+    "oilpatch": {
+     "name": "Oil Patch",
+     "size": 3,
+     "hp": 1,
+     "armor": 0,
+     "sight": 0,
+     "neutral": true,
+     "flat": true,
+     "desc": "A Tar Barge can build a rig here."
+    }
+   },
+   "research": {
+    "weapons": {
+     "name": "Jagged Edges",
+     "hotkey": "W",
+     "desc": "+2 damage for all military units.",
+     "levels": [
+      {
+       "gold": 200,
+       "wood": 100,
+       "time": 40
+      },
+      {
+       "gold": 400,
+       "wood": 200,
+       "time": 55
+      }
+     ]
+    },
+    "armor": {
+     "name": "Thick Hides",
+     "hotkey": "R",
+     "desc": "+2 armor for all military units.",
+     "levels": [
+      {
+       "gold": 200,
+       "wood": 120,
+       "time": 40
+      },
+      {
+       "gold": 400,
+       "wood": 240,
+       "time": 55
+      }
+     ]
+    },
+    "lore": {
+     "name": "Deep Mud",
+     "hotkey": "R",
+     "desc": "First the Mire spell, then half as much mana again for every Bog Witch.",
+     "levels": [
+      {
+       "gold": 350,
+       "wood": 150,
+       "time": 45
+      },
+      {
+       "gold": 500,
+       "wood": 250,
+       "time": 55
+      }
+     ]
+    }
+   }
+  }
+ },
+ "projectiles": {
+  "arrow": {
+   "speed": 430,
+   "sound": "bow"
+  },
+  "axe": {
+   "speed": 360,
+   "sound": "axe"
+  },
+  "bolt": {
+   "speed": 380,
+   "sound": "bolt"
+  },
+  "shell": {
+   "speed": 210,
+   "sound": "cannon",
+   "splash": 1.4
+  },
+  "rock": {
+   "speed": 200,
+   "sound": "catapult",
+   "splash": 1.2
+  },
+  "spear": {
+   "speed": 380,
+   "sound": "bow"
+  },
+  "fire": {
+   "speed": 300,
+   "sound": "fire"
+  },
+  "ball": {
+   "speed": 380,
+   "sound": "cannon"
+  },
+  "broadside": {
+   "speed": 240,
+   "sound": "cannon",
+   "splash": 1.3
+  },
+  "shot": {
+   "speed": 520,
+   "sound": "shot"
+  },
+  "storm": {
+   "speed": 480,
+   "sound": "storm"
+  },
+  "spark": {
+   "speed": 420,
+   "sound": "spark"
+  },
+  "torpedo": {
+   "speed": 170,
+   "sound": "torpedo"
+  },
+  "acorn": {
+   "speed": 210,
+   "sound": "catapult",
+   "splash": 1.2
+  },
+  "thistle": {
+   "speed": 220,
+   "sound": "catapult",
+   "splash": 1.4
+  },
+  "lantern": {
+   "speed": 250,
+   "sound": "fire",
+   "splash": 1.3
+  }
+ },
+ "difficulty": {
+  "easy": {
+   "label": "Easy",
+   "think": 1.6,
+   "workers": 7,
+   "firstWave": 420,
+   "wave": 4,
+   "waveGrowth": 1,
+   "gatherBonus": 1,
+   "menders": 0,
+   "settlers": 0,
+   "expand": 1e+300
+  },
+  "normal": {
+   "label": "Normal",
+   "think": 1,
+   "workers": 10,
+   "firstWave": 300,
+   "wave": 5,
+   "waveGrowth": 2,
+   "gatherBonus": 1,
+   "menders": 2,
+   "settlers": 5,
+   "expand": 900
+  },
+  "hard": {
+   "label": "Hard",
+   "think": 0.6,
+   "workers": 13,
+   "firstWave": 210,
+   "wave": 6,
+   "waveGrowth": 2,
+   "gatherBonus": 1.25,
+   "menders": 4,
+   "settlers": 9,
+   "expand": 720
+  }
+ },
+ "teamColors": {
+  "0": {
+   "main": "#2f6fdb",
+   "dark": "#1b3f86",
+   "light": "#7fb0ff",
+   "line": "#4d8df0",
+   "name": "Blue"
+  },
+  "1": {
+   "main": "#c8322b",
+   "dark": "#7a1712",
+   "light": "#ff8a7a",
+   "line": "#e0564c",
+   "name": "Red"
+  },
+  "2": {
+   "main": "#7d4bc0",
+   "dark": "#472673",
+   "light": "#bd97f0",
+   "line": "#9a6be0",
+   "name": "Purple"
+  },
+  "3": {
+   "main": "#dd8420",
+   "dark": "#87490c",
+   "light": "#ffbf74",
+   "line": "#dd8420",
+   "name": "Orange"
+  },
+  "4": {
+   "main": "#4b4d55",
+   "dark": "#26272c",
+   "light": "#a3a6b0",
+   "line": "#8d9099",
+   "name": "Iron"
+  },
+  "-1": {
+   "main": "#b8a36a",
+   "dark": "#6d5f3a",
+   "light": "#e8d9a8",
+   "name": "Neutral"
+  }
+ }
+}
