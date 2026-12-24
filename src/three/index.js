@@ -9,6 +9,8 @@
 //   effects   projectiles, corpses, rubble, bursts,
 //             selection rings, markers, rally flag,
 //             building placement preview            (effects.js)
+//   weather   snowfall, embers                       (weather.js)
+// What the seasons look like is in seasons.js.
 //
 // Coordinates: 1 world unit = 1 tile. World x = game px / TILE, world z =
 // game py / TILE, +y is up. A unit at game (u.x, u.y) stands at
@@ -29,6 +31,8 @@ import { UnitLayer } from './units.js';
 import { EffectsLayer } from './effects.js';
 import { Overlay } from './overlay.js';
 import { AimCircle } from './aim.js';
+import { LOOKS, seasonOf } from './seasons.js';
+import { Weather } from './weather.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { BrickTerrain } from './brick/terrain.js';
 import { RoomTerrain } from './brick/bedroom-ground.js';
@@ -43,11 +47,12 @@ import { DioramaPost } from './post.js';
 export const FLY_HEIGHT = 2.7;
 
 // What the 3D detail setting costs: pixels per screen pixel, the size of the
-// shadow map (0 for no shadows), and the finish of the brick style.
+// shadow map (0 for no shadows), the finish of the brick style, and snowfall and
+// the like.
 const QUALITY = {
-  low: { dpr: 1, shadows: 0, post: false },
-  medium: { dpr: 1.25, shadows: 1024, post: true },
-  high: { dpr: 2, shadows: 2048, post: true },
+  low: { dpr: 1, shadows: 0, post: false, weather: false },
+  medium: { dpr: 1.25, shadows: 1024, post: true, weather: true },
+  high: { dpr: 2, shadows: 2048, post: true, weather: true },
 };
 
 /**
@@ -61,6 +66,8 @@ const QUALITY = {
  * @property {Palette} palette         shared materials: matte, metal, glow, overlay(color, opacity)
  * @property {{glow: Particles, smoke: Particles, spark: Particles}} particles
  *           glow/spark are additive (fire, sparks, flashes); smoke is alpha-blended (smoke, dust)
+ * @property {'summer'|'winter'|'wastes'} season   of the map; it stays the same all game
+ * @property {object} look            the season's colours and light in the standard style (seasons.js)
  * @property {(x:number, z:number) => number} heightAt   ground height at world x/z (tiles)
  * @property {(x:number, z:number) => number} surfaceAt  the same, or the water's surface where that is higher
  * @property {(u:object) => number} baseOf   height a unit is drawn at: ground, water or sky
@@ -80,6 +87,10 @@ export class Renderer3D {
     this.game = game;
     this.style = opts.style === 'brick' ? 'brick' : 'standard';
     this.quality = QUALITY[opts.quality] || QUALITY.high;
+    const brick = this.style === 'brick';
+    const season = seasonOf(game.map);
+    const look = LOOKS[season];
+    const light = brick ? (opts.room ? look.roomLight : look.brickLight) : look.light;
     this.clock = 0;
     this.width = 1;
     this.height = 1;
@@ -93,16 +104,16 @@ export class Renderer3D {
     this.renderer = renderer;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b0d07);
+    scene.background = new THREE.Color(brick ? light.table : look.void);
     this.scene = scene;
 
     this.rig = new CameraRig(game.map.w, game.map.h);
     this.fog = new FogOfWar(game);
     this.palette = new Palette(this.fog);
 
-    const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x4a3b22, 1.15);
+    const hemi = new THREE.HemisphereLight(light.sky, light.earth, light.ambient);
     scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff0d6, 2.6);
+    const sun = new THREE.DirectionalLight(light.sun, light.strength);
     sun.castShadow = this.quality.shadows > 0;
     sun.shadow.mapSize.set(this.quality.shadows || 1, this.quality.shadows || 1);
     sun.shadow.bias = -0.0004;
@@ -112,7 +123,7 @@ export class Renderer3D {
     scene.add(sun);
     scene.add(sun.target);
     this.sun = sun;
-    this.sunOffset = new THREE.Vector3(-20, 34, -13);
+    this.sunOffset = new THREE.Vector3(...light.from);
 
     this.particles = {
       glow: new Particles(scene, this.fog, { additive: true, texture: 'soft', max: 2048 }),
@@ -128,6 +139,8 @@ export class Renderer3D {
       rig: this.rig,
       fog: this.fog,
       palette: this.palette,
+      season,
+      look,
       particles: this.particles,
       heightAt: () => 0,
       surfaceAt: () => 0,
@@ -146,7 +159,6 @@ export class Renderer3D {
       layers: {},
     };
     this.ctx = ctx;
-    const brick = this.style === 'brick';
     ctx.style = this.style;
     ctx.room = brick && !!opts.room;
     ctx.assetBase = opts.assetBase ?? '';
@@ -156,18 +168,8 @@ export class Renderer3D {
       this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
       pmrem.dispose();
       scene.environment = this.envMap;
-      scene.environmentIntensity = 0.32;
-      hemi.intensity = 0.6;
-      sun.intensity = 2.2;
+      scene.environmentIntensity = light.mirror ?? 0.32;
       renderer.toneMappingExposure = 0.92;
-      scene.background = new THREE.Color(0x1a120c);
-    }
-    if (ctx.room) {
-      // Late sun through the window.
-      sun.color.set(0xffe3bd);
-      sun.intensity = 2.35;
-      hemi.color.set(0xf3ead8);
-      hemi.groundColor.set(0x7a5a3c);
     }
     const terrain = ctx.room ? new RoomTerrain(ctx) : brick ? new BrickTerrain(ctx) : new Terrain(ctx);
     ctx.heightAt = (x, z) => terrain.heightAt(x, z);
@@ -179,6 +181,14 @@ export class Renderer3D {
     ctx.layers.effects = brick ? new BrickEffectsLayer(ctx) : new EffectsLayer(ctx);
     if (ctx.room) ctx.layers.room = new Bedroom(ctx);
     this.layers = ctx.layers;
+
+    // Out of doors only, and not for people who asked their system for less motion.
+    const weather = brick ? look.brickWeather : look.weather;
+    if (weather && !ctx.room && this.quality.weather && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) this.weather = new Weather(ctx, weather);
+    if (look.haze && !brick) {
+      scene.fog = new THREE.Fog(look.haze.color, 1, 100);
+      this.haze = look.haze.reach;
+    }
 
     this.aim = new AimCircle(ctx);
     this.overlay = new Overlay(stage, canvas);
@@ -203,6 +213,7 @@ export class Renderer3D {
   dispose() {
     for (const layer of Object.values(this.layers)) layer.dispose?.();
     this.aim.dispose();
+    this.weather?.dispose();
     for (const p of Object.values(this.particles)) p.dispose();
     this.palette.dispose();
     this.fog.dispose();
@@ -245,6 +256,13 @@ export class Renderer3D {
 
     const bufferHeight = this.renderer.getDrawingBufferSize(new THREE.Vector2()).y;
     for (const p of Object.values(this.particles)) p.update(dt, bufferHeight, this.rig.camera);
+    this.weather?.update(clock, bufferHeight);
+    if (this.haze) {
+      // Thickens from the middle of the view to its far side, the same at any zoom.
+      const d = this.rig.distance;
+      this.scene.fog.near = d;
+      this.scene.fog.far = d * this.haze;
+    }
 
     // The sun's shadow camera follows the view.
     const t = this.rig.focus;

@@ -264,7 +264,7 @@ export class BrickEffectsLayer extends EffectsLayer {
       for (let i = 0; i < 9; i++) {
         const a = i * 0.7;
         bits.emit('bone', { x: wx, y: ground + 0.35 + (i % 4) * 0.15, z: wz, vx: Math.cos(a) * (0.8 + (i % 3) * 0.4), vz: Math.sin(a) * (0.8 + (i % 3) * 0.4), vy: 1.6 + (i % 4) * 0.5, gravity: 8, life: 0.75, size: 0.8, spin: 8, color: BRICK_COLORS.bone });
-        if (i % 2) bits.puff(wx, ground + 0.1, wz, { vx: Math.cos(a) * 1.2, vz: Math.sin(a) * 1.2, vy: 0.3, color: '#cbbf9f' });
+        if (i % 2) bits.puff(wx, ground + 0.1, wz, { vx: Math.cos(a) * 1.2, vz: Math.sin(a) * 1.2, vy: 0.3, color: this.ctx.layers.terrain.look.puff });
       }
     }
     return {
@@ -404,7 +404,7 @@ export class BrickEffectsLayer extends EffectsLayer {
       mesh.setColorAt(k, this._c.set(i % 7 === 3 ? tc.main : scrapTint(i + 3)));
     }
     const off = this.fling({ ...loose, scale: [0.9, 0.25] }, wx, wz, { radius: 0.35, rise: 0.7, speed: 1.0, lift: 2.4, life: Math.max(2, e.life - 0.1) });
-    if (this.visibleAt(wx, wz)) for (let i = 0; i < 12; i++) bits?.puff(wx, heightAt(wx, wz) + 0.2, wz, { vx: Math.cos(i * 0.52) * 1.4, vz: Math.sin(i * 0.52) * 1.4, vy: 0.5 + (i % 3) * 0.3, size1: 0.22, color: i % 2 ? '#cdbb95' : '#a9a49a' });
+    if (this.visibleAt(wx, wz)) for (let i = 0; i < 12; i++) bits?.puff(wx, heightAt(wx, wz) + 0.2, wz, { vx: Math.cos(i * 0.52) * 1.4, vz: Math.sin(i * 0.52) * 1.4, vy: 0.5 + (i % 3) * 0.3, size1: 0.22, color: i % 2 ? this.ctx.layers.terrain.look.dust : '#a9a49a' });
     return {
       update: (fx, dt) => {
         for (const m of loose.meshes) m.visible = this.visibleAt(wx, wz);

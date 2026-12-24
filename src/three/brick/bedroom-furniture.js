@@ -467,6 +467,48 @@ export function paperPlane() {
 }
 
 /** A sock, forgotten. */
+/** A snowflake cut out of paper, lying flat. */
+export function paperFlake(k = 0) {
+  const flat = (w, d, x, z, ry) => {
+    const g = new THREE.PlaneGeometry(w, d).rotateX(-HALF).translate(x, 0, 0);
+    return part(g.rotateY(ry), k % 3 ? '#e9eef1' : '#bcd3e0', { z, y: 0.03 });
+  };
+  const out = [];
+  const r = 1.15 + (k % 3) * 0.2;
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    const arm = [flat(r, 0.15, r / 2, 0, 0)];
+    for (const [at, long] of [[0.45, 0.42], [0.72, 0.3]]) for (const s of [-1, 1]) arm.push(flat(long * r, 0.11, (long * r) / 2, 0, s * 1.05).translate(at * r, 0, 0));
+    out.push(...arm.map((g) => g.rotateY(a)));
+  }
+  return { matte: out };
+}
+
+/** A cactus in a clay pot. */
+export function cactus() {
+  const limb = (r, h, t) => [cyl(r, r, h, 10, '#6d8a4a', { ...t, y: t.y + h / 2 }), sphere(r, '#6d8a4a', { ...t, y: t.y + h }, 10, 6)];
+  return {
+    matte: [
+      cyl(1.05, 0.78, 1.5, 14, C.terracotta, { y: 0.75 }),
+      cyl(1.18, 1.18, 0.36, 14, C.terracotta, { y: 1.5 }),
+      ...limb(0.62, 3.6, { y: 1.5 }),
+      ...limb(0.3, 1.3, { x: 1.25, y: 3.3 }),
+      ...limb(0.27, 1, { x: -1.15, y: 2.9 }),
+      cyl(0.27, 0.27, 1.3, 8, '#6d8a4a', { x: 0.7, y: 3.3, rz: HALF }),
+      cyl(0.24, 0.24, 1.2, 8, '#6d8a4a', { x: -0.65, y: 2.9, rz: HALF }),
+      sphere(0.34, C.rose, { y: 5.75 }, 8, 6),
+    ],
+  };
+}
+
+/** A dry leaf, curled up at the tip. */
+export function leaf(k = 0) {
+  const color = ['#8f5a2e', '#a8803a', '#6d3f2a', '#7a6a38'][k % 4];
+  const long = 1.5 + (k % 3) * 0.3;
+  const blade = sheet(2, 5, (u, v) => [(u - 0.5) * long * 0.62 * Math.sin(Math.PI * Math.min(1, 0.06 + v * 0.94)), 0.06 + Math.abs(u - 0.5) * 0.3 + v * v * 0.28, (v - 0.5) * long], color);
+  return { matte: [blade, rbox(0.05, 0.05, long * 0.45, '#5a3d26', { y: 0.05, z: -long * 0.66 }, 0.01)] };
+}
+
 export function sock() {
   const matte = [];
   const at = [[0, -2.2], [0, -1.4], [0, -0.6], [0.05, 0.2], [0.3, 0.9], [0.9, 1.4], [1.6, 1.6], [2.2, 1.5]];

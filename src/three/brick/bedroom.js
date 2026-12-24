@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { makeCanvas } from '../../sprites.js';
 import { hash } from '../geo.js';
+import { ROOM_LOOKS } from './bedroom-seasons.js';
 import { FLOOR, noiseTexture, place, windowed } from './bedroom-kit.js';
 import * as toys from './bedroom-furniture.js';
 import { cyl, merge, part, rbox } from './kit.js';
@@ -233,7 +234,8 @@ export class Bedroom {
     const used = new Map(); // how many of each thing there are
     const wobble = (v) => (hash(whole(v * 13)) - 0.5) * 0.5;
     // The far side, against the wall.
-    for (const [[name, , make], x, k] of fill(STANDING, -3, w + 9, used)) {
+    const standing = this.ctx.season === 'wastes' ? STANDING.map((thing) => (thing[0] === 'ball' ? ['cactus', 6.5, () => toys.cactus(), once] : thing)) : STANDING;
+    for (const [[name, , make], x, k] of fill(standing, -3, w + 9, used)) {
       if (name === 'teddy') this.put('north', make(k), x - 0.6, 4.1, 0.12, { rz: 0.1 });
       else this.put('north', make(k), x, name === 'bookRow' ? 5.4 : 4.3, name === 'chest' || name === 'bookRow' ? 0 : wobble(x));
     }
@@ -263,7 +265,18 @@ export class Bedroom {
     for (const [[, , make], z, k] of fill(BESIDE, from, h + 6, used, 5)) this.put('west', make(k), z, 6, 0.45 + wobble(z));
     // The near side: nothing taller than it is far from the mat.
     for (const [[, , make], x, k] of fill(LYING, 0, w, used)) this.put('south', make(k), x, 4.6, wobble(x) * 1.6);
+    this.strew();
     this.trim();
+  }
+
+  /** What the season has left on the floor around the mat: paper snowflakes, or dry leaves. */
+  strew() {
+    const make = { winter: toys.paperFlake, wastes: toys.leaf }[this.ctx.season];
+    if (!make) return;
+    let k = 0;
+    for (const [side, length] of [['north', this.w], ['south', this.w], ['west', this.h], ['east', this.h]]) {
+      for (let at = 1; at < length; at += 3 + hash(k * 17) * 5) this.put(side, make(++k), at, 1.3 + hash(k * 23) * 1.7, hash(k * 29) * 6.28);
+    }
   }
 
   /** The skirting board, a window with curtains and a few drawings on the far wall. What hangs there throws no shadow: it would fall far out on the map. */
@@ -284,11 +297,18 @@ export class Bedroom {
     const x = w * 0.36;
     const z = FAR_WALL;
     const [ww, wh, wy] = [17, 19, 24];
-    const glow = [part(new THREE.PlaneGeometry(ww, wh), '#fff3d2', { x, y: wy, z: z + 0.05 })];
+    const glow = [part(new THREE.PlaneGeometry(ww, wh), ROOM_LOOKS[this.ctx.season].sky, { x, y: wy, z: z + 0.05 })];
     for (const k of [-1, 0, 1]) matte.push(rbox(k ? 1 : 0.6, wh + 1, 0.6, white, { x: x + (k * ww) / 2, y: wy, z: z + 0.2 }, 0.1));
     for (const k of [-1, -0.33, 0.33, 1]) matte.push(rbox(ww + 1, Math.abs(k) === 1 ? 1 : 0.5, 0.6, white, { x, y: wy + (k * wh) / 2, z: z + 0.2 }, 0.1));
     matte.push(rbox(ww + 3, 0.6, 1.6, white, { x, y: wy - wh / 2 - 0.6, z: z + 0.8 }, 0.15), cyl(0.3, 0.3, ww + 12, 10, '#bb8650', { x, y: wy + wh / 2 + 2, z: z + 1.4, rz: Math.PI / 2 }));
     for (const k of [-1, 1]) matte.push(this.curtain(x + k * (ww / 2 + 2), wy + 0.4, z + 1.4, 6, wh + 5));
+    if (this.ctx.season === 'winter') {
+      // Paper snowflakes on threads from the sill, where the opening shot sees them.
+      const sill = wy - wh / 2 - 0.8;
+      [[-8.6, 3.2, 1.1], [-5.6, 5, 0.85], [-2.6, 2.6, 0.95], [1, 4.6, 1.15], [4.6, 2.8, 0.9], [8, 4.4, 1.05]].forEach(([dx, down, s], k) => {
+        matte.push(rbox(0.05, down, 0.05, white, { x: x + dx, y: sill - down / 2, z: z + 0.7 }, 0.01), ...place(toys.paperFlake(k + 1).matte.map((g) => g.rotateY(k * 0.4)), { x: x + dx, y: sill - down, z: z + 0.75, rx: Math.PI / 2, s }));
+      });
+    }
     // Drawings, taped up.
     [['#c98a6a', 0.62], ['#7f9c93', 0.7], ['#d7b25f', 0.78]].forEach(([c, at], i) => {
       const t = { x: w * at, y: 15 + (i % 2) * 2.2, z: z + 0.06, rz: (hash(i * 3) - 0.5) * 0.14 };

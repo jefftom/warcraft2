@@ -53,7 +53,22 @@ export function noiseTexture(S = 256) {
 // Late sun through tall windows in the far wall. A point is followed along the
 // sun's rays down to the floor, so furniture stands in the same light as the
 // boards around it. Panes are 7 wide, with bars and a soft edge.
+// `uShade` and `uSunny` are the season's (bedroom-seasons.js), `uFlakes` is above 0 when
+// paper snowflakes hang in the window; they travel with the uniforms of the fog of war.
 export const WINDOW_LIGHT = `
+uniform vec3 uShade;
+uniform vec3 uSunny;
+uniform float uFlakes;
+// How much of the light a paper snowflake of size 1 at the origin takes.
+float paperFlake( vec2 p, float turn ) {
+  float r = length( p );
+  if ( r > 1.1 ) return 0.0;
+  float a = abs( mod( atan( p.y, p.x ) + turn, 1.0472 ) - 0.5236 );
+  vec2 q = r * vec2( cos( a ), sin( a ) );
+  float arm = max( q.y, q.x - 1.0 );
+  float twig = min( abs( q.y - ( q.x - 0.42 ) * 1.4 ) + step( 0.78, q.x ) + step( q.x, 0.42 ), abs( q.y - ( q.x - 0.7 ) * 1.4 ) + step( 0.94, q.x ) + step( q.x, 0.7 ) );
+  return 1.0 - smoothstep( 0.045, 0.1, min( arm, twig * 0.6 ) );
+}
 float windowPane( vec3 p ) {
   vec2 q = p.xz + vec2( 0.588, 0.382 ) * p.y;
   q.x -= q.y * 1.54;
@@ -62,10 +77,18 @@ float windowPane( vec3 p ) {
   vec2 f = mod( q, vec2( 52.0, 41.0 ) ) - vec2( 26.0, 20.5 );
   vec2 inside = smoothstep( vec2( -0.9, -0.6 ), vec2( 0.9, 0.6 ), vec2( 10.5, 9.6 ) - abs( f ) );
   float bars = smoothstep( 0.1, 1.1, abs( f.x ) ) * smoothstep( 0.05, 0.7, abs( abs( f.y ) - 3.2 ) );
-  return inside.x * inside.y * bars;
+  float light = inside.x * inside.y * bars;
+  // In winter a snowflake hangs in some of the panes, c being its place there. The light
+  // falls aslant, but their shadows are drawn upright.
+  if ( uFlakes > 0.0 && light > 0.0 ) {
+    vec2 c = f.y > 0.0 ? ( f.x > 0.0 ? vec2( 5.0, 5.4 ) : vec2( -4.6, 1.2 ) ) : ( f.x > 0.0 ? vec2( 5.6, -2.2 ) : vec2( -5.2, -6.0 ) );
+    vec2 d = f - c;
+    light *= 1.0 - uFlakes * paperFlake( vec2( d.x + d.y * 1.54, d.y ) / ( 1.9 + 0.08 * c.x ), c.y );
+  }
+  return light;
 }
 vec3 windowLight( vec3 p ) {
-  return mix( vec3( 0.8, 0.82, 0.9 ), vec3( 1.24, 1.13, 0.93 ), windowPane( p ) );
+  return mix( uShade, uSunny, windowPane( p ) );
 }`;
 
 /**

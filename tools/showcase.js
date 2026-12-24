@@ -3,11 +3,12 @@
 // or screenshot it with `node tools/shot.mjs --focus units`.
 
 import { Game } from '../src/game.js';
-import { T, TILE, PLAYER, ENEMY, STEP } from '../src/config.js';
+import { T, TILE, PLAYER, ENEMY, SEASONS, STEP } from '../src/config.js';
 import { Renderer3D } from '../src/three/index.js';
 import { SEA_PRESETS, seaScene } from './showcase-sea.js';
 import { MAGIC_PRESETS, magicScene } from './showcase-magic.js';
 import { POWDER_PRESETS, powderScene } from './showcase-powder.js';
+import { SEASON_PRESETS, seasonScene } from './showcase-seasons.js';
 
 const params = new URLSearchParams(location.search);
 const focus = params.get('focus') || 'overview';
@@ -57,6 +58,8 @@ export const PRESETS = {
   ...MAGIC_PRESETS,
   // Powder barrows and the boats under water, in showcase-powder.js.
   ...POWDER_PRESETS,
+  // A valley to look at in every season, in showcase-seasons.js.
+  ...SEASON_PRESETS,
 };
 const room = params.get('style') === 'bedroom';
 const style = room || params.get('style') === 'brick' ? 'brick' : 'standard';
@@ -264,11 +267,13 @@ if (focus === 'warband' || focus === 'siege') {
   }
 }
 
-const sea = SEA_PRESETS[focus] ? seaScene(focus, params) : MAGIC_PRESETS[focus] ? magicScene(focus) : POWDER_PRESETS[focus] ? powderScene(focus, params) : null;
+const sea = SEA_PRESETS[focus] ? seaScene(focus, params) : MAGIC_PRESETS[focus] ? magicScene(focus) : POWDER_PRESETS[focus] ? powderScene(focus, params) : SEASON_PRESETS[focus] ? seasonScene(params) : null;
 if (sea) {
   game = sea.game;
   walkers.length = 0;
 }
+// &season=winter or &season=wastes dresses any scene.
+if (Object.hasOwn(SEASONS, params.get('season'))) game.map.season = params.get('season');
 
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('game');
@@ -284,6 +289,8 @@ resize();
 window.addEventListener('resize', resize);
 renderer.rig.distance = renderer.rig.goalDistance = preset.d;
 renderer.rig.centerOn(preset.x, preset.z);
+// &arrive=5: the opening shot across the room, five seconds long.
+if (params.get('arrive')) renderer.arrive(Number(params.get('arrive')));
 
 // Fog demo: only the lineup is visible; the east is explored but dark.
 if (params.get('fog') === '1') {

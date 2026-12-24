@@ -51,6 +51,7 @@ The models themselves are spread over several files:
 | `sea-buildings.js` | shipyards, oil rigs, the Tidebell |
 | `war-buildings.js` | foundries and roosts |
 | `magic-buildings.js` | the casters' halls, and what a town hall with `tier` 2 looks like (drawn under the name `keep`) |
+| `seasons.js`, `woods.js`, `weather.js` | what a season looks like (see Seasons): colours and light, trees and rocks, snowfall and embers |
 | `water.js` | the sea: depth and shore field, sand and surf in the ground shader, the water material |
 | `divers.js` | the boats that swim under water, and `deepWater`, which makes them show through the sea in every style |
 | `powder.js`, `powder-blast.js` | the powder barrows; how a keg goes off, and how it spills if its barrow is stopped |
@@ -85,6 +86,7 @@ it (the View menu's Bedroom) keeps the bricks but plays on a bedroom floor:
 | `bedroom-furniture.js` | bed, toy chest, teddy, blocks, books, lamp and the rest |
 | `bedroom-ground.js` | `RoomTerrain`: puzzle mats, crayon dirt, paper shores |
 | `bedroom-foliage.js`, `bedroom-mine.js` | pencils and dice for trees and rocks, the piggy bank |
+| `bedroom-seasons.js` | colours of mats, crayons, sea and window light in each season |
 | `bedroom-kit.js` | textures and shapes they share |
 
 - The other layers ask `ctx.room` where something differs; `ctx.layers.room` is the
@@ -100,6 +102,34 @@ it (the View menu's Bedroom) keeps the bricks but plays on a bedroom floor:
 In the brick style, `powder.js` and `divers.js` hold the barrows and the boats under
 water. `rigged.js` makes one skinned mesh out of a figure's hinged parts, for units
 there can be a crowd of.
+
+## Seasons
+
+`game.map.season` (`summer`, `winter`, `wastes`) never changes during a game, so everything
+is chosen once, when the renderer is made. Layers find the name in `ctx.season` and the
+entry of `LOOKS` in `ctx.look`.
+
+| File | Holds for each season |
+| --- | --- |
+| `seasons.js` | `LOOKS`: sun, sky and haze for all three styles; ground, shore, water, dust and weather of the standard style |
+| `woods.js` | `WOODS`: trees, stumps, rocks and what lies about in the standard style |
+| `weather.js` | `Weather`: one draw call of points that wraps around the camera. Off at low detail, in the bedroom, and for people who asked their system for less motion |
+| `brick/seasons.js` | `BRICK_LOOKS`: colours of plates, sea and floating plates, what stands in for the green plates under buildings, dust |
+| `brick/woods.js` | `brickShapes`: trees, stump and rocks in bricks |
+| `brick/bedroom-seasons.js` | `ROOM_LOOKS`: the same for the mat, the crayons and the light from the window |
+| `brick/bedroom-foliage.js` | `roomShapes`: pencils, stubs, dice, cotton wool |
+
+- A new season needs an entry in `SEASONS` (`src/config.js`) and one in each of these tables;
+  seasonal drawings on the mat (`bedroom-ground.js`) and things in the room (`bedroom.js`)
+  are extras. Summer is what everything else is measured against: leave its values alone.
+- Snow is never pure white: bloom would eat the units on it. `outline: true` in a look
+  gives selection rings and markers a dark edge.
+- Whatever grows must read as wood one can chop, and stay clear of the team colours.
+- To look at one: `focus=season` in the showcase, or `seasonwide, seasontown, seasonwoods,
+  seasonrocks, seasonshore, seasonunits` (`tools/showcase-seasons.js`), with
+  `&season=winter` or `&season=wastes`. `&after=1` fells trees, blasts rocks and floods
+  the coast. `&season=` works with every other preset too, and `&arrive=5` plays the
+  bedroom's opening shot.
 
 ## Water, ships and flyers
 

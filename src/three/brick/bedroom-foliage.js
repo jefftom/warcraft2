@@ -2,7 +2,9 @@
 // clumps of pencils, crayons and markers standing on their ends, stubs with
 // curls of shavings where one has been felled, and dice, marbles, erasers and
 // alphabet blocks for rocks. Woods keep to greens and bare wood, so that the
-// armies' colours stand out against them.
+// armies' colours stand out against them. In winter the pencils are white and
+// ice blue and there is cotton wool about; in the wastes they are the burnt
+// colours of the box, among matches that have been struck.
 
 import * as THREE from 'three';
 import { hash } from '../geo.js';
@@ -33,9 +35,9 @@ function lean(geos, { x, z, tilt, to, turn }) {
 const tube = (r1, r0, h, n, color, t) => part(new THREE.CylinderGeometry(r1, r0, h, n, 1, true), color, t);
 
 /** A sharpened pencil, point up. */
-const pencil = (h, paint, lead = LEAD, r = 0.14) => [
+const pencil = (h, paint, lead = LEAD, r = 0.14, wood = CEDAR) => [
   facets(r, r, h - 0.4, 6, paint, { y: (h - 0.4) / 2 }),
-  facets(r * 0.34, r, 0.28, 6, CEDAR, { y: h - 0.26 }),
+  facets(r * 0.34, r, 0.28, 6, wood, { y: h - 0.26 }),
   facets(0.004, r * 0.34, 0.12, 6, lead, { y: h - 0.06 }),
 ];
 
@@ -85,13 +87,13 @@ function shaving(x, z, turn, size, paint, sweep) {
 }
 
 /** What is left of a clump: a short stub, broken off, and shavings. */
-const stub = () =>
+const stub = (paint = '#4f8354', other = '#8b9a45') =>
   merge([
-    facets(0.12, 0.12, 0.15, 6, '#4f8354', { y: 0.075 }),
+    facets(0.12, 0.12, 0.15, 6, paint, { y: 0.075 }),
     facets(0.07, 0.12, 0.05, 6, CEDAR, { y: 0.175 }),
     cyl(0.03, 0.07, 0.04, 6, LEAD, { y: 0.215 }),
-    ...shaving(0.24, 0.12, 0.6, 0.85, '#4f8354', 4.4),
-    ...shaving(-0.2, 0.2, 3.4, 0.7, '#8b9a45', 3.6),
+    ...shaving(0.24, 0.12, 0.6, 0.85, paint, 4.4),
+    ...shaving(-0.2, 0.2, 3.4, 0.7, other, 3.6),
   ]);
 
 // ---- rocks -------------------------------------------------------------------------
@@ -112,8 +114,7 @@ const LETTERS = {
  * A wooden alphabet block `s` wide standing on (x, y, z): painted frames, and a
  * letter each on the front, the top and the two sides.
  */
-export function letterBlock(s, letters, color, { x = 0, y = 0, z = 0, ry = 0, rz = 0 } = {}) {
-  const wood = '#e6cda0';
+export function letterBlock(s, letters, color, { x = 0, y = 0, z = 0, ry = 0, rz = 0, wood = '#e6cda0' } = {}) {
   const out = [rbox(s, s, s, wood, {}, s * 0.05)];
   const faces = [[0, 0], [-Math.PI / 2, 0], [0, Math.PI / 2], [0, -Math.PI / 2]];
   faces.forEach(([rx, ry1], i) => {
@@ -181,8 +182,133 @@ const diceRock = () =>
     rbox(0.36, 0.255, 0.335, '#66788a', { x: -0.1, y: 0.12, z: 0.376, ry: 0.16 }, 0.02),
   ]);
 
-/** The shapes foliage.js plants: two kinds of clump, a stub, and rocks. */
-export const roomShapes = () => ({ trees: [pencils(), crayons()], stump: stub(), rocks: [blockRock(), diceRock()] });
+// ---- winter: white and ice-blue pencils, cotton buds and cotton wool ---------------
+
+const COTTON = '#d9dfe4';
+const COTTON_SHADE = '#c3ced8';
+
+/** A tuft of cotton wool, `r` wide and squashed to `flat`, with lumps that don't match. */
+function cotton(r, flat, t = {}, color = COTTON, w = 7, h = 4) {
+  const g = new THREE.SphereGeometry(r, w, h);
+  const { array } = g.attributes.position;
+  for (let i = 0; i < array.length; i += 3) {
+    // The same dent for the same point, so that the seam stays shut.
+    const dent = 0.86 + hash(Math.round(array[i] * 97) * 31 + Math.round(array[i + 1] * 97) * 57 + Math.round(array[i + 2] * 97) * 131) * 0.28;
+    for (let k = 0; k < 3; k++) array[i + k] *= dent * (k === 1 ? flat : 1);
+  }
+  g.computeVertexNormals();
+  return part(g, color, t);
+}
+
+/** A pencil whose point comes out of a tuft. */
+const cosy = (h, paint, lead, r = 0.14) => [...pencil(h, paint, lead, r), cotton(r * 1.6, 0.7, { y: h - 0.44 }, COTTON, 6, 4)];
+
+/** A cotton bud: a paper stick and a soft head. */
+const swab = (h, stick) => [tube(0.05, 0.05, h - 0.2, 6, stick, { y: (h - 0.2) / 2 }), cotton(0.12, 1.5, { y: h - 0.2 }, COTTON, 6, 4)];
+
+const winterPencils = () =>
+  merge([
+    lean(cosy(1.86, '#2f6f86', '#234f63'), { x: -0.06, z: -0.1, tilt: 0.05, to: 0.4, turn: 0.2 }),
+    lean(pencil(1.42, '#c9d3da', '#5d8fb4'), { x: 0.29, z: -0.25, tilt: 0.12, to: 5.2, turn: 0.5 }),
+    lean(cosy(1.64, '#7fa9bd', '#4d7f98'), { x: -0.31, z: 0.18, tilt: 0.1, to: 2.6, turn: 0 }),
+    lean(pencil(1.22, '#33695f', '#27524b'), { x: 0.05, z: 0.31, tilt: 0.14, to: 1.1, turn: 0.8 }),
+    lean(pencil(1.52, '#3f7d78', '#2c5c5a'), { x: 0.35, z: 0.1, tilt: 0.1, to: 0.2, turn: 0.1 }),
+  ]);
+
+const winterCrayons = () =>
+  merge([
+    lean(marker(1.56, '#33695f', '#b9ccd6'), { x: 0.06, z: -0.1, tilt: 0.04, to: 2, turn: 0 }),
+    lean(crayon(1.26, '#8fb6c8', '#b9ccd6'), { x: -0.31, z: 0.14, tilt: 0.12, to: 2.9, turn: 0.3 }),
+    lean(swab(1.34, '#9fc0d2'), { x: 0.22, z: 0.29, tilt: 0.14, to: 0.9, turn: 0.2 }),
+    lean(cosy(1.78, '#33695f', '#27524b'), { x: 0.33, z: -0.26, tilt: 0.08, to: 5.6, turn: 0.6 }),
+    lean(pencil(1.38, '#2f6f86', '#234f63'), { x: -0.25, z: -0.3, tilt: 0.1, to: 4.1, turn: 0.4 }),
+  ]);
+
+const winterBlock = () =>
+  merge([
+    letterBlock(0.82, 'KOAT', '#5f86a0', { x: -0.04, z: -0.08, ry: 0.2, wood: '#cfc9bb' }),
+    cotton(0.42, 0.34, { x: -0.06, y: 0.84, z: -0.1 }, COTTON, 8, 5),
+    marble(0.16, '#a9cbd8', '#e3edf1', 0.36, 0.38),
+    marble(0.11, '#7fa9bd', '#d5e3ea', -0.36, 0.42),
+  ]);
+
+const winterDice = () =>
+  merge([
+    die(0.66, [3, 1, 2], '#aebcc7', '#3c4a57', { x: -0.14, z: -0.14, ry: 0.35 }),
+    cotton(0.32, 0.36, { x: -0.18, y: 0.68, z: -0.16 }, COTTON, 8, 5),
+    die(0.4, [2, 1, 3], '#5a7285', '#d8dde0', { x: 0.32, z: 0.02, ry: -0.5 }),
+    rbox(0.6, 0.24, 0.32, '#cdd3d6', { x: 0.0, y: 0.12, z: 0.36, ry: 0.16 }, 0.05),
+    rbox(0.36, 0.255, 0.335, '#6f93a8', { x: -0.1, y: 0.12, z: 0.376, ry: 0.16 }, 0.02),
+  ]);
+
+/** Cotton wool that lies about: a pulled tuft and two crumbs of it. */
+const wool = () => merge([cotton(0.24, 0.42, { y: 0.03 }, COTTON, 8, 5), cotton(0.15, 0.5, { x: 0.24, y: 0.02, z: 0.1 }), cotton(0.08, 0.6, { x: -0.22, y: 0.02, z: 0.2 }, COTTON_SHADE, 6, 4)]);
+
+// ---- wastes: burnt colours, struck matches ----------------------------------------
+
+const CHARRED = '#a87f50';
+
+/** A struck match: a square stick, charred toward a black head and bent there. */
+function match(h, burnt = 0.5) {
+  const stick = (r1, r0, long, color, t) => tube(r1 * Math.SQRT2, r0 * Math.SQRT2, long, 4, color, t);
+  const y = h * (1 - burnt);
+  return [
+    stick(0.065, 0.07, y, '#c89f68', { y: y / 2, ry: Math.PI / 4 }),
+    stick(0.055, 0.065, h * burnt * 0.5, '#4a3426', { y: y + h * burnt * 0.25, ry: Math.PI / 4 }),
+    stick(0.04, 0.055, h * burnt * 0.5, '#2a2422', { x: 0.045, y: y + h * burnt * 0.74, rz: -0.2, ry: Math.PI / 4 }),
+    sphere(0.095, '#2a2422', { x: 0.1, y: h, sy: 1.35 }, 6, 5),
+  ];
+}
+
+const burntPencils = () =>
+  merge([
+    lean(pencil(1.86, '#7a4a30', '#4f2f20', 0.14, CHARRED), { x: -0.06, z: -0.1, tilt: 0.05, to: 0.4, turn: 0.2 }),
+    lean(match(1.5, 0.55), { x: 0.29, z: -0.25, tilt: 0.12, to: 5.2, turn: 0.5 }),
+    lean(pencil(1.64, '#a9803f', '#7a5a2a', 0.14, CHARRED), { x: -0.31, z: 0.18, tilt: 0.1, to: 2.6, turn: 0 }),
+    lean(pencil(1.22, '#4b3a35', '#2c2422', 0.14, CHARRED), { x: 0.05, z: 0.31, tilt: 0.14, to: 1.1, turn: 0.8 }),
+    lean(pencil(1.52, '#6b6a3c', '#47482a', 0.14, CHARRED), { x: 0.35, z: 0.1, tilt: 0.1, to: 0.2, turn: 0.1 }),
+  ]);
+
+const burntMatches = () =>
+  merge([
+    lean(match(1.72, 0.6), { x: 0.06, z: -0.1, tilt: 0.06, to: 2, turn: 0 }),
+    lean(crayon(1.2, '#8a5a34', '#a8794a'), { x: -0.31, z: 0.14, tilt: 0.12, to: 2.9, turn: 0.3 }),
+    lean(crayon(1.0, '#5a4038', '#77564a'), { x: 0.22, z: 0.29, tilt: 0.14, to: 0.9, turn: 0.2 }),
+    lean(match(1.46, 0.42), { x: 0.33, z: -0.26, tilt: 0.14, to: 5.6, turn: 1.6 }),
+    lean(match(1.3, 0.7), { x: -0.25, z: -0.3, tilt: 0.15, to: 4.1, turn: 3.4 }),
+    lean(pencil(1.6, '#7a4a30', '#4f2f20', 0.14, CHARRED), { x: -0.02, z: 0.1, tilt: 0.05, to: 3.1, turn: 0.4 }),
+  ]);
+
+/** What is left where matches stood: a stub of pencil, and a match broken in two. */
+const burntStub = () =>
+  merge([
+    stub('#7a4a30', '#a9803f'),
+    tube(0.075, 0.085, 0.34, 4, '#c89f68', { x: 0.14, y: 0.06, z: -0.2, rx: Math.PI / 2, rz: 0.9 }),
+    sphere(0.09, '#2a2422', { x: -0.12, y: 0.08, z: -0.26 }, 6, 5),
+  ]);
+
+const darkBlock = () =>
+  merge([
+    letterBlock(0.82, 'KOAT', '#c9b28a', { x: -0.04, z: -0.08, ry: 0.2, wood: '#4d474b' }),
+    marble(0.16, '#33313a', '#b3673a', 0.36, 0.38),
+    marble(0.11, '#4b4650', '#8a7a4a', -0.36, 0.42),
+  ]);
+
+const darkDice = () =>
+  merge([
+    die(0.66, [3, 1, 2], '#3f3c43', '#c9b28a', { x: -0.14, z: -0.14, ry: 0.35 }),
+    die(0.4, [2, 1, 3], '#5f585c', '#d8c49c', { x: 0.32, z: 0.02, ry: -0.5 }),
+    rbox(0.6, 0.24, 0.32, '#6d646a', { x: 0.0, y: 0.12, z: 0.36, ry: 0.16 }, 0.05),
+    rbox(0.36, 0.255, 0.335, '#3a3036', { x: -0.1, y: 0.12, z: 0.376, ry: 0.16 }, 0.02),
+  ]);
+
+/** The shapes foliage.js plants: two kinds of clump, a stub, rocks, and what lies about, if anything. */
+export const roomShapes = (season) =>
+  ({
+    summer: () => ({ trees: [pencils(), crayons()], stump: stub(), rocks: [blockRock(), diceRock()] }),
+    winter: () => ({ trees: [winterPencils(), winterCrayons()], stump: stub('#4f8596', '#c9d3da'), rocks: [winterBlock(), winterDice()], tufts: wool() }),
+    wastes: () => ({ trees: [burntPencils(), burntMatches()], stump: burntStub(), rocks: [darkBlock(), darkDice()] }),
+  })[season]();
 
 /** Where the thing on tile k stands: [x, z, turn, width, height]. */
 export function roomSpot(k, x, y, kind) {

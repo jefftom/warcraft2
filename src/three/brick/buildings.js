@@ -10,6 +10,7 @@ import { TILE } from '../../config.js';
 import { teamColors } from '../palette.js';
 import { hash } from '../geo.js';
 import { BRICK, BRICK_COLORS, PITCH, PLATE, brick, cyl, merge, plastic, rbox, roundBrick, slope, sphere } from './kit.js';
+import { BRICK_LOOKS, lawnSwap } from './seasons.js';
 import { design } from './architecture.js';
 import { factionOf } from './figures.js';
 
@@ -160,7 +161,7 @@ const STANDING = 0.35; // the share of its pieces it starts from
 export class BrickBuildingLayer {
   constructor(ctx) {
     this.ctx = ctx;
-    this.mat = plastic(ctx.fog, { key: 'brick-buildings' });
+    this.mat = ctx.fog.patch(plastic(ctx.fog), { key: 'brick-buildings', beginVertex: lawnSwap(BRICK_LOOKS[ctx.season]) });
     // Oil: glossy, but dull enough to stay black in the sun.
     this.slickMat = plastic(ctx.fog, { key: 'brick-slick', roughness: 0.5, clearcoat: 0 });
     this.slickMat.specularIntensity = 0.3;

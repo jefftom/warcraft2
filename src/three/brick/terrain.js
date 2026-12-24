@@ -1,15 +1,16 @@
 // Brick-style ground: one big baseplate. Studs come from a tiling normal map
 // (real stud geometry across the whole map would be millions of triangles);
 // colours are laid out as plates, with tan paths, darker green patches and sand
-// along the shore. The ground is cut away wherever there is water (see sea.js),
+// along the shore; seasons.js has the colours of each season. The ground is cut away wherever there is water (see sea.js),
 // so land that floods during a game only has to change a small mask.
 
 import * as THREE from 'three';
 import { T } from '../../config.js';
 import { makeCanvas } from '../../sprites.js';
 import { hash } from '../geo.js';
-import { BRICK_COLORS, PLATE } from './kit.js';
+import { PLATE } from './kit.js';
 import { SEA, Sea } from './sea.js';
+import { BRICK_LOOKS, landColor } from './seasons.js';
 
 const STUDS_PER_TILE = 5;
 
@@ -60,6 +61,7 @@ export class BrickTerrain {
   constructor(ctx) {
     this.ctx = ctx;
     const { map } = ctx.game;
+    this.look = this.lookOf(ctx.season);
     this.map = map;
     this.w = map.w;
     this.h = map.h;
@@ -77,7 +79,7 @@ export class BrickTerrain {
 
     this.studTex = studNormalMap();
     this.studTex.anisotropy = Math.min(4, ctx.renderer.capabilities.getMaxAnisotropy());
-    this.sea = new Sea(ctx, map, this.studTex);
+    this.sea = new Sea(ctx, map, this.studTex, this.look);
     this.group.add(this.sea.group);
     this.edges = new THREE.Mesh(new THREE.BufferGeometry(), ctx.fog.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), { key: 'brick-edges' }));
     this.edges.receiveShadow = true;
@@ -85,6 +87,11 @@ export class BrickTerrain {
     this.buildEdges();
 
     this.makeTable();
+  }
+
+  /** Colours of the ground and the sea in a season. */
+  lookOf(season) {
+    return BRICK_LOOKS[season];
   }
 
   /** The painted baseplate. */
@@ -145,20 +152,19 @@ export class BrickTerrain {
   // What lies around the baseplate: the bare table.
   makeTable() {
     const { map } = this;
-    const skirt = new THREE.Mesh(new THREE.PlaneGeometry(map.w + 160, map.h + 160).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1a120c }));
+    const skirt = new THREE.Mesh(new THREE.PlaneGeometry(map.w + 160, map.h + 160).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.ctx.look.brickLight.table }));
     skirt.position.set(map.w / 2, -0.4, map.h / 2);
     this.group.add(skirt);
   }
 
   tileColor(x, y) {
     const t = this.map.get(x, y);
-    if (t === T.WATER) return BRICK_COLORS.sand;
-    if (t === T.DIRT) return BRICK_COLORS.tan;
-    if (t === T.ROCK) return BRICK_COLORS.lightGrey;
-    if (t === T.TREE) return BRICK_COLORS.darkGreen;
-    // Patchwork of greens in 2x2-tile plates.
-    const p = hash(Math.floor(x / 2) * 7919 + Math.floor(y / 2) * 104729);
-    return p < 0.07 ? '#469c47' : p > 0.95 ? '#367a38' : BRICK_COLORS.green;
+    const { look } = this;
+    if (t === T.WATER) return look.shore[0];
+    if (t === T.DIRT) return look.dirt;
+    if (t === T.ROCK) return look.rock;
+    if (t === T.TREE) return look.wood;
+    return landColor(look, x, y);
   }
 
   /** Paints one tile at a few pixels per stud, with seams between plates. */
@@ -169,7 +175,20 @@ export class BrickTerrain {
     const c = this.tileColor(x, y);
     g.fillStyle = c;
     g.fillRect(px, py, S, S);
-    if (this.map.get(x, y) !== T.WATER) {
+    const t = this.map.get(x, y);
+    if (this.look.studs && t !== T.WATER && t !== T.ROCK) {
+      const kind = t === T.DIRT ? 'dirt' : t === T.TREE ? 'wood' : 'open';
+      for (let j = 0; j < STUDS_PER_TILE; j++) {
+        for (let i = 0; i < STUDS_PER_TILE; i++) {
+          const other = this.look.studs(x + i / STUDS_PER_TILE, y + j / STUDS_PER_TILE, kind);
+          if (!other) continue;
+          g.fillStyle = other;
+          g.fillRect(px + i * 4, py + j * 4, 4, 4);
+        }
+      }
+    }
+    if (t !== T.WATER) {
+      const [plate, odd] = this.look.shore;
       // Beaches: sand plates one to three studs deep, stepped along the coast.
       const sea = ([dx, dy]) => this.map.inBounds(x + dx, y + dy) && this.map.get(x + dx, y + dy) === T.WATER;
       const deep = (k) => (1 + Math.floor(hash(x * 57 + y * 131 + k * 17) * 3)) * 4;
@@ -180,7 +199,7 @@ export class BrickTerrain {
           const d = deep(k * 2 + half);
           const at = half * 8;
           const len = half ? 12 : 8;
-          g.fillStyle = hash(x * 7 + y * 3 + k + half) < 0.3 ? BRICK_COLORS.tan : BRICK_COLORS.sand;
+          g.fillStyle = hash(x * 7 + y * 3 + k + half) < 0.3 ? odd : plate;
           if (dx && dy) {
             if (!half) g.fillRect(px + (dx < 0 ? 0 : S - d), py + (dy < 0 ? 0 : S - d), d, d);
           } else if (dx) g.fillRect(px + (dx < 0 ? 0 : S - d), py + at, d, len);
@@ -203,9 +222,9 @@ export class BrickTerrain {
   /** What the cut through the ground shows at (x, z), facing (nx, nz): [top, bottom, colour] from the top down. */
   sides() {
     return (this.strata ??= [
-      [0, -PLATE, new THREE.Color(BRICK_COLORS.sand)],
-      [-PLATE, -2 * PLATE, new THREE.Color(BRICK_COLORS.tan)],
-      [-2 * PLATE, -0.4, new THREE.Color(BRICK_COLORS.darkTan)],
+      [0, -PLATE, new THREE.Color(this.look.cut[0])],
+      [-PLATE, -2 * PLATE, new THREE.Color(this.look.cut[1])],
+      [-2 * PLATE, -0.4, new THREE.Color(this.look.cut[2])],
     ]);
   }
 

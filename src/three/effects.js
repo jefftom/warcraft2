@@ -210,6 +210,17 @@ function frameGeometry(size, width) {
   return g;
 }
 
+// Gives a flat piece vertex colours: white, which takes on the material's colour, or all but black.
+function shaded(geo, light) {
+  const n = geo.attributes.position.count;
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(light), 3));
+  return geo.index ? geo.toNonIndexed() : geo;
+}
+
+// A ring with a dark line along both sides, for ground as light as the ring.
+const edged = (r0, r1, line, segs) =>
+  merge([[r0, r1, 1], [r0 - line, r0, 0.03], [r1, r1 + line, 0.03]].map(([a, b, light]) => shaded(new THREE.RingGeometry(a, b, segs), light))).rotateX(-Math.PI / 2);
+
 function overlayMaterial(color, opacity) {
   return new THREE.MeshBasicMaterial({
     color,
@@ -271,12 +282,15 @@ export class EffectsLayer {
     // Selection rings and building frames.
     this.ringGeo = own(new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2));
     this.wideRingGeo = own(new THREE.RingGeometry(0.93, 1, 56).rotateX(-Math.PI / 2)); // for ships and flyers
+    this.outline = !!ctx.look.outline;
+    this.selRings = this.outline ? [own(edged(0.86, 1, 0.055, 40)), own(edged(0.93, 1, 0.03, 56))] : [this.ringGeo, this.wideRingGeo];
     this.frameGeos = {};
     this.selMats = {};
     for (const k of RINGS) {
       const color = SIGNAL[k];
       this.selMats[k] = own(overlayMaterial(color, 0.95));
       this.selMats[`${k}Hover`] = own(overlayMaterial(color, 0.45));
+      if (this.outline) for (const m of [k, `${k}Hover`]) this.selMats[m].vertexColors = true;
     }
     this.ringPool = [];
     this.framePool = [];
@@ -296,7 +310,8 @@ export class EffectsLayer {
     this.flag = flag;
     this.flagCloth = cloth;
     this.group.add(flag);
-    this.dots = new THREE.InstancedMesh(own(new THREE.CircleGeometry(0.07, 10).rotateX(-Math.PI / 2)), own(overlayMaterial(SIGNAL.own, 0.8)), 120);
+    this.dots = new THREE.InstancedMesh(own(this.outline ? edged(0.001, 0.07, 0.03, 10) : new THREE.CircleGeometry(0.07, 10).rotateX(-Math.PI / 2)), own(overlayMaterial(SIGNAL.own, 0.8)), 120);
+    this.dots.material.vertexColors = this.outline;
     this.dots.count = 0;
     this.dots.frustumCulled = false;
     this.group.add(this.dots);
@@ -1006,6 +1021,7 @@ export class EffectsLayer {
   }
 
   dust(wx, wz, size) {
+    const [near, far] = this.ctx.look.cloud;
     if (isWet(this.ctx, wx, wz)) return this.splash(wx, wz, Math.min(1.3, size * 0.5));
     const y = this.ctx.surfaceAt(wx, wz);
     for (let i = 0; i < 28; i++) {
@@ -1021,8 +1037,8 @@ export class EffectsLayer {
         life: 1.2 + Math.random() * 0.5,
         size: 0.5,
         size1: 1.3,
-        color: [0.62, 0.52, 0.38, 0.6],
-        color1: [0.7, 0.62, 0.5, 0],
+        color: [...near, 0.6],
+        color1: [...far, 0],
         drag: 2.2,
       });
     }
@@ -1054,7 +1070,8 @@ export class EffectsLayer {
   // ---- selection ---------------------------------------------------------------
 
   frameGeo(size) {
-    if (!this.frameGeos[size]) this.frameGeos[size] = this.own(frameGeometry(size + 0.3, 0.09));
+    const frame = (grow, width) => frameGeometry(size + grow, width);
+    if (!this.frameGeos[size]) this.frameGeos[size] = this.own(this.outline ? merge([shaded(frame(0.3, 0.09), 1), shaded(frame(0.37, 0.035), 0.03), shaded(frame(0.12, 0.035), 0.03)]) : frame(0.3, 0.09));
     return this.frameGeos[size];
   }
 
@@ -1085,7 +1102,7 @@ export class EffectsLayer {
       } else {
         let mesh = this.ringPool[nr];
         if (!mesh) {
-          mesh = new THREE.Mesh(this.ringGeo, mat);
+          mesh = new THREE.Mesh(this.selRings[0], mat);
           mesh.renderOrder = 5;
           this.ringPool.push(mesh);
           this.group.add(mesh);
@@ -1095,7 +1112,7 @@ export class EffectsLayer {
         const r = this.ctx.layers.units.metrics(e).radius * 1.25 * (hover ? 1 : pulse);
         const x = e.x / TILE;
         const z = e.y / TILE;
-        mesh.geometry = r > 0.8 ? this.wideRingGeo : this.ringGeo;
+        mesh.geometry = this.selRings[r > 0.8 ? 1 : 0];
         mesh.scale.set(r, 1, r);
         mesh.position.set(x, baseOf(e) + 0.05, z);
         mesh.visible = true;
@@ -1116,7 +1133,8 @@ export class EffectsLayer {
       const mk = list[i];
       let mesh = this.markerPool[i];
       if (!mesh) {
-        mesh = new THREE.Mesh(this.ringGeo, this.own(overlayMaterial(0xffffff, 1)));
+        mesh = new THREE.Mesh(this.selRings[0], this.own(overlayMaterial(0xffffff, 1)));
+        mesh.material.vertexColors = this.outline;
         mesh.renderOrder = 6;
         this.markerPool.push(mesh);
         this.group.add(mesh);

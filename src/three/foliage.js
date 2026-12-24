@@ -1,7 +1,7 @@
 // Trees, stumps, rocks and ground clutter, all instanced.
 //
-// Each tree tile gets one tree (a pine or a broadleaf), jittered, scaled,
-// turned and tinted per instance; neighbouring canopies overlap into a solid
+// Each tree tile gets one tree of two kinds (a pine or a broadleaf, a snowy fir
+// or an oak, a dead tree or a mushroom: see woods.js), jittered, scaled, turned and tinted per instance; neighbouring canopies overlap into a solid
 // forest wall from above. Trees sway in the wind in the vertex shader. When a
 // tree is felled it topples over, sinks into the ground and leaves a stump.
 // Rocks that are blown up tumble off in bits. When land floods, whatever grew
@@ -11,9 +11,9 @@
 
 import * as THREE from 'three';
 import { T } from '../config.js';
-import { cone, cyl, ico, dodeca, box, merge, hash } from './geo.js';
-import { SWATCH } from './palette.js';
+import { hash } from './geo.js';
 import { WATER_LEVEL } from './water.js';
+import { WOODS } from './woods.js';
 
 const SWAY = `
 #ifdef USE_INSTANCING
@@ -23,50 +23,23 @@ const SWAY = `
   transformed.z += cos( swayPh * 0.8 ) * swayK * 0.6;
 #endif`;
 
-function pineGeometry() {
-  return merge([
-    cyl(0.07, 0.11, 0.55, 6, SWATCH.bark, { y: 0.27 }),
-    cone(0.58, 0.85, 7, SWATCH.pineDark, { y: 0.78 }),
-    cone(0.47, 0.75, 7, SWATCH.pine, { y: 1.18, ry: 0.4 }),
-    cone(0.33, 0.62, 7, '#2f6634', { y: 1.55, ry: 0.9 }),
-    cone(0.17, 0.4, 6, '#3b7a3e', { y: 1.86 }),
-  ]);
-}
-
-function broadleafGeometry() {
-  return merge([
-    cyl(0.08, 0.13, 0.7, 6, SWATCH.bark, { y: 0.35 }),
-    cyl(0.04, 0.05, 0.35, 5, SWATCH.bark, { x: 0.12, y: 0.68, rz: -0.6 }),
-    ico(0.5, 0, SWATCH.leafDark, { y: 0.98, sy: 0.85 }),
-    ico(0.38, 0, SWATCH.leaf, { x: -0.22, y: 1.18, z: 0.1, ry: 0.5 }),
-    ico(0.36, 0, '#4a8a32', { x: 0.2, y: 1.22, z: -0.12, ry: 1.1 }),
-    ico(0.28, 0, '#5c9e3c', { x: 0.02, y: 1.42, z: 0.05, ry: 2.0 }),
-  ]);
-}
-
-function stumpGeometry() {
-  return merge([
-    cyl(0.13, 0.16, 0.16, 7, SWATCH.bark, { y: 0.08 }),
-    cyl(0.12, 0.12, 0.012, 7, '#c49a62', { y: 0.165 }),
-    box(0.06, 0.05, 0.22, SWATCH.bark, { x: 0.12, y: 0.03, ry: 0.6 }),
-  ]);
-}
-
-function tuftGeometry() {
-  return merge([
-    cone(0.03, 0.22, 3, '#5f9a3a', { y: 0.11, rz: 0.25 }),
-    cone(0.03, 0.26, 3, '#4f8a30', { x: 0.04, y: 0.13, rz: -0.2 }),
-    cone(0.025, 0.18, 3, '#6fae46', { x: -0.04, z: 0.03, y: 0.09, rx: 0.3 }),
-  ]);
-}
-
-function flowerGeometry() {
-  return merge([cyl(0.008, 0.008, 0.14, 3, '#4f8a30', { y: 0.07 }), ico(0.035, 0, '#ffffff', { y: 0.15 })]);
-}
-
 const BLOCK = 16; // tiles
 
-const FLOWER_COLORS = ['#f2e36b', '#f4f4f0', '#e88fb4', '#b98ae8', '#ef8a4a'];
+// Snow lies on the faces that look up, whichever way a rock has come to rest.
+const SNOWED = `
+{
+  vec3 facing = inverseTransformDirection( normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ), viewMatrix );
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.71, 0.77, 0.84 ), smoothstep( 0.5, 0.6, facing.y ) );
+}`;
+
+function snowed(material) {
+  const patched = material.onBeforeCompile;
+  material.onBeforeCompile = (shader) => {
+    patched(shader);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${SNOWED}`);
+  };
+  return material;
+}
 
 export class FoliageLayer {
   /** @param {import('./index.js').LayerContext} ctx */
@@ -76,6 +49,8 @@ export class FoliageLayer {
     this.map = map;
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
+    const woods = WOODS[ctx.season];
+    this.woods = woods;
 
     this.treeMat = ctx.fog.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), {
       key: 'tree-sway',
@@ -86,8 +61,7 @@ export class FoliageLayer {
       this.geos.push(g);
       return g;
     };
-    this.pineGeo = geo(pineGeometry());
-    this.leafGeo = geo(broadleafGeometry());
+    [this.pineGeo, this.leafGeo] = woods.trees().map(geo);
 
     // Trees.
     const pines = [];
@@ -101,7 +75,7 @@ export class FoliageLayer {
         const k = y * map.w + x;
         // Pines dominate the dark woods; broadleaf trees gather in clumps.
         const clump = hash(Math.floor(x / 4) * 131 + Math.floor(y / 4) * 977);
-        (hash(k * 3 + 1) < 0.35 + clump * 0.4 ? pines : leaves).push(k);
+        (hash(k * 3 + 1) < woods.pines[0] + clump * woods.pines[1] ? pines : leaves).push(k);
       }
     }
     this.trees = new Map();
@@ -121,9 +95,7 @@ export class FoliageLayer {
         sc.set(s * (0.92 + hash(k * 17) * 0.16), s * (0.9 + hash(k * 19) * 0.25), s);
         m.compose(pos, q, sc);
         mesh.setMatrixAt(i, m);
-        const tint = 0.82 + hash(k * 23) * 0.32;
-        col.setRGB(tint * (0.95 + hash(k * 29) * 0.1), tint, tint * (0.9 + hash(k * 31) * 0.1));
-        mesh.setColorAt(i, col);
+        mesh.setColorAt(i, col.setRGB(...woods.tint(hash(k * 23), hash(k * 29), hash(k * 31))));
         this.trees.set(k, { mesh, index: i, matrix: m.clone(), x: pos.x, y: pos.y, z: pos.z, scale: sc.clone(), quat: q.clone() });
       }, { castShadow: true });
     };
@@ -131,7 +103,7 @@ export class FoliageLayer {
     makeTrees(leaves, this.leafGeo);
 
     // Stumps: room for every tree on the map to become one.
-    this.stumps = new THREE.InstancedMesh(geo(stumpGeometry()), ctx.palette.matte, Math.max(1, maxTrees));
+    this.stumps = new THREE.InstancedMesh(geo(woods.stump()), ctx.palette.matte, Math.max(1, maxTrees));
     this.stumps.count = 0;
     this.stumps.castShadow = true;
     this.stumps.receiveShadow = true;
@@ -189,20 +161,21 @@ export class FoliageLayer {
   }
 
   buildRocks(geo) {
-    const { map, ctx } = this;
+    const { map, ctx, woods } = this;
     const list = [];
     for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === T.ROCK) list.push(i);
-    const boulder = geo(dodeca(0.5, SWATCH.rock, { sy: 0.7 }));
+    const boulder = geo(woods.boulder());
+    if (woods.snow) this.rockMat = snowed(ctx.fog.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, flatShading: true }), { key: 'snowy-rock' }));
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();
     const col = new THREE.Color();
     const boulders = list.flatMap((k) => (hash(k * 3) > 0.5 ? [[k, 0], [k, 1], [k, 2]] : [[k, 0], [k, 1]]));
-    this.blocks(boulders, ([k]) => k, boulder, ctx.palette.matte, ([k, j], n, mesh) => {
+    this.blocks(boulders, ([k]) => k, boulder, this.rockMat || ctx.palette.matte, ([k, j], n, mesh) => {
       const s = j === 0 ? 0.75 + hash(k * 5) * 0.35 : 0.3 + hash(k * 7 + j) * 0.3;
       const px = (k % map.w) + 0.5 + (j === 0 ? 0 : (hash(k * 11 + j) - 0.5) * 0.7);
       const pz = ((k / map.w) | 0) + 0.5 + (j === 0 ? 0 : (hash(k * 13 + j) - 0.5) * 0.7);
-      e.set(hash(k * 17 + j) * 0.6, hash(k * 19 + j) * 6.28, hash(k * 23 + j) * 0.4);
+      e.set(hash(k * 17 + j) * 0.6 * woods.lean, hash(k * 19 + j) * 6.28, hash(k * 23 + j) * 0.4 * woods.lean);
       q.setFromEuler(e);
       m.compose(new THREE.Vector3(px, ctx.heightAt(px, pz) + s * 0.12, pz), q, new THREE.Vector3(s, s * (0.8 + hash(k + j) * 0.4), s));
       mesh.setMatrixAt(n, m);
@@ -222,6 +195,7 @@ export class FoliageLayer {
   // Sparse grass tufts, flowers and pebbles, fixed per tile. None below the tideline.
   buildClutter(geo) {
     const { map, ctx } = this;
+    const { tufts: grass, buds, pebble } = this.woods;
     const tufts = [];
     const flowers = [];
     const pebbles = [];
@@ -230,11 +204,11 @@ export class FoliageLayer {
         const t = map.get(x, y);
         const k = y * map.w + x;
         if (t === T.GRASS) {
-          if (hash(k * 37) < 0.55) tufts.push([x + 0.15 + hash(k * 41) * 0.7, y + 0.15 + hash(k * 43) * 0.7, k]);
-          if (hash(k * 47) < 0.12) flowers.push([x + 0.2 + hash(k * 53) * 0.6, y + 0.2 + hash(k * 59) * 0.6, k]);
+          if (hash(k * 37) < grass.amount) tufts.push([x + 0.15 + hash(k * 41) * 0.7, y + 0.15 + hash(k * 43) * 0.7, k]);
+          if (hash(k * 47) < buds.amount) flowers.push([x + 0.2 + hash(k * 53) * 0.6, y + 0.2 + hash(k * 59) * 0.6, k]);
         } else if (t === T.DIRT && hash(k * 61) < 0.4) {
           pebbles.push([x + 0.2 + hash(k * 67) * 0.6, y + 0.2 + hash(k * 71) * 0.6, k]);
-        } else if (t === T.TREE && hash(k * 73) < 0.18) {
+        } else if (t === T.TREE && hash(k * 73) < buds.under) {
           flowers.push([x + 0.1 + hash(k * 79) * 0.8, y + 0.85, k]);
         }
       }
@@ -255,16 +229,16 @@ export class FoliageLayer {
         this.note(k, mesh, i, px, pz, -0.01);
       });
     };
-    place(tufts, geo(tuftGeometry()), (k) => 0.8 + hash(k * 89) * 0.7);
+    place(tufts, geo(grass.make()), (k) => 0.8 + hash(k * 89) * 0.7);
     place(
       flowers,
-      geo(flowerGeometry()),
-      (k) => 0.8 + hash(k * 97) * 0.5,
-      (k, c) => c.set(FLOWER_COLORS[Math.floor(hash(k * 101) * FLOWER_COLORS.length)]),
+      geo(buds.make()),
+      (k) => buds.size[0] + hash(k * 97) * buds.size[1],
+      (k, c) => c.set(buds.colors[Math.floor(hash(k * 101) * buds.colors.length)]),
     );
     place(
       pebbles,
-      geo(dodeca(0.06, SWATCH.rock, { sy: 0.6 })),
+      geo(pebble()),
       (k) => 0.6 + hash(k * 103) * 0.9,
       (k, c) => c.setRGB(0.85 + hash(k) * 0.2, 0.82 + hash(k) * 0.2, 0.75 + hash(k) * 0.2),
     );
@@ -272,7 +246,8 @@ export class FoliageLayer {
 
   /** The boulders on a tile hop, roll outwards and are gone, in a puff of grit. */
   shatter(k, x, y) {
-    const { heightAt, particles } = this.ctx;
+    const { heightAt, particles, look } = this.ctx;
+    const { dust, thin, chips } = look.grit;
     for (const { mesh, index } of this.rocks.get(k)) {
       const r = { mesh, index, t: 0, p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(), v: new THREE.Vector3(), w: new THREE.Vector3() };
       mesh.getMatrixAt(index, this._m);
@@ -292,8 +267,8 @@ export class FoliageLayer {
       const v = 0.4 + Math.random() * 0.9;
       const px = x + 0.5 + Math.cos(a) * 0.25;
       const pz = y + 0.5 + Math.sin(a) * 0.25;
-      particles.smoke.emit({ x: px, y: heightAt(px, pz) + 0.2, z: pz, vx: Math.cos(a) * v, vy: 0.3 + Math.random() * 0.5, vz: Math.sin(a) * v, life: 0.9 + Math.random() * 0.6, size: 0.4, size1: 1, color: [0.66, 0.62, 0.55, 0.6], color1: [0.72, 0.68, 0.6, 0], drag: 1.8 });
-      particles.smoke.emit({ x: px, y: heightAt(px, pz) + 0.3, z: pz, vx: Math.cos(a) * v * 2, vy: 1.8 + Math.random() * 2, vz: Math.sin(a) * v * 2, life: 0.6 + Math.random() * 0.3, size: 0.13, size1: 0.1, color: [0.5, 0.48, 0.44, 1], color1: [0.5, 0.48, 0.44, 0], gravity: 8 });
+      particles.smoke.emit({ x: px, y: heightAt(px, pz) + 0.2, z: pz, vx: Math.cos(a) * v, vy: 0.3 + Math.random() * 0.5, vz: Math.sin(a) * v, life: 0.9 + Math.random() * 0.6, size: 0.4, size1: 1, color: [...dust, 0.6], color1: [...thin, 0], drag: 1.8 });
+      particles.smoke.emit({ x: px, y: heightAt(px, pz) + 0.3, z: pz, vx: Math.cos(a) * v * 2, vy: 1.8 + Math.random() * 2, vz: Math.sin(a) * v * 2, life: 0.6 + Math.random() * 0.3, size: 0.13, size1: 0.1, color: [...chips, 1], color1: [...chips, 0], gravity: 8 });
     }
   }
 
@@ -401,6 +376,7 @@ export class FoliageLayer {
     this.group.removeFromParent();
     for (const g of this.geos) g.dispose();
     this.treeMat.dispose();
+    this.rockMat?.dispose();
     this.group.traverse((o) => o.isInstancedMesh && o.dispose());
   }
 }

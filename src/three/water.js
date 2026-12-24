@@ -60,8 +60,8 @@ export function shoreDistance(wet, W, H) {
   return out;
 }
 
-/** Tiling noise: red is a web of foam, green soft clouds, blue-alpha the slope of small waves. */
-export function seaTexture() {
+/** Tiling noise: red is a web of foam (thinner the higher `web`), green soft clouds, blue-alpha the slope of small waves. */
+export function seaTexture(web = 2.6) {
   const S = 256;
   const data = new Uint8Array(S * S * 4);
   const cells = 12;
@@ -115,7 +115,7 @@ export function seaTexture() {
         }
       }
       const i = (y * S + x) * 4;
-      data[i] = 255 * Math.max(0, 1 - (f2 - f1) * 2.6);
+      data[i] = 255 * Math.max(0, 1 - (f2 - f1) * web);
       data[i + 1] = 255 * (c1(x, y) * 0.5 + c2(x, y) * 0.32 + c3(x, y) * 0.18);
       data[i + 2] = 128 + Math.max(-127, Math.min(127, (wave(x + 1, y) - wave(x - 1, y)) * 210));
       data[i + 3] = 128 + Math.max(-127, Math.min(127, (wave(x, y + 1) - wave(x, y - 1)) * 210));
@@ -156,6 +156,8 @@ const linear = (hex) => {
   return `vec3( ${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)} )`;
 };
 
+const vec3 = (rgb) => `vec3( ${rgb.join(', ')} )`;
+
 const DECL = /* glsl */ `
 uniform sampler2D uCoast;
 uniform sampler2D uSea;
@@ -171,12 +173,16 @@ function inject(material, uniforms, edit) {
   return material;
 }
 
-/** Adds the beach, the sea bed and light playing over the shallows to a ground material. */
-export function shoreGround(material, uniforms) {
+/**
+ * Adds the beach, the sea bed and light playing over the shallows to a ground
+ * material, and whatever the season does to the land itself (see seasons.js).
+ */
+export function shoreGround(material, uniforms, look) {
   return inject(material, uniforms, (src) =>
-    src.replace(
+    src.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${look.slope || ''}`).replace(
       '#include <map_fragment>',
       /* glsl */ `#include <map_fragment>
+${look.ground || ''}
 {
   vec2 cUv = ( vFogXZ + 0.5 ) / ( uFogSize + 1.0 );
   float shore = texture2D( uCoast, cUv ).g;
@@ -184,13 +190,13 @@ export function shoreGround(material, uniforms) {
     float rag = texture2D( uSea, vFogXZ * 0.11 ).g - 0.5;
     float grit = texture2D( uSea, vFogXZ * 0.83 ).g - 0.5;
     float s = shore + rag * 1.15 + grit * 0.25;
-    vec3 sand = ${linear('#d6c08a')} * ( 1.0 + grit * 0.35 );
+    vec3 sand = ${linear(look.sand)} * ( 1.0 + grit * 0.35 );
     // Wet and dark along the waterline.
     sand *= mix( 1.0, 0.72, smoothstep( -0.32, 0.05, shore ) );
     diffuseColor.rgb = mix( diffuseColor.rgb, sand, smoothstep( -0.72, -0.36, s ) );
-    diffuseColor.rgb = mix( diffuseColor.rgb, ${linear('#3f6f68')}, smoothstep( 0.45, 2.2, shore + rag * 0.5 ) );
+    diffuseColor.rgb = mix( diffuseColor.rgb, ${linear(look.bed)}, smoothstep( 0.45, 2.2, shore + rag * 0.5 ) );
     float web = texture2D( uSea, vFogXZ * 0.31 + vec2( uTide * 0.021, uTide * 0.013 ) ).r * texture2D( uSea, vFogXZ * 0.27 - vec2( uTide * 0.017, uTide * -0.011 ) ).r;
-    diffuseColor.rgb += vec3( 0.5, 0.62, 0.5 ) * web * smoothstep( 0.1, 0.7, shore ) * smoothstep( 3.0, 0.8, shore );
+    diffuseColor.rgb += ${vec3(look.caustics)} * web * smoothstep( 0.1, 0.7, shore ) * smoothstep( 3.0, 0.8, shore );
   }
 }`,
     ),
@@ -198,7 +204,7 @@ export function shoreGround(material, uniforms) {
 }
 
 /** The surface of the water: a flat sheet whose colour, foam and ripples live in the shader. */
-export function waterMaterial(fog, uniforms) {
+export function waterMaterial(fog, uniforms, { colors, foam, surf, extra = '' }, gone) {
   const mat = fog.patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0, transparent: true }), { key: 'sea' });
   return inject(mat, uniforms, (src) =>
     src
@@ -215,9 +221,9 @@ float cloud = texture2D( uSea, vFogXZ * 0.045 + vec2( uTide * 0.004, uTide * -0.
 float wob = texture2D( uSea, vFogXZ * 0.17 + vec2( uTide * 0.011, uTide * 0.008 ) ).g;
 float web = texture2D( uSea, vFogXZ * 0.21 + vec2( uTide * -0.012, uTide * 0.009 ) + ( wob - 0.5 ) * 0.16 ).r;
 float reach = shore + ( cloud - 0.5 ) * 2.2;
-vec3 sea = mix( ${linear('#4fb3a6')}, ${linear('#2b7f96')}, smoothstep( 0.2, 1.7, reach ) );
-sea = mix( sea, ${linear('#1d567f')}, smoothstep( 1.3, 4.2, reach ) );
-sea = mix( sea, ${linear('#153f68')}, smoothstep( 3.6, 9.0, reach ) );
+vec3 sea = mix( ${linear(colors[0])}, ${linear(colors[1])}, smoothstep( 0.2, 1.7, reach ) );
+sea = mix( sea, ${linear(colors[2])}, smoothstep( 1.3, 4.2, reach ) );
+sea = mix( sea, ${linear(colors[3])}, smoothstep( 3.6, 9.0, reach ) );
 sea *= 0.86 + 0.32 * cloud;
 // Foam: a rim that laps at the beach, waves rolling in, and the odd whitecap far out.
 float lap = 0.5 + 0.5 * sin( uTide * 1.25 + wob * 7.0 + vFogXZ.x * 0.35 );
@@ -229,8 +235,10 @@ float surf = crest * broken * smoothstep( 2.9, 0.7, shore ) * smoothstep( 0.05, 
 float lace = smoothstep( 0.62, 0.95, web ) * smoothstep( 1.9, 0.3, shore ) * 0.42;
 float caps = smoothstep( 0.62, 0.95, web * ( 0.35 + texture2D( uSea, vFogXZ * 0.43 - vec2( uTide * 0.013, 0.0 ) ).g ) ) * smoothstep( 0.6, 0.74, cloud ) * smoothstep( 0.54, 0.7, wob ) * smoothstep( 2.0, 4.0, shore ) * 0.3;
 float foam = clamp( max( rim * ( 0.65 + 0.35 * web ), max( surf * 0.85, max( lace, caps ) ) ), 0.0, 1.0 );
-diffuseColor.rgb = mix( sea, vec3( 0.86, 0.94, 0.93 ), foam );
+foam *= ${surf.toFixed(2)};
+diffuseColor.rgb = mix( sea, ${vec3(foam)}, foam );
 diffuseColor.a = max( mix( 0.5, 0.965, smoothstep( 0.1, 1.9, reach ) ), foam * 0.95 );
+float ice = 0.0;${extra}
 float gone = smoothstep( 0.5, ${OUTSIDE.toFixed(1)} * 0.7, outside );`,
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.95, foam );')
@@ -239,12 +247,12 @@ float gone = smoothstep( 0.5, ${OUTSIDE.toFixed(1)} * 0.7, outside );`,
         /* glsl */ `
 vec2 w1 = texture2D( uSea, vFogXZ * 0.13 + vec2( uTide * 0.016, uTide * 0.011 ) ).ba - 0.5;
 vec2 w2 = texture2D( uSea, vFogXZ.yx * 0.071 + vec2( uTide * -0.009, uTide * 0.014 ) ).ba - 0.5;
-vec2 slope = ( w1 * 0.34 + w2.yx * 0.4 ) * mix( 0.35, 1.0, smoothstep( 0.0, 2.5, shore ) );
+vec2 slope = ( w1 * 0.34 + w2.yx * 0.4 ) * mix( 0.35, 1.0, smoothstep( 0.0, 2.5, shore ) ) * ( 1.0 - 0.85 * ice );
 normal = normalize( ( viewMatrix * vec4( -slope.x, 1.0, -slope.y, 0.0 ) ).xyz );`,
       )
       // Keep the sun's glitter to sparkles, or it bleaches half the screen.
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = vec3( 0.2, 0.19, 0.16 ) * smoothstep( 0.9, 3.4, reflectedLight.directSpecular.r );')
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = mix( gl_FragColor.rgb, vec3( 0.0034, 0.004, 0.0021 ), gone );'),
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = vec3( 0.2, 0.19, 0.16 ) * smoothstep( 0.9, 3.4, reflectedLight.directSpecular.r ) * ( 1.0 - ice );')
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.rgb = mix( gl_FragColor.rgb, ${vec3(gone)}, gone );`),
   );
 }
 

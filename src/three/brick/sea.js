@@ -16,9 +16,6 @@ const BLOCK = 16;
 const FAR = 7; // tiles from the coast at which the sea is as deep as it gets
 const SEAM = 0.012;
 
-const DEPTHS = ['#8fdcea', '#8fdcea', '#4fb4dd', '#2f95d2', '#2483c6', '#1f76b9', '#1b6cae', '#1a65a6'].map((c) => new THREE.Color(c));
-const SURF = [new THREE.Color('#f4fbfc'), new THREE.Color('#cfeef5')];
-
 /** Shader changes shared by both kinds of plate; runs on top of the fog patch. */
 function ride(material, stud) {
   const patched = material.onBeforeCompile;
@@ -54,20 +51,24 @@ vNormal = normalize( vNormal - ( viewMatrix * vec4( lean.x * 3.0, 0.0, lean.y * 
 vNormalMapUv = ( at + off ) * 5.0;`;
 
 export class Sea {
-  /** `studs` is the normal map of one stud, tiling. */
-  constructor(ctx, map, studs) {
+  /** `studs` is the normal map of one stud, tiling; `look` the season's (seasons.js). */
+  constructor(ctx, map, studs, look) {
     this.map = map;
+    this.look = look;
+    this.depths = look.depths.map((c) => new THREE.Color(c));
+    this.surf = look.surf.map((c) => new THREE.Color(c));
+    this.floats = look.floats?.colors.map((c) => new THREE.Color(c));
     this.group = new THREE.Group();
     // A slab without its underside, a tile wide, its top at y = 0.
     const g = new THREE.BoxGeometry(1, 0.2, 1).translate(0, -0.1, 0);
     g.setIndex([...g.index.array].filter((_, i) => Math.floor(i / 6) !== 3));
     this.geo = g;
-    const look = { normalMap: studs, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.46, specularIntensity: 0.6, envMapIntensity: 0.7 };
-    this.deep = ride(ctx.fog.patch(new THREE.MeshPhysicalMaterial(look), { key: 'brick-sea', beginVertex: SWELL }), '0.22');
-    this.glass = ride(ctx.fog.patch(new THREE.MeshPhysicalMaterial({ ...look, transparent: true, opacity: 0.7, roughness: 0.34 }), { key: 'brick-shallows', beginVertex: SWELL }), '0.14');
+    const plate = { normalMap: studs, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.46, specularIntensity: 0.6, envMapIntensity: 0.7 };
+    this.deep = ride(ctx.fog.patch(new THREE.MeshPhysicalMaterial(plate), { key: 'brick-sea', beginVertex: SWELL }), '0.22');
+    this.glass = ride(ctx.fog.patch(new THREE.MeshPhysicalMaterial({ ...plate, transparent: true, opacity: 0.7, roughness: 0.34 }), { key: 'brick-shallows', beginVertex: SWELL }), '0.14');
     this.blocks = [];
     for (let y = 0; y < map.h; y += BLOCK) for (let x = 0; x < map.w; x += BLOCK) this.blocks.push({ x, y, deep: null, glass: null, print: '' });
-    this.sand = ctx.room ? [222, 208, 176] : [214, 196, 146];
+    this.sand = look.shore[2];
     this.buildBed(ctx);
     this.far = this.distances();
     for (const b of this.blocks) this.lay(b);
@@ -121,7 +122,7 @@ export class Sea {
     }
     const bed = this.bedTex.image.data;
     const sand = this.sand;
-    const mud = [18, 66, 112];
+    const { mud } = this.look;
     for (let i = 0; i < far.length; i++) {
       const k = Math.min(1, Math.max(0, (far[i] - 1) / 2));
       for (let c = 0; c < 3; c++) bed[i * 4 + c] = sand[c] + (mud[c] - sand[c]) * k;
@@ -155,9 +156,10 @@ export class Sea {
         const h = hash(x * 311 + y * 1777);
         const tone = (k) => 0.9 + hash(x * 71 + y * 913 + k * 37) * 0.17 + (hash(x * 13 + y * 57 + k) < 0.05 ? 0.12 : 0);
         if (same && h < 0.55) {
-          const c = DEPTHS[depth(x, y)];
+          const c = this.depths[depth(x, y)];
           if (h < 0.2) put('deep', x, y, 2, 2, c, tone(0));
           else for (const k of [0, 1]) put('deep', x + (h < 0.38 ? k : 0), y + (h < 0.38 ? 0 : k), h < 0.38 ? 1 : 2, h < 0.38 ? 2 : 1, c, tone(k));
+          if (this.floats) for (const k of [0, 1, 2, 3]) this.float(put, x + (k & 1), y + (k >> 1), depth(x, y));
           continue;
         }
         for (let ty = y; ty < Math.min(y + 2, y1); ty++) for (let tx = x; tx < Math.min(x + 2, x1); tx++) if (depth(tx, ty) > 0) this.tile(put, tx, ty, depth(tx, ty));
@@ -171,18 +173,19 @@ export class Sea {
     const h = hash(x * 733 + y * 191);
     const kind = d === 1 ? 'glass' : 'deep';
     const shade = 0.92 + hash(x * 17 + y * 409) * 0.15;
-    if (h < 0.45) put(kind, x, y, 1, 1, DEPTHS[d], shade);
+    if (h < 0.45) put(kind, x, y, 1, 1, this.depths[d], shade);
     else {
       const cut = (h < 0.7 ? 2 : 3) * PITCH;
       const other = 0.92 + hash(x * 5 + y * 1009) * 0.15;
       if (hash(x + y * 61) < 0.5) {
-        put(kind, x, y, cut, 1, DEPTHS[d], shade);
-        put(kind, x + cut, y, 1 - cut, 1, DEPTHS[d], other);
+        put(kind, x, y, cut, 1, this.depths[d], shade);
+        put(kind, x + cut, y, 1 - cut, 1, this.depths[d], other);
       } else {
-        put(kind, x, y, 1, cut, DEPTHS[d], shade);
-        put(kind, x, y + cut, 1, 1 - cut, DEPTHS[d], other);
+        put(kind, x, y, 1, cut, this.depths[d], shade);
+        put(kind, x, y + cut, 1, 1 - cut, this.depths[d], other);
       }
     }
+    if (this.floats) this.float(put, x, y, d);
     if (d !== 1) return;
     for (const [dx, dy, i] of [[0, -1, 0], [0, 1, 1], [-1, 0, 2], [1, 0, 3]]) {
       if (!this.map.inBounds(x + dx, y + dy) || this.wet(x + dx, y + dy)) continue;
@@ -191,10 +194,22 @@ export class Sea {
       const long = (2 + Math.floor(r * 4)) * PITCH;
       const from = Math.floor(hash(x * 3 + y * 7 + i) * (6 - Math.round(long / PITCH))) * PITCH;
       const gap = r < 0.3 ? PITCH : 0;
-      const c = SURF[r < 0.6 ? 0 : 1];
+      const c = this.surf[r < 0.6 ? 0 : 1];
       if (dx) put('deep', dx < 0 ? x + gap : x + 1 - PITCH - gap, y + from, PITCH, long, c, 1, 0.012);
       else put('deep', x + from, dy < 0 ? y + gap : y + 1 - PITCH - gap, long, PITCH, c, 1, 0.012);
     }
+  }
+
+  /** Now and then something flat lies on the water: ice in winter, scum in the wastes. */
+  float(put, x, y, d) {
+    const { chance, size } = this.look.floats;
+    const r = hash(x * 881 + y * 353 + 7);
+    if (r >= (chance[d] || 0)) return;
+    const studs = (n) => Math.min(5, size[0] + Math.floor(hash(x * 41 + y * 1031 + n) * (size[1] - size[0] + 1)));
+    const [w, h] = [studs(1), studs(2)];
+    const at = (n, room) => Math.floor(hash(x * 19 + y * 67 + n) * (room + 1)) * PITCH;
+    const c = this.floats[Math.floor(hash(x * 7 + y * 229) * this.floats.length)];
+    put('deep', x + at(3, 5 - w), y + at(4, 5 - h), w * PITCH, h * PITCH, c, 0.95 + r * 0.08, 0.03);
   }
 
   fillMesh(b, kind, plates) {

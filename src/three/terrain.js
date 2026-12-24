@@ -1,7 +1,8 @@
 // Ground mesh, the sea and the dark skirt around the map.
 //
 // The ground is one grid mesh with a vertex at every tile corner, painted with
-// procedural grass, dirt, forest floor and gravel. Beds of lakes and seas are
+// procedural grass (or snow, or baked earth: see seasons.js), dirt, forest floor
+// and gravel. Beds of lakes and seas are
 // pushed down under one flat sheet of water. The beach and the water get their
 // looks from the coast field (see water.js), so when land floods only the
 // heights and that small field change, and they ease into place.
@@ -27,12 +28,12 @@ export class Terrain {
     this.flood = null; // { t, h0, h1, s0, s1 } while land is sinking
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
-    this.seaTex = seaTexture();
+    this.seaTex = seaTexture(ctx.look.water.web);
     this.coast = new CoastField(map.w, map.h);
     this.coast.set(this.heights, this.shore);
     this.uniforms = { uCoast: { value: this.coast.texture }, uSea: { value: this.seaTex }, uTide: { value: 0 } };
     this.buildGround(ctx, map);
-    this.water = new THREE.Mesh(waterGeometry(map.w, map.h), waterMaterial(ctx.fog, this.uniforms));
+    this.water = new THREE.Mesh(waterGeometry(map.w, map.h), waterMaterial(ctx.fog, this.uniforms, ctx.look.water, ctx.look.gone));
     this.water.receiveShadow = true;
     this.water.renderOrder = 2;
     this.water.visible = this.wet.includes(1);
@@ -160,14 +161,7 @@ export class Terrain {
       const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
       return t * t * (3 - 2 * t);
     };
-    const GRASS_A = [70, 118, 40];
-    const GRASS_B = [104, 148, 56];
-    const GRASS_DRY = [128, 140, 62];
-    const FOREST = [40, 64, 26];
-    const NEEDLES = [86, 66, 38];
-    const DIRT_A = [128, 96, 58];
-    const DIRT_B = [156, 122, 78];
-    const GRAVEL = [132, 126, 114];
+    const { low, high, patch, forest, needles, dirt: soil, gravel, blades, grit } = this.ctx.look.ground;
 
     // Nobody sees the bed out at sea, so leave it blank.
     const open = (x, y) => {
@@ -183,18 +177,18 @@ export class Terrain {
           const nb = broad(fx, fy);
           const nm = mid(fx, fy);
           const nf = fine(fx, fy);
-          // Grass: broad drifts of lush and drier green.
-          let c = mixc(GRASS_A, GRASS_B, smooth(0.25, 0.85, nb * 0.7 + nm * 0.3));
-          c = mixc(c, GRASS_DRY, smooth(0.62, 0.95, nm) * 0.45);
+          // Grass: broad drifts of lush and drier green. Or snow with bare patches, or rust and ash.
+          let c = mixc(low, high, smooth(0.25, 0.85, nb * 0.7 + nm * 0.3));
+          c = mixc(c, patch.color, smooth(patch.from, patch.to, nm + (nf - 0.5) * patch.ragged) * patch.amount);
           // Forest floor under trees, with fallen needles.
           const tr = smooth(0.25, 0.75, sample(tree, fx, fy) + (nm - 0.5) * 0.4);
-          if (tr > 0) c = mixc(c, nf > 0.55 ? NEEDLES : FOREST, tr * 0.8);
+          if (tr > 0) c = mixc(c, nf > 0.55 ? needles : forest, tr * 0.8);
           // Dirt patches with ragged edges.
           const dr = smooth(0.4, 0.6, sample(dirt, fx, fy) + (nm - 0.5) * 0.5 + (nf - 0.5) * 0.18);
-          if (dr > 0) c = mixc(c, mixc(DIRT_A, DIRT_B, nf), dr);
+          if (dr > 0) c = mixc(c, mixc(soil[0], soil[1], nf), dr);
           // Gravel around rocks.
           const rk = smooth(0.2, 0.7, sample(rock, fx, fy) + (nf - 0.5) * 0.4);
-          if (rk > 0) c = mixc(c, GRAVEL, rk * 0.85);
+          if (rk > 0) c = mixc(c, gravel, rk * 0.85);
           // Per-pixel grain so close-ups are not smeared.
           const grain = 0.92 + hash(px * 73856093 ^ py * 19349663) * 0.16;
           const i = ((py - oy) * stride + px - ox) * 4;
@@ -216,10 +210,10 @@ export class Terrain {
         const bx = x * S + hash(k * 13 + n * 3) * (S - 2);
         const by = y * S + r * (S - 4);
         if (t === T.DIRT || t === T.ROCK) {
-          g.fillStyle = r > 0.5 ? 'rgba(80,60,36,0.45)' : 'rgba(190,165,120,0.4)';
+          g.fillStyle = grit[r > 0.5 ? 0 : 1];
           g.fillRect(bx, by, 2, 2);
         } else {
-          g.fillStyle = r > 0.5 ? 'rgba(150,190,80,0.35)' : 'rgba(30,60,20,0.35)';
+          g.fillStyle = blades[r > 0.5 ? 0 : 1];
           g.fillRect(bx, by, 1, 3);
         }
       }
@@ -274,7 +268,7 @@ export class Terrain {
     tex.generateMipmaps = true;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.groundTexture = tex;
-    const mat = shoreGround(ctx.fog.patch(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 }), { key: 'ground' }), this.uniforms);
+    const mat = shoreGround(ctx.fog.patch(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 }), { key: 'ground' }), this.uniforms, ctx.look.shore);
     this.ground = new THREE.Mesh(geo, mat);
     this.ground.receiveShadow = true;
     this.group.add(this.ground);
@@ -349,7 +343,7 @@ export class Terrain {
     const geo = new THREE.PlaneGeometry(this.w + 120, this.h + 120);
     geo.rotateX(-Math.PI / 2);
     geo.translate(this.w / 2, -0.9, this.h / 2);
-    const mat = new THREE.MeshBasicMaterial({ color: 0x0b0d07 });
+    const mat = new THREE.MeshBasicMaterial({ color: this.ctx.look.void, fog: false });
     this.skirt = new THREE.Mesh(geo, mat);
     this.group.add(this.skirt);
   }

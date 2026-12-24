@@ -3,21 +3,19 @@
 // two small textures, one texel per tile, so it is crisp at every zoom and
 // follows trees that fall and land that floods at no cost: dirt is brown
 // crayon, forests stand on dark felt, rock on grey crayon, and the coast has a
-// rim of cream foam. Where the mat ends its teeth stick out over the floor.
+// rim of cream foam; bedroom-seasons.js has other colours for winter and the wastes. Where the mat ends its teeth stick out over the floor.
 
 import * as THREE from 'three';
 import { T } from '../../config.js';
 import { makeCanvas } from '../../sprites.js';
 import { hash } from '../geo.js';
 import { FLOOR, noiseTexture, windowed } from './bedroom-kit.js';
+import { ROOM_LOOKS } from './bedroom-seasons.js';
 import { part } from './kit.js';
 import { BrickTerrain } from './terrain.js';
 
 const MAT = 8; // map tiles to a foam tile, more or less: whole ones have to fit
 const REACH = 0.34; // how far a tooth sticks out
-const FOAM = ['#9bb489', '#82aea5', '#d0bf97', '#93adbb'];
-const RIM = '#dccfae'; // the foam along the coast
-const POOL = '#33688a'; // and under the sea
 
 // Signed distance to the cut between two foam tiles, below 0 on the first one's
 // side. `across` runs over the cut, `along` down a side that is `side` long.
@@ -252,19 +250,122 @@ const PICTURES = [
     g.bezierCurveTo(42, -58, 72, -4, 0, 46);
   },
 ];
-const WAX = ['#f7efd9', '#5f7a86', '#a8674f', '#f7efd9', '#6b7d5c', '#8a6f8f', '#f7efd9', '#b06a62'];
+
+// Drawings that take the place of some of these in other seasons, by number.
+const SEASONAL = {
+  winter: {
+    0: (g) => {
+      // A snowflake.
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.1;
+        const at = (r, turn = 0) => [Math.cos(a + turn) * r, Math.sin(a + turn) * r];
+        g.moveTo(0, 0);
+        g.lineTo(...at(54));
+        for (const [r, long, spread] of [[24, 38, 0.36], [38, 50, 0.26]]) {
+          g.moveTo(...at(long, -spread));
+          g.lineTo(...at(r));
+          g.lineTo(...at(long, spread));
+        }
+      }
+    },
+    2: (g) => {
+      // A snowman with a hat.
+      g.arc(0, 34, 24, 0, 6.6);
+      g.moveTo(18, -2);
+      g.arc(0, -2, 17, 0, 6.6);
+      g.moveTo(12, -29);
+      g.arc(0, -29, 12, 0, 6.6);
+      g.moveTo(-18, -39);
+      g.lineTo(18, -40);
+      g.moveTo(-10, -40);
+      g.lineTo(-9, -58);
+      g.lineTo(10, -58);
+      g.lineTo(10, -40);
+      g.moveTo(-16, -6);
+      g.lineTo(-42, -22);
+      g.moveTo(16, -6);
+      g.lineTo(42, -24);
+      g.moveTo(0, -28);
+      g.lineTo(18, -25);
+    },
+    5: (g) => {
+      // A fir.
+      for (const [y, w] of [[-52, 20], [-28, 32], [-2, 44]]) {
+        g.moveTo(0, y);
+        g.lineTo(-w, y + 34);
+        g.lineTo(w, y + 33);
+        g.lineTo(1, y - 1);
+      }
+      g.moveTo(-6, 33);
+      g.lineTo(-6, 54);
+      g.lineTo(7, 54);
+      g.lineTo(7, 33);
+    },
+  },
+  wastes: {
+    1: (g) => {
+      // A volcano.
+      g.moveTo(-58, 46);
+      g.lineTo(-16, -14);
+      g.lineTo(-6, -8);
+      g.lineTo(4, -15);
+      g.lineTo(16, -12);
+      g.lineTo(58, 46);
+      g.lineTo(-56, 47);
+      for (const k of [-1, 0, 1]) {
+        g.moveTo(k * 7, -20);
+        g.quadraticCurveTo(k * 12, -48, k * 36, -44 + Math.abs(k) * 14);
+      }
+      g.moveTo(-2, -6);
+      g.bezierCurveTo(-12, 14, 8, 20, -6, 42);
+    },
+    2: (g) => {
+      // A dinosaur.
+      g.moveTo(-60, 20);
+      g.bezierCurveTo(-34, 20, -30, -18, 2, -16);
+      g.bezierCurveTo(24, -16, 20, -52, 38, -54);
+      g.bezierCurveTo(60, -54, 60, -36, 42, -36);
+      g.bezierCurveTo(38, -8, 36, 10, 24, 18);
+      g.lineTo(26, 42);
+      g.lineTo(14, 42);
+      g.lineTo(10, 22);
+      g.lineTo(-10, 22);
+      g.lineTo(-12, 42);
+      g.lineTo(-24, 42);
+      g.lineTo(-26, 22);
+      g.quadraticCurveTo(-44, 26, -60, 20);
+      g.moveTo(47, -46);
+      g.arc(45, -46, 2.4, 0, 6.6);
+      for (const [x, y] of [[-24, -4], [-10, -14], [4, -17]]) {
+        g.moveTo(x - 7, y + 3);
+        g.lineTo(x - 2, y - 13);
+        g.lineTo(x + 6, y - 1);
+      }
+    },
+    4: (g) => {
+      // A bone.
+      g.moveTo(-32, -8);
+      g.lineTo(32, -8);
+      g.bezierCurveTo(28, -30, 56, -28, 50, 0);
+      g.bezierCurveTo(56, 28, 28, 30, 32, 8);
+      g.lineTo(-32, 8);
+      g.bezierCurveTo(-28, 30, -56, 28, -50, 0);
+      g.bezierCurveTo(-56, -28, -28, -30, -32, -8);
+    },
+  },
+};
 
 /** All the drawings on one canvas, four to a row, in crayon. */
-function drawings() {
+function drawings(season, wax) {
   const S = 128;
   const c = makeCanvas(S * 4, S * 2);
   const g = c.getContext('2d');
   g.lineCap = g.lineJoin = 'round';
-  PICTURES.forEach((draw, i) => {
+  Object.assign([...PICTURES], SEASONAL[season]).forEach((draw, i) => {
     // Three thin strokes that don't quite meet make one of wax.
     for (let k = 0; k < 3; k++) {
       g.setTransform(0.94, 0, 0, 0.94, ((i % 4) + 0.5) * S + (k - 1) * 1.1, (Math.floor(i / 4) + 0.5) * S + (k % 2) * 1.2);
-      g.strokeStyle = WAX[i];
+      g.strokeStyle = wax[i];
       g.globalAlpha = 0.55;
       g.lineWidth = 3.2 - k * 0.5;
       g.beginPath();
@@ -284,10 +385,19 @@ function drawings() {
 }
 
 export class RoomTerrain extends BrickTerrain {
+  lookOf(season) {
+    return ROOM_LOOKS[season];
+  }
+
   makeGround() {
     const { ctx, map } = this;
+    const { ink } = this.look;
+    // The light from the window, in its shade and in its sun (see windowed).
+    ctx.fog.uniforms.uShade = { value: new THREE.Vector3(...this.look.window[0]) };
+    ctx.fog.uniforms.uSunny = { value: new THREE.Vector3(...this.look.window[1]) };
+    ctx.fog.uniforms.uFlakes = { value: this.look.flakes || 0 };
     this.mats = new THREE.Vector2(Math.max(1, Math.round(map.w / MAT)), Math.max(1, Math.round(map.h / MAT)));
-    this.foam = FOAM.map((c) => new THREE.Color(c));
+    this.foam = this.look.foam.map((c) => new THREE.Color(c));
     this.kinds = new THREE.DataTexture(new Uint8Array(map.w * map.h * 4), map.w, map.h, THREE.RGBAFormat);
     this.kinds.magFilter = this.kinds.minFilter = THREE.LinearFilter;
     for (let i = 0; i < map.tiles.length; i++) this.markKind(i);
@@ -312,7 +422,7 @@ export class RoomTerrain extends BrickTerrain {
         uNoise: { value: this.noise },
         uMats: { value: this.mats },
         uFoam: { value: this.foam },
-        uInk: { value: ['#a9794a', '#7d828a', '#33523f', RIM, '#41644b'].map((c) => new THREE.Color(c)) },
+        uInk: { value: [ink.dirt, ink.rock, ink.felt[0], ink.rim, ink.felt[1]].map((c) => new THREE.Color(c)) },
       });
       shader.fragmentShader = shader.fragmentShader.replace('uniform vec2 uFogSize;', `uniform vec2 uFogSize;\n${GROUND_PARS}`).replace('#include <map_fragment>', GROUND);
     };
@@ -360,7 +470,7 @@ export class RoomTerrain extends BrickTerrain {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals();
-    this.waxTex = drawings();
+    this.waxTex = drawings(ctx.season, this.look.wax);
     const mat = windowed(ctx.fog.patch(new THREE.MeshStandardMaterial({ map: this.waxTex, transparent: true, opacity: 0.6, roughness: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), { key: 'mat-wax' }));
     this.cutWater(mat);
     const mesh = new THREE.Mesh(g, mat);
@@ -371,7 +481,7 @@ export class RoomTerrain extends BrickTerrain {
   // The mat's own colours on the outside, cream foam along the water.
   sides(x, z, nx, nz) {
     const outside = (nx < 0 && x <= 0) || (nx > 0 && x >= this.w) || (nz > 0 && z >= this.h);
-    if (!outside) return (this.strata ??= [[0, FLOOR, new THREE.Color(RIM).multiplyScalar(0.92)]]);
+    if (!outside) return (this.strata ??= [[0, FLOOR, new THREE.Color(this.look.ink.rim).multiplyScalar(0.92)]]);
     return [[0, FLOOR, this.foamAt(x, z).clone().multiplyScalar(0.8)]];
   }
 
@@ -406,7 +516,7 @@ export class RoomTerrain extends BrickTerrain {
       const wet = this.map.get(Math.floor(t.tx), Math.floor(t.tz)) === T.WATER;
       m.compose(new THREE.Vector3(t.x, wet ? -0.16 : 0, t.z), q.setFromAxisAngle(up, t.ry), new THREE.Vector3(t.step / 1.2, wet ? 0.6 : 1, 1));
       this.toothMesh.setMatrixAt(i, m);
-      this.toothMesh.setColorAt(i, wet ? c.set(POOL) : c.copy(this.foamAt(t.tx, t.tz)));
+      this.toothMesh.setColorAt(i, wet ? c.set(this.look.pool) : c.copy(this.foamAt(t.tx, t.tz)));
     });
     this.toothMesh.instanceMatrix.needsUpdate = true;
     this.toothMesh.instanceColor.needsUpdate = true;
