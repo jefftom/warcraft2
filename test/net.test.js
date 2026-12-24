@@ -7,6 +7,7 @@ import { Link, NetGame } from '../src/net.js';
 import { checksum } from '../src/save.js';
 import { checkScenario } from '../src/scenario.js';
 import { lastStand } from '../src/maps/last-stand.js';
+import { longNight } from '../src/maps/long-night.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (what, fn, ms = 8000) => {
@@ -209,4 +210,22 @@ test('on a co-op map friends share a side whenever they join, and the host alway
   b.link.send({ t: 'setup', scenario: solo });
   await until('Cat to be sent away', () => c.errors.length);
   assert.deepEqual(b.room.seats.map((s) => [s.name, s.host]).slice(0, 2), [['Bob', true], ['', false]]);
+});
+
+test('the host picks how hard the raiders of a map hit', async (t) => {
+  const { people } = await table(t, ['Ann', 'Bob']);
+  const [a, b] = people;
+  a.link.send({ t: 'setup', scenario: checkScenario(longNight.make()).scenario });
+  await until('the map', () => b.room.setup.map);
+  assert.equal(b.room.setup.level, 'normal');
+  b.link.send({ t: 'setup', level: 'easy' }); // not Bob's to say
+  a.link.send({ t: 'setup', level: 'silly' });
+  a.link.send({ t: 'setup', level: 'hard' });
+  await until('the level', () => b.room.setup.level === 'hard');
+  a.link.send({ t: 'start' });
+  await until('the start', () => a.net && b.net);
+  for (const { net } of people) assert.deepEqual(net.game.players.map((p) => p.might), [100, 100, 100, 100, 130]);
+  await play([a.net, b.net], 40);
+  assert.equal(checksum(a.net.game), checksum(b.net.game));
+  assert.deepEqual(a.net.game.triggers.result(0), { label: 'Waves held off', value: 0 });
 });

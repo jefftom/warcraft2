@@ -653,7 +653,11 @@ function playHidden(net) {
 
 function playNet(net) {
   play(net.game, { net, label: 'Network game' });
-  session.ui.message(`Playing against ${net.game.players.filter((p) => p.id !== net.me && !p.defeated && p.controller !== 'idle').map((p) => p.name).join(', ') || 'nobody'}. Press Enter to write to them.`);
+  const { players } = net.game;
+  const { team } = players[net.me];
+  const names = (mine) => players.filter((p) => p.id !== net.me && !p.defeated && p.controller !== 'idle' && (p.team === team) === mine).map((p) => p.name).join(', ');
+  const sides = [names(true) && `with ${names(true)}`, names(false) && `against ${names(false)}`].filter(Boolean).join(' ');
+  session.ui.message(`Playing ${sides || 'alone'}. Press Enter to write to the others.`);
 }
 
 // Esc leaves a page the way its Back button does.

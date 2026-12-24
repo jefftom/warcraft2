@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { MAX_PLAYERS, SEASONS } from '../src/config.js';
+import { MAX_PLAYERS, SEASONS, TALE_LEVELS } from '../src/config.js';
 import { LANDS } from '../src/lands.js';
 import { PROTOCOL, DELAY, MAX_SEATS, SPEEDS, sizesOf } from '../src/protocol.js';
 
@@ -35,7 +35,7 @@ class Room {
     this.code = code;
     this.rules = rules;
     this.host = null;
-    this.setup = { size: 80, land: 'mainland', season: 'summer', speed: 1, scenario: null };
+    this.setup = { size: 80, land: 'mainland', season: 'summer', speed: 1, level: 'normal', scenario: null };
     this.seats = Array.from({ length: MAX_SEATS }, (_, i) => this.emptySeat(i));
     this.playing = false;
   }
@@ -87,7 +87,9 @@ class Room {
       this.setup.size = oneOf(m.size ?? this.setup.size, sizes, sizes.includes(80) ? 80 : sizes[0]);
     }
     if ('speed' in m) this.setup.speed = oneOf(m.speed, SPEEDS, 1);
+    if ('level' in m) this.setup.level = oneOf(m.level, LEVELS, 'normal');
     if ('scenario' in m) {
+      this.setup.level = 'normal';
       const s = m.scenario;
       const ok = s && typeof s === 'object' && Array.isArray(s.players) && s.players.length <= MAX_PLAYERS && s.players.every((p) => p && typeof p === 'object');
       if (ok && !s.players.slice(0, MAX_SEATS).some((p) => p.controller === 'human')) return this.host.fail('Nobody can play on that map.');
@@ -125,13 +127,13 @@ class Room {
   }
 
   start(client) {
-    const { scenario, size, land, season, speed } = this.setup;
+    const { scenario, size, land, season, speed, level } = this.setup;
     const factionOf = (s) => (s.faction === 'random' ? ['human', 'orc'][randomInt(2)] : s.faction);
     let players;
     if (scenario) {
       players = scenario.players.map((p, i) => {
         const s = this.seats[i];
-        if (!s || p.controller !== 'human') return {};
+        if (!s || p.controller !== 'human') return { might: TALE_LEVELS[level].might };
         return s.client ? { name: s.name, faction: factionOf(s), team: s.team, controller: 'human', seat: i } : { controller: 'none' };
       });
       const missing = scenario.players.some((p, i) => p.controller === 'human' && !p.optional && !this.seats[i]?.client);
@@ -163,7 +165,7 @@ class Room {
       if (p.seat !== undefined) this.playerOf.set(this.seats[p.seat].client, i);
       delete p.seat;
     });
-    const game = { seed: randomInt(2 ** 31), map: land, season, mapSize: size, scenario, players };
+    const game = { seed: randomInt(2 ** 31), map: land, season, mapSize: size, scenario, players, ...(scenario ? { difficulty: level } : {}) };
     for (const [c, you] of this.playerOf) c.send({ t: 'start', game: { ...game, localPlayer: you }, speed, host: c === this.host });
   }
 
