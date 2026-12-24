@@ -407,7 +407,7 @@ export const BUILDINGS = {
     trains: ['peasant'],
     hotkey: 'H',
     desc: 'Trains Peasants. Gold and lumber are delivered here.',
-    // What it can be turned into. `bonus` is the share of extra gold in every load.
+    // What it can be turned into: the same building with a `tier` of 2. `bonus` is the share of extra gold in every load.
     keep: {
       name: 'Keep',
       hp: 1700,
@@ -484,6 +484,17 @@ export const BUILDINGS = {
     attack: { damage: 4, pierce: 8, range: 6, cooldown: 1.6, antiAir: true },
     hotkey: 'T',
     desc: 'Defensive tower that fires bolts at nearby enemies, and spots what swims under water.',
+    keep: {
+      name: 'Cannon Tower',
+      hp: 650,
+      armor: 10,
+      cost: { gold: 220, wood: 120 },
+      time: 35,
+      requires: ['foundry'],
+      attack: { damage: 26, pierce: 8, range: 6, cooldown: 3, projectile: 'shell' },
+      hotkey: 'C',
+      desc: 'Its shells hurt every enemy near where they land. Useless against flyers. Requires a Foundry.',
+    },
   },
   // `site` says where a building goes: 'shore' (part land, part water) or
   // 'oil' (on top of an oil patch); by default, on open ground.
@@ -512,7 +523,7 @@ export const BUILDINGS = {
     time: 40,
     requires: ['blacksmith'],
     hotkey: 'F',
-    desc: 'Casts heavy guns. Unlocks Catapults, Powder Barrows, Ships of the Line, Brass Pikes and the Eagle Loft.',
+    desc: 'Casts heavy guns. Unlocks Catapults, Powder Barrows, Cannon Towers, Ships of the Line, Brass Pikes and the Eagle Loft.',
   },
   roost: {
     name: 'Eagle Loft',
@@ -780,9 +791,14 @@ export const FACTIONS = {
       barracks: { name: 'War Camp', hotkey: 'W', desc: 'Trains Grunts, Axe Throwers, Wolf Riders and Rock Lobbers.' },
       lumbermill: { name: 'Saw Pit', hotkey: 'S', desc: 'Lumber can be delivered here. Unlocks Axe Throwers and Spike Towers.' },
       blacksmith: { name: 'War Forge', hotkey: 'F', desc: 'Researches upgrades. Unlocks Wolf Riders.' },
-      tower: { name: 'Spike Tower', hotkey: 'T', desc: 'Defensive tower that hurls bolts at nearby enemies.' },
+      tower: {
+        name: 'Spike Tower',
+        hotkey: 'T',
+        desc: 'Defensive tower that hurls bolts at nearby enemies, and spots what swims under water.',
+        keep: { ...BUILDINGS.tower.keep, name: 'Boom Tower', hotkey: 'B', desc: 'Its shells hurt every enemy near where they land. Useless against flyers. Requires a Smelter.' },
+      },
       shipyard: { name: 'Keel Yard', hotkey: 'K', desc: 'Builds ships and takes in oil. Goes on the coast, half in the water.' },
-      foundry: { name: 'Smelter', hotkey: 'S', desc: 'Casts heavy guns. Unlocks Rock Lobbers, Keg Rollers, Ironjaws, Deep Anglers and the Drake Roost.' },
+      foundry: { name: 'Smelter', hotkey: 'S', desc: 'Casts heavy guns. Unlocks Rock Lobbers, Keg Rollers, Boom Towers, Ironjaws, Deep Anglers and the Drake Roost.' },
       roost: { name: 'Drake Roost', hotkey: 'D', desc: 'Hatches Drakes, and feeds them, which is the hard part.' },
       sanctum: { name: 'Witch Hut', hotkey: 'W', desc: 'Trains Bog Witches, who goad, raise and bog down. Requires a Stronghold.' },
       oilplatform: { name: 'Tar Rig', hotkey: 'T', desc: 'Pumps oil from a patch at sea. Tar Barges fill up here.' },
@@ -801,9 +817,8 @@ const merged = {};
 for (const [id, f] of Object.entries(FACTIONS)) {
   const mix = (base, changes) => Object.fromEntries(Object.entries(base).map(([k, v]) => [k, { ...v, ...changes[k] }]));
   merged[id] = { units: mix(UNITS, f.units), buildings: mix(BUILDINGS, f.buildings), research: mix(RESEARCH, f.research) };
-  // A keep is the same building with better numbers.
-  const { townhall } = merged[id].buildings;
-  townhall.keep = { ...townhall, ...townhall.keep, keep: null };
+  // A keep, or a tower with a gun, is the same building with other numbers.
+  for (const b of Object.values(merged[id].buildings)) if (b.keep) b.keep = { ...b, ...b.keep, keep: null };
 }
 
 /** A faction's own definitions: { units, buildings, research }. */

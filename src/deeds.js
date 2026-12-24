@@ -45,7 +45,7 @@ export const DEEDS = [
   { id: 'friends', group: 'Battles', name: 'Good company', text: 'See a battle against or with a friend through to the end.', end: (f) => f.kind === 'net' },
 
   { id: 'pockets', group: 'Along the way', name: 'Deep pockets', text: 'Mine 15,000 gold in one battle.', now: (f) => f.game.players[f.me].stats.goldMined >= 15000 },
-  { id: 'keep', group: 'Along the way', name: 'A room with a view', text: 'Raise a Keep or a Stronghold.', now: (f) => f.game.buildings.some((b) => b.owner === f.me && !b.dead && b.tier === 2) },
+  { id: 'keep', group: 'Along the way', name: 'A room with a view', text: 'Raise a Keep or a Stronghold.', now: (f) => f.game.buildings.some((b) => b.type === 'townhall' && b.owner === f.me && !b.dead && b.tier === 2) },
   { id: 'table', group: 'Along the way', name: 'A long supper table', text: 'Feed 80 at the same time.', now: (f) => f.game.players[f.me].food >= 80 },
   { id: 'learned', group: 'Along the way', name: 'Nothing left to learn', text: 'Finish all the research there is in one battle.', now: (f) => Object.entries(f.game.defs(f.me).research).every(([id, r]) => f.game.players[f.me].upgrades[id] >= r.levels.length) },
   { id: 'toybox', group: 'Along the way', name: 'The whole toy box', text: 'Have one of every soldier at the same time: on foot, at a distance, mounted, with a catapult, with powder, in the air and with a spell.', now: (f) => SOLDIERS.every((type) => mine(f, (u) => u.type === type).length) },

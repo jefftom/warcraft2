@@ -109,6 +109,7 @@ export class AIController {
 
     this.manageConstruction(ctx);
     this.manageWorkers(ctx);
+    this.manageTowers(ctx);
     this.manageProduction(ctx);
     this.manageResearch(ctx);
     this.manageArmy(ctx);
@@ -397,10 +398,24 @@ export class AIController {
     if (this.cfg.label === 'Easy' || g.time < 480 || ctx.army.length < 8) return false;
     if (ctx.halls.some((h) => h.tier === 2 || h.queue.some((q) => q.kind === 'keep'))) return false;
     const hall = ctx.halls.find((h) => !h.constructing && !h.queue.length);
-    if (!hall || g.players[this.owner].locked.includes('sanctum') || !g.requirementsMet(this.owner, hall.def.keep.requires) || this.findThreat(ctx)) return false;
+    if (!hall || g.keepLocked(hall) || !g.requirementsMet(this.owner, hall.def.keep.requires) || this.findThreat(ctx)) return false;
     if (g.canAfford(this.owner, hall.def.keep.cost)) return g.startKeep(hall);
     this.saving = this.canGather(ctx, hall.def.keep.cost);
     return this.saving;
+  }
+
+  /**
+   * Guns for the towers, as long as one is left that can shoot at flyers. Bought
+   * from what is left over: whoever stops training soldiers to save up for one loses.
+   */
+  manageTowers(ctx) {
+    const g = this.game;
+    const p = g.players[this.owner];
+    if (this.saving || this.cfg.label === 'Easy' || ctx.army.length < 10 || this.underThreat) return;
+    const plain = ctx.buildings.filter((b) => b.type === 'tower' && !b.constructing && b.tier === 1);
+    if (plain.length < 2 || plain.some((b) => b.queue.length) || g.keepLocked(plain[0])) return;
+    const { cost } = plain[0].def.keep;
+    if (p.gold >= cost.gold + 150 && p.wood >= cost.wood + 100 && !g.refuseKeep(plain[0])) g.startKeep(plain[0]);
   }
 
   /** Whether what is missing for `cost` can still be had. If not, waiting for it is pointless. */
@@ -433,7 +448,8 @@ export class AIController {
     if (n('blacksmith') === 0 && room('blacksmith') && g.requirementsMet(this.owner, ['barracks']) && ctx.army.length >= 4) {
       return { type: 'blacksmith', priority: false };
     }
-    const towers = this.cfg.label === 'Hard' ? 2 : this.cfg.label === 'Normal' ? 1 : 0;
+    const armed = g.requirementsMet(this.owner, ['foundry']) ? 1 : 0; // one more, when they can have guns
+    const towers = this.cfg.label === 'Hard' ? 2 + armed : this.cfg.label === 'Normal' ? 1 + armed : 0;
     if (n('tower') < towers && room('tower') && t > 200 && g.requirementsMet(this.owner, ['lumbermill'])) {
       return { type: 'tower', priority: false, near: this.rally };
     }

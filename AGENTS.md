@@ -23,7 +23,7 @@ node tools/playthrough.mjs h2,l3 easy,hard 1,2,3     # plays missions from the p
 node tools/shot.mjs --page game --view 3d    # headless screenshots into .shots/
 node tools/shot.mjs --focus brickarmies --style brick  # or --style bedroom
 node tools/shot.mjs --focus island,fleet,heroes      # scenes from tools/showcase-sea.js
-node tools/shot.mjs --focus casters,keeps,spells     # scenes from tools/showcase-magic.js
+node tools/shot.mjs --focus casters,keeps,spells,guntowers  # scenes from tools/showcase-magic.js
 ```
 
 The two tools in `tools/` need Playwright with Chromium
@@ -128,6 +128,12 @@ is built in code.
 - `def.afloat` limits an attacker to ships and buildings with a `site`; ask `game.canHit(u, e)`.
 - The `flood` trigger turns land into water while the game runs: views must handle
   tiles in `map.dirty` that change to `T.WATER`.
+
+## Better versions of a building
+
+`def.keep` says what a building can be turned into: a town hall into a keep, a tower into one
+with a gun. `building.promote()` sets `tier` to 2 and `def` to `def.keep`. So `tier === 2` alone
+doesn't make a keep; ask for the type as well, or for `requirementsMet(owner, ['keep'])`.
 
 ## Powder
 

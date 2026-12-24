@@ -596,7 +596,7 @@ export class Renderer {
       drawConstruction(ctx, b, x, y);
       return;
     }
-    if (b.type === 'cannon') this.drawAimedCannon(b, x, y, dt);
+    if (b.type === 'cannon' || (b.type === 'tower' && b.tier === 2)) this.drawAimedCannon(b, x, y, dt);
     else ctx.drawImage(getBuildingSprite(b.type, b.owner, b.faction, b.tier), x, y - topOf(b.type, b.tier));
     if (b.flash > 0) {
       ctx.save();
@@ -625,7 +625,7 @@ export class Renderer {
       }
     }
     if (b.type === 'sanctum') drawShine(ctx, b, x, y, time);
-    if (b.tier === 2 && own === 'orc') for (const [fx, fy] of BEACONS) drawFire(ctx, x + fx, y + fy, time + b.id + fx, 0.9);
+    if (b.type === 'townhall' && b.tier === 2 && own === 'orc') for (const [fx, fy] of BEACONS) drawFire(ctx, x + fx, y + fy, time + b.id + fx, 0.9);
     if (b.type === 'belltower') {
       // The runes and the gem on the bell breathe.
       const f = 0.5 + 0.5 * Math.sin(time * 1.6 + b.id);
@@ -640,7 +640,7 @@ export class Renderer {
       const S = b.size * TILE;
       drawFire(ctx, x + S * 0.3, y + S * 0.45, time, b.size / 3 + 0.4);
       // A keep burns upstairs as well.
-      if (b.tier === 2) drawFire(ctx, x + S * 0.56, y - S * 0.12, time + 0.7, b.size / 3 + 0.2);
+      if (b.type === 'townhall' && b.tier === 2) drawFire(ctx, x + S * 0.56, y - S * 0.12, time + 0.7, b.size / 3 + 0.2);
       if (b.hp < b.maxHp * 0.25) drawFire(ctx, x + S * 0.7, y + S * 0.6, time + 1.3, b.size / 3 + 0.3);
     }
   }

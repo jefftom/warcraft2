@@ -10,13 +10,14 @@
 // This file holds the layer and the older human and neutral designs. The parts
 // they are made of are in building-kit.js, the orc designs in orc-buildings.js,
 // everything built on water in sea-buildings.js, the foundries and roosts in
-// war-buildings.js, and the casters' halls and the keeps in magic-buildings.js.
+// war-buildings.js, the casters' halls and the keeps in magic-buildings.js, and
+// the towers with guns in gun-towers.js.
 //
 // Every model is built once per (faction, type, owner) and merged into a
 // handful of geometries: `body` (matte), `metal`, `glow` (windows, torches,
 // forge mouths) and `cloth` (flags, banners, swaying crops, animated in the
 // vertex shader through an `aWave` attribute). The lumber mill also has a
-// `spin` part (its saw blade; the orcs' goes up and down) and the cannon a
+// `spin` part (its saw blade; the orcs' goes up and down) and guns a
 // `gun` that turns to its target.
 // Models are local to the footprint centre with y = 0 on the ground and the
 // front door facing +z (toward the camera).
@@ -60,16 +61,18 @@ import { ORC_BUILDERS as ORC_LAND, ORC_HEIGHT as ORC_LAND_HEIGHT } from './orc-b
 import { SEA_BUILDERS, SEA_HEIGHT, SEA_ORC_BUILDERS, SEA_ORC_HEIGHT } from './sea-buildings.js';
 import { WAR_BUILDERS, WAR_HEIGHT, WAR_ORC_BUILDERS, WAR_ORC_HEIGHT } from './war-buildings.js';
 import { MAGIC_BUILDERS, MAGIC_HEIGHT, MAGIC_ORC_BUILDERS, MAGIC_ORC_HEIGHT } from './magic-buildings.js';
+import { GUN_BUILDERS, GUN_HEIGHT, GUN_ORC_BUILDERS, mountGun } from './gun-towers.js';
 import { WATER_LEVEL } from './water.js';
 
-const ORC_BUILDERS = { ...ORC_LAND, ...SEA_ORC_BUILDERS, ...WAR_ORC_BUILDERS, ...MAGIC_ORC_BUILDERS };
+const ORC_BUILDERS = { ...ORC_LAND, ...SEA_ORC_BUILDERS, ...WAR_ORC_BUILDERS, ...MAGIC_ORC_BUILDERS, ...GUN_ORC_BUILDERS };
 const ORC_HEIGHT = { ...ORC_LAND_HEIGHT, ...SEA_ORC_HEIGHT, ...WAR_ORC_HEIGHT, ...MAGIC_ORC_HEIGHT };
 
 // Top of the roof, spire or flag, for picking and health bars.
-const HEIGHT = { townhall: 3.25, farm: 1.45, barracks: 2.15, lumbermill: 2.0, blacksmith: 2.35, tower: 3.15, cannon: 1.2, goldmine: 1.45, ...SEA_HEIGHT, ...WAR_HEIGHT, ...MAGIC_HEIGHT };
-// A town hall that has been made a keep is drawn as a design of its own.
-const lookOf = (b) => (b.type === 'townhall' && b.tier === 2 ? 'keep' : b.type);
-const sizeOf = (look) => BUILDINGS[look === 'keep' ? 'townhall' : look]?.size || 2;
+const HEIGHT = { townhall: 3.25, farm: 1.45, barracks: 2.15, lumbermill: 2.0, blacksmith: 2.35, tower: 3.15, cannon: 1.2, goldmine: 1.45, ...SEA_HEIGHT, ...WAR_HEIGHT, ...MAGIC_HEIGHT, ...GUN_HEIGHT };
+// A town hall that has been made a keep is drawn as a design of its own, and so is a tower with a gun.
+const GROWN = { townhall: 'keep', tower: 'guntower' };
+const lookOf = (b) => (b.tier === 2 && GROWN[b.type]) || b.type;
+const sizeOf = (look) => (look === 'keep' ? BUILDINGS.townhall : BUILDINGS[look])?.size || 2;
 const heightOf = (type, faction) => (faction === 'orc' && ORC_HEIGHT[type]) || HEIGHT[type] || sizeOf(type) * 0.75;
 
 // ---- the buildings -----------------------------------------------------------
@@ -663,25 +666,7 @@ function buildCannon(p) {
   ]) {
     p.metal.push(ico(0.075, 1, C.ironDark, { x, y: PT + y, z }));
   }
-  // The gun: barrel pitched up from the trunnions of a squat oak carriage.
-  const pitch = 0.42;
-  const tilt = Math.PI / 2 - pitch;
-  const along = (d) => ({ y: 0.3 + Math.sin(pitch) * d, z: -0.06 + Math.cos(pitch) * d, rx: tilt });
-  p.gun.push(cyl(0.44, 0.48, 0.07, 12, C.woodDark, { y: 0.035 }));
-  p.gun.push(cyl(0.4, 0.4, 0.02, 12, C.wood, { y: 0.075 }));
-  for (const s of [-1, 1]) {
-    p.gun.push(prism([[-0.36, 0.06], [0.3, 0.06], [0.24, 0.3], [0.02, 0.4], [-0.14, 0.38], [-0.36, 0.18]], 0.09, C.wood, { x: s * 0.24, ry: -Math.PI / 2 }));
-    p.gun.push(cyl(0.07, 0.07, 0.05, 8, C.ironDark, { x: s * 0.3, y: 0.31, z: 0, rz: Math.PI / 2 }));
-  }
-  const iron = '#4b5057';
-  p.gunMetal.push(cyl(0.17, 0.21, 0.62, 12, iron, along(0.2)));
-  p.gunMetal.push(cyl(0.21, 0.13, 0.12, 12, iron, along(-0.16)), ico(0.07, 0, iron, along(-0.26)));
-  for (const d of [-0.04, 0.2]) p.gunMetal.push(cyl(0.222, 0.225, 0.06, 12, C.iron, along(d)));
-  p.gunMetal.push(cyl(0.235, 0.21, 0.13, 12, iron, along(0.54)), cyl(0.24, 0.24, 0.035, 12, C.iron, along(0.61)));
-  p.gun.push(cyl(0.15, 0.15, 0.02, 12, '#120f0d', along(0.622)));
-  p.gun.push(cyl(0.212, 0.216, 0.075, 12, tc.main, along(0.33)));
-  p.gunAt = [0, deck + 0.075, 0];
-  p.muzzle = [p.gunAt[1] + 0.3 + Math.sin(pitch) * 0.66, Math.cos(pitch) * 0.66 - 0.06];
+  mountGun(p, deck + 0.075);
   p.fx.fires.push([-0.4, deck + 0.1, 0.45], [0.45, deck + 0.1, 0.3]);
   p.core = { x0: -0.8, x1: 0.8, z0: -0.8, z1: 0.8, top: deck, round: 0.8 };
 }
@@ -798,6 +783,7 @@ const BUILDERS = {
   ...SEA_BUILDERS,
   ...WAR_BUILDERS,
   ...MAGIC_BUILDERS,
+  ...GUN_BUILDERS,
 };
 
 function buildFallback(p, size) {

@@ -19,7 +19,7 @@ export class Building {
     this.dead = false;
     this.hidden = false;
 
-    this.tier = 1; // 2 for a town hall that has been turned into a keep
+    this.tier = 1; // 2 for a town hall that has been turned into a keep, or a tower that got a gun
     this.constructing = false;
     this.progress = 1;
     this.builder = 0;
@@ -35,12 +35,14 @@ export class Building {
     this.seenBy = 0; // one bit per player who has laid eyes on it
   }
 
-  /** Turns a town hall into a keep. */
+  /** Turns a town hall into a keep, or gives a tower its gun. */
   promote() {
     this.tier = 2;
     this.def = this.def.keep;
     this.hp += this.def.hp - this.maxHp;
     this.maxHp = this.def.hp;
+    this.target = 0;
+    this.cooldown = 0;
   }
 
   rect() {
@@ -96,7 +98,7 @@ export class Building {
     const atk = this.def.attack;
     if (this.cooldown > 0) this.cooldown -= dt;
     let t = this.target ? game.get(this.target) : null;
-    if (!t || t.dead || t.hidden || !game.isHostile(this, t) || rectRectDist(this.rect(), t.rect()) > atk.range) {
+    if (!t || t.dead || t.hidden || !game.isHostile(this, t) || !game.canHit(this, t) || !game.makesOut(this.owner, t) || rectRectDist(this.rect(), t.rect()) > atk.range) {
       this.target = 0;
       t = null;
       this.scanTimer -= dt;

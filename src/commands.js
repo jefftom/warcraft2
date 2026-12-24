@@ -140,7 +140,7 @@ const HANDLERS = {
     if (c.spell === undefined) return game.commandCast(u, c.x, c.y);
     return Object.hasOwn(SPELLS, c.spell) && game.commandSpell(u, c.spell, c.x, c.y, target(game, owner, c.target));
   },
-  // A town hall becomes a keep.
+  // A town hall becomes a keep, a tower gets a gun.
   keep(game, owner, c) {
     const b = ownBuilding(game, owner, c.id);
     return !!b && game.startKeep(b);

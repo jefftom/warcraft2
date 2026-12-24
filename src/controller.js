@@ -1031,14 +1031,14 @@ export class Controller {
       });
     }
     const { keep } = b.def;
-    if (keep && !locked.includes('sanctum')) {
+    if (keep && !g.keepLocked(b)) {
       const missing = g.requires(this.me, keep.requires);
       const busy = b.queue.some((q) => q.kind === 'keep');
       cmds.push({
         id: 'keep',
         hotkey: keep.hotkey,
         label: `Upgrade to ${keep.name}`,
-        icon: { kind: 'building', type: 'townhall', tier: 2 },
+        icon: { kind: 'building', type: b.type, tier: 2 },
         cost: keep.cost,
         desc: keep.desc,
         enabled: !missing && !busy,

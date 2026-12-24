@@ -9,6 +9,7 @@ export const MAGIC_PRESETS = {
   castersclose: { x: 24.5, z: 36, d: 5 },
   sanctums: { x: 28, z: 25, d: 17 },
   keeps: { x: 28, z: 18, d: 17 },
+  guntowers: { x: 28, z: 11.5, d: 12 },
   sanctumbuild: { x: 28, z: 49, d: 17 },
   bewitched: { x: 26, z: 41, d: 9 },
   spells: { x: 28, z: 57, d: 15 },
@@ -41,6 +42,16 @@ export function magicScene(focus) {
     build('sanctum', who, x, 48, { constructing: true, progress: 0.35, hp: 300 });
     build('sanctum', who, x + 6, 48, { constructing: true, progress: 0.75, hp: 500 });
   }
+  // Towers with and without a gun. The guns follow somebody who walks up and down.
+  const guns = [];
+  for (const [who, x] of [[PLAYER, 22], [ENEMY, 30]]) {
+    build('tower', who, x, 10);
+    const tower = build('tower', who, x + 3, 10);
+    tower.promote();
+    guns.push(tower);
+    put('footman', who, x + 2, 13);
+  }
+  const walker = put('knight', ENEMY, 28, 14, 1, 0, { moving: true });
   // Two casters, a brawler, and soldiers for scale; one row faces us, one walks past.
   for (const [who, y] of [[PLAYER, 35], [ENEMY, 37]]) {
     put('caster', who, 23, y);
@@ -74,6 +85,13 @@ export function magicScene(focus) {
         m.order = { type: 'attack', target: target.id };
         game.projectiles.push({ kind: 'spark', x: m.x, y: m.y, sx: m.x, sy: m.y, tx: target.x, ty: target.y, src: m.id, target: target.id, owner: m.owner, stats: { damage: 1, pierce: 0 }, dead: false, angle: Math.atan2(target.y - m.y, target.x - m.x), speed: 200 });
       }
+    }
+    const at = Math.sin(t * 0.7);
+    Object.assign(walker, { x: (28 + at * 5) * TILE, dirX: Math.cos(t * 0.7) < 0 ? -1 : 1 });
+    for (const b of guns) {
+      b.target = walker.id;
+      b.cooldown -= dt;
+      if (b.cooldown <= 0) b.cooldown = b.def.attack.cooldown;
     }
     for (const u of still) if (u.moving) u.walkAnim += dt * u.def.speed;
     t += dt;

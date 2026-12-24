@@ -39,6 +39,7 @@ import {
   orcArm,
   axe,
   horn,
+  shade,
 } from './sprite-kit.js';
 import { SHIP_SIZE, drawShip, drawShipBody } from './sprites-sea.js';
 import { HERO_SCALE, LIFT, drawHeroBody, drawTurning } from './sprites-special.js';
@@ -52,8 +53,11 @@ import { KEEPS, MAGIC_UNITS, SANCTUMS, drawBoneHeap, drawDuck, drawFallenCaster 
 
 const buildingCache = new Map();
 
+// What a building of tier 2 is drawn as.
+const GROWN = { townhall: 'keep', tower: 'guntower' };
+
 /** Pixels a building's picture reaches above its footprint. A town hall of tier 2 is a keep. */
-export const topOf = (type, tier = 1) => TOPS[tier === 2 ? 'keep' : type] ?? 24;
+export const topOf = (type, tier = 1) => TOPS[tier === 2 ? GROWN[type] : type] ?? 24;
 
 function cachedSprite(key, size, draw, top = 24) {
   let c = buildingCache.get(key);
@@ -67,7 +71,8 @@ function cachedSprite(key, size, draw, top = 24) {
 }
 
 export function getBuildingSprite(type, owner, faction = 'human', tier = 1) {
-  const draw = tier === 2 ? KEEPS[faction] || KEEPS.human : (faction === 'orc' && ORC_BUILDING_DRAW[type]) || BUILDING_DRAW[type];
+  const grown = type === 'tower' ? GUN_TOWERS : KEEPS;
+  const draw = tier === 2 ? grown[faction] || grown.human : (faction === 'orc' && ORC_BUILDING_DRAW[type]) || BUILDING_DRAW[type];
   return cachedSprite(`${type}:${tier}:${owner}:${faction}`, BUILDINGS[type].size, (ctx, S) => draw(ctx, S, team(owner)), topOf(type, tier));
 }
 
@@ -521,6 +526,81 @@ function gunEmplacement(ctx, S, tc) {
   }
 }
 
+// Towers with a gun: the same gun, this many pixels higher up.
+const GUN_LIFT = 23;
+
+function gunDeck(ctx, c, tc, edge, floor) {
+  const y = 31 - GUN_LIFT;
+  ellipse(ctx, c, y + 9, 29, 19, edge[1]);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = tc.main;
+  ctx.beginPath();
+  ctx.ellipse(c, y + 7, 28, 18.5, 0, 0.08, Math.PI - 0.08);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ellipse(ctx, c, y, 29, 19, edge[0]);
+  ellipse(ctx, c, y, 22.5, 14.5, shade(floor, -0.3));
+  ellipse(ctx, c, y + 1.5, 21.5, 13, floor);
+}
+
+const gunMounts = {
+  human(ctx, S, tc) {
+    const c = S / 2;
+    shadowBox(ctx, S);
+    ellipse(ctx, c, S - 9, 26, 8, '#7d776c');
+    stoneWall(ctx, c - 23, 8, 46, S - 17, '#968f83');
+    rect(ctx, c + 11, 8, 12, S - 17, 'rgba(0,0,0,0.16)');
+    for (const y of [28, 45]) {
+      rect(ctx, c - 24, y, 48, 4, '#3d3f44');
+      for (let k = 0; k < 6; k++) rect(ctx, c - 20 + k * 8, y + 1, 2, 2, '#8b9096');
+    }
+    gunDeck(ctx, c, tc, ['#a39c90', '#7a746a'], '#8a6540');
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2;
+      line(ctx, c + Math.cos(a) * 22.5, 31 - GUN_LIFT + Math.sin(a) * 14.5, c + Math.cos(a) * 29, 31 - GUN_LIFT + Math.sin(a) * 19, 'rgba(0,0,0,0.25)');
+    }
+    door(ctx, c - 6, S - 20, 12, 15);
+  },
+  orc(ctx, S, tc) {
+    const c = S / 2;
+    shadowBox(ctx, S);
+    for (const side of [-1, 1]) poly(ctx, [c + side * 16, 18, c + side * 23, 18, c + side * 31, S - 6, c + side * 22, S - 6], side < 0 ? '#8a6540' : '#5f4225');
+    logWall(ctx, c - 20, 8, 40, S - 16, '#8a6540', 6.5);
+    rect(ctx, c - 21, 31, 42, 5, '#3a3d43');
+    for (let k = 0; k < 5; k++) stake(ctx, c - 17 + k * 8.5, 35, c - 17 + k * 8.5, 43, 4, '#d9c8a0');
+    poly(ctx, [c - 6, S - 7, c - 5, S - 20, c + 5, S - 20, c + 6, S - 7], '#1d120a');
+    gunDeck(ctx, c, tc, ['#7d5a38', '#4f3820'], '#6a4a2c');
+    // Stakes around the rim, those at the back first.
+    for (let k = 0; k < 12; k++) {
+      const a = -Math.PI / 2 + (((k + 1) >> 1) / 12) * (k % 2 ? 1 : -1) * Math.PI * 2 + 0.26;
+      const [x, y] = [c + Math.cos(a) * 27, 31 - GUN_LIFT + Math.sin(a) * 17.5];
+      stake(ctx, x, y + 2, x + Math.cos(a) * 5, y - 8, 5, IVORY);
+    }
+  },
+};
+
+const line = (ctx, x0, y0, x1, y1, color) => {
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y1);
+  ctx.stroke();
+};
+
+// With the gun at rest, for the command card and the portrait.
+const GUN_TOWERS = Object.fromEntries(
+  Object.entries(gunMounts).map(([faction, mount]) => [
+    faction,
+    (ctx, S, tc) => {
+      mount(ctx, S, tc);
+      ctx.save();
+      ctx.translate(0, -GUN_LIFT);
+      drawGun(ctx, tc, CANNON_REST, 0);
+      ctx.restore();
+    },
+  ]),
+);
+
 // The gun on top, pointing at `a` (radians on the map) and pushed back by
 // `kick` pixels.
 function drawGun(ctx, tc, a, kick) {
@@ -582,9 +662,12 @@ function drawGun(ctx, tc, a, kick) {
 /** A cannon aimed at `angle`; `sinceShot` seconds ago it fired. */
 export function drawCannon(ctx, b, x, y, angle, sinceShot) {
   const tc = team(b.owner);
-  ctx.drawImage(cachedSprite(`emplacement:${b.owner}`, b.size, (c, S) => gunEmplacement(c, S, tc)), x, y - 24);
+  const tower = b.type === 'tower';
+  const mount = tower ? gunMounts[b.faction] || gunMounts.human : gunEmplacement;
+  const top = topOf(b.type, b.tier);
+  ctx.drawImage(cachedSprite(`${tower ? `mount:${b.faction}` : 'emplacement'}:${b.owner}`, b.size, (c, S) => mount(c, S, tc), top), x, y - top);
   ctx.save();
-  ctx.translate(x, y);
+  ctx.translate(x, tower ? y - GUN_LIFT : y);
   const [mx, my] = drawGun(ctx, tc, angle, 7 * Math.max(0, 1 - sinceShot / 0.4));
   if (sinceShot < 0.5) {
     const k = sinceShot / 0.5;

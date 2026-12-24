@@ -755,7 +755,7 @@ export class UI {
       const label = made ? `${made.moves === 'sea' ? 'Building' : 'Training'} ${made.name}` : first.kind === 'keep' ? `Building the ${e.def.keep.name}` : `Researching ${g.defs(e.owner).research[first.type].name}`;
       html += `<div class="progress-label">${esc(label)}</div><div class="progress"><i data-dyn="queue"></i></div><div class="queue">`;
       e.queue.forEach((q, i) => {
-        const icon = q.kind === 'unit' ? { kind: 'unit', type: q.type } : q.kind === 'keep' ? { kind: 'building', type: 'townhall', tier: 2 } : { kind: 'glyph', type: RESEARCH_GLYPHS[q.type] };
+        const icon = q.kind === 'unit' ? { kind: 'unit', type: q.type } : q.kind === 'keep' ? { kind: 'building', type: e.type, tier: 2 } : { kind: 'glyph', type: RESEARCH_GLYPHS[q.type] };
         html += `<button class="qitem" data-q="${i}" title="Click to cancel"><img src="${iconURL(icon, e.owner, 32, e.faction)}" alt=""></button>`;
       });
       html += '</div>';

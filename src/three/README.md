@@ -54,6 +54,7 @@ The models themselves are spread over several files:
 | `sea-buildings.js` | shipyards, oil rigs, the Tidebell |
 | `war-buildings.js` | foundries and roosts |
 | `magic-buildings.js` | the casters' halls, and what a town hall with `tier` 2 looks like (drawn under the name `keep`) |
+| `gun-towers.js` | what a tower with `tier` 2 looks like (drawn under the name `guntower`), and the gun, which the cannon on special maps shares |
 | `seasons.js`, `woods.js`, `weather.js` | what a season looks like (see Seasons): colours and light, trees and rocks, snowfall and embers |
 | `water.js` | the sea: depth and shore field, sand and surf in the ground shader, the water material |
 | `divers.js` | the boats that swim under water, and `deepWater`, which makes them show through the sea in every style |

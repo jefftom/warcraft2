@@ -183,7 +183,8 @@ function humanBlacksmith(tc) {
   return s.done(2.9);
 }
 
-function humanTower(tc) {
+function humanTower(tc, grown = false) {
+  if (grown) return cannonTower(tc);
   const s = new Site(2);
   s.plates(0, 0, 10, 10, C.lightGrey);
   const y = PLATE;
@@ -411,7 +412,8 @@ function orcBlacksmith(tc) {
   return s.done(2.5);
 }
 
-function orcTower(tc) {
+function orcTower(tc, grown = false) {
+  if (grown) return boomTower(tc);
   const s = new Site(2);
   s.plates(0, 0, 10, 10, C.reddishBrown);
   const y = PLATE;
@@ -516,6 +518,12 @@ function goldmine() {
  * that it can turn: `gun.at` is its pivot, it points to +Z, and `gun.muzzle`
  * is where shells leave it, as [height above the pivot, distance out].
  */
+/** Four iron balls in the front corner. */
+function pile(s, y) {
+  const shot = (x, z, up) => sphere(0.082, C.black, { x: s.at(x), y: y + 0.08 + up, z: s.at(z) }, 14, 10);
+  s.add(shot(0, 9, 0), shot(0.85, 9.05, 0), shot(0.05, 8.15, 0), shot(0.35, 8.7, 0.125));
+}
+
 function cannon(tc) {
   const s = new Site(2);
   s.plates(0, 0, 10, 10, (x, z) => ((x + z) % 10 ? C.darkTan : C.tan));
@@ -534,11 +542,14 @@ function cannon(tc) {
   }
   s.shield(4.5, 8.62, y + 1.05 * BRICK, tc, 0.19);
   // Shot stacked on one side, a powder keg on the other, a pennant behind.
-  const shot = (x, z, up) => sphere(0.082, C.black, { x: s.at(x), y: y + 0.08 + up, z: s.at(z) }, 14, 10);
-  s.add(shot(0, 9, 0), shot(0.85, 9.05, 0), shot(0.05, 8.15, 0), shot(0.35, 8.7, 0.125));
+  pile(s, y);
   s.add(roundBrick(3, C.reddishBrown, s.at(9), y, s.at(9)), cyl(0.102, 0.102, 0.025, 12, C.darkGrey, { x: s.at(9), y: y + 0.06, z: s.at(9) }), cyl(0.102, 0.102, 0.025, 12, C.darkGrey, { x: s.at(9), y: y + 0.18, z: s.at(9) }));
   s.flag(0.2, 0.2, y, 1.25, tc, 0.9);
+  return { ...s.done(1.25), gun: gunOn(tc, deck + PLATE) };
+}
 
+/** The gun of a cannon or a tower: it turns on a round plate at height `floor`. */
+function gunOn(tc, floor) {
   const pitch = 0.42;
   const along = (d) => ({ y: 0.36 + Math.sin(pitch) * d, z: -0.05 + Math.cos(pitch) * d, rx: Math.PI / 2 - pitch });
   const gun = [cyl(0.48, 0.48, PLATE - 0.006, 28, C.darkTan, { y: PLATE / 2 })];
@@ -557,7 +568,54 @@ function cannon(tc) {
     cyl(0.145, 0.145, 0.012, 20, '#050505', along(0.585)),
   );
   const { y: up, z: out } = along(0.6);
-  return { ...s.done(1.25), gun: { geometry: merge(gun), at: [0, deck + PLATE, 0], muzzle: [up, out] } };
+  return { geometry: merge(gun), at: [0, floor, 0], muzzle: [up, out] };
+}
+
+/** The guard tower with a gun: stouter, bound in black, and open at the top. */
+function cannonTower(tc) {
+  const s = new Site(2);
+  s.plates(0, 0, 10, 10, C.lightGrey);
+  const y = PLATE;
+  s.drum(4.5, 4.5, 4.4, 1, y, C.darkGrey, 24);
+  s.drum(4.5, 4.5, 4, 5, y + BRICK, (c) => (c === 1 || c === 4 ? C.black : hash(c * 5) < 0.3 ? C.darkGrey : C.lightGrey), 24);
+  s.door(4, 8.6, 2, 2.4 * BRICK, y);
+  s.shield(4.5, 8.75, y + 4.1 * BRICK, tc, 0.19);
+  for (const x of [1.4, 7.6]) s.add(rbox(0.09, 0.2, 0.08, C.black, { x: s.at(x), y: y + 3.6 * BRICK, z: s.at(7.05), ry: x < 4 ? -0.88 : 0.88 }, 0.01));
+  const deck = y + 6 * BRICK;
+  s.drum(4.5, 4.5, 4.7, 1, deck, C.darkGrey, 24);
+  const rim = deck + BRICK;
+  for (let k = 0; k < 8; k++) {
+    const a = ((k + 0.5) / 8) * Math.PI * 2;
+    const at = (h) => ({ x: Math.sin(a) * 0.82, y: rim + h, z: Math.cos(a) * 0.82, ry: a });
+    s.add(rbox(0.36, 0.17, 0.17, C.lightGrey, at(0.085), 0.012), rbox(0.36, 0.06, 0.17, tc.main, at(0.2), 0.012));
+  }
+  s.flag(0.7, 0.7, rim, 0.95, tc, 0.9);
+  pile(s, y);
+  return { ...s.done(2.35), gun: gunOn(tc, rim) };
+}
+
+/** The orcs' answer to it, of logs, stakes and iron. */
+function boomTower(tc) {
+  const s = new Site(2);
+  s.plates(0, 0, 10, 10, C.reddishBrown);
+  const y = PLATE;
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) s.add(cyl(0.09, 0.12, 1.3, 10, C.brown, { x: sx * 0.72, y: y + 0.62, z: sz * 0.72, rx: -sz * 0.2, rz: sx * 0.2 }));
+  s.drum(4.5, 4.5, 3.6, 6, y, (c) => (c === 3 ? C.darkGrey : c % 2 ? C.reddishBrown : C.brown), 20);
+  ironTeeth(s, 4.5, 4.5, 3.7, y + 3.4 * BRICK, 14, 0.24);
+  s.door(4, 8.3, 2, 2.2 * BRICK, y);
+  const deck = y + 6 * BRICK;
+  s.drum(4.5, 4.5, 4.5, 1, deck, C.brown, 20);
+  const rim = deck + BRICK;
+  for (let k = 0; k < 14; k++) {
+    const a = ((k + 0.5) / 14) * Math.PI * 2;
+    s.add(cyl(0.008, 0.07, 0.4, 8, k % 2 ? C.bone : C.darkTan, { x: Math.sin(a) * 0.9, y: rim + 0.1, z: Math.cos(a) * 0.9, rx: Math.cos(a) * 0.55, rz: -Math.sin(a) * 0.55 }));
+  }
+  for (const a of [-1.0, 1.0]) s.add(rbox(0.36, 0.5, 0.05, tc.main, { x: Math.sin(a) * 0.76, y: y + 0.45, z: Math.cos(a) * 0.76, ry: a }, 0.012), rbox(0.37, 0.07, 0.06, tc.light, { x: Math.sin(a) * 0.76, y: y + 0.3, z: Math.cos(a) * 0.76, ry: a }, 0.01));
+  s.tusk(1.2, 9, y, 0.85, -0.5);
+  s.tusk(7.8, 9, y, 0.85, 0.5);
+  skull(s, 4.5, 8.7, y + 4.3 * BRICK, 1.3);
+  s.flag(0.9, 0.9, rim, 0.95, tc, 0.9);
+  return { ...s.done(2.35), gun: gunOn(tc, rim) };
 }
 
 const DESIGNS = {
@@ -569,7 +627,7 @@ const COMMON = { goldmine, piggybank: piggyBank, cannon, belltower: harbour.bell
 
 /**
  * Builds a design, or returns null if there isn't one for this building.
- * `keep` asks for a town hall as it looks once it has been turned into one.
+ * `keep` asks for a town hall as it looks once it has been turned into one, or a tower with its gun.
  */
 export function design(type, faction, owner, keep = false) {
   const make = COMMON[type] || DESIGNS[faction]?.[type];

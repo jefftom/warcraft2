@@ -620,7 +620,7 @@ export class Game {
 
   missingRequirements(owner, reqs) {
     if (!reqs) return [];
-    const meets = (b, r) => (r === 'keep' ? b.tier === 2 : b.type === r);
+    const meets = (b, r) => (r === 'keep' ? b.type === 'townhall' && b.tier === 2 : b.type === r);
     return reqs.filter((r) => !this.buildings.some((b) => !b.dead && b.owner === owner && meets(b, r) && !b.constructing));
   }
 
@@ -1703,11 +1703,17 @@ export class Game {
     return this.canAfford(owner, def.levels[level]) ? null : this.affordMessage(owner, def.levels[level]);
   }
 
+  /** Whether this map doesn't let a player turn this building into a better one. */
+  keepLocked(b) {
+    const { locked } = this.players[b.owner];
+    return b.type === 'townhall' ? locked.includes('sanctum') : b.def.keep.requires.some((r) => locked.includes(r));
+  }
+
   refuseKeep(b) {
     const { owner } = b;
     const { keep } = b.def;
     if (b.dead || b.constructing || !keep) return ["Can't do that here."];
-    if (this.players[owner].locked.includes('sanctum')) return ['Not available on this map.'];
+    if (this.keepLocked(b)) return ['Not available on this map.'];
     const missing = this.requires(owner, keep.requires);
     if (missing) return [missing];
     if (b.queue.some((q) => q.kind === 'keep')) return ['Already being built.'];
@@ -1793,7 +1799,7 @@ export class Game {
     return true;
   }
 
-  /** Starts turning a town hall into a keep. */
+  /** Starts turning a town hall into a keep, or a tower into one with a gun. */
   startKeep(b) {
     if (this.refused(b.owner, this.refuseKeep(b))) return false;
     const { cost, time } = b.def.keep;

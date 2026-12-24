@@ -151,7 +151,11 @@ load, and allows the **Lamp House** (**Witch Hut**), where spellcasters train.
 
 Spells cost mana, which comes back slowly.
 
-### Powder and deep water
+### Powder, guns and deep water
+
+- With a foundry, a **Guard Tower** (**Spike Tower**) can be given a gun and become a
+  **Cannon Tower** (**Boom Tower**). Its shells hurt every enemy near where they land,
+  but it can't shoot at flyers any more. Catapults and big warships still outrange it.
 
 - **Powder Barrows** (**Keg Rollers**) blow up once, and hurt every enemy close by.
   Buildings take four times the damage. Light the fuse (F) at a tree or
