@@ -184,6 +184,8 @@ Spells cost mana, which comes back slowly.
 - **Just watch:** let the computer play every side. Speed the battle up, go back, look
   over anybody's shoulder, and take over whenever you like.
 - **A look back:** after a battle, graphs show how each army and its riches grew.
+- **Animals:** sheep, penguins or boars, depending on the season, wander about and
+  get out of the way of armies. They don't like to be poked.
 - Fog of war, control groups, rally points, training queues, attack-move, hold
   position, patrols, orders that wait for their turn, and spoken replies from your
   units.

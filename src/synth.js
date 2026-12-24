@@ -94,6 +94,18 @@ export class Synth {
         this.tone(620, 0.12, { type: 'sawtooth', vol: 0.1 * v, slide: 380, delay: 0.12 });
         this.tone(1000, 0.14, { type: 'sawtooth', vol: 0.08 * v, slide: -450, delay: 0.24 });
         break;
+      case 'sheep':
+        for (let i = 0; i < 5; i++) this.tone(i % 2 ? 430 : 480, 0.1, { type: 'sawtooth', vol: 0.09 * v, slide: -30, delay: i * 0.075 });
+        break;
+      case 'penguin':
+        [520, 610, 540].forEach((f, i) => this.tone(f, 0.11, { type: 'square', vol: 0.05 * v, slide: 160, delay: i * 0.12 }));
+        break;
+      case 'boar':
+        [0, 0.16, 0.27].forEach((delay, i) => {
+          this.tone(95 + i * 18, 0.12, { type: 'sawtooth', vol: 0.16 * v, slide: 40, delay });
+          this.noise(0.1, { vol: 0.14 * v, freq: 420, q: 1.4, delay });
+        });
+        break;
       case 'lightfall':
         this.tone(500, 0.35, { type: 'triangle', vol: 0.14 * v, slide: 1300 });
         this.noise(0.5, { vol: 0.35 * v, freq: 2200, q: 0.5, delay: 0.3 });

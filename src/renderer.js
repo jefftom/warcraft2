@@ -22,6 +22,8 @@ import {
 import { drawTileBase, drawTileProp, drawTree, lookOf } from './sprites-land.js';
 import { LIFT, drawFlyerShadow } from './sprites-special.js';
 import { drawBubbles } from './sprites-works.js';
+import { drawCritter } from './sprites-critters.js';
+import { herdOf } from './critters.js';
 import { drawAim, drawBuff, drawBuffMotes, drawEffect, drawFalling, drawGroundEffect, drawProjectile, drawStar } from './sprites-effects.js';
 import { BEACONS, drawShine } from './sprites-magic.js';
 import { REACH, Sea } from './water2d.js';
@@ -67,6 +69,7 @@ export class Renderer {
     this.headings = new WeakMap(); // likewise for ships, flyers and catapults
     this.heights = new WeakMap(); // projectile -> the heights it flies from and to
     this.sea = new Sea(game.map);
+    this.herd = herdOf(game);
     this.buildTerrain();
   }
 
@@ -338,6 +341,8 @@ export class Renderer {
       if (!inView(u.x, u.y, 96) || !isEntityVisible(game, u)) continue;
       (isFlyer(u) ? flyers : list).push(u);
     }
+    this.herd.update();
+    for (const c of this.herd.seen()) if (inView(c.x, c.y)) list.push(c);
     list.sort((a, b) => sortY(a) - sortY(b));
     flyers.sort((a, b) => a.y - b.y);
 
@@ -346,7 +351,8 @@ export class Renderer {
 
     for (const e of list) {
       if (e.kind === 'building') this.drawBuilding(e, view);
-      else this.drawUnit(e, view);
+      else if (e.kind === 'unit') this.drawUnit(e, view);
+      else drawCritter(ctx, e, this.herd.kind, view.time);
     }
     for (const u of flyers) drawFlyerShadow(ctx, u, u.x, u.y, this.headingOf(u, view.dt), view.time);
     for (const u of flyers) if (marked(u)) this.drawSelection(u, sel.has(u.id));
@@ -409,6 +415,7 @@ export class Renderer {
 
     // Health bars.
     for (const e of [...list, ...flyers]) {
+      if (!e.kind) continue; // an animal
       const show = marked(e) || (e.hp < e.maxHp && e.owner >= 0);
       if (show) this.drawHealthBar(e, marked(e), sel.has(e.id));
       if (e.def.hero) {

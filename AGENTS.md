@@ -154,6 +154,12 @@ stumps and rocks into dirt: views must handle `T.ROCK` in `map.dirty` changing t
   with a stand-in for a middling player, who should win on easy always, on normal most of
   the time and on hard now and then. A new mission needs a script there.
 
+## Animals
+
+The sheep, penguins and boars (`src/critters.js`) are for the eye only. They live outside the
+simulation, like the deeds: the rules, saves, replays and network messages know nothing about
+them, so they may use `Math.random`. All views of a game share `herdOf(game)`.
+
 ## Deeds
 
 `src/deeds.js` lists the deeds and keeps them in the browser. They look at a game from

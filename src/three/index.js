@@ -31,6 +31,7 @@ import { UnitLayer } from './units.js';
 import { EffectsLayer } from './effects.js';
 import { Overlay } from './overlay.js';
 import { AimCircle } from './aim.js';
+import { CritterLayer } from './critters.js';
 import { LOOKS, seasonOf } from './seasons.js';
 import { Weather } from './weather.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -190,6 +191,7 @@ export class Renderer3D {
       this.haze = look.haze.reach;
     }
 
+    ctx.layers.critters = new CritterLayer(ctx);
     this.aim = new AimCircle(ctx);
     this.overlay = new Overlay(stage, canvas);
     this.post = brick && this.quality.post ? new DioramaPost(renderer, scene, this.rig.camera) : null;
@@ -251,6 +253,7 @@ export class Renderer3D {
     this.layers.foliage.update(frame, clock);
     this.layers.buildings.sync(frame, clock);
     this.layers.units.sync(frame, clock);
+    this.layers.critters.update(clock);
     this.layers.effects.sync(frame, clock);
     this.aim.update(frame.aim, clock);
 

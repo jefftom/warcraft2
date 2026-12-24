@@ -4,6 +4,7 @@
 import { TILE, NEUTRAL, BUILD_MENU, BUILD_MENU_2, SPELLS, TRADE } from './config.js';
 import { refuseCommand } from './commands.js';
 import { SIGNAL } from './colors.js';
+import { herdOf } from './critters.js';
 import { TouchInput } from './touch.js';
 import { isEntityVisible } from './visibility.js';
 
@@ -396,6 +397,9 @@ export class Controller {
     }
     const ent = this.pickAt(d.x0, d.y0);
     if (!ent) {
+      const spot = this.view.screenToWorld(d.x0, d.y0);
+      const herd = herdOf(this.game);
+      if (spot && herd.poke(spot.x, spot.y)) this.audio.play(herd.kind);
       if (!d.shift) this.setSelection([]);
       return;
     }
