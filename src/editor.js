@@ -11,7 +11,7 @@ import { EditorDoc, newPart } from './editor-doc.js';
 import { SIZES, checkScenario } from './scenario.js';
 import { ACTIONS, CONDITIONS, OPS, SPEAKERS } from './triggers.js';
 import { keepMap } from './maps.js';
-import { clamp } from './util.js';
+import { clamp, lineOfTiles } from './util.js';
 
 const DRAFT = 'ironvale.draft';
 const GROUNDS = [[T.GRASS, 'Grass'], [T.DIRT, 'Dirt'], [T.TREE, 'Forest'], [T.ROCK, 'Rock'], [T.WATER, 'Water']];
@@ -706,7 +706,7 @@ export class Editor {
       }
       this.changed();
     } else if (tool.kind === 'place') {
-      this.drag = { kind: 'place' };
+      this.drag = { kind: 'place', ...at };
       this.placeAt(at, true);
     } else if (tool.kind === 'region') {
       this.drag = { kind: 'region', ...at };
@@ -753,8 +753,11 @@ export class Editor {
       doc.stroke(drag.x, drag.y, at.x, at.y, this.brush, this.tool.type);
       Object.assign(drag, at);
       this.changed();
-    } else if (drag.kind === 'place' && UNITS[this.tool.type]) this.placeAt(at, false);
-    else if (drag.kind === 'move') {
+    } else if (drag.kind === 'place' && (UNITS[this.tool.type] || BUILDINGS[this.tool.type].wall)) {
+      // A quick hand skips tiles.
+      for (const c of UNITS[this.tool.type] ? [at] : lineOfTiles(drag, at)) this.placeAt(c, false);
+      Object.assign(drag, at);
+    } else if (drag.kind === 'move') {
       const x = at.x - drag.dx;
       const y = at.y - drag.dy;
       const { picked } = this;

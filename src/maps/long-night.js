@@ -75,6 +75,8 @@ function make() {
     put('farm', 28, 25, 2);
     put('farm', 25, 28, 2);
     put('tower', 29, 42, 2);
+    // What is left of an old wall, on both sides of the road through the gate.
+    for (const x of [17, 18]) for (const y of [45, 50]) put('wall', x, y, 1);
     for (let i = 0; i < 6; i++) put('peasant', 31 + (i % 3), 27 + (i > 2 ? 1 : 0), 1);
     for (let i = 0; i < 4; i++) put('footman', 27 + i, 40, 1);
     for (let i = 0; i < 2; i++) put('archer', 28 + i, 39, 1);
@@ -88,7 +90,7 @@ function make() {
   s.trigger('Begin', [], [['time', { seconds: 0 }]], [
     ['countdown', { seconds: FIRST, text: 'until the first wave' }],
     ['objective', { to: 'all', text: `Hold out until dawn.\nWithout a town hall you are out.\nWaves held off: {waves} of ${WAVES}` }],
-    ['say', { to: 'all', text: 'They come through the gates. Put towers by the road!' }],
+    ['say', { to: 'all', text: 'They come through the gates. Put towers and walls by the road!' }],
   ]);
   for (let i = 1; i <= WAVES; i++) {
     const when = [['time', { seconds: FIRST + (i - 1) * EVERY }]];
