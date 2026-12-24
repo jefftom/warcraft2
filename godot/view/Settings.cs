@@ -11,6 +11,8 @@ public static class Settings
 
     public static int Quality = 2;
     public static bool Fullscreen = true, VSync = true;
+    public static string TaleLevel = "easy";
+    public static readonly Skirmish Skirmish = new();
     public static float Effects = 0.8f, Voices = 0.9f, Music = 0.5f;
 
     public static int GrassPerTile => Main.Renderer == "Compatibility" ? 0 : new[] { 5, 12, 22, 34 }[Quality];
@@ -25,6 +27,9 @@ public static class Settings
         Quality = Math.Clamp((int)f.GetValue("video", "quality", Quality), 0, 3);
         Fullscreen = (bool)f.GetValue("video", "fullscreen", Fullscreen);
         VSync = (bool)f.GetValue("video", "vsync", VSync);
+        TaleLevel = (string)f.GetValue("game", "tale", TaleLevel);
+        foreach (var n in Skirmish.Names) if (typeof(Skirmish).GetField(n) is { } at) at.SetValue(Skirmish, (string)f.GetValue("battle", n, (string)at.GetValue(Skirmish)));
+        Skirmish.Heroes = (bool)f.GetValue("battle", "Heroes", false);
         Effects = (float)f.GetValue("sound", "effects", Effects);
         Voices = (float)f.GetValue("sound", "voices", Voices);
         Music = (float)f.GetValue("sound", "music", Music);
@@ -36,6 +41,9 @@ public static class Settings
         f.SetValue("video", "quality", Quality);
         f.SetValue("video", "fullscreen", Fullscreen);
         f.SetValue("video", "vsync", VSync);
+        f.SetValue("game", "tale", TaleLevel);
+        foreach (var n in Skirmish.Names) f.SetValue("battle", n, (string)typeof(Skirmish).GetField(n).GetValue(Skirmish));
+        f.SetValue("battle", "Heroes", Skirmish.Heroes);
         f.SetValue("sound", "effects", Effects);
         f.SetValue("sound", "voices", Voices);
         f.SetValue("sound", "music", Music);
@@ -57,6 +65,7 @@ public static class Settings
             sun.DirectionalShadowMode = Quality == 0 ? DirectionalLight3D.ShadowMode.Orthogonal : DirectionalLight3D.ShadowMode.Parallel2Splits;
             sun.LightAngularDistance = Quality >= 2 ? 0.6f : 0;
         }
+        if (Main.Args.ContainsKey("lean") && sun != null) sun.ShadowEnabled = false; // for quick checks without a graphics card
         if (env != null)
         {
             env.SsaoEnabled = Quality >= 1;

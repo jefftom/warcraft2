@@ -22,6 +22,12 @@ public sealed partial class Battle : Node3D
     public Hud Hud;
     public Sounds Sounds;
     public bool ShowBars = true, Frozen;
+    /// <summary>Somebody only looks on: at a replay, or at computers among themselves.</summary>
+    public bool Watching;
+    public Replay Replay;
+    public bool Open => Demo || Watching;
+    /// <summary>Whether this is a place for ships.</summary>
+    public bool Coast;
     public DirectionalLight3D Sun;
     public Godot.Environment Env;
     public Action<int> Over;
@@ -51,16 +57,18 @@ public sealed partial class Battle : Node3D
     }
 
     public int Me => Game.LocalPlayer;
-    public bool Sees(Unit u) => Demo || Game.IsAlly(u.Owner, Me) || Game.Fog.IsVisible(u.Tx, u.Ty) || Game.IsExposed(u.Owner);
-    public bool Knows(Building b) => Demo || Game.IsAlly(b.Owner, Me) || (b.SeenBy & (1 << Me)) != 0;
+    public bool Sees(Unit u) => Open || Game.IsAlly(u.Owner, Me) || (Game.Fog.IsVisible(u.Tx, u.Ty) && Game.MakesOut(Me, u)) || Game.IsExposed(u.Owner);
+    public bool Knows(Building b) => Open || Game.IsAlly(b.Owner, Me) || (b.SeenBy & (1 << Me)) != 0;
     public bool SeesAt(double px, double py) => SeesPlace((float)(px / Util.TILE), (float)(py / Util.TILE));
-    public bool SeesPlace(float x, float y) => Demo || Game.Fog.IsVisible((int)x, (int)y);
+    public bool SeesPlace(float x, float y) => Open || Game.Fog.IsVisible((int)x, (int)y);
 
     public override void _Ready()
     {
         int w = Game.Map.W, h = Game.Map.H;
         Look.Load();
+        Coast = Game.Buildings.Exists(b => b.Type is "oilpatch" or "oilplatform" or "shipyard") || Game.Units.Exists(u => u.Def.Moves == Moves.Sea);
         MakeLight();
+        Season(SeasonOf(Game.Map.Season));
         AddChild(Land = new Land(Game.Map));
         AddChild(Rig = new CameraRig(w, h));
         AddChild(Houses = new Houses(this));
@@ -68,7 +76,7 @@ public sealed partial class Battle : Node3D
         AddChild(Crowd = skeletons ? new SkeletonCrowd(this) : new Crowd(this));
         AddChild(Controls = new Controls(this));
         AddChild(Marks = new Marks(this, w, h));
-        if (!Demo) MakeFog(w, h);
+        if (!Open) MakeFog(w, h);
         if (Game.Starts != null) Rig.CentreOn(Game.Starts[Me].X + 2, Game.Starts[Me].Y + 3);
         Crowd.Step();
         Settings.Apply(GetViewport(), Sun, Env);
@@ -186,6 +194,12 @@ public sealed partial class Battle : Node3D
             Game.Update();
             Game.Events.Clear();
         }
+        Skipped();
+    }
+
+    /// <summary>The rules have run on by themselves: catches up with them.</summary>
+    public void Skipped()
+    {
         Land.Settle();
         Crowd.Step();
         Crowd.Step();
@@ -203,7 +217,12 @@ public sealed partial class Battle : Node3D
             for (; owed >= Util.STEP && Steps < 8 * Math.Max(1, Speed); owed -= Util.STEP)
             {
                 long before = Stopwatch.GetTimestamp();
-                Game.Update();
+                if (Replay == null) Game.Update();
+                else if (!Replay.Step())
+                {
+                    owed = 0;
+                    break;
+                }
                 RulesMs = Stopwatch.GetElapsedTime(before).TotalMilliseconds;
                 FrameRulesMs += RulesMs;
                 Steps++;
@@ -216,6 +235,7 @@ public sealed partial class Battle : Node3D
         float move = Frozen ? 0 : dt;
         RenderingServer.GlobalShaderParameterSet("wind_time", Clock);
         Rig.Update(dt);
+        Drift();
         Controls.Update(dt);
         Land.Update(move, Puffs);
         Houses.Update(move, Clock);
@@ -227,7 +247,7 @@ public sealed partial class Battle : Node3D
         if (Sounds != null && !Demo && Game.Winner == null)
         {
             if (heat > 8) Sounds.Music("battle");
-            else if (heat <= 0) Sounds.Music(Game.Players[Me].Faction);
+            else if (heat <= 0) Sounds.Music(Coast ? "sea" : Game.Players[Me].Faction);
         }
     }
 
@@ -244,10 +264,11 @@ public sealed partial class Battle : Node3D
                 case EventType.Sound:
                     if (e.Name == "ready")
                     {
-                        if (e.Owner == Me && !Demo) Sounds?.Say($"{e.Faction}_{e.Unit}", "ready");
+                        if (e.Owner == Me && !Demo) Sounds?.Say(Sounds.VoiceOf(e.Faction, e.Unit), "ready");
                         break;
                     }
                     if (Sounds == null) break;
+                    if (e.Name == "flood") Sounds.Say($"{side}_herald", "flood", 2);
                     if (e.X < 0)
                     {
                         if (e.Owner == Me && !Demo) Sounds.Play(e.Name);
@@ -255,6 +276,25 @@ public sealed partial class Battle : Node3D
                     }
                     if (!Demo && e.Name is "hit" or "hitBuilding" && MineNear(x, y)) heat += 1;
                     if (SeesPlace(x, y) && Rig.View.Holds(x, 0.5f, y, 2.5f)) Sounds.Play(e.Name, Demo ? 0.35f : Mathf.Clamp(1.2f - Rig.Distance / 70, 0.3f, 1));
+                    break;
+                case EventType.Talk when e.Owner == Me && !Demo:
+                    Hud?.Talk(e);
+                    break;
+                case EventType.Look when e.Owner == Me && !Demo:
+                    Hud?.LookAt(x, y);
+                    break;
+                case EventType.Point when Game.IsAlly(e.Owner, Me) && !Demo:
+                    Sounds?.Play("guard");
+                    Marks.Note(new Vector3(x, 0, y), new Color(1, 0.85f, 0.3f), 3);
+                    if (e.Owner != Me) Hud?.Say($"{Game.Players[e.Owner].Name} points at something. Press N to look.");
+                    Hud?.Alarm(x, y);
+                    break;
+                case EventType.Adrift when !Demo:
+                    Hud?.Say(e.Owner == Me && !Watching ? "Nothing is left ashore. The fleet can hold out for five more minutes." : $"{Game.Players[e.Owner].Name} has nothing left but a few ships.");
+                    break;
+                case EventType.Defeated when !Demo:
+                    if (e.Owner == Me && !Watching) Over?.Invoke(-1);
+                    else Hud?.Say($"{Game.Players[e.Owner].Name} is out of the game.");
                     break;
                 case EventType.Message when e.Owner == Me && !Demo:
                     Hud?.Say(e.Text);
@@ -278,7 +318,13 @@ public sealed partial class Battle : Node3D
                     if (SeesPlace(x, y)) Puffs.Collapse(new Vector3(x, Land.Height(x, y), y), e.Size);
                     break;
                 case EventType.Rubble when e.Owner >= 0:
-                    if (SeesPlace(x, y)) Houses.Heap(new Vector3(x, Land.Height(x, y), y), e.Size, Game.Players[e.Owner].Faction == "orc");
+                    if (SeesPlace(x, y)) Houses.Heap(new Vector3(x, Land.Height(x, y), y), e.Size, Game.Players[e.Owner].Faction);
+                    break;
+                case EventType.Effect:
+                    if (SeesPlace(x, y)) Puffs.Effect(e, new Vector3(x, Math.Max(Land.Height(x, y), Land.WATER), y));
+                    break;
+                case EventType.Shot:
+                    if (Game.Get(e.Id) is Unit gunner) Crowd.Fired(gunner);
                     break;
                 case EventType.GameOver:
                     Over?.Invoke(e.Owner);

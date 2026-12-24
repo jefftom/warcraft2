@@ -30,12 +30,87 @@ public sealed class Shots(Main main)
         GD.Print($"saved {file}: {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draw calls, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} triangles");
     }
 
+    /// <summary>Everything one side has, in rows on a meadow with a pond: `scene=parade sides=elf season=winter`.</summary>
+    async Task Parade()
+    {
+        string side = Arg("sides", "human").Split(',')[0];
+        PlayerSetup[] sides = [new() { Faction = side, Controller = Controller.Idle }, new() { Faction = side == "orc" ? "human" : "orc", Controller = Controller.Idle }];
+        var g = Game.Empty(5, sides, rng =>
+        {
+            var m = MapMaker.Meadow(rng, 64);
+            m.Season = Arg("season", "summer");
+            for (int y = 22; y < 42; y++) for (int x = 44; x < 60; x++) m.Set(x, y, T.Water);
+            return m;
+        });
+        g.Elimination = false;
+        int bx = 8, by = 8;
+        var defs = RuleData.Current.Factions[side];
+        foreach (var (type, d) in defs.Buildings)
+        {
+            if (d.Site != null || d.Flat) continue;
+            for (int tier = 1; tier <= (d.Keep != null ? 2 : 1); tier++)
+            {
+                if (bx + d.Size > 42) (bx, by) = (8, by + 6);
+                for (int y = by - 1; y <= by + d.Size; y++) for (int x = bx - 1; x <= bx + d.Size; x++) g.Map.Set(x, y, T.Grass);
+                var b = g.AddBuilding(type, d.Neutral ? -1 : 0, bx, by);
+                if (tier == 2) b.Promote();
+                bx += d.Size + 2;
+            }
+        }
+        g.AddBuilding("shipyard", 0, 42, 30);
+        g.AddBuilding("oilplatform", 0, 48, 24);
+        g.AddPatch(54, 24);
+        int ux = 9, sx = 47, sy = 31;
+        foreach (var (type, d) in defs.Units)
+        {
+            if (d.Moves == Moves.Sea)
+            {
+                g.AddUnit(type, 0, sx, sy);
+                (sx, sy) = sx > 54 ? (47, sy + 4) : (sx + 4, sy);
+                continue;
+            }
+            for (int y = 27; y < 34; y++) for (int x = ux - 1; x <= ux + 1; x++) if (x < 41) g.Map.Set(x, y, T.Grass);
+            g.AddUnit(type, 0, ux > 40 ? ux - 32 : ux, ux > 40 ? 32 : 28);
+            ux += 3;
+        }
+        g.AddUnit("footman", 0, 24, 32).Buff = "duck";
+        foreach (var u in g.Units) (u.DirX, u.DirY, u.BuffTime) = (0, 1, 99);
+        g.Begin(sides);
+        foreach (var f in g.Fogs) f.RevealAll();
+        var view = main.Show(new Battle(g, true, null));
+        view.ShowBars = false;
+        view.Clock = 20;
+        await Frames(2);
+        await Tour(view);
+    }
+
+    async Task Tour(Battle b)
+    {
+        string file = Arg("out", "user://shot.png");
+        var cams = Arg("cam", "").Split(';', StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < cams.Length; i++)
+        {
+            var c = cams[i].Split(',').Select(Num).ToArray();
+            b.Rig.CentreOn(c[0], c[1]);
+            b.Rig.Distance = b.Rig.GoalDistance = c[2];
+            if (c.Length > 3) b.Rig.Yaw = b.Rig.GoalYaw = c[3];
+            await Frames(int.Parse(Arg("settle", "1")));
+            await Save(cams.Length == 1 ? file : file.Replace(".png", $"{i}.png"));
+        }
+        main.Leave();
+    }
+
     /// <summary>`scene`: battle (the computer plays both), play (with the panel) or field (n soldiers).</summary>
     public async Task Run()
     {
         try
         {
             uint seed = uint.Parse(Arg("seed", "42"));
+            if (Arg("scene", "") == "parade")
+            {
+                await Parade();
+                return;
+            }
             bool play = Arg("scene", "") == "play";
             Game g;
             if (Arg("scene", "") == "field") g = Stress.Field(int.Parse(Arg("n", "200")), 7);
@@ -43,8 +118,8 @@ public sealed class Shots(Main main)
             {
                 bool over = Arg("handover", "") != "";
                 var sides = Main.Sides(!play || over, "normal");
-                if (Arg("rich", "") != "") foreach (var s in sides) (s.Gold, s.Wood) = (6000, 3000);
-                g = Game.Battle(seed, sides);
+                if (Arg("rich", "") != "") foreach (var s in sides) (s.Gold, s.Wood, s.Oil) = (9000, 6000, 3000);
+                g = Main.Fresh(seed, sides);
             }
             var b = main.Show(new Battle(g, !play, null));
             Hud hud = null;

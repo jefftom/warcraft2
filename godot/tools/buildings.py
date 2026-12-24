@@ -12,7 +12,7 @@ import bpy, bmesh, json, math, os, sys
 import numpy as np
 from mathutils import Matrix, Vector
 
-KINDS = ['stone', 'wood', 'thatch', 'teamroof', 'teamcloth', 'plaster', 'metal', 'gold', 'cloth', 'leaf', 'rock', 'dirt', 'glow', 'slate', 'bone']
+KINDS = ['stone', 'wood', 'thatch', 'teamroof', 'teamcloth', 'plaster', 'metal', 'gold', 'cloth', 'leaf', 'rock', 'dirt', 'glow', 'slate', 'bone', 'skin']
 SWATCH = {
     'stone': ('#9a9284', 'stone'), 'stoneDark': ('#6f685d', 'stone'), 'stoneLight': ('#b9b1a1', 'stone'),
     'wood': ('#8a5f37', 'wood'), 'woodDark': ('#5e3f22', 'wood'), 'woodLight': ('#b08458', 'wood'), 'bark': ('#5a3d22', 'wood'),
@@ -23,6 +23,9 @@ SWATCH = {
     'grass': ('#5d8a34', 'leaf'), 'leaf': ('#3f7a2a', 'leaf'), 'leafDark': ('#2b5a1f', 'leaf'), 'pine': ('#24502a', 'leaf'),
     'rock': ('#8a857c', 'stone'), 'rockDark': ('#6a665e', 'stone'), 'dirt': ('#87683f', 'dirt'),
     'bone': ('#f5ecd2', 'bone'), 'horn': ('#e3d6b8', 'bone'),
+    'mail': ('#7c838b', 'metal'), 'linen': ('#dcc79a', 'cloth'), 'trousers': ('#6b5338', 'cloth'), 'boot': ('#4d3523', 'cloth'), 'coat': ('#efe9dd', 'cloth'),
+    'skin': ('#e2b08a', 'skin'), 'skinDark': ('#c98f68', 'skin'), 'orc': ('#a4bd55', 'skin'), 'orcDark': ('#6f8c34', 'skin'), 'moss': ('#7cc49c', 'skin'),
+    'amber': ('#ffc23a', 'gold'), 'fur': ('#6e4c30', 'cloth'), 'wolf': ('#858b95', 'cloth'),
     'red': ('#a03a28', 'cloth'), 'pink': ('#e39a92', 'cloth'), 'orange': ('#d8752a', 'gold'), 'black': ('#1c1a18', 'cloth'),
 }
 
@@ -32,6 +35,7 @@ def linear(hexa):
     return np.array([v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c])
 
 
+UNITS = {'mail', 'linen', 'trousers', 'boot', 'coat', 'skin', 'skinDark', 'orc', 'orcDark', 'moss', 'amber', 'fur', 'wolf'}  # only for these
 NAMES = list(SWATCH)
 LIN = np.array([linear(SWATCH[n][0]) for n in NAMES])
 
@@ -52,6 +56,8 @@ def classify(rgb, part, material, normal, name):
     a = rgb / big
     best, score = None, 1e9
     for i, n in enumerate(NAMES):
+        if n in UNITS and part != 'engine':
+            continue
         s = LIN[i]
         d = np.sum((a - s / s.max()) ** 2) * 3 + 0.10 * abs(math.log((big + 0.01) / (s.max() + 0.01)))
         if d < score:
@@ -63,6 +69,8 @@ def classify(rgb, part, material, normal, name):
         kind = 'rock'
     # Halfway between what it was and the pure swatch: some of the old shading goes, its variety stays.
     shade = min(1.15, max(0.62, big / LIN[best].max()))
+    if part == 'engine':
+        return kind, rgb
     return kind, (LIN[best] * shade) * 0.55 + rgb * 0.45
 
 
@@ -70,6 +78,11 @@ def make(path, out):
     name = os.path.basename(path)[:-5]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     raw = json.load(open(path))
+    engine = 'bones' in raw
+    if engine:  # all that hangs on one bone is one part
+        for p in raw['parts']:
+            p.update(name='engine', at=[0, 0, 0])
+        raw['parts'].sort(key=lambda p: p['bone'])
     objects = []
     for part in raw['parts']:
         pos = np.array(part['position']).reshape(-1, 3, 3)
@@ -112,7 +125,9 @@ def make(path, out):
         bm.to_mesh(mesh)
         bm.free()
         ob = bpy.data.objects.new(part['name'], mesh)
-        if part['name'] in ('spin', 'swing'):
+        if engine:
+            ob['bone'] = part['bone']
+        if part['name'] in ('spin', 'swing', 'gun', 'gunmetal'):
             shift = Vector((at[0], -at[2], at[1]))
             mesh.transform(Matrix.Translation(-shift))
             ob.location = shift
@@ -136,7 +151,7 @@ def make(path, out):
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0025, area_weight=0.3)
     bpy.ops.object.mode_set(mode='OBJECT')
 
-    size = 1024
+    size = 512 if engine else 1024
     image = bpy.data.images.new('ao', size, size, float_buffer=False)
     mat = bpy.data.materials.new('stuff')
     mat.use_nodes = True
@@ -146,7 +161,8 @@ def make(path, out):
     for ob in objects:
         ob.data.materials.clear()
         ob.data.materials.append(mat)
-    bpy.ops.mesh.primitive_plane_add(size=12, location=(0, 0, 0.0))
+    low = min(min(v.co.z for v in o.data.vertices) for o in objects)
+    bpy.ops.mesh.primitive_plane_add(size=12, location=(0, 0, min(0, low) if engine else 0))
     ground = bpy.context.object
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
@@ -164,10 +180,20 @@ def make(path, out):
     bpy.ops.object.bake(type='AO', margin=4)
     from PIL import Image, ImageFilter
     a = np.array(image.pixels[:]).reshape(size, size, 4)[::-1, :, 0]
-    Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(3)).convert('RGB').resize((768, 768), Image.LANCZOS).save(f'{out}/{name}_ao.webp', quality=88)
+    Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(3)).convert('RGB').resize((384, 384) if engine else (768, 768), Image.LANCZOS).save(f'{out}/{name}_ao.webp', quality=88)
     bpy.data.objects.remove(ground)
     node.image = None
     mat.node_tree.nodes.remove(node)
+    if engine:
+        # Which bone moves a corner is kept in a second set of UVs.
+        for ob in objects:
+            bone = ob.data.uv_layers.new(name='Bone')
+            for d in bone.data:
+                d.uv = ((ob['bone'] + 0.5) / 64, 0.5)
+            ob.select_set(True)
+        bpy.context.view_layer.objects.active = objects[0]
+        bpy.ops.object.join()
+        objects = [bpy.context.object]
     for ob in objects:
         ob.data.color_attributes.active_color_index = 0
         ob.data.color_attributes.render_color_index = 0

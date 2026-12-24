@@ -32,6 +32,26 @@ public sealed partial class Marks : Node3D
         }
     }
 
+    /// <summary>A ring of light that runs outward and fades.</summary>
+    public void Wave(Vector3 at, Color c, float size, float life) => waves.Add((at, c, 0, size, life));
+
+    readonly List<(Vector3 at, Color c, float t, float size, float life)> waves = [];
+
+    static Color? Spell(string buff) => buff switch
+    {
+        "guard" => new Color(1.0f, 0.8f, 0.3f, 0.7f),
+        "warcry" => new Color(1.0f, 0.25f, 0.12f, 0.7f),
+        "bloom" => new Color(0.4f, 1.0f, 0.4f, 0.7f),
+        "mire" => new Color(0.45f, 0.5f, 0.1f, 0.8f),
+        "sleep" or "hush" => new Color(0.55f, 0.55f, 1.0f, 0.6f),
+        _ => null,
+    };
+
+    /// <summary>Shows for one frame how far something would reach.</summary>
+    public void Show(Vector3 at, float size) => reach = (at, size);
+
+    (Vector3 at, float size)? reach;
+
     public void Note(Vector3 at, Color c, float size = 0.9f) => notes.Add((at, c, 0, size));
 
     static readonly Color Good = new(0.02f, 0.42f, 0.04f), Fair = new(0.62f, 0.34f, 0.01f), Poor = new(0.62f, 0.02f, 0.01f);
@@ -63,9 +83,11 @@ public sealed partial class Marks : Node3D
         {
             if (!battle.Crowd.Looks.TryGetValue(u.Id, out var st) || !st.Seen) continue;
             bool picked = pick.Contains(u.Id), over = battle.Controls.Hover == u.Id;
-            if (picked) Ring(st.X, st.Z, 1.0f, Side(u.Owner), 0.13f);
-            else if (over) Ring(st.X, st.Z, 1.0f, Side(u.Owner) * new Color(1, 1, 1, 0.5f), 0.1f);
-            if (picked || over || (u.Hp < u.MaxHp && battle.ShowBars)) Bar(new Vector3(st.X, st.Y + 1.16f, st.Z), 0.62f, (float)Math.Clamp(u.Hp / u.MaxHp, 0, 1));
+            float wide = FigureModel.Of(u.Faction, u.Type) is { Size: { } hull } ? hull[0] * 1.9f : FigureModel.Of(u.Faction, u.Type) is { Mount: true } or { Engine: true } ? 1.25f : 1;
+            if (Spell(u.Buff) is Color spell) Ring(st.X, st.Z, wide * (0.86f + 0.04f * Mathf.Sin(clock * 5 + u.Id)), spell, 0.09f);
+            if (picked) Ring(st.X, st.Z, wide, Side(u.Owner), 0.13f);
+            else if (over) Ring(st.X, st.Z, wide, Side(u.Owner) * new Color(1, 1, 1, 0.5f), 0.1f);
+            if (picked || over || (u.Hp < u.MaxHp && battle.ShowBars)) Bar(new Vector3(st.X, st.Y + 0.21f + FigureModel.Of(u.Faction, u.Type).Height, st.Z), 0.62f, (float)Math.Clamp(u.Hp / u.MaxHp, 0, 1));
         }
         foreach (var b in battle.Game.Buildings)
         {
@@ -90,6 +112,22 @@ public sealed partial class Marks : Node3D
             float k = t / 0.55f;
             c.A = 1 - k * k;
             Ring(at.X, at.Z, size * (1.25f - 0.8f * k), c, 0.16f);
+        }
+        if (reach is var (spot, wide2)) Ring(spot.X, spot.Z, wide2, new Color(1, 0.85f, 0.4f, 0.9f), 0.05f);
+        reach = null;
+        for (int i = waves.Count - 1; i >= 0; i--)
+        {
+            var (at, c, t, size, life) = waves[i];
+            t += dt;
+            waves[i] = (at, c, t, size, life);
+            if (t > life)
+            {
+                waves.RemoveAt(i);
+                continue;
+            }
+            float k = t / life;
+            c = new Color(Math.Min(1, c.R), Math.Min(1, c.G), Math.Min(1, c.B), (1 - k) * 0.9f);
+            Ring(at.X, at.Z, size * (0.25f + 0.75f * MathF.Sqrt(k)), c, 0.14f * (1 - k) + 0.02f);
         }
         rings.End();
         bars.End();

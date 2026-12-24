@@ -30,6 +30,10 @@ public sealed partial class CameraRig : Node3D
     public float Distance = 25, GoalDistance = 25, Yaw, GoalYaw;
     public ViewCone View;
     readonly float w, h;
+    float shake, clock;
+
+    /// <summary>The ground trembles, more so close by.</summary>
+    public void Shake(float much, Vector3 at) => shake = Math.Max(shake, much * Math.Clamp(1.4f - at.DistanceTo(Target) / 22, 0, 1));
 
     public CameraRig(int w, int h)
     {
@@ -55,6 +59,9 @@ public sealed partial class CameraRig : Node3D
         float back = Mathf.Cos(PITCH) * Distance;
         Camera.Position = Target + new Vector3(Mathf.Sin(Yaw) * back, Mathf.Sin(PITCH) * Distance, Mathf.Cos(Yaw) * back);
         Camera.LookAt(Target, Vector3.Up);
+        clock += dt;
+        shake = Math.Max(0, shake - dt * 0.8f);
+        if (shake > 0) Camera.Position += new Vector3(Mathf.Sin(clock * 61), Mathf.Sin(clock * 47 + 1), Mathf.Sin(clock * 53 + 2)) * shake * 0.35f;
         View = new ViewCone(Camera);
     }
 

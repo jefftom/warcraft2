@@ -6,7 +6,7 @@ using Kop.Rules;
 
 namespace Kop;
 
-public enum Kind { Stone, Wood, Thatch, TeamRoof, TeamCloth, Plaster, Metal, Gold, Cloth, Leaf, Rock, Dirt, Glow, Slate, Bone }
+public enum Kind { Stone, Wood, Thatch, TeamRoof, TeamCloth, Plaster, Metal, Gold, Cloth, Leaf, Rock, Dirt, Glow, Slate, Bone, Skin }
 
 public static class Look
 {
@@ -44,6 +44,7 @@ public static class Look
             case "ground":
                 m.SetShaderParameter("soil", soil);
                 m.SetShaderParameter("soil_n", soilN);
+                m.SetShaderParameter("waves", Waves);
                 break;
             case "water":
                 m.SetShaderParameter("waves", Waves);
@@ -55,12 +56,16 @@ public static class Look
                 m.SetShaderParameter("stuff_tex", stuff);
                 break;
         }
-        if (shader is not ("figure" or "figure_bones" or "mark" or "fog" or "solid" or "leaves")) m.SetShaderParameter("noise_tex", Noise);
+        if (shader == "engine") m.SetShaderParameter("stuff_tex", stuff);
+        if (shader is not ("engine" or "figure" or "figure_bones" or "mark" or "fog" or "solid" or "leaves")) m.SetShaderParameter("noise_tex", Noise);
         return m;
     }
 
     static ShaderMaterial solid;
     public static ShaderMaterial Solid => solid ??= Make("solid");
+
+    static StandardMaterial3D glass;
+    public static StandardMaterial3D Glass => glass ??= new StandardMaterial3D { Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0.7f, 0.95f, 0.85f, 0.28f), Roughness = 0.08f, Metallic = 0.1f, MetallicSpecular = 0.8f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 
     public static Color Hex(string hex) => new(hex);
     public static Color Team(int owner) => Hex(RuleData.Current.TeamColors[owner.ToString()].Main);

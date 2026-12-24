@@ -18,13 +18,21 @@ public sealed partial class Houses : Node3D
         public float[][] chimneys { get; set; } = [];
         public float[][] torches { get; set; } = [];
         public float[] forge { get; set; }
+        public float[][] runes { get; set; } = [];
+        public float[][] lamps { get; set; } = [];
+        public float[][] brews { get; set; } = [];
+        public float[][] lanterns { get; set; } = [];
+        public float[] muzzle { get; set; }
         public float stroke { get; set; }
     }
 
     sealed class House
     {
         public Building B;
-        public Node3D Root, Spin, Scaffold;
+        public Node3D Root, Spin, Swing, Scaffold;
+        public int Tier;
+        public double Cooldown;
+        public float Aim, Kick;
         public List<MeshInstance3D> Parts;
         public Places At;
         public float Next, SpinY, Shake, Sound;
@@ -46,7 +54,12 @@ public sealed partial class Houses : Node3D
         Name = "Houses";
     }
 
-    static string Key(string faction, string type) => type == "goldmine" ? "human_goldmine" : $"{faction}_{type}";
+    /// <summary>Which model a building has: a keep and a tower with a gun have their own, and some are the same for all.</summary>
+    static string Key(string faction, string type, int tier = 1)
+    {
+        if (tier == 2) type = type == "townhall" ? "keep" : "guntower";
+        return type is "goldmine" or "belltower" or "cannon" ? $"human_{type}" : $"{faction}_{type}";
+    }
 
     static (Mesh, string, Vector3)[] Model(string key)
     {
@@ -68,15 +81,22 @@ public sealed partial class Houses : Node3D
     }
 
     /// <summary>A building as a node, for the map, for the preview of a site, and for its picture.</summary>
-    public static (Node3D root, List<MeshInstance3D> parts, Node3D spin) Build(string faction, string type, int owner)
+    public static (Node3D root, List<MeshInstance3D> parts, Node3D spin) Build(string faction, string type, int owner, int tier = 1)
     {
-        string key = Key(faction, type);
+        if (type == "oilpatch") return Slick();
+        string key = Key(faction, type, tier);
         var root = new Node3D();
         var parts = new List<MeshInstance3D>();
         Node3D spin = null;
         foreach (var (mesh, name, at) in Model(key))
         {
-            var p = new MeshInstance3D { Mesh = mesh, MaterialOverride = materials[key], Position = at, CastShadow = name == "glow" ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On };
+            var p = new MeshInstance3D { Name = name, Mesh = mesh, MaterialOverride = name == "glass" ? Look.Glass : materials[key], Position = at, CastShadow = name == "glow" ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On };
+            if (name == "glass")
+            {
+                p.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                root.AddChild(p);
+                continue;
+            }
             p.SetInstanceShaderParameter("team", owner >= 0 ? Look.Team(owner) : new Color("#b8a36a"));
             if (name == "cloth") p.SetInstanceShaderParameter("cloth", 1f);
             if (name == "spin") spin = p;
@@ -85,6 +105,17 @@ public sealed partial class Houses : Node3D
         }
         return (root, parts, spin);
     }
+
+    /// <summary>Oil comes up here: a dark skin on the water.</summary>
+    static (Node3D, List<MeshInstance3D>, Node3D) Slick()
+    {
+        var root = new Node3D();
+        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = Vector2.One * 2.9f }, MaterialOverride = Look.Make("slick"), Position = new Vector3(0, Land.WATER + 0.04f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        return (root, [], null);
+    }
+
+    /// <summary>How high a building's floor lies. Those on the water stand on piles.</summary>
+    float Floor(Building b) => b.Def.Site != null || b.Def.Flat ? 0 : battle.Land.Height(b.X + b.Size / 2f, b.Y + b.Size / 2f) - 0.02f;
 
     public float Top(Building b) => !houses.TryGetValue(b.Id, out var h) ? 1 : b.Constructing ? Math.Max(0.7f, h.At.height * (float)b.Progress + 0.3f) : h.At.height;
 
@@ -120,11 +151,20 @@ public sealed partial class Houses : Node3D
         bool changed = false;
         foreach (var b in battle.Game.Buildings)
         {
-            if (!houses.TryGetValue(b.Id, out var h))
+            houses.TryGetValue(b.Id, out var h);
+            if (h != null && h.Tier != b.Tier)
             {
-                var (root, parts, spin) = Build(b.Faction, b.Type, b.Owner);
-                root.Position = new Vector3(b.X + b.Size / 2f, battle.Land.Height(b.X + b.Size / 2f, b.Y + b.Size / 2f) - 0.02f, b.Y + b.Size / 2f);
-                h = new House { B = b, Root = root, Parts = parts, Spin = spin, At = PlacesOf(Key(b.Faction, b.Type)), Hp = b.Hp, SpinY = spin?.Position.Y ?? 0 };
+                // It has grown.
+                h.Root.QueueFree();
+                h.Scaffold?.QueueFree();
+                h = null;
+                battle.Puffs.Finished(new Vector3(b.X + b.Size / 2f, 0.1f, b.Y + b.Size / 2f), b.Size);
+            }
+            if (h == null)
+            {
+                var (root, parts, spin) = Build(b.Faction, b.Type, b.Owner, b.Tier);
+                root.Position = new Vector3(b.X + b.Size / 2f, Floor(b), b.Y + b.Size / 2f);
+                h = new House { B = b, Tier = b.Tier, Root = root, Parts = parts, Spin = spin, Swing = parts.Find(p => p.Name == "swing"), At = b.Def.Flat ? new Places { height = 0.4f } : PlacesOf(Key(b.Faction, b.Type, b.Tier)), Hp = b.Hp, SpinY = spin?.Position.Y ?? 0 };
                 houses[b.Id] = h;
                 AddChild(root);
                 changed = true;
@@ -140,7 +180,7 @@ public sealed partial class Houses : Node3D
             if (!h.B.Dead) continue;
             (gone ??= []).Add(id);
             h.Scaffold?.QueueFree();
-            if (h.Known) ruins.Add((h.Root, 0));
+            if (h.Known && !h.B.Def.Flat) ruins.Add((h.Root, 0));
             else h.Root.QueueFree();
             changed = true;
         }
@@ -173,12 +213,14 @@ public sealed partial class Houses : Node3D
     }
 
     readonly List<(Node3D node, float t)> heaps = [];
-    static readonly Dictionary<(int, bool), ArrayMesh> heapMeshes = [];
+    static readonly Dictionary<(int, string), ArrayMesh> heapMeshes = [];
 
     /// <summary>What is left lying where a building stood, for a minute.</summary>
-    public void Heap(Vector3 at, int size, bool orc)
+    public void Heap(Vector3 at, int size, string side)
     {
-        if (!heapMeshes.TryGetValue((size, orc), out var mesh))
+        if (at.Y < Land.WATER + 0.05f) return; // the sea keeps it
+        bool orc = side != "human";
+        if (!heapMeshes.TryGetValue((size, side), out var mesh))
         {
             var s = new Sculptor();
             float H(int k) => Look.Hash(size * 1000 + k);
@@ -194,11 +236,37 @@ public sealed partial class Houses : Node3D
                 var d = new Vector3(Mathf.Cos(b) * l * 0.5f, 0.12f * H(i * 7 + 304), Mathf.Sin(b) * l * 0.5f);
                 s.Beam(c - d * new Vector3(1, 0, 1), c + d, 0.07f, Sculptor.Paint(Kind.Wood, "#3a2a1c"));
             }
-            heapMeshes[(size, orc)] = mesh = s.Build(Look.Solid);
+            heapMeshes[(size, side)] = mesh = s.Build(Look.Solid);
         }
         var node = new MeshInstance3D { Mesh = mesh, Position = at };
         AddChild(node);
         heaps.Add((node, 0));
+    }
+
+    /// <summary>A gun on a tower turns to whoever it aims at, and jumps back when it fires.</summary>
+    void Point(House h, float dt)
+    {
+        var b = h.B;
+        if (b.Cooldown > h.Cooldown + 0.1 && h.At.muzzle != null)
+        {
+            h.Kick = 1;
+            var turned = new Basis(Vector3.Up, h.Aim);
+            battle.Puffs.Muzzle(h.Root.Position + turned * new Vector3(h.At.muzzle[0], h.At.muzzle[1], h.At.muzzle[2]), turned * Vector3.Back);
+        }
+        h.Cooldown = b.Cooldown;
+        h.Kick = Math.Max(0, h.Kick - dt * 2.5f);
+        if (battle.Game.Get(b.Target) is { } t)
+        {
+            float goal = Mathf.Atan2((float)(t.Px - b.Px), (float)(t.Py - b.Py));
+            h.Aim += Mathf.Wrap(goal - h.Aim, -Mathf.Pi, Mathf.Pi) * Math.Min(1, dt * 6);
+        }
+        foreach (var p in h.Parts)
+        {
+            if (!p.Name.ToString().StartsWith("gun")) continue;
+            if (!p.HasMeta("at")) p.SetMeta("at", p.Position);
+            p.Rotation = new Vector3(0, h.Aim, 0);
+            p.Position = (Vector3)p.GetMeta("at") + new Basis(Vector3.Up, h.Aim) * Vector3.Forward * h.Kick * 0.12f;
+        }
     }
 
     void Dress(House h, float dt, float clock)
@@ -210,9 +278,9 @@ public sealed partial class Houses : Node3D
             p.SetInstanceShaderParameter("cut", b.Constructing ? (float)b.Progress * (height + 0.1f) - 0.02f - p.Position.Y : 100f);
             p.SetInstanceShaderParameter("hurt", b.Owner >= 0 && !b.Constructing ? Math.Clamp(0.9f - 1.4f * (float)(b.Hp / b.MaxHp), 0, 0.8f) : 0f);
         }
-        if (b.Constructing && h.Scaffold == null)
+        if (b.Constructing && h.Scaffold == null && !b.Def.Wall)
         {
-            h.Scaffold = Scaffold(b.Size, height, b.Faction == "orc");
+            h.Scaffold = Scaffold(b.Size, height, b.Faction != "human");
             h.Scaffold.Position = h.Root.Position;
             AddChild(h.Scaffold);
         }
@@ -234,6 +302,8 @@ public sealed partial class Houses : Node3D
             if (h.At.stroke > 0) h.Spin.Position = h.Spin.Position with { Y = h.SpinY + Mathf.Sin(clock * 5) * h.At.stroke };
             else h.Spin.Rotation = new Vector3(0, 0, -clock * 6.5f);
         }
+        if (h.Swing != null) h.Swing.Rotation = new Vector3(0, 0, 0.16f * Mathf.Sin(clock * 1.7f + b.Id));
+        if (b.Def.Attack != null) Point(h, dt);
         if (dt <= 0 || !battle.Rig.View.Holds(h.Root.Position.X, 1, h.Root.Position.Z, b.Size)) return;
         h.Next -= dt;
         if (h.Next > 0) return;
@@ -246,6 +316,13 @@ public sealed partial class Houses : Node3D
         }
         int turn = (int)(clock * 9);
         foreach (var c in h.At.chimneys) if (Look.Hash(turn * 3 + b.Id) < 0.42f) battle.Puffs.Smoke(P(c), 0.17f, c.Length > 3 && c[3] > 0 ? 0.55f : 0.08f, 0.55f);
+        if (b.Def.Flat)
+        {
+            if (Look.Hash((int)(clock * 9) + b.Id) < 0.12f) battle.Puffs.Splash(h.Root.Position + new Vector3(Look.Hash((int)(clock * 31)) - 0.5f, Land.WATER, Look.Hash((int)(clock * 37)) - 0.5f) * 1.6f, 0.2f, 2);
+            return;
+        }
+        foreach (var l in h.At.runes) if (Look.Hash(turn * 11 + (int)(l[0] * 90)) < 0.06f) battle.Puffs.Spark(P(l), new Color(0.9f, 1.8f, 2.4f), 0.5f, 0.04f);
+        foreach (var l in h.At.brews) if (Look.Hash(turn * 13 + (int)(l[0] * 90)) < 0.16f) battle.Puffs.Spark(P(l), new Color(0.8f, 2.2f, 0.6f), 0.4f, 0.05f);
         foreach (var t in h.At.torches) battle.Puffs.Fire(P(t), 0.1f);
         if (h.At.forge != null && Look.Hash(turn * 5 + b.Id) < 0.25f) battle.Puffs.Spark(P(h.At.forge), new Color(2.6f, 1.1f, 0.3f, 1), 1.1f, 0.03f);
         if (b.Owner < 0) return;

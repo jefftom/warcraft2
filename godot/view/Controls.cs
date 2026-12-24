@@ -7,7 +7,7 @@ using Kop.Rules;
 
 namespace Kop;
 
-public enum Aim { None, Move, Attack, Patrol, Harvest, Repair, Rally, Build }
+public enum Aim { None, Move, Attack, Patrol, Harvest, Repair, Rally, Build, Unload, Ability, Spell, Blast }
 
 public sealed partial class Controls : Node3D
 {
@@ -16,8 +16,12 @@ public sealed partial class Controls : Node3D
     public readonly List<int> Selected = [];
     public int Hover;
     public Aim Aiming;
-    public string BuildType;
+    public string BuildType; // or the spell that is to be cast
     public bool BuildMenu;
+    public int BuildPage;
+    /// <summary>Who casts, and how wide it reaches.</summary>
+    public int Caster;
+    public float Radius;
     public Action Changed;
 
     readonly List<int>[] groups = new List<int>[10];
@@ -60,6 +64,7 @@ public sealed partial class Controls : Node3D
     /// <summary>Sends an order to the rules, and lets whoever got it answer.</summary>
     public bool Issue(Command c, bool answer = true)
     {
+        if (battle.Watching) return false;
         bool ok = G.Issue(battle.Me, c);
         if (ok && answer && c.Ids?.Length > 0 && G.Get(c.Ids[0]) is Unit u) battle.Sounds?.Ordered(u, c.T == "attack" || c.Attack);
         Changed?.Invoke();
@@ -77,10 +82,12 @@ public sealed partial class Controls : Node3D
         {
             if (!battle.Crowd.Looks.TryGetValue(u.Id, out var st) || !st.Seen) continue;
             var foot = cam.UnprojectPosition(new Vector3(st.X, st.Y, st.Z));
-            var head = cam.UnprojectPosition(new Vector3(st.X, st.Y + 0.95f, st.Z));
+            var shape = CrowdBase.ShapeOf(u);
+            var head = cam.UnprojectPosition(new Vector3(st.X, st.Y + shape.Height, st.Z));
             float tall = foot.Y - head.Y;
             var mid = (foot + head) / 2;
-            float dx = Math.Abs(p.X - mid.X) / (tall * 0.42f + 4), dy = Math.Abs(p.Y - mid.Y) / (tall * 0.62f + 4);
+            float broad = shape.Size != null ? 0.62f : shape.Engine || shape.Mount ? 0.55f : 0.42f;
+            float dx = Math.Abs(p.X - mid.X) / (tall * broad + 4), dy = Math.Abs(p.Y - mid.Y) / (tall * 0.62f + 4);
             if (dx > 1 || dy > 1) continue;
             float d = dx * dx + dy * dy;
             if (d < near)
@@ -111,7 +118,7 @@ public sealed partial class Controls : Node3D
         }
         // Soldiers and workers together: most likely the soldiers were meant.
         if (list.Exists(u => u.IsMilitary) && list.Exists(u => !u.IsMilitary)) list.RemoveAll(u => !u.IsMilitary);
-        return list.OrderBy(u => u.Type == "footman" ? 0 : 1).ThenBy(u => u.Id).Select(u => u.Id).ToList();
+        return list.OrderBy(u => u.Def.Hero ? 0 : u.Def.Spells.Length > 0 ? 1 : u.Type == "footman" ? 2 : 3).ThenBy(u => u.Id).Select(u => u.Id).ToList();
     }
 
     // ---- input -------------------------------------------------------------------------------------
@@ -144,6 +151,11 @@ public sealed partial class Controls : Node3D
                 panning = b.Pressed;
                 return;
             case MouseButton.Left when b.Pressed:
+                if (Aiming == Aim.Build && Walling)
+                {
+                    wallFrom = Site(battle.Rig.Ground(b.Position));
+                    return;
+                }
                 if (Aiming != Aim.None)
                 {
                     Target(b.Position, b.ShiftPressed);
@@ -151,6 +163,9 @@ public sealed partial class Controls : Node3D
                 }
                 maybeDrag = true;
                 dragFrom = b.Position;
+                return;
+            case MouseButton.Left when wallFrom != null:
+                LayWall(b.ShiftPressed);
                 return;
             case MouseButton.Left:
                 if (dragging)
@@ -234,7 +249,7 @@ public sealed partial class Controls : Node3D
         if (Aiming == Aim.Build)
         {
             var spot = Site(at);
-            var u = Mine.FirstOrDefault(o => o.IsWorker);
+            var u = Mine.FirstOrDefault(Builds);
             if (u == null)
             {
                 Cancel();
@@ -269,6 +284,25 @@ public sealed partial class Controls : Node3D
                 Issue(new Command { T = "patrol", Ids = ids, X = x, Y = y, Queue = queue });
                 battle.Marks.Note(at, Go);
                 break;
+            case Aim.Unload:
+                Issue(new Command { T = "unload", Ids = ids, X = x, Y = y, Queue = queue });
+                battle.Marks.Note(at, Go);
+                break;
+            case Aim.Blast:
+                Issue(new Command { T = "blast", Ids = ids, X = x, Y = y, Queue = queue });
+                battle.Marks.Note(at, Fight);
+                break;
+            case Aim.Ability:
+                if (Issue(new Command { T = "cast", Ids = [Caster], X = x, Y = y, Queue = queue }, false) && G.Get(Caster) is Unit hero) battle.Sounds?.Say(Sounds.VoiceOf(hero.Faction, hero.Type), "cast", 1, true);
+                battle.Marks.Note(at, Work, Radius * 2);
+                break;
+            case Aim.Spell:
+                if (!Issue(new Command { T = "cast", Ids = [Caster], Spell = BuildType, X = x, Y = y, Target = e?.Id ?? 0, Queue = queue })) battle.Hud.Say("That does nothing there.");
+                else battle.Marks.Note(at, Work, Math.Max(0.9f, Radius * 2));
+                break;
+            case Aim.Harvest when e?.Type is "oilplatform" or "oilpatch":
+                SmartAt(e, at, queue);
+                break;
             case Aim.Harvest:
                 if (e?.Type == "goldmine") Issue(new Command { T = "gold", Ids = ids, Target = e.Id, Queue = queue });
                 else Issue(new Command { T = "wood", Ids = ids, X = x, Y = y, Queue = queue });
@@ -286,10 +320,50 @@ public sealed partial class Controls : Node3D
     }
 
     /// <summary>Whoever of the picked workers is nearest and not at a site already.</summary>
-    Unit Builder(Pt spot) => Mine.Where(u => u.IsWorker && !u.Hidden).DefaultIfEmpty(Mine.First(u => u.IsWorker)).MinBy(u => Math.Abs(u.Tx - spot.X) + Math.Abs(u.Ty - spot.Y) + (u.Order?.Type == OrderType.Build ? 100 : 0));
+    Unit Builder(Pt spot) => Mine.Where(u => Builds(u) && !u.Hidden).DefaultIfEmpty(Mine.First(Builds)).MinBy(u => Math.Abs(u.Tx - spot.X) + Math.Abs(u.Ty - spot.Y) + (u.Order?.Type == OrderType.Build ? 100 : 0));
+
+    /// <summary>Platforms are built by tankers, everything else by workers.</summary>
+    bool Builds(Unit u) => BuildType == "oilplatform" ? u.IsTanker : u.IsWorker;
+    bool Walling => BuildType != null && G.Defs(battle.Me).Buildings.TryGetValue(BuildType, out var d) && d.Wall;
+    Pt? wallFrom;
+
+    /// <summary>The tiles of a straight line, each sharing a side with the next: src/util.js.</summary>
+    static List<Pt> Line(Pt a, Pt b)
+    {
+        int w = Math.Abs(b.X - a.X), h = Math.Abs(b.Y - a.Y), sx = Math.Sign(b.X - a.X), sy = Math.Sign(b.Y - a.Y);
+        var line = new List<Pt> { a };
+        for (int i = 0, j = 0; i + j < w + h;)
+        {
+            if ((2 * i + 1) * h < (2 * j + 1) * w) i++;
+            else j++;
+            line.Add(new Pt(a.X + sx * i, a.Y + sy * j));
+        }
+        return line;
+    }
+
+    List<Pt> WallCells => Line(wallFrom ?? Site(battle.Rig.Ground(mouse)), Site(battle.Rig.Ground(mouse))).Take(40).ToList();
+
+    void LayWall(bool queue)
+    {
+        var cells = WallCells;
+        wallFrom = null;
+        var workers = Mine.Where(u => u.IsWorker && !u.Hidden).ToList();
+        if (workers.Count == 0) return;
+        // Everybody takes a stretch of it.
+        for (int i = 0; i < cells.Count; i++)
+        {
+            var c = cells[i];
+            if (!G.CanPlace(BuildType, battle.Me, c.X, c.Y, workers[0]).Ok && G.UnitAt(c.X, c.Y) == null) continue;
+            int k = i * workers.Count / cells.Count;
+            bool first = !queue && (i == 0 || (i - 1) * workers.Count / cells.Count != k);
+            if (!Issue(new Command { T = "build", Ids = [workers[k].Id], Type = BuildType, X = c.X, Y = c.Y, Queue = !first }, i == 0)) break;
+        }
+        if (!queue) Cancel();
+    }
 
     Pt Site(Vector3 at)
     {
+        if (BuildType == "oilplatform" && G.PatchAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z)) is { } patch) return new Pt(patch.X, patch.Y);
         int s = G.Defs(battle.Me).Buildings[BuildType].Size;
         return new Pt((int)MathF.Round(at.X - s / 2f), (int)MathF.Round(at.Z - s / 2f));
     }
@@ -298,11 +372,14 @@ public sealed partial class Controls : Node3D
     {
         if (Aiming == Aim.None && BuildMenu) BuildMenu = false;
         Aiming = Aim.None;
+        wallFrom = null;
         Changed?.Invoke();
     }
 
-    public void StartAim(Aim a, string build = null)
+    public void StartAim(Aim a, string build = null, int who = 0, float radius = 0)
     {
+        Caster = who;
+        Radius = radius;
         Aiming = a;
         BuildType = build;
         Changed?.Invoke();
@@ -334,6 +411,9 @@ public sealed partial class Controls : Node3D
             case Godot.Key.Escape:
                 if (Aiming != Aim.None || BuildMenu) Cancel();
                 else if (!battle.Hud.Hotkey("Escape")) battle.Hud.Menu();
+                return;
+            case Godot.Key.F5:
+                battle.Hud.QuickSave();
                 return;
             case Godot.Key.F10:
                 battle.Hud.Menu();
@@ -415,11 +495,42 @@ public sealed partial class Controls : Node3D
         battle.Hud.Pointer(over ? null : Hover != 0 ? G.Get(Hover) : null);
     }
 
+    readonly List<(Node3D, List<MeshInstance3D>)> wallGhosts = [];
+
     void Ghost(bool over)
     {
         if (Aiming != Aim.Build || over)
         {
             if (ghost != null) ghost.Visible = false;
+            foreach (var (n, _) in wallGhosts) n.Visible = false;
+            if (!over && Radius > 0 && Aiming is Aim.Ability or Aim.Spell && Radius > 0)
+            {
+                var g = battle.Rig.Ground(mouse);
+                battle.Marks.Show(new Vector3(MathF.Floor(g.X) + 0.5f, 0, MathF.Floor(g.Z) + 0.5f), Radius * 2);
+            }
+            return;
+        }
+        if (Walling)
+        {
+            if (ghost != null) ghost.Visible = false;
+            var cells = WallCells;
+            for (int i = 0; i < Math.Max(cells.Count, wallGhosts.Count); i++)
+            {
+                if (i == wallGhosts.Count)
+                {
+                    var (n, list, _) = Houses.Build(G.Players[battle.Me].Faction, BuildType, battle.Me);
+                    foreach (var p in list) p.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                    AddChild(n);
+                    wallGhosts.Add((n, list));
+                }
+                var (node, bits) = wallGhosts[i];
+                node.Visible = i < cells.Count;
+                if (!node.Visible) continue;
+                var c = cells[i];
+                bool fits = G.CanPlace(BuildType, battle.Me, c.X, c.Y).Ok || G.UnitAt(c.X, c.Y) != null;
+                node.Position = new Vector3(c.X + 0.5f, battle.Land.Height(c.X + 0.5f, c.Y + 0.5f), c.Y + 0.5f);
+                foreach (var p in bits) p.SetInstanceShaderParameter("ghost", fits ? 1f : 2f);
+            }
             return;
         }
         if (ghostType != BuildType)
@@ -430,7 +541,7 @@ public sealed partial class Controls : Node3D
             foreach (var p in ghostParts) p.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             AddChild(ghost);
         }
-        var u = Mine.FirstOrDefault(o => o.IsWorker);
+        var u = Mine.FirstOrDefault(Builds);
         if (u == null)
         {
             Cancel();
@@ -440,7 +551,7 @@ public sealed partial class Controls : Node3D
         int s = G.Defs(battle.Me).Buildings[BuildType].Size;
         var check = G.CanPlace(BuildType, battle.Me, spot.X, spot.Y, u);
         ghost.Visible = true;
-        ghost.Position = new Vector3(spot.X + s / 2f, battle.Land.Height(spot.X + s / 2f, spot.Y + s / 2f), spot.Y + s / 2f);
+        ghost.Position = new Vector3(spot.X + s / 2f, G.Defs(battle.Me).Buildings[BuildType].Site != null ? 0 : battle.Land.Height(spot.X + s / 2f, spot.Y + s / 2f), spot.Y + s / 2f);
         foreach (var p in ghostParts) p.SetInstanceShaderParameter("ghost", check.Ok || check.Units != null ? 1f : 2f);
     }
 }

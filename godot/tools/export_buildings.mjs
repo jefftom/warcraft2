@@ -12,17 +12,17 @@ Object.assign(TEAM_COLORS[-1], TEAM_COLORS[-1]);
 registerHooks({
   load(url, context, next) {
     const r = next(url, context);
-    return url.endsWith('/three/buildings.js') ? { ...r, source: `${r.source}\nexport { defs };` } : r;
+    return url.endsWith('/three/buildings.js') ? { ...r, source: `${r.source}\nexport { defs, DESIGNS };` } : r;
   },
 });
-const { createBuildingModel, defs } = await import('../../src/three/buildings.js');
+const { createBuildingModel, defs, DESIGNS } = await import('../../src/three/buildings.js');
 const out = process.argv[2];
 mkdirSync(out, { recursive: true });
 const palette = Object.fromEntries(['matte', 'metal', 'glow'].map((k) => [k, Object.assign(new THREE.MeshStandardMaterial(), { name: k })]));
 
 const places = {};
-for (const faction of ['human', 'orc']) {
-  for (const type of ['townhall', 'farm', 'barracks', 'lumbermill', 'blacksmith', 'tower', ...(faction === 'human' ? ['goldmine'] : [])]) {
+for (const faction of ['human', 'orc', 'elf']) {
+  for (const type of Object.keys(DESIGNS[faction])) {
     const model = createBuildingModel(type, 0, palette, faction);
     const group = model.group || model;
     group.updateMatrixWorld(true);
@@ -30,11 +30,12 @@ for (const faction of ['human', 'orc']) {
     group.traverse((m) => {
       if (!m.isMesh) return;
       const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrixWorld);
-      parts.push({ name: m.name || 'part', material: m.material.name, at: m.getWorldPosition(new THREE.Vector3()).toArray(), position: Array.from(g.attributes.position.array, (v) => +v.toFixed(5)), color: Array.from(g.attributes.color.array, (v) => +v.toFixed(4)) });
+      const gun = m.parent !== group; // it turns on its tower
+      parts.push({ name: m.name || (gun ? (m.material.name === 'metal' ? 'gunmetal' : 'gun') : 'part'), material: m.material.name, at: m.getWorldPosition(new THREE.Vector3()).toArray(), position: Array.from(g.attributes.position.array, (v) => +v.toFixed(5)), color: Array.from(g.attributes.color.array, (v) => +v.toFixed(4)) });
     });
     const def = defs.get(`${faction}:${type}:0`);
-    const { fires, chimneys, torches, forge } = def.fx;
-    places[`${faction}_${type}`] = { height: def.height, fires, chimneys, torches, forge: forge || null, stroke: def.stroke || 0 };
+    const { fires, chimneys, torches, forge, runes, lamps, brews, lanterns } = def.fx;
+    places[`${faction}_${type}`] = { height: def.height, fires, chimneys, torches, forge: forge || null, runes, lamps, brews, lanterns, muzzle: def.muzzle || null, stroke: def.stroke || 0 };
     writeFileSync(`${out}/${faction}_${type}.json`, JSON.stringify({ parts }));
     console.log(faction, type, parts.map((p) => `${p.name}/${p.material} ${p.position.length / 9}`).join(', '));
   }

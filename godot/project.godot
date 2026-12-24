@@ -59,6 +59,10 @@ limits/opengl/max_renderable_elements=65536
 
 [shader_globals]
 
+season={
+"type": "float",
+"value": 0.0
+}
 wind_time={
 "type": "float",
 "value": 0.0

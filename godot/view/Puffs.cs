@@ -36,9 +36,10 @@ public sealed partial class Puffs : Node3D
         swarm.Node.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         swarm.Node.SortingOffset = 20;
         AddChild(swarm.Node);
-        foreach (var kind in new[] { "arrow", "axe", "bolt" })
+        foreach (var kind in RuleData.Current.Projectiles.Keys)
         {
-            shots[kind] = new Swarm(ShotMesh(kind), 64, box);
+            if (ShotMesh(kind) is not { } mesh) continue; // nothing but light
+            shots[kind] = new Swarm(mesh, 32, box);
             AddChild(shots[kind].Node);
         }
     }
@@ -53,9 +54,23 @@ public sealed partial class Puffs : Node3D
             s.Box(new Vector3(0.02f, 0.13f, 0.12f), new Transform3D(Basis.Identity, new Vector3(0, 0.07f, 0.12f)), iron);
             s.Box(new Vector3(0.012f, 0.05f, 0.18f), new Transform3D(Basis.Identity, new Vector3(0, 0.14f, 0.12f)), iron);
         }
+        else if (kind is "fire" or "storm" or "spark") return null;
+        else if (kind is "rock") s.Lump(Vector3.Zero, new Vector3(0.13f, 0.13f, 0.13f), 3, 0.35f, Sculptor.Paint(Kind.Rock, "#8f8a80"));
+        else if (kind is "acorn" or "thistle") s.Lump(Vector3.Zero, new Vector3(0.10f, 0.10f, 0.13f), 5, 0.08f, Sculptor.Paint(Kind.Wood, kind == "acorn" ? "#9a6a35" : "#7f8f3f"));
+        else if (kind is "lantern") s.Lump(Vector3.Zero, new Vector3(0.09f, 0.11f, 0.09f), 6, 0.05f, Sculptor.Paint(Kind.Glow, "#ffcf6a"));
+        else if (kind is "torpedo")
+        {
+            s.Tube([new(0, 0, -0.24f), new(0, 0, -0.14f), new(0, 0, 0.14f), new(0, 0, 0.26f)], [0.02f, 0.06f, 0.06f, 0.01f], 8, Sculptor.Paint(Kind.Metal, "#b98a45"));
+            s.Box(new Vector3(0.16f, 0.01f, 0.07f), new Transform3D(Basis.Identity, new Vector3(0, 0, -0.2f)), Sculptor.Paint(Kind.Metal, "#8a6530"));
+        }
+        else if (kind is "shell" or "ball" or "broadside" or "shot")
+        {
+            float r = kind switch { "shell" => 0.085f, "broadside" => 0.075f, "shot" => 0.03f, _ => 0.06f };
+            s.Lump(Vector3.Zero, new Vector3(r, r, r), 1, 0.02f, Sculptor.Paint(Kind.Metal, "#3a3d42"));
+        }
         else
         {
-            float k = kind == "bolt" ? 1.5f : 1;
+            float k = kind switch { "bolt" => 1.5f, "spear" => 1.7f, _ => 1 };
             s.Tube([new(0, 0, -0.26f * k), new(0, 0, 0.2f * k)], [0.011f * k, 0.011f * k], 5, Sculptor.Paint(Kind.Wood, "#9a744a"));
             s.Tube([new(0, 0, 0.18f * k), new(0, 0, 0.29f * k)], [0.032f * k, 0.002f], 5, Sculptor.Paint(Kind.Metal, "#cfd6dc"));
             foreach (float a in new[] { 0f, 2.1f, 4.2f })
@@ -126,14 +141,19 @@ public sealed partial class Puffs : Node3D
     }
 
     /// <summary>A shot in the air: it follows an arc from the shooter to the target.</summary>
-    static Vector3 Arc(Projectile p, double x, double y, Land land)
+    Vector3 Arc(Projectile p, double x, double y, Land land)
     {
+        if (p.Kind == "torpedo") return new Vector3((float)(x / Util.TILE), Land.WATER - 0.02f, (float)(y / Util.TILE));
         double all = Util.Length(p.Tx - p.Sx, p.Ty - p.Sy), done = Util.Length(x - p.Sx, y - p.Sy);
         float k = all < 1 ? 1 : (float)Math.Min(1, done / all);
-        float from = p.Kind == "bolt" ? 2.4f : 0.72f;
-        float high = p.Kind == "axe" ? 0.35f : 0.12f * (float)(all / Util.TILE);
+        // From the hand, the deck or the tower that it left, to whoever it follows.
+        float from = 0.72f, to = 0.5f;
+        if (battle.Game.Get(p.Src) is Building b) from = battle.Houses.Top(b) * 0.8f;
+        else if (battle.Crowd.Looks.TryGetValue(p.Src, out var st)) from = st.Y - land.Height(st.X, st.Z) + (st.Y > 1.5f ? 0.1f : 0.72f);
+        if (p.Target != 0 && battle.Crowd.Looks.TryGetValue(p.Target, out var goal)) to = goal.Y - land.Height(goal.X, goal.Z) + 0.45f;
+        float high = p.Kind == "axe" ? 0.35f : (RuleData.Current.Projectiles[p.Kind].Splash > 0 ? 0.3f : 0.12f) * (float)(all / Util.TILE);
         float px = (float)(x / Util.TILE), py = (float)(y / Util.TILE);
-        return new Vector3(px, land.Height(px, py) + Mathf.Lerp(from, 0.5f, k) + high * 4 * k * (1 - k), py);
+        return new Vector3(px, land.Height(px, py) + Mathf.Lerp(from, to, k) + high * 4 * k * (1 - k), py);
     }
 
     public void Draw(float dt, float ahead, float clock)
@@ -141,16 +161,26 @@ public sealed partial class Puffs : Node3D
         foreach (var s in shots.Values) s.Begin();
         foreach (var p in battle.Game.Projectiles)
         {
-            if (!battle.SeesAt(p.X, p.Y) || !shots.TryGetValue(p.Kind, out var s)) continue;
+            if (!battle.SeesAt(p.X, p.Y)) continue;
+            shots.TryGetValue(p.Kind, out var s);
             double dx = p.Tx - p.X, dy = p.Ty - p.Y, l = Math.Max(1, Util.Length(dx, dy));
             double step = Math.Min(l, p.Speed * ahead);
             double x = p.X + dx / l * step, y = p.Y + dy / l * step;
             var at = Arc(p, x, y, battle.Land);
             var next = Arc(p, x + dx / l * 4, y + dy / l * 4, battle.Land);
             var way = next - at;
-            if (way.LengthSquared() < 1e-6f) continue;
+            if (dt > 0)
+            {
+                // Whatever burns, glows or smokes leaves a trail.
+                if (p.Kind is "fire" or "lantern") Fire(at, 0.3f);
+                else if (p.Kind is "storm") Mote(at, STORM, 0, 0.13f, 0.25f);
+                else if (p.Kind is "spark") Mote(at, GOLDEN, 0, 0.11f, 0.25f);
+                else if (p.Kind is "torpedo") Splash(at, 0.25f, 1);
+                else if (p.Kind is "shell" or "broadside" or "ball" && F() < dt * 40) Emit(new Puff { At = at, Life = 0.5f, Size = 0.05f, Size1 = 0.13f, Turn = F(), C = new Color(0.55f, 0.54f, 0.5f, 0.35f), C1 = new Color(0.6f, 0.59f, 0.56f, 0), Soft = 1 });
+            }
+            if (s == null || way.LengthSquared() < 1e-6f) continue;
             var basis = Basis.LookingAt(-way.Normalized(), Vector3.Up);
-            if (p.Kind == "axe") basis *= new Basis(Vector3.Right, clock * 17 + p.Id);
+            if (p.Kind is "axe" or "rock" or "acorn" or "thistle") basis *= new Basis(Vector3.Right, clock * 17 + p.Id);
             s.Add(new Transform3D(basis, at), Colors.White, 0.5f, 0, 0, 0);
         }
         foreach (var s in shots.Values) s.End();

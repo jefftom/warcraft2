@@ -10,6 +10,8 @@ uniform sampler2D skin : source_color, filter_linear_mipmap_anisotropic;
 uniform ivec4 tools = ivec4(-1);
 uniform float lift = 1.5;
 
+uniform float mild = 0.0; // less light and color for skins that are bright already
+
 varying flat vec4 team;
 
 mat4 bones(int row, ivec4 at, vec4 w) {
@@ -44,6 +46,7 @@ void vertex() {
 
 void fragment() {
 	vec3 c = dye(texture(skin, UV).rgb, team.rgb);
+	c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), mild);
 	ALBEDO = c * lift;
 	ROUGHNESS = 0.68;
 	SPECULAR = 0.35;

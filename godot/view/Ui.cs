@@ -65,63 +65,92 @@ public static class Ui
     // ---- small portraits of the real models -------------------------------------------------------
 
     static readonly Dictionary<string, Texture2D> pictures = [];
-    public static Texture2D Picture(string faction, string type) => pictures.GetValueOrDefault($"{(type == "goldmine" ? "human" : faction)}_{type}");
+    static readonly Queue<(string Key, string Faction, string Type, int Tier, int Owner)> wanted = [];
 
-    /// <summary>Takes a picture of every unit and building for the buttons.</summary>
-    public static async Task TakePictures(Node host)
+    /// <summary>A unit or building in its owner's colors. The first time, it takes a moment until it is there.</summary>
+    public static Texture2D Picture(string faction, string type, int owner, int tier = 1)
     {
-        if (pictures.Count > 0 || DisplayServer.GetName() == "headless") return;
-        const int S = 160;
-        var jobs = new List<(string key, SubViewport view)>();
-        foreach (int owner in new[] { 0, 1 })
+        string key = $"{faction}_{type}_{owner}_{tier}";
+        if (pictures.TryGetValue(key, out var t)) return t;
+        pictures[key] = null;
+        if (DisplayServer.GetName() != "headless") wanted.Enqueue((key, faction, type, tier, owner));
+        return null;
+    }
+
+    /// <summary>Develops whatever pictures are wanted, a few in every frame.</summary>
+    public static async void OpenBooth(Node host)
+    {
+        while (GodotObject.IsInstanceValid(host) && host.IsInsideTree())
         {
-            string faction = owner == 0 ? "human" : "orc";
-            foreach (var type in new[] { "peasant", "footman", "archer", "townhall", "farm", "barracks", "lumbermill", "blacksmith", "tower", "goldmine" })
+            var jobs = new List<(string key, SubViewport view)>();
+            while (wanted.Count > 0 && jobs.Count < 4)
             {
-                if (type == "goldmine" && owner == 1) continue;
-                var view = new SubViewport { Size = new Vector2I(S, S), OwnWorld3D = true, TransparentBg = false, RenderTargetUpdateMode = SubViewport.UpdateMode.Once, Msaa3D = Viewport.Msaa.Msaa4X };
-                bool unit = type is "peasant" or "footman" or "archer";
-                Node3D model;
-                Vector3 look, from;
-                if (unit)
-                {
-                    var m = FigureModel.Of(faction, type);
-                    var swarm = new Swarm(m.Full, 1, new Aabb(-Vector3.One * 3, Vector3.One * 6));
-                    swarm.Begin();
-                    swarm.Add(new Transform3D(new Basis(Vector3.Up, 0.35f), Vector3.Zero), Look.TeamPaint(owner), m.Row("Idle", 0), 0, 0, 1);
-                    swarm.End();
-                    model = swarm.Node;
-                    look = new Vector3(0, 0.66f, 0);
-                    from = new Vector3(0.15f, 0.86f, 1.9f);
-                }
-                else
-                {
-                    model = Houses.Build(faction, type, type == "goldmine" ? -1 : owner).root;
-                    int size = RuleData.Current.Factions[faction].Buildings[type].Size;
-                    float k = size * (type == "tower" ? 1.75f : 1.08f);
-                    look = new Vector3(0, k * (type == "tower" ? 0.42f : 0.24f), 0);
-                    from = look + new Vector3(0.35f, 0.85f, 1).Normalized() * k * 2.6f;
-                }
-                view.AddChild(model);
-                var cam = new Camera3D { Fov = 26 };
-                view.AddChild(cam);
-                cam.LookAtFromPosition(from, look, Vector3.Up);
-                var sun = new DirectionalLight3D { LightEnergy = 2.2f, LightColor = new Color(1, 0.92f, 0.8f), ShadowEnabled = false };
-                view.AddChild(sun);
-                sun.LookAtFromPosition(new Vector3(-2, 3, 2.4f), Vector3.Zero, Vector3.Up);
-                view.AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color("#4a4334"), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color("#a8b4c8"), AmbientLightEnergy = 0.75f, TonemapMode = Godot.Environment.ToneMapper.Aces } });
-                host.AddChild(view);
-                jobs.Add(($"{faction}_{type}", view));
+                var w = wanted.Dequeue();
+                jobs.Add((w.Key, Pose(host, w.Faction, w.Type, w.Tier, w.Owner)));
+            }
+            await host.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            if (jobs.Count == 0) continue;
+            await host.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            foreach (var (key, view) in jobs)
+            {
+                if (!GodotObject.IsInstanceValid(view)) return;
+                var image = view.GetTexture().GetImage();
+                image.GenerateMipmaps();
+                pictures[key] = ImageTexture.CreateFromImage(image);
+                view.QueueFree();
             }
         }
-        for (int i = 0; i < 2; i++) await host.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        foreach (var (key, view) in jobs)
+    }
+
+    /// <summary>Whether all pictures asked for are there.</summary>
+    public static bool Developed => wanted.Count == 0 && !pictures.ContainsValue(null);
+
+    static SubViewport Pose(Node host, string faction, string type, int tier, int owner)
+    {
+        const int S = 160;
+        var view = new SubViewport { Size = new Vector2I(S, S), OwnWorld3D = true, TransparentBg = false, RenderTargetUpdateMode = SubViewport.UpdateMode.Once, Msaa3D = Viewport.Msaa.Msaa4X };
+        Node3D model;
+        Vector3 look, from;
+        if (RuleData.Current.Factions["human"].Units.ContainsKey(type) || type == "duck")
         {
-            var image = view.GetTexture().GetImage();
-            image.GenerateMipmaps();
-            pictures[key] = ImageTexture.CreateFromImage(image);
-            view.QueueFree();
+            var m = FigureModel.Of(faction, type);
+            var swarm = new Swarm(m.Full, 1, new Aabb(-Vector3.One * 3, Vector3.One * 6));
+            swarm.Begin();
+            swarm.Add(new Transform3D(new Basis(Vector3.Up, m.Engine || m.Mount ? 0.75f : 0.35f), Vector3.Zero), Look.TeamPaint(Math.Max(0, owner)), m.Row("Idle", 0), 0, 0, m.Engine ? 0 : 1);
+            swarm.End();
+            model = swarm.Node;
+            if (m.Engine || m.Mount)
+            {
+                float k = Math.Max(m.Height, m.Size != null ? m.Size[0] * 1.5f : 0.8f);
+                look = new Vector3(0, m.Sea && m.Depth == 0 ? k * 0.36f : m.Depth > 0 ? 0.1f : m.Height * 0.48f, 0);
+                from = look + new Vector3(0.15f, 0.35f, 1).Normalized() * (k * 2.5f + 0.35f);
+            }
+            else
+            {
+                float k = m.Height / 0.95f;
+                look = new Vector3(0, 0.66f * k, 0);
+                from = new Vector3(0.15f, 0.86f * k, 1.9f * k);
+            }
         }
+        else
+        {
+            model = Houses.Build(faction, type, owner, tier).root;
+            var def = RuleData.Current.Factions[faction].Buildings[type];
+            bool slim = type is "tower" or "belltower";
+            float k = def.Size * (slim ? 1.75f : 1.08f) * (tier == 2 ? 1.12f : 1);
+            look = new Vector3(0, k * (slim ? 0.42f : 0.24f), 0);
+            from = look + new Vector3(0.35f, 0.85f, 1).Normalized() * k * 2.6f;
+        }
+        view.AddChild(model);
+        var cam = new Camera3D { Fov = 26 };
+        view.AddChild(cam);
+        cam.LookAtFromPosition(from, look, Vector3.Up);
+        var sun = new DirectionalLight3D { LightEnergy = 2.2f, LightColor = new Color(1, 0.92f, 0.8f), ShadowEnabled = false };
+        view.AddChild(sun);
+        sun.LookAtFromPosition(new Vector3(-2, 3, 2.4f), Vector3.Zero, Vector3.Up);
+        view.AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color("#4a4334"), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color("#a8b4c8"), AmbientLightEnergy = 0.75f, TonemapMode = Godot.Environment.ToneMapper.Aces } });
+        host.AddChild(view);
+        return view;
     }
 }
 

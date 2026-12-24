@@ -2,6 +2,7 @@
 shader_type spatial;
 
 #include "stuff.gdshaderinc"
+global uniform float season;
 uniform vec3 plain_team : source_color = vec3(0.5);
 varying vec3 local;
 varying float seed;
@@ -27,7 +28,10 @@ void fragment() {
 	float low = smoothstep(0.35, 0.0, local.y);
 	ALBEDO = s.color * (1.0 - 0.4 * low) * (0.85 + 0.3 * seed);
 	// Moss on what lies in the open.
-	if (s.kind == 10) ALBEDO = mix(ALBEDO, vec3(0.07, 0.10, 0.02), smoothstep(0.55, 0.95, n.y + s.slope.x * 0.6) * smoothstep(0.4, 0.7, s.rough) * 0.55 * step(0.3, seed));
+	if (season > 0.5) {
+		if (s.kind == 10 && season > 1.5) ALBEDO *= vec3(0.62, 0.47, 0.42);
+		else if (season < 1.5 && (s.kind == 10 || s.kind == 1)) ALBEDO = mix(ALBEDO, vec3(0.62, 0.69, 0.80), smoothstep(0.45, 0.75, (mat3(bx, by, bz) * n).y + s.slope.x * 0.3) * step(0.12, local.y));
+	} else if (s.kind == 10) ALBEDO = mix(ALBEDO, vec3(0.07, 0.10, 0.02), smoothstep(0.55, 0.95, n.y + s.slope.x * 0.6) * smoothstep(0.4, 0.7, s.rough) * 0.55 * step(0.3, seed));
 	ROUGHNESS = s.rough;
 	METALLIC = s.metal;
 	SPECULAR = 0.35;

@@ -15,7 +15,8 @@ public sealed class Act
     public Func<Refusal> Refuse;
     public Action Do;
     public bool On;
-    public int Slot = -1;
+    public float Wait; // how much of a pause is left, 0 to 1
+    public int Slot = -1, Tier = 1;
 }
 
 public sealed partial class Hud : CanvasLayer
@@ -27,7 +28,7 @@ public sealed partial class Hud : CanvasLayer
     string Side => Me.Faction;
 
     Control root;
-    Label gold, wood, food, clock, tipName, tipText, tipCost, hoverText, hint;
+    Label gold, wood, oil, food, clock, tipName, tipText, tipCost, hoverText, hint;
     Button idle;
     HBoxContainer pickBox;
     PanelContainer tip;
@@ -41,6 +42,7 @@ public sealed partial class Hud : CanvasLayer
     bool dirty = true;
     double refresh;
     public bool EdgeScroll = true;
+    readonly List<Control> oilRow = [];
     public Action Leave;
     Control menu;
 
@@ -60,6 +62,7 @@ public sealed partial class Hud : CanvasLayer
         root.AddChild(new DragBox(battle));
         MakeTop();
         MakeBottom();
+        MakeTale();
         C.Changed = () => dirty = true;
         ProcessMode = ProcessModeEnum.Always;
     }
@@ -83,6 +86,9 @@ public sealed partial class Hud : CanvasLayer
         }
         gold = Store(new Color("#f2c33c"), "Gold");
         wood = Store(new Color("#a8713f"), "Lumber", true);
+        oil = Store(new Color("#3a3440"), "Oil");
+        oilRow.Add((Control)row.GetChild(row.GetChildCount() - 2));
+        oilRow.Add(oil);
         food = Store(new Color("#d9c08a"), "Food: used / there is");
         row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
         clock = Ui.Label("0:00", 18, Ui.Dim);
@@ -208,7 +214,7 @@ public sealed partial class Hud : CanvasLayer
 
     public void Pointer(Entity e)
     {
-        hoverText.Text = e == null ? "" : e.Owner < 0 ? $"{e.Def.Name}: {(e as Building)?.Gold} gold left" : $"{e.Def.Name}  {Math.Ceiling(e.Hp)}/{e.MaxHp}{(e.Owner == battle.Me ? "" : $"  ({G.Players[e.Owner].Name})")}";
+        hoverText.Text = e == null ? "" : e.Owner < 0 ? $"{e.Def.Name}: {(e.Type == "oilpatch" ? $"{(e as Building)?.Oil} oil" : $"{(e as Building)?.Gold} gold left")}" : $"{e.Def.Name}  {Math.Ceiling(e.Hp)}/{e.MaxHp}{(e.Owner == battle.Me ? "" : $"  ({G.Players[e.Owner].Name})")}";
         hint.Text = C.Aiming switch
         {
             Aim.None => "",
@@ -216,6 +222,10 @@ public sealed partial class Hud : CanvasLayer
             Aim.Attack => "Attack whom, or march where?",
             Aim.Harvest => "Which mine, or which trees?",
             Aim.Repair => "Mend what?",
+            Aim.Unload => "Land them on which shore?",
+            Aim.Blast => "Blow up what?",
+            Aim.Spell => $"{RuleData.Current.Spells[C.BuildType].Name}: {(RuleData.Current.Spells[C.BuildType].Target switch { "friend" => "on which friend?", "foe" => "on which enemy?", _ => "where?" })}",
+            Aim.Ability => "Where?",
             _ => "Where to?",
         };
     }
@@ -225,6 +235,7 @@ public sealed partial class Hud : CanvasLayer
     List<Act> Orders()
     {
         var list = new List<Act>();
+        if (battle.Watching) return list;
         var units = C.Mine;
         var defs = G.Defs(battle.Me);
         Act Aimed(string name, string sign, string key, Aim a, string desc, int slot) => new() { Name = name, Sign = sign, Key = key, Desc = desc, On = C.Aiming == a, Slot = slot, Do = () => C.StartAim(a) };
@@ -239,40 +250,67 @@ public sealed partial class Hud : CanvasLayer
             bool workers = units.Exists(u => u.IsWorker);
             if (C.BuildMenu && workers)
             {
-                string[] what = ["farm", "barracks", "lumbermill", "blacksmith", "tower", "townhall"];
-                for (int i = 0; i < what.Length; i++)
+                foreach (var type in RuleData.Current.BuildMenus[C.BuildPage])
                 {
-                    string type = what[i];
-                    var d = defs.Buildings[type];
-                    list.Add(new Act { Name = d.Name, Picture = type, Key = d.Hotkey, Desc = d.Desc, Cost = d.Cost, Slot = i, Refuse = () => G.RefuseBuildType(battle.Me, type), Do = () => C.StartAim(Aim.Build, type) });
+                    if (Me.Locked.Contains(type)) continue;
+                    list.Add(Site(type));
                 }
                 list.Add(new Act { Name = "Back", Sign = "cancel", Key = "Escape", Slot = 8, Do = C.Cancel });
-                return list;
+                return Seated(list);
             }
             list.Add(Aimed("Move", "move", "M", Aim.Move, "Walk there without stopping for anybody.", 0));
             list.Add(new Act { Name = "Stop", Sign = "stop", Key = "S", Desc = "Leave off whatever they are doing.", Slot = 1, Do = () => C.Issue(new Command { T = "stop", Ids = ids }) });
-            list.Add(Aimed("Attack", "attack", "A", Aim.Attack, "Attack somebody, or march and fight whoever is met on the way.", 2));
+            bool tankers = units.Exists(u => u.IsTanker), scouts = units.Exists(u => u.Def.Scout);
+            bool soldiers = units.Exists(u => u.IsMilitary && !u.IsBomb);
+            if (units.Exists(u => u.Def.Damage > 0)) list.Add(Aimed("Attack", "attack", "A", Aim.Attack, "Attack somebody, or march and fight whoever is met on the way.", 2));
+            if (workers || tankers)
+            {
+                list.Add(Aimed("Harvest", "harvest", "H", Aim.Harvest, workers ? "Dig in a mine or fell trees. A right-click on either does the same." : "Fetch oil from one of your platforms. A right-click on it does the same.", 3));
+                if (units.Exists(u => u.Carry != Res.None)) list.Add(new Act { Name = "Deliver", Sign = "return", Key = "G", Desc = "Bring home what they carry.", Slot = 5, Do = () => C.Issue(new Command { T = "return", Ids = ids }) });
+            }
             if (workers)
             {
-                list.Add(Aimed("Harvest", "harvest", "H", Aim.Harvest, "Dig in a mine or fell trees. A right-click on either does the same.", 3));
-                list.Add(Aimed("Repair", "repair", "R", Aim.Repair, "Mend a building for less than half the price of a new one.", 4));
-                if (units.Exists(u => u.Carry != Res.None)) list.Add(new Act { Name = "Deliver", Sign = "return", Key = "G", Desc = "Bring home what they carry.", Slot = 5, Do = () => C.Issue(new Command { T = "return", Ids = ids }) });
-                list.Add(new Act
+                list.Add(Aimed("Repair", "repair", "R", Aim.Repair, "Mend a building, a ship, an engine or a scout of the air for less than half the price of a new one.", 4));
+                Act Page(string name, string key, int page, string desc, int slot) => new()
                 {
-                    Name = "Build", Sign = "build", Key = "B", Desc = "Show what can be built.", Slot = 6,
+                    Name = name, Sign = page == 0 ? "build" : "build2", Key = key, Desc = desc, Slot = slot,
                     Do = () =>
                     {
                         C.BuildMenu = true;
+                        C.BuildPage = page;
                         dirty = true;
                     },
+                };
+                list.Add(Page("Build", "B", 0, "Show what can be built.", 6));
+                if (RuleData.Current.BuildMenus[1].Any(t => !Me.Locked.Contains(t))) list.Add(Page("Build more", "V", 1, "Shipyards, foundries, lofts, halls of magic and walls.", 7));
+            }
+            else if (tankers && !Me.Locked.Contains("oilplatform")) list.Add(Site("oilplatform"));
+            // Heroes and casters.
+            var hero = units.Where(u => u.Def.Ability != null).OrderBy(u => u.Recharge).FirstOrDefault();
+            if (hero?.Def.Ability is { } gift)
+                list.Add(new Act
+                {
+                    Name = gift.Name, Sign = gift.Id, Key = gift.Hotkey, Desc = gift.Desc, On = C.Aiming == Aim.Ability,
+                    Wait = (float)(hero.Recharge / gift.Cooldown),
+                    Refuse = () => hero.Recharge > 0 ? new Refusal($"Ready again in {Math.Ceiling(hero.Recharge)} seconds.") : null,
+                    Do = () =>
+                    {
+                        if (gift.Range != null) C.StartAim(Aim.Ability, who: hero.Id, radius: (float)gift.Radius);
+                        else C.Issue(new Command { T = "cast", Ids = [hero.Id], X = hero.Tx, Y = hero.Ty });
+                    },
                 });
-            }
-            else
+            foreach (var id in units.Where(u => u.Def.Spells.Length > 0).Select(u => u.Def.Spells).FirstOrDefault() ?? [])
             {
-                list.Add(Aimed("Patrol", "patrol", "P", Aim.Patrol, "Back and forth between here and there, attacking whoever turns up.", 3));
-                list.Add(new Act { Name = "Hold", Sign = "hold", Key = "H", Desc = "Stay on the spot, whatever happens.", Slot = 4, Do = () => C.Issue(new Command { T = "hold", Ids = ids }) });
+                var spell = RuleData.Current.Spells[id];
+                Unit Caster() => C.Mine.Where(u => Array.IndexOf(u.Def.Spells, id) >= 0).OrderBy(u => u.Order?.Type == OrderType.Cast ? 1 : 0).ThenByDescending(u => u.Mana).FirstOrDefault();
+                list.Add(new Act { Name = spell.Name, Sign = id, Key = spell.Hotkey, Desc = $"{spell.Desc}\n{spell.Mana} mana.", Refuse = () => Caster() is { } w ? G.RefuseSpell(w, id) : null, Do = () => C.StartAim(Aim.Spell, id, Caster()?.Id ?? 0, (float)spell.Radius) });
             }
-            return list;
+            if (units.Exists(u => u.IsBomb)) list.Add(Aimed("Blow up", "keg", "X", Aim.Blast, "One barrow after the other rolls there and goes off: trees, rocks, walls, or whoever is there by then.", 3));
+            if (units.Exists(u => u.IsTransport)) list.Add(new Act { Name = "Land passengers", Sign = "unload", Key = "U", Desc = "Click the shore where everybody should get off. A right-click on land does the same.", On = C.Aiming == Aim.Unload, Refuse = () => C.Mine.Exists(u => u.Cargo.Count > 0) ? null : new Refusal("Nobody is on board."), Do = () => C.StartAim(Aim.Unload) });
+            if (scouts) list.Add(new Act { Name = "Explore", Sign = "explore", Key = "E", Desc = "Fly to whatever nobody has seen yet, one corner of the map after the other.", Do = () => C.Issue(new Command { T = "explore", Ids = ids }) });
+            if (soldiers || scouts) list.Add(Aimed("Patrol", "patrol", "P", Aim.Patrol, "Back and forth between here and there, attacking whoever turns up.", -1));
+            if (soldiers) list.Add(new Act { Name = "Hold", Sign = "hold", Key = "H", Desc = "Stay on the spot, whatever happens.", Do = () => C.Issue(new Command { T = "hold", Ids = ids }) });
+            return Seated(list);
         }
         if (C.House is { } b && b.Owner == battle.Me)
         {
@@ -281,22 +319,58 @@ public sealed partial class Hud : CanvasLayer
                 list.Add(new Act { Name = "Give up", Sign = "cancel", Key = "Escape", Desc = "Take the site down for three quarters of the price.", Slot = 8, Do = () => C.Issue(new Command { T = "abort", Id = b.Id }) });
                 return list;
             }
-            int slot = 0;
+            if (b.Def.Wall)
+            {
+                list.Add(new Act { Name = "Take down", Sign = "cancel", Key = "X", Desc = "Makes way here. Nothing is paid back.", Slot = 8, Do = () => C.Issue(new Command { T = "raze", Id = b.Id }) });
+                return list;
+            }
             foreach (var type in b.Def.Trains)
             {
                 var d = defs.Units[type];
-                if (d.Hero || Me.Locked.Contains(type)) continue;
-                list.Add(new Act { Name = d.Name, Picture = type, Key = d.Hotkey, Desc = d.Desc, Cost = d.Cost, Food = d.Food, Slot = slot++, Refuse = () => G.RefuseTrain(b, type), Do = () => C.Issue(new Command { T = "train", Id = b.Id, Type = type }) });
+                if ((d.Hero && !G.Heroes) || Me.Locked.Contains(type)) continue;
+                list.Add(new Act { Name = d.Name, Picture = type, Key = d.Hotkey, Desc = d.Hero ? $"{d.Desc} {d.Ability.Name}: {d.Ability.Desc}" : d.Desc, Cost = d.Cost, Food = d.Food, Refuse = () => G.RefuseTrain(b, type), Do = () => C.Issue(new Command { T = "train", Id = b.Id, Type = type }) });
             }
             foreach (var type in b.Def.Research)
             {
                 var d = defs.Research[type];
                 int level = Me.Upgrades[type];
                 if (level >= d.Levels.Length) continue;
-                list.Add(new Act { Name = $"{d.Name} {level + 1}", Sign = type, Key = d.Hotkey, Desc = d.Desc, Cost = d.Levels[level], Slot = slot++, Refuse = () => G.RefuseResearch(b, type), Do = () => C.Issue(new Command { T = "research", Id = b.Id, Type = type }) });
+                list.Add(new Act { Name = $"{d.Name} {level + 1}", Sign = type, Key = d.Hotkey, Desc = d.Desc, Cost = d.Levels[level], Refuse = () => G.RefuseResearch(b, type), Do = () => C.Issue(new Command { T = "research", Id = b.Id, Type = type }) });
+            }
+            if (b.Def.Keep is { } keep && !G.KeepLocked(b))
+                list.Add(new Act { Name = $"Turn into a {keep.Name}", Picture = b.Type, Tier = 2, Key = keep.Hotkey, Desc = keep.Desc, Cost = new Cost { Gold = keep.Cost.Gold, Wood = keep.Cost.Wood, Oil = keep.Cost.Oil, Time = keep.Time }, Slot = 7, Refuse = () => G.RefuseKeep(b), Do = () => C.Issue(new Command { T = "keep", Id = b.Id }) });
+            if (b.Type == "townhall")
+            {
+                var t = RuleData.Current.Trade;
+                Act Deal(string res, string name, string key, bool buy, int slot) => new()
+                {
+                    Name = $"{(buy ? "Buy" : "Sell")} {name}", Sign = buy ? "buy" : "sell", Key = key, Slot = slot, Cost = buy ? new Cost { Gold = t.Price[res] } : null,
+                    Desc = buy ? $"Get {t.Lot} {name}. A steep price, but it is all there is when the last tree is gone." : $"{t.Lot} {name} for {t.Gold[res]} gold. A poor price, but it is all there is when the mines are empty.",
+                    Refuse = () => G.RefuseTrade(b, res, buy), Do = () => C.Issue(new Command { T = "trade", Id = b.Id, Res = res, Buy = buy }),
+                };
+                list.Add(Deal("wood", "lumber", "L", false, 3));
+                if (Me.Oil > 0) list.Add(Deal("oil", "oil", "O", false, 4));
+                list.Add(Deal("wood", "lumber", "B", true, 5));
             }
             if (b.Def.Trains.Length > 0) list.Add(Aimed("Meeting place", "rally", "Y", Aim.Rally, "Where new people go. A right-click on the map does the same.", 6));
             if (b.Queue.Count > 0) list.Add(new Act { Name = "Cancel the last", Sign = "cancel", Key = "Escape", Desc = "Paid back in full.", Slot = 8, Do = () => C.Issue(new Command { T = "cancel", Id = b.Id }) });
+        }
+        return Seated(list);
+    }
+
+    Act Site(string type)
+    {
+        var d = G.Defs(battle.Me).Buildings[type];
+        return new Act { Name = d.Name, Picture = type, Key = d.Hotkey, Desc = d.Desc + (d.Wall ? " Drag to lay a line of it." : ""), Cost = new Cost { Gold = d.Cost.Gold, Wood = d.Cost.Wood, Oil = d.Cost.Oil, Time = d.Time }, Refuse = () => G.RefuseBuildType(battle.Me, type), Do = () => C.StartAim(Aim.Build, type) };
+    }
+
+    /// <summary>Whoever has no button of their own yet gets the next free one.</summary>
+    static List<Act> Seated(List<Act> list)
+    {
+        foreach (var a in list)
+        {
+            if (a.Slot >= 0) continue;
+            for (int i = 0; i < 9 && a.Slot < 0; i++) if (!list.Exists(o => o.Slot == i)) a.Slot = i;
         }
         return list;
     }
@@ -340,6 +414,7 @@ public sealed partial class Hud : CanvasLayer
         var cost = new List<string>();
         if (a.Cost?.Gold > 0) cost.Add($"{a.Cost.Gold} gold");
         if (a.Cost?.Wood > 0) cost.Add($"{a.Cost.Wood} lumber");
+        if (a.Cost?.Oil > 0) cost.Add($"{a.Cost.Oil} oil");
         if (a.Food > 0) cost.Add($"{a.Food} food");
         if (a.Cost?.Time > 0) cost.Add($"{a.Cost.Time:0} s");
         tipCost.Text = string.Join("   ", cost);
@@ -365,7 +440,7 @@ public sealed partial class Hud : CanvasLayer
             if (a == null) continue;
             bool can = a.Refuse?.Invoke() == null;
             Control face;
-            if (a.Picture != null && Ui.Picture(Side, a.Picture) is { } t) face = new TextureRect { Texture = t, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered };
+            if (a.Picture != null && Ui.Picture(Side, a.Picture, battle.Me, a.Tier) is { } t) face = new TextureRect { Texture = t, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered };
             else if (a.Sign != null) face = new Glyph { Sign = a.Sign, Team = Look.Team(battle.Me) };
             else face = Ui.Label(a.Name, 13);
             face.SetAnchorsPreset(Control.LayoutPreset.FullRect);
@@ -374,6 +449,7 @@ public sealed partial class Hud : CanvasLayer
             face.MouseFilter = Control.MouseFilterEnum.Ignore;
             face.Modulate = can ? Colors.White : new Color(0.5f, 0.45f, 0.42f);
             b.AddChild(face);
+            if (a.Wait > 0) b.AddChild(new ColorRect { Color = new Color(0, 0, 0, 0.55f), Position = new Vector2(2, 2), Size = new Vector2(72, 62 * a.Wait), MouseFilter = Control.MouseFilterEnum.Ignore });
             var k = Ui.Label(a.Key == "Escape" ? "Esc" : a.Key, 14, a.On ? Ui.Gold : new Color("#fff0c0"), Ui.Bold);
             k.AddThemeConstantOverride("outline_size", 5);
             k.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.8f));
@@ -397,7 +473,7 @@ public sealed partial class Hud : CanvasLayer
     {
         var frame = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         frame.AddThemeStyleboxOverride("panel", Ui.Box("#120d09", "#7b5f38", 1, 3, 2));
-        frame.AddChild(new TextureRect { Texture = Ui.Picture(e.Faction, e.Type), CustomMinimumSize = Vector2.One * size, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, MouseFilter = Control.MouseFilterEnum.Ignore });
+        frame.AddChild(new TextureRect { Texture = Ui.Picture(e.Faction, e.Type, e.Owner, (e as Building)?.Tier ?? 1), CustomMinimumSize = Vector2.One * size, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, MouseFilter = Control.MouseFilterEnum.Ignore });
         return frame;
     }
 
@@ -433,7 +509,29 @@ public sealed partial class Hud : CanvasLayer
                 double low = Math.Max(1, Math.Round((u.Def.Damage + u.Def.Pierce) * 0.5)), high = u.Def.Damage + u.Def.Pierce + w;
                 info.AddChild(Ui.Label($"Damage {low:0} to {high:0}{(w > 0 ? $"  (+{w})" : "")}     Armor {u.Def.Armor + a:0}{(a > 0 ? $"  (+{a})" : "")}", 17));
                 info.AddChild(Ui.Label($"Range {u.Def.Range}     Sight {u.Def.Sight}     Speed {u.Def.Speed:0.0}", 17));
-                if (u.Carry != Res.None) info.AddChild(Ui.Label($"Carries {u.CarryAmount} {(u.Carry == Res.Gold ? "gold" : "lumber")}", 17, Ui.Gold));
+                if (u.Def.Mana > 0)
+                {
+                    double most = u.Def.Mana * (p.Upgrades["lore"] >= 2 ? RuleData.Current.LoreMana : 1);
+                    info.AddChild(Ui.Label($"Mana {u.Mana:0} / {most:0}", 16, new Color("#9db8ff")));
+                    info.AddChild(Meter(300, (float)(u.Mana / most), new Color("#5a7dff"), 8));
+                }
+                if (u.Def.Cargo > 0 && u.Owner == battle.Me)
+                {
+                    info.AddChild(Ui.Label($"On board: {u.Cargo.Count} of {u.Def.Cargo}. Click one to let them off.", 16));
+                    var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+                    foreach (int id in u.Cargo)
+                    {
+                        if (G.Get(id) is not Unit rider) continue;
+                        var x = new Button { CustomMinimumSize = new Vector2(46, 46), FocusMode = Control.FocusModeEnum.None };
+                        var face = new TextureRect { Texture = Ui.Picture(rider.Faction, rider.Type, rider.Owner), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore };
+                        face.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+                        x.AddChild(face);
+                        x.Pressed += () => C.Issue(new Command { T = "unload", Ids = [u.Id], X = u.Tx, Y = u.Ty, Only = id });
+                        row.AddChild(x);
+                    }
+                    info.AddChild(row);
+                }
+                if (u.Carry != Res.None) info.AddChild(Ui.Label($"Carries {u.CarryAmount} {(u.Carry == Res.Gold ? "gold" : u.Carry == Res.Oil ? "oil" : "lumber")}", 17, Ui.Gold));
                 var d = Ui.Label(u.Def.Desc, 15, Ui.Dim);
                 d.AutowrapMode = TextServer.AutowrapMode.WordSmart;
                 d.CustomMinimumSize = new Vector2(360, 0);
@@ -442,6 +540,7 @@ public sealed partial class Hud : CanvasLayer
             else if (e is Building b)
             {
                 if (b.Type == "goldmine") info.AddChild(Ui.Label($"{b.Gold} gold left", 18));
+                else if (b.Type == "oilpatch") info.AddChild(Ui.Label($"{b.Oil} oil down there. A tanker can build a platform on it.", 18));
                 else if (b.Constructing)
                 {
                     info.AddChild(Ui.Label($"Being built: {b.Progress * 100:0}%", 18));
@@ -450,15 +549,15 @@ public sealed partial class Hud : CanvasLayer
                 else if (b.Owner == battle.Me && b.Queue.Count > 0)
                 {
                     var q = b.Queue[0];
-                    string name = q.Kind == "unit" ? G.Defs(b.Owner).Units[q.Type].Name : G.Defs(b.Owner).Research[q.Type].Name;
-                    info.AddChild(Ui.Label($"{(q.Kind == "unit" ? "Training" : "Researching")}: {name}", 18));
+                    string name = q.Kind == "unit" ? G.Defs(b.Owner).Units[q.Type].Name : q.Kind == "keep" ? b.Def.Keep.Name : G.Defs(b.Owner).Research[q.Type].Name;
+                    info.AddChild(Ui.Label($"{(q.Kind == "unit" ? "Training" : q.Kind == "keep" ? "Turning into" : "Researching")}: {name}", 18));
                     info.AddChild(Meter(300, (float)(q.Elapsed / q.Time), Ui.Gold, 10));
                     var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
                     for (int i = 0; i < b.Queue.Count; i++)
                     {
                         int k = i;
                         var x = new Button { CustomMinimumSize = new Vector2(50, 50), FocusMode = Control.FocusModeEnum.None, TooltipText = "Click to cancel" };
-                        Control face = b.Queue[i].Kind == "unit" ? new TextureRect { Texture = Ui.Picture(b.Faction, b.Queue[i].Type), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize } : new Glyph { Sign = b.Queue[i].Type, Team = Look.Team(b.Owner) };
+                        Control face = b.Queue[i].Kind == "unit" ? new TextureRect { Texture = Ui.Picture(b.Faction, b.Queue[i].Type, b.Owner), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize } : new Glyph { Sign = b.Queue[i].Type, Team = Look.Team(b.Owner) };
                         face.SetAnchorsPreset(Control.LayoutPreset.FullRect);
                         (face.OffsetLeft, face.OffsetTop, face.OffsetRight, face.OffsetBottom) = (3, 3, -3, -3);
                         face.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -470,6 +569,7 @@ public sealed partial class Hud : CanvasLayer
                 }
                 else
                 {
+                    if (b.Type == "oilplatform") info.AddChild(Ui.Label($"{b.Oil} oil left", 17));
                     if (b.Def.Food > 0) info.AddChild(Ui.Label($"Feeds {b.Def.Food}", 17));
                     if (b.Def.Attack != null) info.AddChild(Ui.Label($"Damage {(b.Def.Attack.Damage + b.Def.Attack.Pierce) / 2:0} to {b.Def.Attack.Damage + b.Def.Attack.Pierce:0}     Range {b.Def.Attack.Range}", 17));
                     var d = Ui.Label(b.Def.Desc, 16, Ui.Dim);
@@ -488,7 +588,7 @@ public sealed partial class Hud : CanvasLayer
         foreach (var e in list.Take(list.Count > 27 ? 26 : 27))
         {
             var b = new Button { CustomMinimumSize = new Vector2(52, 57), FocusMode = Control.FocusModeEnum.None };
-            var t = new TextureRect { Texture = Ui.Picture(e.Faction, e.Type), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, Position = new Vector2(2, 2), Size = new Vector2(48, 45), StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, MouseFilter = Control.MouseFilterEnum.Ignore };
+            var t = new TextureRect { Texture = Ui.Picture(e.Faction, e.Type, e.Owner, (e as Building)?.Tier ?? 1), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, Position = new Vector2(2, 2), Size = new Vector2(48, 45), StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, MouseFilter = Control.MouseFilterEnum.Ignore };
             b.AddChild(t);
             var m = Meter(48, (float)(e.Hp / e.MaxHp), Health(e.Hp / e.MaxHp), 6);
             m.Position = new Vector2(2, 49);
@@ -513,13 +613,18 @@ public sealed partial class Hud : CanvasLayer
         battle.Frozen = true;
         menu = Sheet("The battle waits", out var box);
         box.AddChild(Ui.Button("Go on", CloseMenu, 21, 340));
+        if (!battle.Watching)
+        {
+            box.AddChild(Ui.Button("Save", SaveSheet, 19));
+            if (Again != null) box.AddChild(Ui.Button("Start over", () => Again(), 19));
+        }
         box.AddChild(SettingsRow.Make(battle));
-        box.AddChild(Ui.Button("Give up this battle", () =>
+        if (!battle.Watching) box.AddChild(Ui.Button("Give up this battle", () =>
         {
             CloseMenu();
             G.Issue(battle.Me, new Command { T = "surrender" });
         }, 19));
-        box.AddChild(Ui.Button("Back to the title page", () => Leave?.Invoke(), 19));
+        box.AddChild(Ui.Button(battle.Watching ? "Leave" : "Save and leave", () => Leave?.Invoke(), 19));
     }
 
     void CloseMenu()
@@ -552,7 +657,7 @@ public sealed partial class Hud : CanvasLayer
     public void End(bool won)
     {
         menu?.QueueFree();
-        menu = Sheet(won ? "Victory!" : "Defeat", out var box);
+        menu = Sheet(battle.Watching ? "The end" : won ? "Victory!" : "Defeat", out var box);
         var grid = new GridContainer { Columns = 3 };
         grid.AddThemeConstantOverride("h_separation", 34);
         box.AddChild(grid);
@@ -561,15 +666,21 @@ public sealed partial class Hud : CanvasLayer
             grid.AddChild(Ui.Label(what, 18, Ui.Dim));
             foreach (var s in v) grid.AddChild(Ui.Label(s, 18, null, Ui.Bold));
         }
-        var (a, b) = (G.Players[0], G.Players[1]);
-        Row("", a.Name, b.Name);
-        Row("Trained", $"{a.UnitsTrained}", $"{b.UnitsTrained}");
-        Row("Beaten in battle", $"{a.Kills}", $"{b.Kills}");
-        Row("Buildings razed", $"{a.Razed}", $"{b.Razed}");
-        Row("Gold mined", $"{a.GoldMined}", $"{b.GoldMined}");
-        Row("Lumber cut", $"{a.WoodHarvested}", $"{b.WoodHarvested}");
+        grid.Columns = G.Players.Length + 1;
+        void All(string what, Func<Player, object> of) => Row(what, G.Players.Select(p => $"{of(p)}").ToArray());
+        All("", p => p.Name);
+        All("Trained", p => p.UnitsTrained);
+        All("Beaten in battle", p => p.Kills);
+        All("Buildings razed", p => p.Razed);
+        All("Gold mined", p => p.GoldMined);
+        All("Lumber cut", p => p.WoodHarvested);
+        if (G.Players.Any(p => p.OilPumped > 0)) All("Oil pumped", p => p.OilPumped);
         box.AddChild(Ui.Label($"After {(int)G.Time / 60}:{(int)G.Time % 60:00} minutes", 17, Ui.Dim));
-        box.AddChild(Ui.Button("Back to the title page", () => Leave?.Invoke(), 21, 340));
+        if (G.Triggers?.Result(battle.Me) is { } score) box.AddChild(Ui.Label($"{score.Label}: {score.Value:0}", 24, Ui.Gold, Ui.Bold));
+        if (won && Next != null) box.AddChild(Ui.Button(NextLabel, () => Next(), 23, 340));
+        if (Again != null) box.AddChild(Ui.Button(won ? "Play it again" : "Try again", () => Again(), won ? 18 : 23, 340));
+        box.AddChild(Ui.Button("Look at the map", CloseMenu, 18));
+        box.AddChild(Ui.Button(About.Kind == "mission" ? "All missions" : battle.Replay != null ? "All replays" : "Back to the title page", () => Leave?.Invoke(), 20, 340));
     }
 
     // ---- every frame ------------------------------------------------------------------------------------------------
@@ -580,12 +691,15 @@ public sealed partial class Hud : CanvasLayer
         refresh -= delta;
         gold.Text = $"{Me.Gold}";
         wood.Text = $"{Me.Wood}";
+        oil.Text = $"{Me.Oil}";
+        foreach (var c in oilRow) c.Visible = Me.Oil > 0 || battle.Coast;
         food.Text = $"{Me.Food}/{Me.FoodCap}";
         food.AddThemeColorOverride("font_color", Me.Food >= Me.FoodCap ? Ui.Bad : Ui.Paper);
         clock.Text = $"{(int)G.Time / 60}:{(int)G.Time % 60:00}";
         int n = C.Idle.Count;
         idle.Visible = n > 0;
         idle.Text = $"{n} idle";
+        ShowTale(delta);
         if (dirty || refresh <= 0)
         {
             // Not under a finger that is just pressing.
@@ -669,7 +783,12 @@ public sealed partial class SmallMap : Control
         TextureFilter = TextureFilterEnum.Linear;
     }
 
-    static readonly Color[] SOIL = [new("#55752f"), new("#24451f"), new("#2d6170"), new("#7d766a"), new("#5a6b35"), new("#86683f")];
+    Color[] SOIL => battle.Game.Map.Season switch
+    {
+        "winter" => [new("#c3cddb"), new("#5c7478"), new("#2b5c74"), new("#808a98"), new("#aab6c4"), new("#8f7c6c")],
+        "wastes" => [new("#8a5c42"), new("#4f3b2c"), new("#4c5c2a"), new("#4a4446"), new("#73503a"), new("#6b5a50")],
+        _ => [new("#55752f"), new("#24451f"), new("#2d6170"), new("#7d766a"), new("#5a6b35"), new("#86683f")],
+    };
 
     float Zoom => Math.Min(Size.X / image.GetWidth(), Size.Y / image.GetHeight());
     Vector2 Corner => (Size - new Vector2(image.GetWidth(), image.GetHeight()) * Zoom) / 2;
@@ -690,14 +809,15 @@ public sealed partial class SmallMap : Control
         var g = battle.Game;
         var fog = g.Fog;
         int w = g.Map.W, h = g.Map.H;
+        var soil = SOIL;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
                 int i = y * w + x;
-                image.SetPixel(x, y, fog.Explored[i] == 0 ? Colors.Black : fog.Visible[i] == 1 ? SOIL[(int)g.Map.Tiles[i]] : SOIL[(int)g.Map.Tiles[i]].Darkened(0.45f));
+                image.SetPixel(x, y, !battle.Open && fog.Explored[i] == 0 ? Colors.Black : battle.Open || fog.Visible[i] == 1 ? soil[(int)g.Map.Tiles[i]] : soil[(int)g.Map.Tiles[i]].Darkened(0.45f));
             }
-        foreach (var b in g.Buildings) if (battle.Knows(b)) image.FillRect(new Rect2I(b.X, b.Y, b.Size, b.Size), b.Owner < 0 ? new Color("#f0c63c") : Look.TeamLine(b.Owner));
-        foreach (var u in g.Units) if (!u.Hidden && battle.Sees(u)) image.SetPixel(u.Tx, u.Ty, u.Owner == battle.Me ? new Color("#9fd0ff") : new Color("#ff6a58"));
+        foreach (var b in g.Buildings) if (battle.Knows(b)) image.FillRect(new Rect2I(b.X, b.Y, b.Size, b.Size), b.Def.Flat ? new Color("#1a1420") : b.Owner < 0 ? new Color("#f0c63c") : Look.TeamLine(b.Owner));
+        foreach (var u in g.Units) if (!u.Hidden && battle.Sees(u)) image.SetPixel(u.Tx, u.Ty, Look.TeamLine(u.Owner).Lightened(u.Owner == battle.Me ? 0.45f : 0.1f));
         tex.Update(image);
     }
 

@@ -1,0 +1,192 @@
+// What is kept on the player's computer: saved games, replays, and which missions are won.
+// Every file starts with a line that says what it is; the game itself comes after it.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Godot;
+using Kop.Rules;
+
+namespace Kop;
+
+/// <summary>What a kept game was: `Kind` is battle, mission or map, `Id` says which.</summary>
+public sealed class About
+{
+    public string Label { get; set; } = "Battle";
+    public string Kind { get; set; } = "battle";
+    public string Id { get; set; }
+    public string Level { get; set; } = "normal";
+    public DateTime When { get; set; }
+    public double Time { get; set; }
+    public string Result { get; set; }
+}
+
+public static class Keep
+{
+    public const int SLOTS = 8;
+    const int REPLAYS = 12;
+
+    static string Folder(string name) => Directory.CreateDirectory(Path.Combine(OS.GetUserDataDir(), name)).FullName;
+    static string Slot(string slot) => Path.Combine(Folder("saves"), $"{slot}.save");
+
+    static bool Write(string file, About about, JsonNode data)
+    {
+        try
+        {
+            // Under another name first, so that a crash halfway leaves the old one whole.
+            File.WriteAllText(file + ".new", JsonSerializer.Serialize(about) + "\n" + data.ToJsonString());
+            File.Move(file + ".new", file, true);
+            return true;
+        }
+        catch (Exception e)
+        {
+            GD.PushWarning($"could not write {file}: {e.Message}");
+            return false;
+        }
+    }
+
+    static List<(string Name, About About)> List(string folder, string ending)
+    {
+        var list = new List<(string, About)>();
+        foreach (var f in Directory.GetFiles(Folder(folder), "*" + ending))
+        {
+            try
+            {
+                using var r = new StreamReader(f);
+                list.Add((Path.GetFileNameWithoutExtension(f), JsonSerializer.Deserialize<About>(r.ReadLine())));
+            }
+            catch
+            {
+                // Damaged: show the others.
+            }
+        }
+        return list.OrderByDescending(x => x.Item2.When).ToList();
+    }
+
+    static JsonNode Read(string file)
+    {
+        using var r = new StreamReader(file);
+        r.ReadLine();
+        return JsonNode.Parse(r.ReadToEnd());
+    }
+
+    public static List<(string Name, About About)> Saves() => List("saves", ".save");
+    public static bool Save(string slot, Game g, About about) => Write(Slot(slot), Now(about, g), g.Save());
+    public static Game Load(string slot) => Game.Load(Read(Slot(slot)));
+    public static void DropSave(string slot) => File.Delete(Slot(slot));
+
+    static About Now(About a, Game g) => new() { Label = a.Label, Kind = a.Kind, Id = a.Id, Level = a.Level, When = DateTime.Now, Time = g.Time, Result = a.Result };
+
+    public static List<(string Name, About About)> Replays() => List("replays", ".replay");
+    public static Replay LoadReplay(string name) => new(Read(Path.Combine(Folder("replays"), name + ".replay")));
+    public static void DropReplay(string name) => File.Delete(Path.Combine(Folder("replays"), name + ".replay"));
+
+    public static void SaveReplay(string name, Recorder r, Game g, About about)
+    {
+        Write(Path.Combine(Folder("replays"), name + ".replay"), Now(about, g), r.Finish(about.Label, about.Id));
+        foreach (var (old, _) in Replays().Skip(REPLAYS)) DropReplay(old);
+    }
+
+    // ---- the campaign ---------------------------------------------------------------------------
+
+    static string Won => Path.Combine(OS.GetUserDataDir(), "campaign.json");
+    static HashSet<string> done;
+
+    public static HashSet<string> Done
+    {
+        get
+        {
+            if (done != null) return done;
+            try
+            {
+                done = JsonSerializer.Deserialize<HashSet<string>>(File.ReadAllText(Won));
+            }
+            catch
+            {
+                done = [];
+            }
+            return done;
+        }
+    }
+
+    public static void MarkDone(string mission)
+    {
+        if (!Done.Add(mission)) return;
+        try
+        {
+            File.WriteAllText(Won, JsonSerializer.Serialize(done));
+        }
+        catch (Exception e)
+        {
+            GD.PushWarning(e.Message);
+        }
+    }
+}
+
+/// <summary>The words of the campaign and the list of special maps: data/story.json.</summary>
+public sealed class Story
+{
+    public sealed class Mission
+    {
+        public string Id { get; set; }
+        public string Title { get; set; }
+        public string Brief { get; set; }
+        public string[] Goals { get; set; }
+    }
+
+    public sealed class Campaign
+    {
+        public string Name { get; set; }
+        public string About { get; set; }
+        public string End { get; set; }
+        public Mission[] Missions { get; set; }
+    }
+
+    public sealed class Special
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Description { get; set; }
+        public bool Levels { get; set; }
+    }
+
+    public Dictionary<string, Campaign> Campaigns { get; set; }
+    public Dictionary<string, string> Speakers { get; set; }
+    public Special[] Maps { get; set; }
+
+    static Story told;
+    public static Story Told => told ??= JsonSerializer.Deserialize<Story>(Godot.FileAccess.GetFileAsString("res://data/story.json"), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+    /// <summary>Who lends a speaker their face.</summary>
+    public static (string Faction, string Type) Face(string who) => who switch
+    {
+        "thorne" => ("human", "champion"), "wren" => ("human", "captain"), "regent" => ("human", "knight"), "peasant" => ("human", "peasant"), "footman" => ("human", "footman"),
+        "gorra" => ("orc", "champion"), "mog" => ("orc", "captain"), "peon" => ("orc", "peasant"), "grunt" => ("orc", "footman"),
+        "ilsabet" => ("elf", "champion"), "nettle" => ("elf", "captain"), "forager" => ("elf", "peasant"), "briar" => ("elf", "footman"),
+        _ => (null, null),
+    };
+
+    public (string Side, int Index, Mission Mission) Find(string id)
+    {
+        foreach (var (side, c) in Campaigns)
+            for (int i = 0; i < c.Missions.Length; i++)
+                if (c.Missions[i].Id == id) return (side, i, c.Missions[i]);
+        return default;
+    }
+
+    public string LabelOf(string id)
+    {
+        var (side, i, m) = Find(id);
+        return $"{Campaigns[side].Name}, {i + 1}: {m.Title}";
+    }
+
+    public string Next(string id)
+    {
+        var (side, i, _) = Find(id);
+        return i + 1 < Campaigns[side].Missions.Length ? Campaigns[side].Missions[i + 1].Id : null;
+    }
+
+    public static Scenario Map(string id) => Scenario.Read(Godot.FileAccess.GetFileAsString($"res://data/maps/{id}.json"));
+}

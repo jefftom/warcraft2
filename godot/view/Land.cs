@@ -154,7 +154,7 @@ public sealed partial class Land : Node3D
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) PaintTexel(x, y);
         controlImage = Image.CreateFromData(W, H, false, Image.Format.Rgba8, control);
         controlTex = ImageTexture.CreateFromImage(controlImage);
-        builtImage = Image.CreateEmpty(w * 2, h * 2, false, Image.Format.R8);
+        builtImage ??= Image.CreateEmpty(w * 2, h * 2, false, Image.Format.R8);
         builtTex = ImageTexture.CreateFromImage(builtImage);
         RenderingServer.GlobalShaderParameterSet("map_size", new Vector2(w, h));
         RenderingServer.GlobalShaderParameterSet("ground_map", controlTex);
@@ -219,15 +219,21 @@ public sealed partial class Land : Node3D
                 arrays[(int)Mesh.ArrayType.Index] = idx;
                 var mesh = new ArrayMesh();
                 mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-                AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+                var node = new MeshInstance3D { Mesh = mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                ground.Add(node);
+                AddChild(node);
             }
     }
+
+    readonly List<Node> ground = [];
 
     void BuildWater()
     {
         if (Array.IndexOf(map.Tiles, T.Water) < 0) return;
         var plane = new PlaneMesh { Size = new Vector2(w, h) };
-        AddChild(new MeshInstance3D { Mesh = plane, Position = new Vector3(w / 2f, WATER, h / 2f), MaterialOverride = Look.Make("water"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        var sea = new MeshInstance3D { Mesh = plane, Position = new Vector3(w / 2f, WATER, h / 2f), MaterialOverride = Look.Make("water"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        ground.Add(sea);
+        AddChild(sea);
     }
 
     // ---- trees -------------------------------------------------------------------------------
@@ -415,7 +421,7 @@ public sealed partial class Land : Node3D
                         {
                             // Firs and broad-leaved trees keep to themselves, with a few strays.
                             float grove = Mathf.Sin(x * 0.23f + 2) + Mathf.Sin(y * 0.19f + 0.7f) + Mathf.Sin((x - y) * 0.13f) + (H(5) - 0.5f) * 1.6f;
-                            int k = (int)(H(6) * 3) + (grove > 0.35f ? 3 : 0);
+                            int k = (int)(H(6) * 3) + (grove > (map.Season == "winter" ? -1.1f : map.Season == "wastes" ? 1.3f : 0.35f) ? 3 : 0); // mostly firs in the snow
                             Put(trees[k], true, At(ox, oy, (k < 3 ? 0.70f : 0.76f) + 0.26f * H(7)), H(8), tile);
                         }
                         else if (kind == T.Rock) Put(rocks[(int)(H(6) * 4)], true, At(ox, oy, 0.86f + 0.5f * H(7), 0.05f), H(8), tile);
@@ -524,6 +530,7 @@ public sealed partial class Land : Node3D
         if (map.Dirty.Count > 0)
         {
             foreach (int tile in map.Dirty) Fell(tile);
+            Drown();
             map.Dirty.Clear();
         }
         for (int i = falling.Count - 1; i >= 0; i--)
@@ -550,15 +557,34 @@ public sealed partial class Land : Node3D
     public void Settle()
     {
         foreach (int tile in map.Dirty) Fell(tile, false);
+        Drown();
         map.Dirty.Clear();
         controlImage.SetData(w * R, h * R, false, Image.Format.Rgba8, control);
         controlTex.Update(controlImage);
+    }
+
+    /// <summary>Where the sea has come in, the shore and the ground are made anew.</summary>
+    void Drown()
+    {
+        bool any = false;
+        foreach (int tile in map.Dirty) any |= map.Tiles[tile] == T.Water;
+        if (!any) return;
+        FindShore();
+        PaintControl();
+        foreach (var g in ground) g.QueueFree();
+        ground.Clear();
+        BuildGround();
+        BuildWater();
+        Sow();
     }
 
     void Fell(int tile, bool topple = true)
     {
         if (!standing.Remove(tile, out var list)) return;
         int x = tile % w, y = tile / w;
+        // Only a tree falls over and leaves a stump: a rock is blown to bits.
+        bool tree = map.Tiles[tile] == T.Stump;
+        topple &= tree;
         foreach (var (mm, i) in list)
         {
             var t = mm.GetInstanceTransform(i);
@@ -572,7 +598,7 @@ public sealed partial class Land : Node3D
                 falling.Add(new Falling { Node = node, Axis = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) });
             }
             mm.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.0001f), t.Origin + Vector3.Down * 3));
-            AddChild(new MeshInstance3D { Mesh = stump, Position = t.Origin, Rotation = new Vector3(0, a, 0), Scale = Vector3.One * (0.85f + 0.3f * Look.Hash(tile + 9)) });
+            if (tree) AddChild(new MeshInstance3D { Mesh = stump, Position = t.Origin, Rotation = new Vector3(0, a, 0), Scale = Vector3.One * (0.85f + 0.3f * Look.Hash(tile + 9)) });
         }
         for (int py = (y - 1) * R; py < (y + 2) * R; py++) for (int px = (x - 1) * R; px < (x + 2) * R; px++) if (px >= 0 && py >= 0 && px < w * R && py < h * R) PaintTexel(px, py);
     }

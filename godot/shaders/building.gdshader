@@ -3,6 +3,7 @@ render_mode cull_back, specular_schlick_ggx;
 
 #include "stuff.gdshaderinc"
 global uniform float wind_time;
+global uniform float season;
 uniform sampler2D ao_tex : filter_linear_mipmap, repeat_disable, hint_default_white;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform bool tents = false; // the orcs' roofs are canvas, not tiles
@@ -36,6 +37,11 @@ void fragment() {
 	float foot = smoothstep(0.55, 0.0, local.y + (grime.g - 0.5) * 0.5);
 	vec3 c = s.color * mix(0.82, 1.12, grime.r) * mix(1.0, 0.7, foot);
 	c = mix(c, vec3(0.02, 0.017, 0.015), hurt * smoothstep(0.35, 0.75, grime.g + (hurt - 0.5) * 0.5));
+	if (season > 0.5 && season < 1.5 && cloth < 0.5 && s.kind != 12) {
+		// Snow stays on whatever is flat enough, but leaves the team's color to be seen.
+		float lie = smoothstep(0.35, 0.8, n.y + (grime.b - 0.5) * 0.7) * smoothstep(0.35, 0.7, ao);
+		c = mix(c, vec3(0.62, 0.69, 0.80), lie * (s.kind == 3 || s.kind == 4 ? 0.35 * step(0.52, grime.r) : 0.8));
+	}
 	ALBEDO = c * mix(0.62, 1.0, ao);
 	ROUGHNESS = s.rough;
 	METALLIC = s.metal;

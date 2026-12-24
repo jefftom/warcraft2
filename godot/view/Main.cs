@@ -10,9 +10,6 @@ namespace Kop;
 
 public sealed partial class Main : Node
 {
-    /// <summary>What this trial has no painted figures for yet, so nobody can have it.</summary>
-    public static readonly string[] Locked = ["knight", "catapult", "barrow", "foundry", "roost", "sanctum", "shipyard", "wall"];
-
     public static readonly Dictionary<string, string> Args = [];
     Sounds sounds;
     Battle battle;
@@ -46,6 +43,7 @@ public sealed partial class Main : Node
     {
         if (leaving) return;
         leaving = true;
+        Finish();
         foreach (var child in GetChildren()) child.QueueFree();
         battle = null;
         page = null;
@@ -54,7 +52,17 @@ public sealed partial class Main : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             GC.Collect();
             GC.WaitForPendingFinalizers();
+            Mark($"put away {i}");
         }
+        Mark("leaving");
+        // With 4x smoothing the engine can wait for the graphics driver forever on its way out
+        // (seen with the software renderer). Everything is saved by now, so don't wait with it.
+        new System.Threading.Thread(() =>
+        {
+            System.Threading.Thread.Sleep(3000);
+            Console.WriteLine("The engine did not end by itself.");
+            System.Diagnostics.Process.GetCurrentProcess().Kill();
+        }) { IsBackground = true }.Start();
         GetTree().Quit(code);
     }
 
@@ -73,8 +81,7 @@ public sealed partial class Main : Node
     async void Start()
     {
         Mark("loaded");
-        if (!Args.ContainsKey("nopics")) await Ui.TakePictures(this);
-        Mark("pictures");
+        Ui.OpenBooth(this);
         if (Args.ContainsKey("scene")) await new Shots(this).Run();
         else if (Args.ContainsKey("stress")) Stress();
         else if (Args.ContainsKey("battle")) Play();
@@ -84,6 +91,10 @@ public sealed partial class Main : Node
             Play();
             AddChild(new PlayTest(this, battle));
         }
+        else if (Args.TryGetValue("mission", out var id)) StartMission(id);
+        else if (Args.TryGetValue("special", out var map)) StartSpecial(map);
+        else if (Args.TryGetValue("page", out var name))
+            await Pages(name.Split(','));
         else Title();
         if (Args.TryGetValue("snap", out var file))
         {
@@ -94,11 +105,32 @@ public sealed partial class Main : Node
         }
     }
 
-    public static PlayerSetup[] Sides(bool demo, string level) =>
-    [
-        new() { Name = "You", Faction = "human", Controller = demo ? Controller.Ai : Controller.Human, Difficulty = demo ? "hard" : "normal", Locked = Locked },
-        new() { Name = "The orcs", Faction = "orc", Controller = Controller.Ai, Difficulty = demo ? "hard" : level, Locked = Locked },
-    ];
+    /// <summary>Pictures of pages, one after the other: `page=first,battle,h2 out=/tmp/p.png`.</summary>
+    async System.Threading.Tasks.Task Pages(string[] names)
+    {
+        Title();
+        foreach (var n in names)
+        {
+            Action open = n switch { "battle" => NewBattle, "campaign" => Campaigns, "maps" => Specials, "settings" => SettingsPage, "saves" => SavedGames, "replays" => ReplayList, "first" => First, _ when n.EndsWith("_end") => () => Finale(n[..^4]), _ => () => Brief(n) };
+            open();
+            if (!Args.TryGetValue("out", out var file)) return;
+            for (int i = 0; i < 4 || (!Ui.Developed && i < 12); i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            GetViewport().GetTexture().GetImage().SavePng(file.Replace(".png", $"_{n}.png"));
+            Mark(n);
+        }
+        Leave();
+    }
+
+    public static PlayerSetup[] Sides(bool demo, string level)
+    {
+        // sides=elf,human,orc: for pictures and checks of whoever it may be
+        var who = Args.GetValueOrDefault("sides", "human,orc").Split(',');
+        return who.Select((f, i) => new PlayerSetup { Name = i == 0 && !demo ? "You" : null, Faction = f, Controller = i == 0 && !demo ? Controller.Human : Controller.Ai, Difficulty = demo ? "hard" : i == 0 ? "normal" : level }).ToArray();
+    }
+
+    /// <summary>A new battle as the options on the command line say.</summary>
+    public static Game Fresh(uint seed, PlayerSetup[] sides) =>
+        Game.Battle(seed, sides, int.Parse(Args.GetValueOrDefault("size", "80")), Args.GetValueOrDefault("map", "mainland"), Args.GetValueOrDefault("season", null), Args.ContainsKey("heroes"));
 
     public void Clear()
     {
@@ -106,6 +138,7 @@ public sealed partial class Main : Node
         page = null;
         battle?.QueueFree();
         battle = null;
+        sheet = root = null;
     }
 
     public Battle Show(Battle b)
@@ -116,92 +149,16 @@ public sealed partial class Main : Node
         return b;
     }
 
-    void Title()
-    {
-        Clear();
-        Engine.TimeScale = 1;
-        // Behind the title two computer players fight it out.
-        var g = Game.Battle(42, Sides(true, "hard"));
-        for (int i = 0; i < 60 * 330 && g.Winner == null; i++)
-        {
-            g.Update();
-            g.Events.Clear();
-        }
-        var b = Show(new Battle(g, true, null));
-        b.Rig.CentreOn(g.Starts[0].X + 6, g.Starts[0].Y + 6);
-        b.Rig.Distance = b.Rig.GoalDistance = 17;
-        sounds.Music("title");
-        sounds.Meadow(false);
-
-        var layer = new CanvasLayer { Layer = 6 };
-        page = layer;
-        AddChild(layer);
-        var root = new Control { Theme = Ui.Theme };
-        root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        layer.AddChild(root);
-        root.AddChild(new Drift(b));
-        var shade = new TextureRect { Texture = new GradientTexture2D { Gradient = new Gradient { Colors = [new Color(0, 0, 0, 0.82f), new Color(0, 0, 0, 0.55f), new Color(0, 0, 0, 0)], Offsets = [0, 0.55f, 1] }, FillTo = new Vector2(1, 0) }, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore };
-        shade.SetAnchorsPreset(Control.LayoutPreset.LeftWide);
-        shade.OffsetRight = 860;
-        root.AddChild(shade);
-        var box = new VBoxContainer();
-        box.SetAnchorsPreset(Control.LayoutPreset.LeftWide);
-        box.OffsetLeft = 84;
-        box.OffsetRight = 540;
-        box.Alignment = BoxContainer.AlignmentMode.Center;
-        box.AddThemeConstantOverride("separation", 10);
-        root.AddChild(box);
-        var name = Ui.Label("Kingdoms\nof Plastic", 92, Ui.Gold, Ui.Title);
-        name.AddThemeConstantOverride("line_spacing", -34);
-        box.AddChild(name);
-        box.AddChild(Ui.Label("A trial in Godot: one battle, humans against orcs", 20, Ui.Paper));
-        box.AddChild(new Control { CustomMinimumSize = new Vector2(0, 14) });
-        box.AddChild(Ui.Button("Play the battle", Play, 28));
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 6);
-        row.AddChild(Ui.Label("Opponent", 18));
-        var group = new ButtonGroup();
-        foreach (var l in new[] { "easy", "normal", "hard" })
-        {
-            var x = Ui.Button(l.Capitalize(), () => level = l, 17, 96);
-            x.ToggleMode = true;
-            x.ButtonGroup = group;
-            x.ButtonPressed = l == level;
-            row.AddChild(x);
-        }
-        box.AddChild(row);
-        box.AddChild(Ui.Button("Stress test", Stress, 22));
-        box.AddChild(SettingsRow.Make(b));
-        box.AddChild(Ui.Button("Quit", () => Leave(), 19));
-        var gpu = Ui.Label($"{RenderingServer.GetVideoAdapterName()}   {Renderer}", 14, Ui.Dim);
-        box.AddChild(gpu);
-    }
-
     public static string Renderer => RenderingServer.GetCurrentRenderingMethod() switch { "forward_plus" => "Forward+", "mobile" => "Mobile", _ => "Compatibility" };
 
-    public void Play()
-    {
-        Clear();
-        uint seed = Args.TryGetValue("seed", out var s) ? uint.Parse(s) : (uint)new Random().Next(1, 100000);
-        var g = Game.Battle(seed, Sides(false, level));
-        var b = Show(new Battle(g, false, sounds));
-        var hud = new Hud(b) { Leave = Title };
-        b.AddChild(hud);
-        sounds.Meadow(true);
-        b.Over = team =>
-        {
-            bool won = team == g.Players[b.Me].Team;
-            sounds.Music(won ? "victory" : "defeat");
-            sounds.Say($"{g.Players[b.Me].Faction}_herald", won ? "victory" : "defeat", 3);
-            hud.End(won);
-        };
-        sounds.Say("human_herald", "start", 2);
-    }
+    /// <summary>A battle as the options on the command line say.</summary>
+    public void Play() => Begin(Fresh(Seed(), Sides(false, level)), new About { Level = level }, Play);
 
     void Stress()
     {
         Clear();
-        sounds.Meadow(false);
+        Finish();
+        sounds.Around(null);
         var t = new StressTest(this) { Leave = Title };
         page = t;
         AddChild(t);

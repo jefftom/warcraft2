@@ -10,7 +10,7 @@ namespace Kop;
 public sealed partial class Sounds : Node
 {
     static readonly Dictionary<string, double> GAP = new() { ["chop"] = 0.09, ["hit"] = 0.06, ["bow"] = 0.07, ["axe"] = 0.07, ["bolt"] = 0.07, ["hitBuilding"] = 0.09, ["death"] = 0.08, ["alert"] = 4 };
-    static readonly Dictionary<string, (string use, float rate, float gain)> ALIAS = new() { ["bolt"] = ("bow", 0.72f, 1.1f), ["complete"] = ("build", 1.1f, 0.7f) };
+    static readonly Dictionary<string, (string use, float rate, float gain)> ALIAS = new() { ["bolt"] = ("bow", 0.72f, 1.1f), ["complete"] = ("build", 1.1f, 0.7f), ["burst"] = ("hitBuilding", 0.7f, 1.2f), ["hit"] = ("hit", 1, 1) };
 
     Dictionary<string, int> takes;
     readonly Dictionary<string, AudioStream> clips = [];
@@ -43,6 +43,14 @@ public sealed partial class Sounds : Node
         around.Finished += () => around.Play();
     }
 
+    /// <summary>Whose voice somebody has: all ships of a side share the sailor's.</summary>
+    public static string VoiceOf(string faction, string type) => type switch
+    {
+        "tanker" or "transport" or "destroyer" or "battleship" or "diver" => $"{faction}_sailor",
+        "bones" or "duck" => "nobody",
+        _ => $"{faction}_{type}",
+    };
+
     static float Db(float v) => v <= 0.001f ? -80 : Mathf.LinearToDb(v);
 
     AudioStream Clip(string name)
@@ -71,6 +79,28 @@ public sealed partial class Sounds : Node
         p.Play();
     }
 
+    /// <summary>A line of the story. Returns how long it is, or 0 if nobody has recorded it.</summary>
+    public double Tell(string name)
+    {
+        string file = $"res://assets/audio/story/{name}.mp3";
+        if (string.IsNullOrEmpty(name) || !ResourceLoader.Exists(file)) return 0;
+        var s = GD.Load<AudioStream>(file);
+        priority = 4;
+        voice.Stream = s;
+        voice.VolumeDb = Db(Settings.Voices);
+        voice.Play();
+        duckUntil = clock + s.GetLength();
+        return s.GetLength();
+    }
+
+    public void StopTelling()
+    {
+        if (priority < 4) return;
+        voice.Stop();
+        priority = 0;
+        duckUntil = 0;
+    }
+
     /// <summary>A line of speech. Who matters more cuts others off.</summary>
     public bool Say(string speaker, string what, int matters = 1, bool cut = false)
     {
@@ -91,10 +121,10 @@ public sealed partial class Sounds : Node
         clicks = again ? clicks + 1 : 1;
         clickId = u.Id;
         clickAt = clock;
-        Say($"{u.Faction}_{u.Type}", clicks > 4 ? "annoyed" : "select", 1, clicks <= 4);
+        Say(VoiceOf(u.Faction, u.Type), clicks > 4 ? "annoyed" : "select", 1, clicks <= 4);
     }
 
-    public void Ordered(Unit u, bool attack) => Say($"{u.Faction}_{u.Type}", attack ? "attack" : "ack", 1, true);
+    public void Ordered(Unit u, bool attack) => Say(VoiceOf(u.Faction, u.Type), attack ? "attack" : "ack", 1, true);
 
     public void Music(string name)
     {
@@ -115,14 +145,15 @@ public sealed partial class Sounds : Node
         m.Play();
     }
 
-    public void Meadow(bool on)
+    /// <summary>What the land sounds like by itself, or silence.</summary>
+    public void Around(string name)
     {
-        if (!on)
+        if (name == null)
         {
             around.Stop();
             return;
         }
-        around.Stream = Clip("meadow");
+        around.Stream = Clip(name);
         around.VolumeDb = Db(0.16f * Settings.Effects);
         around.Play();
     }
