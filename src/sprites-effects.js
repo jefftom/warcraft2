@@ -6,6 +6,7 @@ import { clamp } from './util.js';
 import { hash, ellipse, poly, rect, team } from './sprite-kit.js';
 import { SHIP_SIZE, drawShipBody } from './sprites-sea.js';
 import { LIFT, boulder, drawTurning } from './sprites-special.js';
+import { drawFallenScout } from './sprites-scouts.js';
 
 const TAU = Math.PI * 2;
 
@@ -775,7 +776,7 @@ export function drawFalling(ctx, e, faction, time) {
   const DROP = 0.75;
   if (e.t >= DROP) return false;
   const k = e.t / DROP;
-  const u = { type: 'flyer', faction, moving: false, id: 0, attackAnim: 0, walkAnim: 0 };
+  const u = { type: e.unitType, faction, moving: false, id: 0, attackAnim: 0, walkAnim: 0 };
   ellipse(ctx, e.x + 4, e.y + 7, 14, 6, `rgba(0,0,0,${0.16 + 0.14 * k})`);
   ctx.save();
   ctx.translate(e.x, e.y - LIFT * (1 - k * k));
@@ -806,6 +807,11 @@ function fallenFlyer(ctx, e, faction, wet) {
   ctx.globalAlpha = fade;
   ctx.translate(e.x, e.y + 5);
   ctx.scale(e.facing || 1, 1);
+  if (e.unitType === 'scout') {
+    drawFallenScout(ctx, tc, orc);
+    ctx.restore();
+    return;
+  }
   if (t < 0.5) for (let i = 0; i < 6; i++) disc(ctx, (i - 2.5) * 9 * (0.6 + t), 4 - t * 6, 5 + t * 8, `rgba(180,160,120,${0.5 * (1 - t * 2)})`);
   ellipse(ctx, 0, 2, 20, 8, 'rgba(40,20,10,0.35)');
   if (orc) {
@@ -850,7 +856,7 @@ function wreckedCatapult(ctx, e, faction) {
 /** Remains that aren't a body: ships, flyers, catapults. False for the rest. */
 export function drawWreck(ctx, e, faction, wet) {
   if (SHIP_SIZE[e.unitType]) sinkingShip(ctx, e, faction);
-  else if (e.unitType === 'flyer') fallenFlyer(ctx, e, faction, wet);
+  else if (e.unitType === 'flyer' || e.unitType === 'scout') fallenFlyer(ctx, e, faction, wet);
   else if (e.unitType === 'catapult') wreckedCatapult(ctx, e, faction);
   else if (e.unitType === 'barrow') {
     ctx.save();

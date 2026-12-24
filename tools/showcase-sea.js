@@ -112,6 +112,9 @@ export function seaScene(focus, params) {
     put('flyer', who, 45, y, 0, 1);
     put('flyer', who, 48, y, -1, 0.4);
     put('flyer', who, 51, y, 0, -1);
+    put('scout', who, 43, y - 1, 1, 1);
+    put('scout', who, 46, y - 1, -1, 1, { peaceful: true });
+    put('scout', who, 49, y - 1, 0.4, -1);
   }
   // Heroes and engines, with foot soldiers next to them for scale.
   for (const [who, x] of [[PLAYER, 25], [ENEMY, 63]]) {

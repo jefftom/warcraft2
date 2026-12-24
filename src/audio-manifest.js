@@ -697,6 +697,60 @@ export const AUDIO = {
       "ready": [
         [31.46, 3.51, "Got a keg! Got a match! Got a plan? No."]
       ]
+    },
+    "human_scout": {
+      "select": [
+        [0.12, 1.855, "Spyglass at the ready!"],
+        [2.095, 1.795, "Oh, look! A sheep!"],
+        [4.01, 1.11, "Hello, down there!"],
+        [5.24, 2.255, "Is it windy, or is it me?"]
+      ],
+      "ack": [
+        [7.615, 1.08, "Drifting that way!"],
+        [8.815, 1.155, "Wind permitting."],
+        [10.09, 1.06, "Casting off!"],
+        [11.27, 1.87, "Gently, gently."]
+      ],
+      "attack": [
+        [13.26, 2.34, "With what? I have a spyglass!"],
+        [15.72, 1.55, "I could wave at them."],
+        [17.39, 2.025, "I'll stare at them. Firmly."]
+      ],
+      "annoyed": [
+        [19.535, 1.62, "Please don't poke the balloon."],
+        [21.275, 3.57, "My whole job is looking down. I hate looking down."],
+        [24.965, 3.045, "The basket came with a picnic. It's gone now."]
+      ],
+      "ready": [
+        [28.13, 3.07, "Balloon's up! Is that rope supposed to do that?"]
+      ]
+    },
+    "orc_scout": {
+      "select": [
+        [0.12, 1.69, "Me is bird!"],
+        [1.93, 2.015, "Everybody so tiny!"],
+        [4.065, 2.245, "What? Wind is loud!"],
+        [6.43, 1.205, "Kite likes you."]
+      ],
+      "ack": [
+        [7.755, 1.025, "Whee!"],
+        [8.9, 1.525, "Wind, go that way!"],
+        [10.545, 1.905, "Leaning! Leaning!"],
+        [12.57, 1.13, "Flap, flap!"]
+      ],
+      "attack": [
+        [13.82, 1.94, "Me drop a boot on them!"],
+        [15.88, 1.92, "Me make scary shadow!"],
+        [17.919, 1.97, "Me spit! From high!"]
+      ],
+      "annoyed": [
+        [20.009, 2.0, "Somebody holds the string, yes?"],
+        [22.129, 1.82, "Nobody told me how to land."],
+        [24.069, 3.525, "Both hands busy. Nose itchy. Very bad."]
+      ],
+      "ready": [
+        [27.714, 2.635, "Kite is sewn! Throw me off something!"]
+      ]
     }
   },
   "effects": {

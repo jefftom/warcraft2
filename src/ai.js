@@ -920,6 +920,7 @@ export class AIController {
       this.manageOil(ctx, yards[0], tankers);
       this.manageShipyard(ctx, yards[0], tankers, transports, warships);
     }
+    this.manageScouts(ctx, afloat, yards);
     this.manageNavy(ctx, yards[0], warships);
     if (this.colony) this.runColony(ctx);
     if (this.landing) this.runLanding(ctx, yards[0], warships);
@@ -1113,6 +1114,20 @@ export class AIController {
     if (big * 3 < warships.length && g.requirementsMet(this.owner, ['foundry']) && g.players[this.owner].oil >= 350) wants('battleship');
     else if (this.cfg.label !== 'Easy' && divers * 3 < warships.length && g.requirementsMet(this.owner, ['foundry']) && g.players[this.owner].oil >= 220) wants('diver');
     else if (warships.length < this.fleetWanted() + this.wave) wants('destroyer');
+  }
+
+  /** Boats under water can only be fought by those who see them: somebody looks out for the ships and yards. */
+  manageScouts(ctx, afloat, yards) {
+    const g = this.game;
+    const scouts = ctx.units.filter((u) => u.def.scout);
+    const works = ctx.buildings.find((b) => b.type === 'foundry' && !b.constructing);
+    const hunted = () => g.units.some((u) => !u.dead && u.def.submerged && g.isHostile(this, u));
+    if (!scouts.length && works && !works.queue.length && !this.saving && this.cfg.label !== 'Easy' && hunted()) g.train(works, 'scout');
+    if (!scouts.length) return;
+    // With the warships when there are any, else with the tankers and ferries, else over the yard.
+    const leader = afloat.find((u) => u.isMilitary && !u.def.submerged) || afloat.find((u) => !u.def.submerged) || yards[0];
+    if (!leader) return;
+    for (const u of scouts) if (u.isIdle() && rectRectDist(u.rect(), leader.rect()) > 3) u.setOrder(g, { type: 'move', target: leader.id, range: 2 });
   }
 
   manageNavy(ctx, yard, warships) {

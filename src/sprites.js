@@ -2,7 +2,7 @@
 // primitives, so the game needs no image assets. Buildings are cached per
 // type/tier/team/faction; units are cheap enough to draw live (they animate).
 
-import { TILE, BUILDINGS } from './config.js';
+import { TILE, BUILDINGS, UNITS } from './config.js';
 import { clamp } from './util.js';
 import {
   ORC_SKIN,
@@ -1040,6 +1040,7 @@ const FORMS = {
   catapult: { half: 20, up: 22, down: 14, ring: [22, 13, 3], bar: [28, 32] },
   barrow: { half: 19, up: 24, down: 13, ring: [19, 7, 11], bar: [24, 32] },
   flyer: { half: 26, up: 24, down: 16, ring: [22, 11, 8], bar: [28, 32], lift: LIFT },
+  scout: { half: 20, up: 44, down: 14, ring: [18, 9, 8], bar: [26, 50], lift: LIFT },
   tanker: { half: 23, up: 24, down: 14, ring: [28, 15, 2], bar: [30, 38] },
   transport: { half: 25, up: 36, down: 14, ring: [31, 17, 2], bar: [32, 48] },
   destroyer: { half: 24, up: 36, down: 14, ring: [30, 15, 2], bar: [32, 50] },
@@ -1049,8 +1050,10 @@ const FORMS = {
 
 export const formOf = (type) => FORMS[type] || FORMS.person;
 
+export const airborne = (type) => UNITS[type]?.moves === 'air';
+
 /** Ships, flyers and catapults turn to any heading; the rest only face left or right. */
-export const turns = (type) => !!SHIP_SIZE[type] || type === 'flyer' || type === 'catapult';
+export const turns = (type) => !!SHIP_SIZE[type] || airborne(type) || type === 'catapult';
 
 const headingOf = (u) => (u.dirX || u.dirY ? Math.atan2(u.dirY, u.dirX) : u.facing < 0 ? Math.PI : 0);
 
@@ -1070,9 +1073,9 @@ export function drawUnit(ctx, u, x, y, time = 0, angle = headingOf(u)) {
     drawDuck(ctx, u, tc, time);
     ctx.restore();
   } else if (SHIP_SIZE[u.type]) drawShip(ctx, u, tc, x, y, angle, time);
-  else if (u.type === 'flyer' || u.type === 'catapult') {
+  else if (airborne(u.type) || u.type === 'catapult') {
     ctx.save();
-    if (u.type === 'flyer') ctx.translate(x, y - LIFT + Math.sin(time * 2.1 + (u.id || 0)) * 2);
+    if (airborne(u.type)) ctx.translate(x, y - LIFT + Math.sin(time * 2.1 + (u.id || 0)) * 2);
     else {
       ellipse(ctx, x + 2, y + 5, 20, 11, 'rgba(0,0,0,0.28)');
       ctx.translate(x, y + 4);
@@ -1105,12 +1108,12 @@ export function drawUnit(ctx, u, x, y, time = 0, angle = headingOf(u)) {
 
 // How unit icons are framed: the width shown and its centre.
 const FRAMES = {
-  human: { caster: [42, 3.5, -6.5], bones: [40, 2.5, -5.5], knight: [46, 4.5, -7.5], champion: [41, 0.5, -8], captain: [41, 1.5, -6.5], catapult: [54, -4, -8], flyer: [54, 1, -5], tanker: [53, 0, -7], transport: [62, 1, -13], destroyer: [62, 3, -14], battleship: [79, 4, -20], barrow: [44, 4, -5.5], diver: [64, 1, -6] },
-  orc: { peasant: [33, 2.5, -3], footman: [35, 3, -4.5], archer: [35, 1.5, -4.5], caster: [46, 5, -9.5], bones: [40, 2.5, -5.5], knight: [47, 1.5, -8.5], champion: [42, 0, -7.5], captain: [40, 3, -6], catapult: [56, -2, -8], flyer: [58, -1, -6], tanker: [56, 1, -6], transport: [62, 2, -14], destroyer: [62, 1, -15], battleship: [77, 4, -11], barrow: [42, 3, -4], diver: [64, 1, -9] },
+  human: { scout: [62, 0, -21], caster: [42, 3.5, -6.5], bones: [40, 2.5, -5.5], knight: [46, 4.5, -7.5], champion: [41, 0.5, -8], captain: [41, 1.5, -6.5], catapult: [54, -4, -8], flyer: [54, 1, -5], tanker: [53, 0, -7], transport: [62, 1, -13], destroyer: [62, 3, -14], battleship: [79, 4, -20], barrow: [44, 4, -5.5], diver: [64, 1, -6] },
+  orc: { scout: [52, -2, -5], peasant: [33, 2.5, -3], footman: [35, 3, -4.5], archer: [35, 1.5, -4.5], caster: [46, 5, -9.5], bones: [40, 2.5, -5.5], knight: [47, 1.5, -8.5], champion: [42, 0, -7.5], captain: [40, 3, -6], catapult: [56, -2, -8], flyer: [58, -1, -6], tanker: [56, 1, -6], transport: [62, 2, -14], destroyer: [62, 1, -15], battleship: [77, 4, -11], barrow: [42, 3, -4], diver: [64, 1, -9] },
 };
 
 // The heading each turning unit shows its best side on.
-const POSE = { catapult: 0.42, flyer: 0.62 };
+const POSE = { catapult: 0.42, flyer: 0.62, scout: 0.62 };
 
 // Used for interface portraits.
 export function drawUnitIcon(ctx, type, owner, size, faction = 'human') {

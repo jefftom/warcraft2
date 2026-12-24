@@ -18,6 +18,7 @@ import {
   formOf,
   topOf,
   turns,
+  airborne,
 } from './sprites.js';
 import { drawTileBase, drawTileProp, drawTree, lookOf } from './sprites-land.js';
 import { LIFT, drawFlyerShadow } from './sprites-special.js';
@@ -400,7 +401,7 @@ export class Renderer {
       } else if (e.type === 'blast') {
         drawBlast(ctx, e);
       } else if (e.type === 'corpse') {
-        if (e.unitType === 'flyer') drawFalling(ctx, e, game.players[e.owner]?.faction, view.time);
+        if (airborne(e.unitType)) drawFalling(ctx, e, game.players[e.owner]?.faction, view.time);
       } else if (drawEffect(ctx, e)) {
         // Abilities, splashes and floods.
       } else if (e.type === 'dust') {

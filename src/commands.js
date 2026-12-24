@@ -30,7 +30,7 @@ const target = (game, owner, id) => {
 };
 
 // With `queue: true`, these come after what a unit is doing already.
-const QUEUEABLE = new Set(['smart', 'move', 'follow', 'attack', 'patrol', 'repair', 'gold', 'wood', 'oil', 'build', 'unload', 'cast', 'blast']);
+const QUEUEABLE = new Set(['smart', 'move', 'follow', 'attack', 'patrol', 'explore', 'repair', 'gold', 'wood', 'oil', 'build', 'unload', 'cast', 'blast']);
 
 const number = (x) => Number.isInteger(x);
 const word = (x) => typeof x === 'string' && x.length <= 40;
@@ -79,8 +79,13 @@ const HANDLERS = {
   },
   patrol(game, owner, c) {
     if (!isTile(game, c)) return false;
-    game.commandPatrol(ownUnits(game, owner, c.ids).filter((u) => u.canAttack() && !u.isBomb), c.x, c.y);
+    game.commandPatrol(ownUnits(game, owner, c.ids).filter((u) => (u.canAttack() && !u.isBomb) || u.def.scout), c.x, c.y);
     return true;
+  },
+  explore(game, owner, c) {
+    const scouts = ownUnits(game, owner, c.ids).filter((u) => u.def.scout);
+    for (const u of scouts) u.setOrder(game, { type: 'explore' });
+    return scouts.length > 0;
   },
   repair(game, owner, c) {
     const t = target(game, owner, c.target);

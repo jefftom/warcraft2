@@ -20,7 +20,8 @@ again, put it in a new pack and update the times below.
   python tools/audio/cut.py --story path/to/recordings
 
 cuts only the campaign's recordings that are in that folder, and leaves the rest
-of the manifest as it is. With --lands it is winter.mp3 and wastes.mp3, the quiet
+of the manifest as it is; --units does the same for the voices of units, given
+the folder that holds their files. With --lands it is winter.mp3 and wastes.mp3, the quiet
 sound of the surroundings in those seasons.
 """
 
@@ -262,20 +263,7 @@ def main(pack, folder=None):
             sources.setdefault(speaker, []).append((decode(os.path.join(folder, 'units', f'{file}.mp3'), 1), cats))
 
     for speaker, parts in sources.items():
-        clips, text = [], {}
-        for source, cats in parts:
-            spans = sorted((s, e) for lines in cats.values() for s, e, _ in lines)
-            for cat, lines in cats.items():
-                for start, end, words in lines:
-                    i = spans.index((start, end))
-                    lo = spans[i - 1][1] + 0.1 if i else 0
-                    hi = spans[i + 1][0] - 0.1 if i + 1 < len(spans) else end + 1
-                    clips.append((cat, speech(voice_line(source, start, end, lo, hi))))
-                    text.setdefault(cat, []).append(words)
-        x, table = pack_sprite(clips)
-        encode(x, os.path.join(OUT, f'voice_{speaker}.mp3'), 32000, '64k')
-        manifest['voices'][speaker] = {c: [[*span, text[c][i]] for i, span in enumerate(v)] for c, v in table.items()}
-        print(f'{speaker}: {len(clips)} lines, {len(x) / RATE:.1f} s')
+        cut_voice(speaker, parts, manifest)
 
     clips = []
     for name, (first, length, peak, takes) in EFFECTS.items():
@@ -309,6 +297,23 @@ def main(pack, folder=None):
     write(manifest)
 
 
+def cut_voice(speaker, parts, manifest):
+    clips, text = [], {}
+    for source, cats in parts:
+        spans = sorted((s, e) for lines in cats.values() for s, e, _ in lines)
+        for cat, lines in cats.items():
+            for start, end, words in lines:
+                i = spans.index((start, end))
+                lo = spans[i - 1][1] + 0.1 if i else 0
+                hi = spans[i + 1][0] - 0.1 if i + 1 < len(spans) else end + 1
+                clips.append((cat, speech(voice_line(source, start, end, lo, hi))))
+                text.setdefault(cat, []).append(words)
+    x, table = pack_sprite(clips)
+    encode(x, os.path.join(OUT, f'voice_{speaker}.mp3'), 32000, '64k')
+    manifest['voices'][speaker] = {c: [[*span, text[c][i]] for i, span in enumerate(v)] for c, v in table.items()}
+    print(f'{speaker}: {len(clips)} lines, {len(x) / RATE:.1f} s')
+
+
 def cut_story(folder, manifest, all_speakers=True):
     os.makedirs(os.path.join(OUT, 'story'), exist_ok=True)
     for who, lines in story.script().items():
@@ -333,6 +338,16 @@ def add_story(folder):
     """Only the story recordings that are in the folder; everything else stays as it is."""
     manifest = read()
     cut_story(folder, manifest, all_speakers=False)
+    write(manifest)
+
+
+def add_units(folder):
+    """Only the unit voices that are in the folder, one file per speaker."""
+    manifest = read()
+    for speaker, cats in story.UNITS.items():
+        file = os.path.join(folder, f'{speaker}.mp3')
+        if speaker not in VOICES and os.path.exists(file):
+            cut_voice(speaker, [(decode(file, 1), cats)], manifest)
     write(manifest)
 
 
@@ -367,6 +382,8 @@ def compact(text):
 if __name__ == '__main__':
     if sys.argv[1] == '--story':
         add_story(sys.argv[2])
+    elif sys.argv[1] == '--units':
+        add_units(sys.argv[2])
     elif sys.argv[1] == '--lands':
         add_lands(sys.argv[2])
     else:

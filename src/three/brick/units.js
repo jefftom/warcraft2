@@ -13,6 +13,7 @@ import { GltfFigure, factionOf, loadFigures } from './figures.js';
 import { Bits } from './bits.js';
 import { SHIPS, ShipFigure, shipModel } from './ships.js';
 import { FlyerFigure, flyerModel } from './flyers.js';
+import { ScoutFigure, scoutModel } from './scouts.js';
 import { SiegeFigure, siegeModel } from './siege.js';
 import { PowderFigure, powderModel } from './powder.js';
 import { DiverFigure, deepPlastic, diverModel } from './divers.js';
@@ -415,7 +416,7 @@ export class BrickUnitLayer {
       const { height, radius } = powderModel(factionOf(this.ctx.game, owner), owner);
       return { height, radius };
     }
-    const m = type === 'flyer' ? flyerModel(factionOf(this.ctx.game, owner), owner) : type === 'catapult' ? siegeModel(factionOf(this.ctx.game, owner), owner) : null;
+    const m = type === 'flyer' ? flyerModel(factionOf(this.ctx.game, owner), owner) : type === 'scout' ? scoutModel(factionOf(this.ctx.game, owner), owner) : type === 'catapult' ? siegeModel(factionOf(this.ctx.game, owner), owner) : null;
     if (m) return { height: m.height, radius: m.radius };
     if (isMagic(type)) {
       const { height, radius } = magicModel(factionOf(this.ctx.game, owner), type, owner);
@@ -444,6 +445,7 @@ export class BrickUnitLayer {
     const key = `${faction}:${u.type}`;
     if (u.type in SHIPS[faction]) return new ShipFigure(this, key, u, faction);
     if (u.type === 'flyer') return new FlyerFigure(this, key, u, faction);
+    if (u.type === 'scout') return new ScoutFigure(this, key, u, faction);
     if (u.type === 'catapult') return new SiegeFigure(this, key, u, faction);
     if (u.type === 'barrow') return new PowderFigure(this, key, u, faction);
     if (u.type === 'diver') return new DiverFigure(this, key, u, faction);

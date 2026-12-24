@@ -62,6 +62,7 @@ import {
 } from './unit-kit.js';
 import { broadsideOffset, HUMAN_SHIPS, ORC_SHIPS, ShipWater } from './ships.js';
 import { HUMAN_FLYERS, ORC_FLYERS } from './flyers.js';
+import { HUMAN_SCOUTS, ORC_SCOUTS } from './scouts.js';
 import { HUMAN_HEROES, ORC_HEROES } from './heroes.js';
 import { HUMAN_SIEGE, ORC_SIEGE } from './siege.js';
 import { HUMAN_POWDER, ORC_POWDER } from './powder.js';
@@ -1134,8 +1135,8 @@ const ORCS = {
 };
 
 const RIGS = {
-  human: { ...HUMANS, ...HUMAN_SHIPS, ...HUMAN_DIVERS, ...HUMAN_FLYERS, ...HUMAN_SIEGE, ...HUMAN_POWDER, ...HUMAN_HEROES, ...HUMAN_CASTERS, ...CONJURED },
-  orc: { ...ORCS, ...ORC_SHIPS, ...ORC_DIVERS, ...ORC_FLYERS, ...ORC_SIEGE, ...ORC_POWDER, ...ORC_HEROES, ...ORC_CASTERS, ...CONJURED },
+  human: { ...HUMANS, ...HUMAN_SHIPS, ...HUMAN_DIVERS, ...HUMAN_FLYERS, ...HUMAN_SCOUTS, ...HUMAN_SIEGE, ...HUMAN_POWDER, ...HUMAN_HEROES, ...HUMAN_CASTERS, ...CONJURED },
+  orc: { ...ORCS, ...ORC_SHIPS, ...ORC_DIVERS, ...ORC_FLYERS, ...ORC_SCOUTS, ...ORC_SIEGE, ...ORC_POWDER, ...ORC_HEROES, ...ORC_CASTERS, ...CONJURED },
 };
 const rigOf = (type, faction) => (RIGS[faction] || RIGS.human)[type] || HUMANS.peasant;
 /** The model a unit is drawn with: its own, unless somebody has turned it into a duck. */

@@ -5,6 +5,7 @@ import {
   SKIN, ORC_SKIN, ORC_SHADE, ORC_DARK, IVORY,
 } from './sprite-kit.js';
 import { TILT, view, shape, stack, pole, mix } from './sprites-sea.js';
+import { drawBalloon, drawKite } from './sprites-scouts.js';
 
 // ---------------------------------------------------------------------------
 // Catapults
@@ -411,6 +412,13 @@ export function drawFlyerShadow(ctx, u, x, y, angle, time) {
   ctx.transform(c, s * TILT, -s, c * TILT, 0, 0);
   ctx.fillStyle = 'rgba(0,0,0,0.26)';
   ctx.beginPath();
+  if (u.type === 'scout') {
+    if (u.faction === 'orc') [[16, 0], [-9, 25], [-5, 12], [-11, 0], [-5, -12], [-9, -25]].forEach((p) => ctx.lineTo(...p));
+    else ctx.arc(0, 0, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
   ctx.ellipse(0, 0, 18, 5, 0, 0, Math.PI * 2, true);
   ctx.moveTo(10, 0);
   ctx.quadraticCurveTo(8, -span * 0.7, -4, -span);
@@ -425,6 +433,7 @@ export function drawFlyerShadow(ctx, u, x, y, angle, time) {
 export function drawTurning(ctx, u, tc, angle, time) {
   const P = view(angle);
   if (u.type === 'catapult') siegeEngine(ctx, u, tc, P, u.faction === 'orc');
+  else if (u.type === 'scout') (u.faction === 'orc' ? drawKite : drawBalloon)(ctx, u, tc, P, time);
   else if (u.faction === 'orc') drawDrake(ctx, u, tc, P, time);
   else drawEagle(ctx, u, tc, P, time);
 }

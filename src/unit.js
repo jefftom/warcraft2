@@ -247,6 +247,9 @@ export class Unit {
         case 'patrol':
           this.updatePatrol(game, dt, o);
           break;
+        case 'explore':
+          this.updateExplore(game, dt, o);
+          break;
         case 'attack':
           this.updateAttack(game, dt, o);
           break;
@@ -351,6 +354,22 @@ export class Unit {
     else return;
     Object.assign(o, { x: o.backX, y: o.backY, backX: o.x, backY: o.y });
     this.resetNav();
+  }
+
+  /** Flies from one unseen corner of the map to the next until there are no more. */
+  updateExplore(game, dt, o) {
+    const { w } = game.map;
+    const seen = () => game.fogs[this.owner]?.explored[o.y * w + o.x];
+    if (o.x === undefined || seen()) {
+      const next = game.unseen(this);
+      if (!next) {
+        game.message(this.owner, 'There is nothing left to explore.');
+        return this.finishOrder();
+      }
+      Object.assign(o, next);
+    }
+    const r = this.navigate(game, dt, { x: o.x, y: o.y, w: 1, h: 1 }, 1);
+    if (r === NAV.UNREACHABLE || (r === NAV.BLOCKED && this.blockedTime > 5)) this.finishOrder();
   }
 
   updateAttack(game, dt, o) {

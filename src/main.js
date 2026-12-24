@@ -99,7 +99,7 @@ const HELP_HTML = `
 <li>Right-click the gold mine or the forest edge with your workers selected. They carry 10 gold or lumber per trip back to the town hall.</li>
 <li>Every unit eats 1 food. Each Farm (Hog Pen for the orcs) feeds 4 more.</li>
 <li>A Barracks (War Camp) trains fighters. A Lumber Mill (Saw Pit) unlocks archers or axe throwers and towers. A Blacksmith (War Forge) unlocks riders and upgrades.</li>
-<li>A Foundry (Smelter) unlocks catapults and the largest warships, and lets you raise an Eagle Loft (Drake Roost) for flyers.</li>
+<li>A Foundry (Smelter) unlocks catapults and the largest warships, and lets you raise an Eagle Loft (Drake Roost) for flyers. It also sews Spyglass Balloons (Hide Kites): unarmed, but they see far and can explore the map by themselves (E).</li>
 <li>Humans are better armored and outrange the orcs. Orcs hit harder and ride faster.</li>
 <li>The computer attacks in waves: the first comes around minute 7 on Easy, 5 on Normal and 3½ on Hard. Destroy every enemy building and unit to win.</li>
 </ul>
@@ -120,7 +120,7 @@ const HELP_HTML = `
 <li>Ships need oil. Right-click an oil patch with a tanker to build a platform there; it then ferries the oil home.</li>
 <li>Right-click a ferry with your troops to board it. Then right-click any shore with the ferry to land them, or click a passenger in the panel to put just that one ashore.</li>
 <li>Frigates (Longships) are quick and can hit flyers. Ships of the Line (Ironjaws) outrange towers and flatten coasts.</li>
-<li>Brass Pikes (Deep Anglers) hide under water and only sink what floats. Towers, flyers and others of their kind can spot them.</li>
+<li>Brass Pikes (Deep Anglers) hide under water and only sink what floats. Towers, flyers and others of their kind can spot them, a balloon or a kite from farthest away.</li>
 </ul>
 <h3>Heroes</h3>
 <ul>

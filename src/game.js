@@ -1412,6 +1412,31 @@ export class Game {
     }
   }
 
+  /**
+   * Where scout `u` should look next: the nearest corner of the map that its player hasn't
+   * seen, if possible one that no other scout is on the way to. Null when there is none.
+   */
+  unseen(u) {
+    if (this.players[u.owner]?.controller !== 'human') return null;
+    const { map } = this;
+    const { explored } = this.fogs[u.owner];
+    const others = this.units.filter((o) => o !== u && !o.dead && o.owner === u.owner && o.order?.type === 'explore' && o.order.x !== undefined);
+    const CELL = 4;
+    let best = null;
+    let bestD = Infinity;
+    for (let y = CELL / 2; y < map.h; y += CELL) {
+      for (let x = CELL / 2; x < map.w; x += CELL) {
+        if (explored[y * map.w + x]) continue;
+        const d = sq(x - u.tx) + sq(y - u.ty) + (others.some((o) => sq(o.order.x - x) + sq(o.order.y - y) < 144) ? 1e6 : 0);
+        if (d < bestD) {
+          bestD = d;
+          best = { x, y };
+        }
+      }
+    }
+    return best;
+  }
+
   /** Gives each unit a place of its own around (x, y), and the order that `make` returns for it. */
   sendTo(units, x, y, make) {
     if (units.length === 1) {
@@ -1906,9 +1931,9 @@ export class Game {
     if (!this.elimination) return;
     const alive = this.players.map(() => false);
     const afloat = this.players.map(() => false);
-    // Tankers, empty ferries and platforms can't keep a lost war going.
+    // Tankers, empty ferries, platforms and scouts can't keep a lost war going.
     for (const u of this.units) {
-      if (u.dead || u.owner < 0 || u.isTanker || u.isTransport) continue;
+      if (u.dead || u.owner < 0 || u.isTanker || u.isTransport || u.def.scout) continue;
       (u.moves === 'sea' ? afloat : alive)[u.owner] = true;
     }
     for (const b of this.buildings) if (!b.dead && b.owner >= 0 && b.def.site !== 'oil') alive[b.owner] = true;
@@ -1931,7 +1956,6 @@ export class Game {
     if (teams.size <= 1) this.endGame(teams.size ? [...teams][0] : -1);
   }
 
-  /** Takes a player out of the game, along with everything they still own. */
   /** Shows a spot to a player's allies. Those who are computers go there. */
   point(owner, x, y) {
     const p = this.players[owner];
@@ -1942,6 +1966,7 @@ export class Game {
     return true;
   }
 
+  /** Takes a player out of the game, along with everything they still own. */
   defeat(owner) {
     const p = this.players[owner];
     if (p.defeated || this.winner !== null) return;

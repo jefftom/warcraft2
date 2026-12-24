@@ -126,6 +126,8 @@ is built in code.
 - A boat with `def.submerged` is hidden from the other side unless something with `def.spots`
   (tiles) is near or it has just fired (`surfaced`, `spotted`). Rules and the computer player
   ask `game.makesOut(owner, e)` before they aim at anything.
+- `def.scout` marks the unarmed scouts of the air. Their order `explore` goes by the player's
+  own fog, which only people have; a lone scout doesn't keep a lost war going.
 - `def.afloat` limits an attacker to ships and buildings with a `site`; ask `game.canHit(u, e)`.
 - The `flood` trigger turns land into water while the game runs: views must handle
   tiles in `map.dirty` that change to `T.WATER`.

@@ -217,6 +217,56 @@ UNITS = {
         ],
         'ready': [(33.92, 36.56, "Eagle's saddled. Hold onto your hat.")],
     },
+    'human_scout': {
+        'select': [
+            (0.16, 1.92, 'Spyglass at the ready!'),
+            (3.12, 4.76, 'Oh, look! A sheep!'),
+            (5.95, 6.76, 'Hello, down there!'),
+            (7.92, 10.02, 'Is it windy, or is it me?'),
+        ],
+        'ack': [
+            (11.04, 12.04, 'Drifting that way!'),
+            (12.80, 13.83, 'Wind permitting.'),
+            (14.64, 15.62, 'Casting off!'),
+            (16.40, 18.16, 'Gently, gently.'),
+        ],
+        'attack': [
+            (19.16, 21.24, 'With what? I have a spyglass!'),
+            (22.40, 23.72, 'I could wave at them.'),
+            (24.70, 26.60, "I'll stare at them. Firmly."),
+        ],
+        'annoyed': [
+            (28.00, 29.32, "Please don't poke the balloon."),
+            (30.40, 33.86, 'My whole job is looking down. I hate looking down.'),
+            (34.88, 37.80, "The basket came with a picnic. It's gone now."),
+        ],
+        'ready': [(38.80, 41.92, "Balloon's up! Is that rope supposed to do that?")],
+    },
+    'orc_scout': {
+        'select': [
+            (0.14, 1.60, 'Me is bird!'),
+            (3.28, 5.08, 'Everybody so tiny!'),
+            (6.40, 8.52, 'What? Wind is loud!'),
+            (9.68, 10.76, 'Kite likes you.'),
+        ],
+        'ack': [
+            (11.68, 12.52, 'Whee!'),
+            (13.52, 14.92, 'Wind, go that way!'),
+            (15.92, 17.73, 'Leaning! Leaning!'),
+            (18.60, 19.56, 'Flap, flap!'),
+        ],
+        'attack': [
+            (20.72, 22.36, 'Me drop a boot on them!'),
+            (23.52, 25.24, 'Me make scary shadow!'),
+            (26.53, 28.20, 'Me spit! From high!'),
+        ],
+        'annoyed': [
+            (29.36, 31.16, 'Somebody holds the string, yes?'),
+            (32.32, 34.00, 'Nobody told me how to land.'),
+            (35.12, 38.52, 'Both hands busy. Nose itchy. Very bad.'),
+        ],
+        'ready': [(39.68, 42.32, 'Kite is sewn! Throw me off something!')],
+    },
     'orc_catapult': {
         'select': [
             (0.16, 1.52, 'Rock is ready.'),

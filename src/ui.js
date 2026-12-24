@@ -221,6 +221,16 @@ function drawGlyph(ctx, type, S, owner) {
       ctx.arc(37, 8, 3.4, 0, Math.PI * 2);
       ctx.fill();
       break;
+    case 'explore':
+      // A spyglass, and a star far away.
+      line([8, 40, 20, 30], '#7a5228', 11);
+      line([17, 32.5, 29, 22.5], gold, 9);
+      line([26, 25, 36, 16.7], '#a9772a', 7);
+      line([6, 41.7, 9, 39.2], '#3a2a1c', 12);
+      line([34.5, 18, 37, 16], '#dff1ff', 7);
+      line([41, 3, 41, 13], '#fffbe0', 2);
+      line([36, 8, 46, 8], '#fffbe0', 2);
+      break;
     case 'patrol':
       // A boot, and arrows there and back.
       ctx.save();

@@ -156,7 +156,7 @@ export class Controller {
   planMarks() {
     const marks = new Map();
     for (const u of this.ownSelectedUnits()) {
-      if (!u.plans.length && u.order?.type !== 'patrol') continue;
+      if (!u.plans.length && !['patrol', 'explore'].includes(u.order?.type)) continue;
       for (const o of [u.order, ...u.plans]) {
         const t = o.target || o.mine ? this.game.get(o.target || o.mine) : null;
         const half = o.type === 'build' ? this.defs.buildings[o.btype].size / 2 : 0.5;
@@ -1033,8 +1033,23 @@ export class Controller {
           desc: 'Mend a damaged building, ship or siege engine. It costs less than half of a new one. Right-clicking it does the same.',
         });
       } else if (tankers.length && !locked.includes('oilplatform')) cmds.push(place('oilplatform'));
-      if (soldiers.length) {
-        cmds.push({ id: 'patrol', hotkey: 'P', label: 'Patrol', icon: glyph('patrol'), enabled: true, action: target('patrol'), desc: 'Walk back and forth between here and there, fighting enemies along the way.' });
+      const scouts = units.filter((u) => u.def.scout);
+      if (scouts.length) {
+        cmds.push({
+          id: 'explore',
+          hotkey: 'E',
+          label: 'Explore',
+          icon: glyph('explore'),
+          enabled: true,
+          action: () => {
+            this.order({ t: 'explore', ids: scouts.map((u) => u.id) });
+            this.answer(scouts);
+          },
+          desc: 'Fly to whatever nobody has seen yet, one corner of the map after the other.',
+        });
+      }
+      if (soldiers.length || scouts.length) {
+        cmds.push({ id: 'patrol', hotkey: 'P', label: 'Patrol', icon: glyph('patrol'), enabled: true, action: target('patrol'), desc: soldiers.length ? 'Walk back and forth between here and there, fighting enemies along the way.' : 'Fly back and forth between here and there.' });
       }
       return cmds;
     }

@@ -46,7 +46,7 @@ The models themselves are spread over several files:
 | --- | --- |
 | `unit-kit.js` | bones, rigs, faces, limbs and poses every unit file shares |
 | `units.js` | the land units, and the layer |
-| `ships.js`, `divers.js`, `flyers.js`, `siege.js`, `powder.js`, `heroes.js`, `magic-units.js` | the other units, each exporting `HUMAN_…` and `ORC_…` tables that `units.js` merges into `RIGS`; `ships.js` also draws foam and wakes (`ShipWater`) |
+| `ships.js`, `divers.js`, `flyers.js`, `scouts.js`, `siege.js`, `powder.js`, `heroes.js`, `magic-units.js` | the other units, each exporting `HUMAN_…` and `ORC_…` tables that `units.js` merges into `RIGS`; `ships.js` also draws foam and wakes (`ShipWater`) |
 | `magic-units.js` | the casters, the Bone Brawler, and the rubber duck drawn in place of any unit with the `duck` buff |
 | `auras.js` | rings under heroes and under units with a `buff` |
 | `building-kit.js` | walls, roofs, windows, flags |

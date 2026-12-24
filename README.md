@@ -172,6 +172,9 @@ Spells cost mana, which comes back slowly.
 - **Brass Pikes** (**Deep Anglers**) are hidden while under water. They come up when they
   fire, and only sink ships, platforms and shipyards. Towers, flyers and other boats
   of their kind can spot them.
+- **Spyglass Balloons** (**Hide Kites**) come from the foundry. They carry no weapon, but
+  see farther than anybody else, also what swims under water. Press E and they explore the
+  map by themselves.
 
 ### Land and sea
 
