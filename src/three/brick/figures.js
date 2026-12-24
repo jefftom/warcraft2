@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { loadModel } from '../assets.js';
 import { teamColors } from '../palette.js';
+import { approach } from '../unit-kit.js';
 
 const MODELS = {
   'human:peasant': 'assets/models/human_peasant.glb',
@@ -25,6 +26,8 @@ const STRIDE_ON_FOOT = 0.9;
 const SWING_TIME = 0.42; // seconds an Attack clip is squeezed into
 const CHOP_CYCLE = 0.55; // seconds per axe blow; the game plays its sound at the end of each
 const CHOP_IMPACT = 0.86; // where in the Work clip the blow lands
+const _nod = new THREE.Quaternion();
+const _side = new THREE.Vector3(1, 0, 0);
 
 export const factionOf = (game, owner) => game.players[owner]?.faction ?? 'human';
 
@@ -106,6 +109,9 @@ export class GltfFigure {
     });
     this.root.add(model);
     this.carry = model.getObjectByName('carry') || null;
+    this.head = model.getObjectByName('head') || null;
+    this.upright = this.head?.quaternion.clone();
+    this.nap = 0; // 0 awake, 1 fast asleep
     this.stride = STRIDE[u.type] || STRIDE_ON_FOOT;
     this.mixer = new THREE.AnimationMixer(model);
     this.actions = {};
@@ -179,6 +185,10 @@ export class GltfFigure {
       }
     }
     this.mixer.update(dt);
+    // The clips know nothing of sleep: the chin sinks on top of whatever they do.
+    const nap = approach(this.nap, u.buff?.kind === 'sleep' ? 1 : 0, dt * 1.6);
+    if (this.head && (nap > 0 || this.nap > 0)) this.head.quaternion.copy(this.upright).multiply(_nod.setFromAxisAngle(_side, nap * 0.6));
+    this.nap = nap;
   }
 
   dispose() {

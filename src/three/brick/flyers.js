@@ -155,7 +155,7 @@ function drake(tc) {
   return { body, tail: merge(tail), tailAt: [0, 0.23, -0.27], wings: [wing(-1), wing(1)], root: [0.11, 0.3, 0.04], elbow: 0.42, mouth: [0, 0.45, 0.85], fire: true, beat: 5.2, height: 0.8, radius: 0.55 };
 }
 
-const FLYERS = { human: eagle, orc: drake, elf: eagle };
+const FLYERS = { human: eagle, orc: drake };
 const cache = new Map();
 export function flyerModel(faction, owner) {
   const key = `${faction}:${owner}`;

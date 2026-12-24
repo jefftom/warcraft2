@@ -1,7 +1,7 @@
 // Brick designs for the buildings that came with ships and flyers: shipyards,
 // foundries, roosts and oil platforms for both factions, the Tidebell and the
 // oil patch. Same rules as architecture.js. A design may also have `movers`,
-// parts with a mesh of their own: { geometry, at, move(mesh, clock, b), glow }.
+// parts with a mesh of their own: { geometry, at, move(mesh, clock, b), glow, glass }.
 //
 // Anything at sea stands on piles that reach below the waterline, so a
 // shipyard works whichever of its tiles are water.
@@ -18,7 +18,7 @@ const HOT = '#ff7a1a';
 const HOTTER = '#ffc233';
 
 /** Piles and a planked deck over the whole footprint; returns the deck's top. */
-function quay(s, planks, pile, inset = 0) {
+export function quay(s, planks, pile, inset = 0) {
   const n = s.N - 1 - inset;
   for (const x of [inset + 0.4, s.N / 2 - 0.5, n - 0.4]) for (const z of [inset + 0.4, s.N / 2 - 0.5, n - 0.4]) s.add(cyl(0.1, 0.1, QUAY - DEEP, 10, pile, { x: s.at(x), y: (QUAY + DEEP) / 2, z: s.at(z) }));
   const w = s.N - inset * 2;

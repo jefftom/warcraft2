@@ -25,6 +25,7 @@ node tools/shot.mjs --page game --view 3d    # headless screenshots into .shots/
 node tools/shot.mjs --focus brickarmies --style brick  # or --style bedroom
 node tools/shot.mjs --focus island,fleet,heroes      # scenes from tools/showcase-sea.js
 node tools/shot.mjs --focus casters,keeps,spells,guntowers,walls  # scenes from tools/showcase-magic.js
+node tools/shot.mjs --focus elves,elftown,elffleet,elfspells      # scenes from tools/showcase-elf.js
 ```
 
 The two tools in `tools/` need Playwright with Chromium

@@ -154,6 +154,20 @@ export const ELF_BLASTS = {
     }
   },
 
+  /** The mushroom on the cart: a cloud of spores that hangs in the air, scraps of its skin, no fire. */
+  puffball(ctx, e, k, R) {
+    const out = 1 - (1 - k) ** 3;
+    ellipse(ctx, e.x, e.y + 4, R * 0.8 * out, R * 0.6 * out, `rgba(60,46,24,${0.4 * (1 - k)})`);
+    ring(ctx, e.x, e.y, R * out, R * 0.9 * out, `rgba(250,240,206,${0.75 * (1 - k)})`, 4 * (1 - k) + 0.5);
+    puffs(ctx, e, k, R, 13, 0.7, 0.24 + 0.16 * k, 26, '150,132,84', 0.75 * (1 - k * k));
+    puffs(ctx, e, k, R, 10, 0.4, 0.26 + 0.16 * k, 40, '206,190,136', 0.8 * (1 - k * k));
+    puffs(ctx, e, k, R, 5, 0.15, 0.24 + 0.1 * k, 54, '246,238,204', 0.85 * (1 - k));
+    debris(ctx, e, k, R, 14, 60, (i) => {
+      poly(ctx, [-6, 1.8, -1, -4, 6, -1, 2, 3.4], '#a3865a');
+      poly(ctx, [-4.8, 1.2, -0.8, -3, 4.8, -0.8, 1.6, 2.4], i % 3 ? '#f3ead4' : '#c9a978');
+    });
+  },
+
   lantern(ctx, e, k, R) {
     const out = 1 - (1 - k) ** 3;
     haze(ctx, e.x, e.y - 4, R * 1.5, '255,196,96', 0.8 * (1 - k) ** 1.4);

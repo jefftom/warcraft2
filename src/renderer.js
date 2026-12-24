@@ -391,6 +391,9 @@ export class Renderer {
           const a = i * 1.57 + e.x;
           ctx.fillRect(e.x + Math.cos(a) * k * 8 - 1, e.y + Math.sin(a) * k * 8 - 1, 2, 2);
         }
+      } else if (e.kind === 'keg' && game.players[e.owner]?.faction === 'elf') {
+        // Their carts hold a puffball, which bursts without a flame.
+        if (e.type === 'blast') drawBlast(ctx, { ...e, kind: 'puffball' });
       } else if (e.type === 'explosion') {
         const r = e.size * TILE * 0.5 * (0.4 + k);
         ctx.fillStyle = `rgba(255,140,40,${0.7 * (1 - k)})`;

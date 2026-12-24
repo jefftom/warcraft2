@@ -31,7 +31,7 @@ npm start          # serves the game at http://localhost:8080
 Or build a single self-contained file you can open straight from disk:
 
 ```sh
-npm run build      # writes dist/ironvale.html (about 30 MB, sound included)
+npm run build      # writes dist/ironvale.html (about 42 MB, sound included)
 ```
 
 The same command writes `dist/web/`, a folder to put on any web server. Its sounds
@@ -125,6 +125,10 @@ Progress is kept in the browser. The difficulty on the title screen applies to
 the missions too.
 
 ### The three sides
+
+| | |
+| --- | --- |
+| ![Elves defend their town against orcs](docs/elves-3d.jpg) | ![The same in toy bricks](docs/elves-brick.jpg) |
 
 | Role | Humans | Orcs | Elves |
 | --- | --- | --- | --- |

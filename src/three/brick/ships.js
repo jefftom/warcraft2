@@ -1,11 +1,16 @@
 // Ships for the brick style, each on a moulded hull about a tile and a half
 // long. Model origin is the waterline amidships and the bow points to +Z.
 // A model is { hull, load, moving, guns, funnels, size }: `load` shows while
-// the ship carries something, `moving` is what turns or rows as it sails.
+// the ship carries something, `moving` is what turns or rows as it sails. One
+// with necks and wings is all joints instead (see rigged.js): { rig, pose, load,
+// glow, size }, where `pose` moves the joints and `glow` shines.
 
 import * as THREE from 'three';
 import { teamColors } from '../palette.js';
+import { approach, readiness, smooth } from '../unit-kit.js';
 import { BRICK, BRICK_COLORS as C, PLATE, brick, cyl, merge, part, rbox, roundBrick, slope, sphere, torus } from './kit.js';
+import { ELF_SHIPS } from './elf-ships.js';
+import { assemble } from './rigged.js';
 import { IRON, barrel, course, crate, deckStuds, gun, horn, mast, mate, pennant, rim, sail, sideShield } from './shipkit.js';
 
 const lantern = (x, y, z) => merge([cyl(0.03, 0.03, 0.06, 8, C.yellow, { x, y, z }), cyl(0.012, 0.038, 0.03, 8, C.black, { x, y: y + 0.045, z })]);
@@ -289,8 +294,8 @@ function tarBarge(tc) {
 export const SHIPS = {
   human: { tanker, transport: ferry, destroyer: frigate, battleship: shipOfTheLine },
   orc: { tanker: tarBarge, transport: warRaft, destroyer: longship, battleship: ironjaw },
+  elf: ELF_SHIPS,
 };
-SHIPS.elf = SHIPS.human;
 
 const cache = new Map();
 /** The shared geometry of a ship: one set per faction, type and team. */
@@ -310,7 +315,15 @@ export class ShipFigure {
     this.root = new THREE.Group();
     this.body = new THREE.Group();
     this.root.add(this.body);
-    this.body.add(layer.solid(this.model.hull));
+    if (this.model.hull) this.body.add(layer.solid(this.model.hull));
+    if (this.model.rig) {
+      const { mesh, bones, loose } = assemble(this.model.rig, layer.mat);
+      this.mesh = mesh;
+      this.bones = bones;
+      this.body.add(...loose);
+      this.root.add(mesh);
+    }
+    if (this.model.glow) this.body.add(new THREE.Mesh(this.model.glow, layer.glowMat));
     if (this.model.moving) {
       this.moving = layer.solid(this.model.moving.geometry);
       this.moving.position.set(...this.model.moving.at);
@@ -324,6 +337,8 @@ export class ShipFigure {
     this.kick = 0;
     this.broadside = 0; // seconds left of showing the enemy a side
     this.lastAttack = 0;
+    this.since = 9; // seconds since the last shot
+    this.go = 0; // 0 at rest, 1 under way
     this.spin = 0;
     this.wake = 0;
     this.yaw = Math.atan2(u.dirX || 0, u.dirY || 1);
@@ -335,6 +350,7 @@ export class ShipFigure {
     if (this.load) this.load.visible = u.type === 'transport' ? !!u.cargo?.length : !!u.carry;
     const fired = u.attackAnim > this.lastAttack + 0.01;
     this.lastAttack = u.attackAnim || 0;
+    this.since = fired ? 0 : this.since + dt;
     if (fired) {
       this.kick = 1;
       if (m.guns && !m.bowGun) this.broadside = 4.5;
@@ -346,8 +362,14 @@ export class ShipFigure {
     this.body.position.y = Math.sin(ph * 1.7) * 0.018;
     this.body.rotation.z = Math.sin(ph * 1.15) * 0.035 * heavy + (m.bowGun ? 0 : jolt * 0.1);
     this.body.rotation.x = Math.sin(ph * 0.9 + 1) * 0.02 * heavy - (u.moving ? 0.025 : 0) - (m.bowGun ? jolt * 0.07 : 0) + (u.flash > 0 ? 0.03 : 0);
+    if (u.moving) this.spin += dt * 5;
+    this.go = approach(this.go, u.moving ? 1 : 0, dt * 2.5);
+    if (m.pose) {
+      const { go, spin, since } = this;
+      const strike = since < 0.12 ? since / 0.12 : 1 - smooth((since - 0.25) / 0.6);
+      m.pose(this.bones, { t: ph, go, spin, since, ready: readiness(u, 0.7) * (since > 0.85 ? 1 : 0), strike });
+    }
     if (this.moving) {
-      if (u.moving) this.spin += dt * 5;
       if (m.moving.kind === 'paddle') this.moving.rotation.x = this.spin;
       else {
         // One stroke: reach forward in the air, pull back in the water.
@@ -403,5 +425,6 @@ export class ShipFigure {
 
   dispose() {
     this.root.removeFromParent();
+    this.mesh?.skeleton.dispose();
   }
 }

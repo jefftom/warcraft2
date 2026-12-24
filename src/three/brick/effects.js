@@ -3,7 +3,7 @@
 // scatter small round plates and studs. Ships list and go down shedding bricks,
 // flyers drop and burst, siege engines fall to bits; how powder kegs end is in
 // powder.js. The heroes' powers are built from plates, bars and studs too; the
-// spellcasters' are in spells.js.
+// spellcasters' are in spells.js, the elves' shots and songs in elf-spells.js.
 
 import * as THREE from 'three';
 import { PLAYER, T, TILE, UNITS } from '../../config.js';
@@ -12,6 +12,8 @@ import { teamColors } from '../palette.js';
 import { SHARDS } from './bedroom-mine.js';
 import { BRICK, BRICK_COLORS, brick, cyl, merge, part, plastic, rbox, roundBrick, sphere, stud, torus } from './kit.js';
 import { boneHeap } from './magic.js';
+import { elfBright, elfBursts, elfDull, elfSpells, sigh } from './elf-spells.js';
+import { ELF } from './elf-town-kit.js';
 import { kegBurst, kegSpill } from './powder.js';
 import { boulder, scrapTint, scraps } from './siege.js';
 import { duckPuff, frenzy, lightfall, mend, mire, unearth } from './spells.js';
@@ -86,6 +88,7 @@ const BRIGHT = {
   fire: fireGeometry,
   shot: tracerGeometry,
   storm: stormGeometry,
+  ...elfBright,
 };
 const DULL = {
   axe: hatchetGeometry,
@@ -96,6 +99,7 @@ const DULL = {
   torpedo: torpedoGeometry,
   spitfish: spitfishGeometry,
   broadside: () => merge([roundShot(0.11, 0, 0.02, 0.1), roundShot(0.11, 0.17, -0.03, -0.12), roundShot(0.11, -0.16, 0, -0.18)]),
+  ...elfDull,
 };
 
 /** A torpedo of round bricks: brass, a red nose with a stud on it, fins and a yellow screw. */
@@ -128,7 +132,7 @@ function spitfishGeometry() {
 const SCRAP_COLORS = [BRICK_COLORS.orange, BRICK_COLORS.yellow, BRICK_COLORS.reddishBrown, BRICK_COLORS.darkTan, BRICK_COLORS.darkGrey, BRICK_COLORS.green];
 
 // What each spell looks like: (layer, effect, x, z) => record.
-const SPELLS = { mend, duck: duckPuff, lightfall, frenzy, bones: unearth, mire };
+const SPELLS = { mend, duck: duckPuff, lightfall, frenzy, bones: unearth, mire, ...elfSpells };
 
 /** The way something was facing when it was beaten, or a repeatable guess. */
 const headingOf = (e) => (e.dirX || e.dirY ? Math.atan2(e.dirX, e.dirY) : (((e.x * 13 + e.y * 7) % 100) / 100) * Math.PI * 2);
@@ -193,6 +197,8 @@ export class BrickEffectsLayer extends EffectsLayer {
 
   brickColor(rnd, i, owner) {
     const tc = owner >= 0 ? teamColors(owner) : null;
+    // Elves build in wood, leaves and field stone.
+    if (tc && this.factionOf({ owner }) === 'elf') return this._c.set([ELF.wood, ELF.woodDark, ELF.woodLight, ELF.moss, ELF.leaf, ELF.stone, tc.main, tc.main, tc.light][Math.floor(rnd(i) * 9)]);
     const mix = [BRICK_COLORS.lightGrey, BRICK_COLORS.darkGrey, BRICK_COLORS.reddishBrown, BRICK_COLORS.tan, tc ? tc.main : BRICK_COLORS.darkTan, tc ? tc.dark : BRICK_COLORS.yellow];
     return this._c.set(mix[Math.floor(rnd(i) * mix.length)]);
   }
@@ -214,6 +220,7 @@ export class BrickEffectsLayer extends EffectsLayer {
     if (def?.moves === 'sea') return this.sinkShip(e, wx, wz);
     if (def?.moves === 'air') return this.dropFlyer(e, wx, wz);
     if (e.unitType === 'catapult') return this.breakUp(e, wx, wz);
+    if (e.unitType === 'barrow' && this.factionOf(e) === 'elf') return sigh(this, e, wx, wz);
     if (e.unitType === 'barrow') return kegSpill(this, e, wx, wz, e.faction || this.ctx.game.players[e.owner ?? PLAYER]?.faction);
     if (e.unitType === 'bones') return this.boneFall(e, wx, wz);
     const { heightAt } = this.ctx;
@@ -700,13 +707,16 @@ export class BrickEffectsLayer extends EffectsLayer {
       if (seen) this.column(wx, wz, Math.max(0.7, Math.min(1.6, e.size || 1)));
       return {};
     }
+    const elven = this.factionOf(e) === 'elf';
+    if (e.type === 'blast' && elfBursts[e.kind] && (elven || e.kind !== 'keg')) return seen ? elfBursts[e.kind](this, e, wx, wz) : {};
     if (e.type === 'blast' && e.kind === 'keg') return seen ? kegBurst(this, e, wx, wz, this.ctx.game.map.get(Math.floor(wx), Math.floor(wz)) === T.WATER) : {};
     const spell = { heal: 'spawnHeal', warcry: 'spawnWarcry', lightning: 'spawnLightning', powder: 'spawnPowder', flood: 'spawnFlood' }[e.type];
     if (spell) return seen || e.type === 'flood' ? this[spell](e, wx, wz) : {};
     // A mire lasts, so somebody may come upon it later.
     if (SPELLS[e.type]) return seen || e.type === 'mire' ? SPELLS[e.type](this, e, wx, wz) : {};
     const rec = super.spawn(e);
-    if (e.type !== 'explosion' || !this.visibleAt(wx, wz)) return rec;
+    // Nothing burns or breaks when a puffball goes.
+    if (e.type !== 'explosion' || !this.visibleAt(wx, wz) || (elven && e.kind === 'keg')) return rec;
     const size = e.size || 2;
     const rnd = seeded(Math.floor(e.x + e.y * 3));
     // The taller it stood, the more there is to come down.

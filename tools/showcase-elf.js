@@ -1,5 +1,6 @@
 // The showcase's scenes for the elves: everybody next to humans and orcs for scale,
 // the town in every state, the fleet, and what their spells and shots look like.
+// Add &season=winter or &season=wastes for the other seasons.
 
 import { Game } from '../src/game.js';
 import { T, TILE } from '../src/config.js';
@@ -34,9 +35,10 @@ const FOE = 1; // elves of another color
 const HUMAN = 2;
 const ORC = 3;
 
-export function elfScene(focus) {
+export function elfScene(focus, params) {
   const game = new Game({ seed: 3, mapSize: 80, players: ['elf', 'elf', 'human', 'orc'].map((faction) => ({ faction, controller: 'idle' })) });
   const { map } = game;
+  map.season = params?.get('season') || 'summer';
   for (const u of [...game.units]) game.kill(u);
   for (const b of [...game.buildings]) game.removeBuilding(b);
   game.cleanup();

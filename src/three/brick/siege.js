@@ -135,7 +135,7 @@ function lobber(tc) {
   return { base: merge(base), arm, pivot: [0, 0.44, 0.02], cup: [0, 0.8, 0.14], wheel: merge([...disc(-1), ...disc(1), cyl(0.03, 0.03, 0.7, 8, C.darkGrey, { rz: Math.PI / 2 })]), axles: [-0.36, 0.38], r: 0.21, back: -1.15, front: 0.2, height: 1.15, radius: 0.5 };
 }
 
-const ENGINES = { human: catapult, orc: lobber, elf: catapult };
+const ENGINES = { human: catapult, orc: lobber };
 const cache = new Map();
 export function siegeModel(faction, owner) {
   const key = `${faction}:${owner}`;

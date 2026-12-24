@@ -1,5 +1,6 @@
 // The boats that swim under water, for the brick style: a clockwork pike of
-// brass-coloured plastic and an anglerfish with a barrel strapped to its back.
+// brass-coloured plastic and an anglerfish with a barrel strapped to its back;
+// the elves' nautilus is in elf-ships.js. A model's `move` moves its joints.
 // Model origin is the waterline of a boat that has come up, and the bow points
 // to +Z. Down there they are drawn over the sea, tinted and see-through: see
 // `deepWater` in ../divers.js.
@@ -9,6 +10,7 @@ import { deepWater } from '../divers.js';
 import { teamColors } from '../palette.js';
 import { orcHead } from './heroes.js';
 import { BRICK_COLORS as C, cyl, merge, part, plastic, rbox, sphere, stud, torus } from './kit.js';
+import { nautilus } from './elf-ships.js';
 import { assemble, jointed } from './rigged.js';
 import { SEA } from './sea.js';
 import { ORC_SKIN, horn } from './shipkit.js';
@@ -83,6 +85,13 @@ function brassPike(tc) {
     }),
     glow: merge(glow).translate(0, -0.06, 0),
     glowOn: 'hull',
+    move: (b, s) => {
+      swim(b, s);
+      b.prop.rotation.z = s.screw;
+      b.key.rotation.y = s.screw * 0.09 + s.clock * 0.4;
+      b.scope.rotation.y = (1 - s.w) * 1.1 * Math.sin(s.ph * 0.6);
+      b.scope.position.y = b.scope.userData.rest.y - 0.15 * s.rise;
+    },
     depth: 0.4,
     size: [1.45, 0.42, 0.66],
     nose: 0.8,
@@ -148,6 +157,12 @@ function deepAngler(tc) {
     }),
     glow: merge(glow).translate(0, -0.28, -0.3),
     glowOn: 'lure',
+    move: (b, s) => {
+      swim(b, s);
+      b.lure.rotation.x = 0.09 * Math.sin(s.ph * 1.7) - 0.18 * s.w - 0.35 * s.kick;
+      b.lure.rotation.z = 0.16 * Math.sin(s.ph * 1.25);
+      b.scope.position.y = b.scope.userData.rest.y - 0.06 * s.rise;
+    },
     lamp: [0, at[1] - 0.28, at[2] - 0.3],
     depth: 0.66,
     size: [1.35, 0.66, 0.98],
@@ -155,10 +170,20 @@ function deepAngler(tc) {
   };
 }
 
+/** What a pike and an anglerfish have in common. */
+function swim(b, { stroke, w, ph, kick }) {
+  b.tail.rotation.y = Math.sin(stroke) * (0.14 + 0.24 * w);
+  b.jaw.rotation.x = 0.03 + 0.04 * Math.sin(ph * 1.4) + kick * 0.45;
+  const row = Math.sin(stroke * 0.8);
+  b.finL.rotation.z = -0.14 + row * 0.2;
+  b.finR.rotation.z = 0.14 - row * 0.2;
+}
+
+const DIVERS = { human: brassPike, orc: deepAngler, elf: nautilus };
 const cache = new Map();
 export function diverModel(faction, owner) {
   const key = `${faction}:${owner}`;
-  if (!cache.has(key)) cache.set(key, (faction === 'orc' ? deepAngler : brassPike)(teamColors(owner)));
+  if (!cache.has(key)) cache.set(key, DIVERS[faction](teamColors(owner)));
   return cache.get(key);
 }
 
@@ -217,7 +242,7 @@ export class DiverFigure {
   }
 
   update(u, dt, clock, bits) {
-    const { bones: b, model: m } = this;
+    const { model: m } = this;
     // Without `bits` this is a wreck: at the surface, and of ordinary plastic.
     if (!bits) this.wreck();
     const goal = !bits || u.surfaced > 0 ? 1 : 0;
@@ -239,22 +264,7 @@ export class DiverFigure {
     this.pitch = (this.pitch ?? 0) + (pitch - (this.pitch ?? 0)) * Math.min(1, dt * 7);
     this.body.rotation.x = Math.sin(ph * 0.9 + 1) * 0.03 - this.pitch - this.kick * 0.05 + (u.flash > 0 ? 0.04 : 0);
     this.body.rotation.z = Math.sin(ph * 1.15) * 0.04;
-    const beat = Math.sin(this.stroke);
-    b.tail.rotation.y = beat * (0.14 + 0.24 * w);
-    b.jaw.rotation.x = 0.03 + 0.04 * Math.sin(ph * 1.4) + this.kick * 0.45;
-    const row = Math.sin(this.stroke * 0.8);
-    b.finL.rotation.z = -0.14 + row * 0.2;
-    b.finR.rotation.z = 0.14 - row * 0.2;
-    if (b.prop) {
-      b.prop.rotation.z = this.screw;
-      b.key.rotation.y = this.screw * 0.09 + clock * 0.4;
-      b.scope.rotation.y = (1 - w) * 1.1 * Math.sin(ph * 0.6);
-      b.scope.position.y = b.scope.userData.rest.y - 0.15 * rise;
-    } else {
-      b.lure.rotation.x = 0.09 * Math.sin(ph * 1.7) - 0.18 * w - 0.35 * this.kick;
-      b.lure.rotation.z = 0.16 * Math.sin(ph * 1.25);
-      b.scope.position.y = b.scope.userData.rest.y - 0.06 * rise;
-    }
+    m.move(this.bones, { ph, clock, w, rise, kick: this.kick, stroke: this.stroke, screw: this.screw });
     if (bits && dt > 0) this.stir(u, dt, bits, { fired, rise, came: was < 0.45 && this.up >= 0.45 });
   }
 

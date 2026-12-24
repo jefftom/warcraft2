@@ -167,6 +167,8 @@ export class BrickBuildingLayer {
     this.slickMat.specularIntensity = 0.3;
     // Unlit, for molten metal, flames and runes.
     this.glowMat = ctx.fog.patch(new THREE.MeshBasicMaterial({ vertexColors: true }), { key: 'brick-glow' });
+    this.glassMat = plastic(ctx.fog, { key: 'brick-glass', roughness: 0.12, clearcoat: 1, transparent: true, opacity: 0.2 });
+    this.glassMat.depthWrite = false;
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
     this.records = new Map();
@@ -258,9 +260,9 @@ export class BrickBuildingLayer {
     this.records.set(b.id, rec);
     if (m.gun) this.mountGun(rec, m.gun, b);
     rec.movers = m.movers.map((p) => {
-      const mesh = new THREE.Mesh(p.geometry, p.glow ? this.glowMat : rec.mesh.material);
+      const mesh = new THREE.Mesh(p.geometry, p.glow ? this.glowMat : p.glass ? this.glassMat : rec.mesh.material);
       mesh.position.set(...p.at).add(rec.mesh.position);
-      mesh.castShadow = !p.glow && !b.def.flat;
+      mesh.castShadow = !p.glow && !p.glass && !b.def.flat;
       mesh.receiveShadow = !p.glow;
       this.group.add(mesh);
       return mesh;
@@ -361,6 +363,7 @@ export class BrickBuildingLayer {
     this.group.removeFromParent();
     this.mat.dispose();
     this.glowMat.dispose();
+    this.glassMat.dispose();
     this.slickMat.dispose();
   }
 }

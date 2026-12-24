@@ -120,7 +120,7 @@ function kite(tc) {
   return { body, crew, crewAt: [0, 0.06, 0], tail: merge(tail), tailAt: [0, 0.3, -0.4], glide: true, turn: 5, height: 0.6, radius: 0.5 };
 }
 
-const SCOUTS = { human: balloon, orc: kite, elf: balloon };
+const SCOUTS = { human: balloon, orc: kite };
 const cache = new Map();
 export function scoutModel(faction, owner) {
   const key = `${faction}:${owner}`;

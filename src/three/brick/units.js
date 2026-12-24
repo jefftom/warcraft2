@@ -19,6 +19,8 @@ import { PowderFigure, powderModel } from './powder.js';
 import { DiverFigure, deepPlastic, diverModel } from './divers.js';
 import { HeroFigure, heroModel, isHero } from './heroes.js';
 import { MagicFigure, isMagic, magicModel } from './magic.js';
+import { ELF_RINGS, snore, veil } from './elf-spells.js';
+import { ELF_FIGURES, elfLook } from './elf-unit-list.js';
 import { DuckFigure } from './duck.js';
 import { thin } from './thin.js';
 import { blobPlate, bubbleDome } from './spells.js';
@@ -345,6 +347,7 @@ const RINGS = {
   guard: { max: 96, geometry: () => buffRing('#6fb8f2', '#d8f0ff', false), look: 'glowMat' },
   warcry: { max: 96, geometry: () => buffRing('#d8301f', '#ff8a5a', true), look: 'glowMat' },
   mire: { max: 96, geometry: mireRing, look: 'slimeMat', turn: 0.12 },
+  ...ELF_RINGS,
 };
 
 const CROWD = 40; // figures
@@ -404,6 +407,10 @@ export class BrickUnitLayer {
   metrics(u) {
     const { type, owner } = u;
     if (u.buff?.kind === 'duck') return { height: 0.95, radius: 0.36 };
+    if (type in ELF_FIGURES && factionOf(this.ctx.game, owner) === 'elf') {
+      const { height, radius } = elfLook(type, owner);
+      return { height, radius };
+    }
     if (type in SHIPS.human) {
       const [L, , H] = shipModel(factionOf(this.ctx.game, owner), type, owner).size;
       return { height: H, radius: L * 0.4 };
@@ -443,6 +450,7 @@ export class BrickUnitLayer {
   createFigure(u) {
     const faction = factionOf(this.ctx.game, u.owner);
     const key = `${faction}:${u.type}`;
+    if (faction === 'elf' && u.type in ELF_FIGURES) return new ELF_FIGURES[u.type](this, key, u);
     if (u.type in SHIPS[faction]) return new ShipFigure(this, key, u, faction);
     if (u.type === 'flyer') return new FlyerFigure(this, key, u, faction);
     if (u.type === 'scout') return new ScoutFigure(this, key, u, faction);
@@ -488,6 +496,8 @@ export class BrickUnitLayer {
       if (u.def?.hero) this.ring('hero', u, 1, 0, 0.03);
       if (u.buff) this.ring(u.buff.kind, u, 0.92 + Math.sin(clock * 5 + u.id) * 0.05, clock * (RINGS[u.buff.kind]?.turn ?? 1.6), 0.05);
       if (u.buff?.kind === 'mire' && Math.random() < dt * 3) this.ooze(u);
+      if (u.buff?.kind === 'sleep') snore(this, u, f.root.position.x, f.root.position.y, f.root.position.z, clock);
+      veil(this, f, u.buff?.kind === 'hush');
     }
     for (const mesh of Object.values(this.rings)) mesh.instanceMatrix.needsUpdate = true;
     this.bits.update(dt);
@@ -597,6 +607,7 @@ export class BrickUnitLayer {
     }
     this.bits.dispose();
     this.group.removeFromParent();
+    this.veilMat?.dispose();
     for (const mat of [this.mat, this.glowMat, this.rubberMat, this.slimeMat, ...Object.values(this.deep || {})]) mat.dispose();
   }
 }
