@@ -23,6 +23,7 @@ public sealed partial class Hud
     (string Faction, string Type) speaker;
     double talkLeft;
     bool talking;
+    public bool Speaking => talking;
     Vector3? glance;
     HSlider reel;
     Label reelTime;

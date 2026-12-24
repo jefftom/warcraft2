@@ -182,8 +182,11 @@ public sealed partial class Hud : CanvasLayer
 
     // ---- telling things ------------------------------------------------------------------------------
 
+    public string LastSaid;
+
     public void Say(string text)
     {
+        LastSaid = text;
         if (said.Count > 0 && said[^1].l.Text == text)
         {
             said[^1] = (said[^1].l, now);
@@ -692,7 +695,7 @@ public sealed partial class Hud : CanvasLayer
         gold.Text = $"{Me.Gold}";
         wood.Text = $"{Me.Wood}";
         oil.Text = $"{Me.Oil}";
-        foreach (var c in oilRow) c.Visible = Me.Oil > 0 || battle.Coast;
+        foreach (var c in oilRow) c.Visible = Me.Oil > 0 || (battle.Coast && !Me.Locked.Contains("shipyard"));
         food.Text = $"{Me.Food}/{Me.FoodCap}";
         food.AddThemeColorOverride("font_color", Me.Food >= Me.FoodCap ? Ui.Bad : Ui.Paper);
         clock.Text = $"{(int)G.Time / 60}:{(int)G.Time % 60:00}";
@@ -854,7 +857,7 @@ public sealed partial class SmallMap : Control
             held = b.Pressed;
             if (!held) return;
             var at = Spot(b.Position);
-            if (battle.Controls.Aiming is not (Aim.None or Aim.Build)) battle.Controls.TargetAt(null, at, b.ShiftPressed);
+            if (battle.Controls.Aiming is not (Aim.None or Aim.Build or Aim.Repair) && !battle.Controls.AtSomebody) battle.Controls.TargetAt(null, at, b.ShiftPressed);
             else battle.Rig.CentreOn(at.X, at.Z);
         }
         else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } r) battle.Controls.SmartAt(null, Spot(r.Position), r.ShiftPressed);

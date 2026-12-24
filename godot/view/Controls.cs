@@ -73,23 +73,38 @@ public sealed partial class Controls : Node3D
 
     // ---- finding what is under the pointer -------------------------------------------------------
 
+    /// <summary>Whether a spell is being aimed that needs somebody under the pointer.</summary>
+    public bool AtSomebody => Aiming == Aim.Spell && RuleData.Current.Spells[BuildType].Target != "ground";
+
+    /// <summary>Whom an order is for that is about to be given: in a crowd, those are found first.</summary>
+    Func<Unit, bool> Wanted
+    {
+        get
+        {
+            string to = Aiming == Aim.Attack ? "foe" : Aiming == Aim.Spell ? RuleData.Current.Spells[BuildType].Target : null;
+            return to switch { "foe" => u => G.IsHostile(battle.Me, u.Owner), "friend" => u => G.IsAlly(u.Owner, battle.Me), _ => null };
+        }
+    }
+
     Entity At(Vector2 p)
     {
+        var wanted = Wanted;
         Entity best = null;
         float near = 1e9f;
         var cam = battle.Rig.Camera;
         foreach (var u in G.Units)
         {
-            if (!battle.Crowd.Looks.TryGetValue(u.Id, out var st) || !st.Seen) continue;
+            if (!battle.Crowd.Looks.TryGetValue(u.Id, out var st) || !st.Seen || cam.IsPositionBehind(new Vector3(st.X, st.Y, st.Z))) continue;
             var foot = cam.UnprojectPosition(new Vector3(st.X, st.Y, st.Z));
             var shape = CrowdBase.ShapeOf(u);
             var head = cam.UnprojectPosition(new Vector3(st.X, st.Y + shape.Height, st.Z));
             float tall = foot.Y - head.Y;
+            if (tall <= 0) continue; // far below the picture, where up looks like down
             var mid = (foot + head) / 2;
             float broad = shape.Size != null ? 0.62f : shape.Engine || shape.Mount ? 0.55f : 0.42f;
             float dx = Math.Abs(p.X - mid.X) / (tall * broad + 4), dy = Math.Abs(p.Y - mid.Y) / (tall * 0.62f + 4);
             if (dx > 1 || dy > 1) continue;
-            float d = dx * dx + dy * dy;
+            float d = dx * dx + dy * dy + (wanted?.Invoke(u) == false ? 10 : 0);
             if (d < near)
             {
                 near = d;
@@ -113,7 +128,7 @@ public sealed partial class Controls : Node3D
         var list = new List<Unit>();
         foreach (var u in G.Units)
         {
-            if (u.Owner != battle.Me || u.Hidden || !battle.Crowd.Looks.TryGetValue(u.Id, out var st)) continue;
+            if (u.Owner != battle.Me || u.Hidden || !battle.Crowd.Looks.TryGetValue(u.Id, out var st) || cam.IsPositionBehind(new Vector3(st.X, st.Y, st.Z))) continue;
             if (r.Grow(4).HasPoint(cam.UnprojectPosition(new Vector3(st.X, st.Y + 0.45f, st.Z)))) list.Add(u);
         }
         // Soldiers and workers together: most likely the soldiers were meant.

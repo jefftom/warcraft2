@@ -108,6 +108,11 @@ public sealed partial class PlayTest : Node
             End(1);
             return;
         }
+        if (drilling)
+        {
+            Drill(delta);
+            return;
+        }
         if (G.Winner != null)
         {
             Check(G.Winner == 0 ? "WON" : "LOST");

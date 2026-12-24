@@ -390,6 +390,15 @@ public sealed partial class Main
         battle.Hud.Say("The game goes on.");
     }
 
+    /// <summary>All drawn signs side by side, to look them over.</summary>
+    void Signs()
+    {
+        var grid = new GridContainer { Columns = 10 };
+        Page("Signs", 900).AddChild(grid);
+        foreach (var s in "move stop hold attack patrol harvest return build build2 repair cancel rally weapons armor lore unload explore keg sell buy mend duck lightfall frenzy bones mire bark lullaby hush guard powder warcry storm bloom volley".Split(' '))
+            grid.AddChild(new Glyph { Sign = s, Team = Look.Team(0), CustomMinimumSize = new Vector2(96, 96), TooltipText = s });
+    }
+
     void SettingsPage()
     {
         var box = Page("Settings", 560);

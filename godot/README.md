@@ -9,9 +9,11 @@ caught up, and doesn't know about this folder.
 - [x] The rules, all of them: three sides, six kinds of land, ships, flyers, spells, heroes, walls, powder, the
       computer player. `tests/` plays 16 battles beside the original and gets the same numbers (`-- maps` and `-- saves` run a part of the tests).
 - [x] Hand-made maps, triggers, saved games and replays, as far as the rules go. All 13 missions and 4 special maps are
-      in `data/maps`, and played beside the original they come to the same numbers. They have no screens yet
-- [ ] On screen: only the first units and buildings of humans and orcs. The title page locks the rest (`Main.Locked`)
-- [ ] Menus, all orders in the panels, controllers, deeds
+      in `data/maps`, and played beside the original they come to the same numbers. `view/Menus.cs` has their pages, `view/Tale.cs` what they add to the panel
+- [x] On screen: every unit, ship and building of the three sides, their spells and sounds, and the three seasons
+- [x] The title page with everything that can be chosen for a battle, the campaign, special maps, saved games and replays; all
+      orders in the panel
+- [ ] The sheep and other animals, colors for color-blind players, tips for beginners, the battle of the day, controllers, deeds
 - [ ] Network games, the map editor, Steam's own things
 
 Not coming along, unless somebody misses them: the brick, bedroom and flat looks, and playing in a browser.
@@ -63,7 +65,14 @@ godot --path godot -- scene=play seed=42 minutes=5 pick=footman out=/tmp/b.png  
 godot --path godot -- scene=field n=500 cam=39,40,30 out=/tmp/c.png                # the stress test's armies
 godot --path godot -- stress n=200,500 skeletons quit                              # the stress test itself
 godot --path godot --fixed-fps 60 -- playtest nopics seed=5 level=normal          # somebody plays by mouse and keys, and has to win
+
+godot --path godot --fixed-fps 60 -- drill sides=elf                               # every order there is, by mouse and keys
+godot --headless --path godot -- rounds                                            # opens all missions, maps and lands, and a replay
+godot --path godot -- scene=parade sides=orc season=wastes cam=50,32,24 out=/tmp/d.png   # everything a side has
+godot --path godot -- page=first,campaign,h2,battle out=/tmp/p.png                 # the pages of the title screen
 ```
+
+Without a graphics card, a picture with everything takes 20 seconds. `lean quality=0` leaves out the shadows and takes one.
 
 `cam` is x, y and distance; several may follow each other with `;`. `quality` runs from 0 to 3.
 

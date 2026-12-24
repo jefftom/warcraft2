@@ -1,11 +1,11 @@
-; Kingdoms of Plastic: a trial of the game in Godot. See README.md.
+; Kingdoms of Plastic. See README.md.
 config_version=5
 
 [application]
 
-config/name="Kingdoms of Plastic (Godot trial)"
-config/description="One battle, humans against orcs, to judge whether the game should move to Godot."
-config/version="0.1"
+config/name="Kingdoms of Plastic"
+config/description="A real-time strategy game with humans, orcs and elves."
+config/version="0.2"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.6", "C#", "Forward Plus")
 config/use_custom_user_dir=true

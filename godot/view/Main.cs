@@ -91,6 +91,14 @@ public sealed partial class Main : Node
             Play();
             AddChild(new PlayTest(this, battle));
         }
+        else if (Args.ContainsKey("rounds")) await Rounds();
+        else if (Args.ContainsKey("drill"))
+        {
+            Begin(PlayTest.Ground(Args.GetValueOrDefault("sides", "human")), new About(), Play);
+            var test = new PlayTest(this, battle);
+            test.StartDrill();
+            AddChild(test);
+        }
         else if (Args.TryGetValue("mission", out var id)) StartMission(id);
         else if (Args.TryGetValue("special", out var map)) StartSpecial(map);
         else if (Args.TryGetValue("page", out var name))
@@ -105,13 +113,63 @@ public sealed partial class Main : Node
         }
     }
 
+    /// <summary>Opens every mission, map, land and season once, and a replay with a jump back and forth: -- rounds</summary>
+    async System.Threading.Tasks.Task Rounds()
+    {
+        async System.Threading.Tasks.Task Look(string what)
+        {
+            battle.Speed = 8;
+            for (int i = 0; i < 40; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GD.Print($"  {what}: {battle.Game.Time:0.0} s, {battle.Game.Units.Count} units, {(battle.Hud?.Speaking == true ? "somebody speaks" : "quiet")}");
+        }
+        foreach (var c in Story.Told.Campaigns.Values)
+            foreach (var m in c.Missions)
+            {
+                StartMission(m.Id);
+                await Look(m.Id);
+            }
+        foreach (var m in Story.Told.Maps)
+        {
+            StartSpecial(m.Id);
+            await Look(m.Id);
+        }
+        var k = Settings.Skirmish;
+        foreach (var (land, season, side, how) in new[] { ("river", "winter", "elf", "2"), ("lake", "wastes", "orc", "3"), ("forest", "summer", "watch", "team"), ("mountains", "winter", "human", "1"), ("islands", "wastes", "elf", "team") })
+        {
+            (k.Land, k.Season, k.Side, k.Opponents, k.Heroes) = (land, season, side, how, true);
+            StartBattle();
+            await Look($"{land}, {about.Label}");
+        }
+        // Some minutes of a battle, watched again.
+        StartBattle();
+        for (int i = 0; i < 7200; i++)
+        {
+            if (i == 30) battle.Game.Issue(0, new Command { T = "train", Id = battle.Game.Buildings.Find(b => b.Owner == 0 && b.Type == "townhall").Id, Type = "peasant" });
+            battle.Game.Update();
+            battle.Game.Events.Clear();
+        }
+        uint then = battle.Game.Checksum();
+        var r = new Replay(System.Text.Json.Nodes.JsonNode.Parse(recorder.Finish("test", null).ToJsonString()));
+        Watch(r, new About());
+        battle.Hud.Seek(7000);
+        await Look("replay, forward");
+        battle.Hud.Seek(2500);
+        await Look("replay, back");
+        battle.Hud.Seek(7200);
+        GD.Print(r.Game.Checksum() == then && !r.Drifted ? "ok: the replay ends as the battle did" : "FAIL: the replay went astray");
+        battle.Hud.Seek(5000);
+        battle.Hud.TakeOver();
+        await Look("played on from there");
+        Leave();
+    }
+
     /// <summary>Pictures of pages, one after the other: `page=first,battle,h2 out=/tmp/p.png`.</summary>
     async System.Threading.Tasks.Task Pages(string[] names)
     {
         Title();
         foreach (var n in names)
         {
-            Action open = n switch { "battle" => NewBattle, "campaign" => Campaigns, "maps" => Specials, "settings" => SettingsPage, "saves" => SavedGames, "replays" => ReplayList, "first" => First, _ when n.EndsWith("_end") => () => Finale(n[..^4]), _ => () => Brief(n) };
+            Action open = n switch { "battle" => NewBattle, "campaign" => Campaigns, "maps" => Specials, "settings" => SettingsPage, "saves" => SavedGames, "replays" => ReplayList, "first" => First, "signs" => Signs, _ when n.EndsWith("_end") => () => Finale(n[..^4]), _ => () => Brief(n) };
             open();
             if (!Args.TryGetValue("out", out var file)) return;
             for (int i = 0; i < 4 || (!Ui.Developed && i < 12); i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);

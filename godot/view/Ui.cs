@@ -194,6 +194,25 @@ public sealed partial class Glyph : Control
             DrawRect(new Rect2(-12, -18, 24, 11), steel);
             DrawSetTransform((Size - Vector2.One * 48 * s) / 2, 0, Vector2.One * s);
         }
+        void Dot(float x, float y, float r, string c) => DrawCircle(new(x, y), r, new Color(c));
+        void Arc(float x, float y, float r, float a, float b, string c, float w) => DrawArc(new(x, y), r, a, b, 24, new Color(c), w, true);
+        void Bolt(float x, float y, float k, string c) => Poly(new Color(c), x + 5 * k, y, x - 7 * k, y + 13 * k, x - 1 * k, y + 13 * k, x - 5 * k, y + 26 * k, x + 8 * k, y + 9 * k, x + 2 * k, y + 9 * k);
+        void Arrow(float x0, float y0, float x1, float y1)
+        {
+            var d = (new Vector2(x1, y1) - new Vector2(x0, y0)).Normalized();
+            var n = new Vector2(-d.Y, d.X);
+            var tip = new Vector2(x1, y1);
+            DrawLine(new(x0, y0), tip - d * 4, wood, 2.5f, true);
+            DrawColoredPolygon([tip, tip - d * 9 + n * 4, tip - d * 9 - n * 4], steel);
+            DrawLine(new(x0, y0), new Vector2(x0, y0) + d * 7, new Color("#e8e0cc"), 5, true);
+        }
+        void Leaf(float x, float y, float r, float a, string c)
+        {
+            var d = Vector2.FromAngle(a) * r;
+            var n = new Vector2(-d.Y, d.X) * 0.45f;
+            var o = new Vector2(x, y);
+            DrawColoredPolygon([o, o + d * 0.45f + n, o + d, o + d * 0.45f - n], new Color(c));
+        }
         void Plus() { DrawRect(new Rect2(35, 5, 4, 12), new Color("#5aff6a")); DrawRect(new Rect2(31, 9, 12, 4), new Color("#5aff6a")); }
         switch (Sign)
         {
@@ -206,6 +225,32 @@ public sealed partial class Glyph : Control
             case "return": DrawCircle(new(17, 30), 9, gold); Line(26, 40, 44, 34, wood, 7); Line(24, 33, 42, 27, wood, 7); break;
             case "build": Hammer(0.75f); break;
             case "repair": Hammer(-0.75f); Plus(); break;
+            case "build2": Hammer(0.75f); Dot(36, 37, 9, "#2f6f8f"); Arc(33, 38, 3, Mathf.Pi, Mathf.Tau, "#bfe6f2", 2); Arc(39, 38, 3, Mathf.Pi, Mathf.Tau, "#bfe6f2", 2); break;
+            case "unload": Poly(wood, 4, 26, 28, 26, 24, 36, 9, 36); Line(16, 26, 16, 8, dark, 3); Poly(new Color("#e8e0cc"), 18, 8, 27, 20, 18, 22); Poly(new Color("#6fe07c"), 27, 30, 36, 30, 36, 24, 45, 33, 36, 42, 36, 36, 27, 36); break;
+            case "explore": DrawCircle(new(22, 21), 14, gold); DrawCircle(new(22, 21), 11, new Color("#5fa8c8")); Poly(new Color("#6f9a3f"), 14, 18, 22, 13, 27, 18, 24, 25, 16, 26); Line(32, 31, 42, 42, dark, 6); break;
+            case "keg" or "powder": DrawRect(new Rect2(12, 17, 22, 24), new Color("#a8442e")); DrawRect(new Rect2(12, 21, 22, 3), steel); DrawRect(new Rect2(12, 34, 22, 3), steel); Line(23, 17, 30, 8, new Color("#e8e0cc"), 2); Dot(31, 7, 5, "#ffb52e"); Dot(31, 7, 2.5f, "#fff6c8"); if (Sign == "powder") { Arc(24, 28, 20, -0.5f, 0.6f, "#e8e0cc", 2); Arc(24, 28, 20, 2.6f, 3.6f, "#e8e0cc", 2); } break;
+            case "sell" or "buy":
+                bool sell = Sign == "sell";
+                Dot(sell ? 35 : 13, sell ? 34 : 14, 9, "#e8c33a");
+                Line(sell ? 5 : 26, sell ? 12 : 32, sell ? 21 : 42, sell ? 12 : 32, wood, 6);
+                Line(sell ? 7 : 28, sell ? 19 : 39, sell ? 23 : 44, sell ? 19 : 39, dark, 6);
+                Poly(new Color("#6fe07c"), 19, 25, 25, 19, 22, 16, 32, 16, 32, 26, 29, 23, 23, 29);
+                break;
+            case "lore": Poly(new Color("#6a4a8a"), 6, 12, 24, 16, 42, 12, 42, 38, 24, 42, 6, 38); Poly(new Color("#f0e6cc"), 9, 10, 23, 14, 23, 38, 9, 34); Poly(new Color("#e2d6b8"), 25, 14, 39, 10, 39, 34, 25, 38); Plus(); break;
+            case "mend": Dot(24, 24, 17, "#2d6a3a"); DrawRect(new Rect2(20, 11, 8, 26), new Color("#c8ffd0")); DrawRect(new Rect2(11, 20, 26, 8), new Color("#c8ffd0")); break;
+            case "duck": Dot(22, 31, 12, "#ffd02e"); Poly(new Color("#ffd02e"), 26, 28, 44, 22, 36, 38); Dot(16, 17, 8, "#ffd02e"); Poly(new Color("#ff8a2e"), 10, 16, 2, 19, 10, 22); Dot(14, 15, 1.7f, "#1a120c"); Arc(25, 31, 6, 0.3f, 2.6f, "#d89a10", 2.5f); break;
+            case "lightfall": for (int i = 0; i < 3; i++) { Line(12 + i * 12, 3, 9 + i * 12, 25 + i % 2 * 6, new Color("#ffe08a"), 5); Dot(9 + i * 12, 29 + i % 2 * 6, 5, "#fff6c8"); } Arc(23, 34, 16, 0.3f, 2.8f, "#ff9a3a", 4); break;
+            case "frenzy": Poly(new Color("#ff5a2e"), 24, 2, 33, 15, 38, 12, 41, 28, 34, 42, 24, 45, 14, 42, 7, 28, 11, 15, 17, 20); Poly(new Color("#ffc83a"), 24, 17, 31, 28, 30, 38, 24, 41, 18, 38, 16, 29); break;
+            case "bones": Dot(24, 19, 13, "#ece4cf"); DrawRect(new Rect2(17, 27, 14, 10), new Color("#ece4cf")); Dot(18.5f, 19, 4, "#1a120c"); Dot(29.5f, 19, 4, "#1a120c"); for (int i = 0; i < 3; i++) Line(20 + i * 4, 31, 20 + i * 4, 37, new Color("#1a120c"), 1.5f); break;
+            case "mire": Dot(24, 32, 15, "#4a5a22"); Dot(12, 34, 9, "#4a5a22"); Dot(36, 35, 9, "#4a5a22"); Dot(20, 28, 5, "#7f9a35"); Dot(31, 32, 4, "#7f9a35"); Dot(26, 13, 4, "#7f9a35"); Dot(34, 20, 2.5f, "#7f9a35"); break;
+            case "bark": Shield(24, 23, 1.2f, new Color("#7a5230")); Line(18, 12, 17, 29, dark, 2); Line(24, 11, 24, 33, dark, 2); Line(30, 12, 31, 29, dark, 2); Leaf(30, 14, 13, -0.6f, "#7fc04a"); break;
+            case "lullaby": Dot(20, 24, 15, "#ffe9a0"); Dot(27, 20, 13, "#2b2017"); for (int i = 0; i < 2; i++) { float z = 28 + i * 9, y = 26 - i * 13, q = 7 - i; Line(z, y, z + q, y, new Color("#bcd2ff"), 2.5f); Line(z + q, y, z, y + q, new Color("#bcd2ff"), 2.5f); Line(z, y + q, z + q, y + q, new Color("#bcd2ff"), 2.5f); } break;
+            case "hush": Arc(24, 40, 22, Mathf.Pi * 1.18f, Mathf.Pi * 1.82f, "#8fd8b0", 4); Arc(24, 12, 22, Mathf.Pi * 0.18f, Mathf.Pi * 0.82f, "#8fd8b0", 4); Dot(24, 26, 6, "#8fd8b0"); Line(7, 42, 41, 8, new Color("#ff8a70"), 4); break;
+            case "guard": Shield(24, 24, 1.3f, Team); Line(24, 14, 24, 32, gold, 4); Line(17, 21, 31, 21, gold, 4); break;
+            case "warcry": Poly(gold, 6, 20, 28, 9, 28, 37, 6, 28); Dot(28, 23, 4, "#8a5f37"); for (int i = 0; i < 3; i++) Arc(26, 23, 9 + i * 6, -0.7f, 0.7f, "#ffb52e", 3); break;
+            case "storm": Dot(15, 17, 10, "#8a94a8"); Dot(28, 14, 12, "#a4aec2"); Dot(37, 20, 8, "#8a94a8"); Bolt(25, 20, 1, "#ffe45a"); break;
+            case "bloom": for (int i = 0; i < 6; i++) Leaf(24, 24, 20, i * Mathf.Tau / 6, i % 2 == 0 ? "#ff9ac0" : "#ffc2da"); Dot(24, 24, 6, "#ffe45a"); break;
+            case "volley": Arrow(6, 6, 16, 36); Arrow(18, 3, 27, 41); Arrow(31, 5, 39, 33); break;
             case "cancel": Line(13, 13, 35, 35, new Color("#ff6a50"), 6); Line(35, 13, 13, 35, new Color("#ff6a50"), 6); break;
             case "rally": Line(15, 42, 15, 7, wood, 4); Poly(Team, 17, 8, 40, 15, 17, 24); break;
             case "weapons": Sword(10, 38, 34, 14); Plus(); break;

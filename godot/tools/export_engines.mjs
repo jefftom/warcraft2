@@ -7,7 +7,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import * as THREE from 'three';
-import { TEAM_COLORS, TILE, defsOf } from '../../src/config.js';
+import { TEAM_COLORS, defsOf } from '../../src/config.js';
 
 Object.assign(TEAM_COLORS[0], { main: '#ff00ff', dark: '#8000ff', light: '#ff80ff' });
 registerHooks({

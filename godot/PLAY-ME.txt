@@ -1,4 +1,4 @@
-KINGDOMS OF PLASTIC: A TRIAL IN GODOT
+KINGDOMS OF PLASTIC, ON ITS WAY TO GODOT
 
 Windows   Unpack the whole folder and start KingdomsTrial.exe. Windows doesn't know who
           made it and will warn: choose "More info", then "Run anyway".
@@ -8,11 +8,14 @@ Linux     Unpack it and start KingdomsTrial.x86_64.
 
 Keep the files together: the program needs the .pck file and the data folder beside it.
 
-THE BATTLE     Drag a box around your three peasants and right-click the gold mine. Click the
-               town hall and press P for more. B opens the list of buildings: farms for food,
-               then a barracks. Destroy everything the orcs have.
+WHAT IS IN IT  The campaign with its 13 missions, battles with humans, orcs and elves on six kinds of
+               land and in three seasons, the four special maps, saved games (F5) and replays.
+FIRST STEPS    Drag a box around your three workers and right-click the gold mine. Click the
+               town hall and press P for more. B opens the list of buildings, V the second page:
+               shipyards, magic and walls. Escape opens the menu.
 THE STRESS     On the title page: "Stress test", then "Run the full test". It takes a minute and
 TEST           a half. Then "Copy the summary", and paste it to Claude.
+NOT YET        Controllers, network games, deeds and the map editor.
 
 If it won't start at all, a graphics driver without Vulkan may be the reason. Then start it from
 a command line with:  --rendering-method gl_compatibility

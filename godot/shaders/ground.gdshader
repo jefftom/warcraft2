@@ -19,8 +19,8 @@ void vertex() {
 }
 
 const float MEAN[6] = float[](0.11, 0.17, 0.15, 0.06, 0.2, 0.42);
-const vec3 SNOWY[6] = vec3[](vec3(0.60, 0.67, 0.78), vec3(0.33, 0.32, 0.20), vec3(0.20, 0.155, 0.12), vec3(0.36, 0.42, 0.52), vec3(0.26, 0.29, 0.33), vec3(0.44, 0.54, 0.62));
-const vec3 BURNT[6] = vec3[](vec3(0.205, 0.118, 0.070), vec3(0.24, 0.19, 0.14), vec3(0.075, 0.056, 0.047), vec3(0.10, 0.066, 0.051), vec3(0.055, 0.047, 0.05), vec3(0.165, 0.092, 0.036));
+const vec3 SNOWY[6] = vec3[](vec3(0.50, 0.535, 0.60), vec3(0.33, 0.32, 0.20), vec3(0.20, 0.155, 0.12), vec3(0.36, 0.42, 0.52), vec3(0.26, 0.29, 0.33), vec3(0.44, 0.54, 0.62));
+const vec3 BURNT[6] = vec3[](vec3(0.185, 0.112, 0.072), vec3(0.24, 0.19, 0.14), vec3(0.075, 0.056, 0.047), vec3(0.10, 0.066, 0.051), vec3(0.055, 0.047, 0.05), vec3(0.165, 0.092, 0.036));
 
 void add(float layer, float amount, vec2 uv, vec2 dx, vec2 dy, inout vec4 col, inout vec4 nor, inout float total) {
 	if (amount < 0.01) return;
@@ -84,7 +84,7 @@ void fragment() {
 
 	// Broad drifts of light and dark keep the eye from finding the pattern.
 	float drift = big.g * 0.6 + mid.r * 0.4;
-	vec3 c = col.rgb * (season < 0.5 ? mix(vec3(0.72, 0.84, 0.76), vec3(1.10, 1.18, 0.96), drift) : season < 1.5 ? mix(vec3(0.70, 0.80, 0.97), vec3(1.06, 1.04, 1.0), smoothstep(0.2, 0.75, drift)) : mix(vec3(0.74, 0.70, 0.72), vec3(1.25, 1.18, 1.06), drift));
+	vec3 c = col.rgb * (season < 0.5 ? mix(vec3(0.72, 0.84, 0.76), vec3(1.10, 1.18, 0.96), drift) : season < 1.5 ? mix(vec3(0.80, 0.87, 0.98), vec3(1.05, 1.03, 1.0), smoothstep(0.2, 0.7, drift)) : mix(vec3(0.74, 0.70, 0.72), vec3(1.25, 1.18, 1.06), drift));
 	if (season > 1.5) {
 		// Baked earth cracks where it is driest, and each crack has a lit far lip.
 		float parched = smoothstep(0.42, 0.68, big.b) * left;

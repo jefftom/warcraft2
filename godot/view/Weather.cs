@@ -21,10 +21,10 @@ public sealed partial class Battle
         {
             // A low, pale sun, and blue shadows.
             Sun.LightColor = new Color(1, 0.90f, 0.80f);
-            Sun.LightEnergy = old ? 0.85f : 1.45f;
+            Sun.LightEnergy = old ? 0.85f : 1.35f;
             Sun.LookAtFromPosition(new Vector3(-25, 27, -15), Vector3.Zero, Vector3.Up);
-            (sky.SkyTopColor, sky.SkyHorizonColor, sky.GroundHorizonColor, sky.GroundBottomColor) = (new Color(0.36f, 0.52f, 0.86f), new Color(0.72f, 0.80f, 0.94f), new Color(0.60f, 0.66f, 0.76f), new Color(0.40f, 0.44f, 0.52f));
-            Env.AmbientLightEnergy = old ? 0.7f : 1.15f;
+            (sky.SkyTopColor, sky.SkyHorizonColor, sky.GroundHorizonColor, sky.GroundBottomColor) = (new Color(0.44f, 0.56f, 0.80f), new Color(0.76f, 0.81f, 0.90f), new Color(0.64f, 0.68f, 0.74f), new Color(0.40f, 0.44f, 0.52f));
+            Env.AmbientLightEnergy = old ? 0.7f : 1.05f;
             if (old) Env.AmbientLightColor = new Color(0.62f, 0.74f, 0.98f);
         }
         else

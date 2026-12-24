@@ -64,7 +64,7 @@ void fragment() {
 		foam *= 0.35;
 		float raft = texture(noise_tex, p * 0.062 + vec2(0.003, -0.002) * t + drift * 0.05).g * 0.66 + texture(noise_tex, p * 0.31).g * 0.34;
 		ice = smoothstep(0.56, 0.60, raft - smoothstep(1.0, 7.0, shore) * 0.07) * smoothstep(0.02, 0.3, shore) * 0.8;
-		lid = mix(vec3(0.10, 0.13, 0.03), vec3(0.24, 0.25, 0.06), smoothstep(0.56, 0.7, raft));
+		lid = mix(vec3(0.075, 0.10, 0.022), vec3(0.15, 0.17, 0.04), smoothstep(0.56, 0.7, raft));
 	} else if (season > 0.5) {
 		// Ice: a sheet along the land that breaks up into floes farther out.
 		body = mix(vec3(0.05, 0.20, 0.26), vec3(0.015, 0.085, 0.14), smoothstep(0.1, 2.5, shore));

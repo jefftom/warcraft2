@@ -43,7 +43,7 @@ void fragment() {
 		float lum = dot(c, vec3(0.3, 0.6, 0.1));
 		c = lum * mix(mix(vec3(2.5, 1.15, 0.38), vec3(2.2, 1.7, 0.6), seed), vec3(1.5, 1.05, 0.6), fir);
 	} else if (season > 0.5) {
-		float snow = smoothstep(mix(0.15, 0.3, fir), 0.75, top + (t.g - 0.25) * 0.9) * smoothstep(0.25, 0.6, deep);
+		float snow = smoothstep(mix(0.2, 0.38, fir), mix(0.8, 1.0, fir), top + (t.g - 0.25) * 0.9) * smoothstep(0.25, 0.6, deep);
 		c = mix(c * vec3(0.62, 0.75, 0.85), vec3(0.66, 0.74, 0.86), snow);
 	}
 	ALBEDO = c * mix(0.28, 1.08, deep);
