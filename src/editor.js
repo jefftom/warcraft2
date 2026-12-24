@@ -148,7 +148,7 @@ export class Editor {
     const at = (e) => this.tileAt(e.offsetX, e.offsetY);
     this.canvas.addEventListener('pointerdown', (e) => {
       document.activeElement?.blur?.();
-      this.canvas.setPointerCapture(e.pointerId);
+      if (e.isTrusted) this.canvas.setPointerCapture(e.pointerId); // not from a game controller
       this.down(at(e), e);
     });
     this.canvas.addEventListener('pointermove', (e) => this.moveTo(at(e), e));

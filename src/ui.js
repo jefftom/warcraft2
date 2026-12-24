@@ -622,6 +622,7 @@ export class UI {
     const g = this.game;
     const sel = this.ctl.selected();
     let sig = sel.map((e) => `${e.id}:${Math.ceil((e.hp / e.maxHp) * 20)}`).join(',');
+    if (!sel.length) sig = `none|${this.ctl.buttons?.a}|${this.ctl.touch.seen}`;
     if (sel.length === 1) {
       const e = sel[0];
       if (e.kind === 'unit') sig += `|${e.carry ? e.carry.type : ''}|${e.order ? e.order.type : ''}|${e.cargo.map((id) => `${id}:${Math.ceil(g.get(id)?.hp)}`)}|${e.buff?.kind}`;
@@ -635,7 +636,12 @@ export class UI {
     this.dyn = [];
     const el = this.els.info;
     if (!sel.length) {
-      el.innerHTML = `<div class="info-empty">Select a unit or building.<br><span>${this.ctl.watching ? 'While you watch, you can look at everyone but give no orders.' : this.ctl.touch.seen ? 'Hold a finger still, then draw a box around a group. Tap to command.' : 'Drag to select a group. Right-click to command.'}</span></div>`;
+      const { watching, touch, buttons } = this.ctl;
+      let how = 'Drag to select a group. Right-click to command.';
+      if (watching) how = 'While you watch, you can look at everyone but give no orders.';
+      else if (buttons) how = `Hold ${buttons.a} and draw a box to select a group. ${buttons.x} to command.`;
+      else if (touch.seen) how = 'Hold a finger still, then draw a box around a group. Tap to command.';
+      el.innerHTML = `<div class="info-empty">Select a unit or building.<br><span>${how}</span></div>`;
       return;
     }
     if (sel.length > 1) {

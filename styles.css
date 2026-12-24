@@ -1092,6 +1092,72 @@ button.cmd kbd {
   border-color: var(--gold);
 }
 
+/* A game controller: its pointer, and what the buttons do. */
+#pad-pointer {
+  position: fixed;
+  left: -15px;
+  top: -15px;
+  z-index: 50;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6), inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+  background: radial-gradient(circle, #fff 0 2px, rgba(0, 0, 0, 0.7) 2.5px 4px, transparent 4.5px);
+  pointer-events: none;
+}
+
+#pad-pointer.aiming {
+  border-style: dashed;
+  border-color: #fff;
+}
+
+.pad,
+.pad * {
+  cursor: none !important;
+}
+
+.pad-over,
+.cmd.pointed {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+#pad-hints {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 14px;
+  padding: 5px 10px;
+  background: var(--veil);
+  border-radius: 3px;
+  font-size: var(--step--1);
+  pointer-events: none;
+}
+
+#pad-hints kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  padding: 0 5px;
+  border: 1px solid var(--brass);
+  border-radius: 999px;
+  background: var(--soot);
+  color: var(--gold);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* They all share the lower edge. */
+.pad #coach,
+.pad #talk,
+.pad #replay {
+  bottom: 54px;
+}
+
 /* What fingers have no other way to do. */
 #touchbar {
   position: absolute;

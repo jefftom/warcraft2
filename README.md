@@ -59,6 +59,12 @@ and use two fingers to zoom. A finger held still for a moment is the right mouse
 button; if it moves after that, it draws a box around a group. Hold a finger on an
 order to read what it does. Phones have to be held sideways.
 
+With a game controller, the left stick moves a pointer and the right one scrolls. **A**
+picks (hold it to draw a box), **X** sends, **Y** attacks, **B** goes back. Hold the left
+trigger to choose an order in the panel, and the right one as you would hold Shift. This
+works on every page; the full list is under **How to play**. Any key or mouse still works
+alongside.
+
 ### Deeds
 
 Two dozen small feats, from winning a first battle to coming back from half the enemy's
@@ -254,7 +260,7 @@ src/
   three/                 3D view; see src/three/README.md
   three/brick/           the toy-brick style
   controller.js, ui.js   input, selection, command card and side panel
-  touch.js               the same with fingers
+  touch.js, pad.js       the same with fingers, or with a game controller
   colors.js              team and signal colors, usual or for color-blind players
   audio.js, synth.js     recorded sound, and synthesized stand-ins
   main.js                game loop, screens and session handling

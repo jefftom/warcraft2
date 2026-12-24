@@ -143,14 +143,14 @@ export class TouchInput {
     return [x, y];
   }
 
-  aim(one) {
+  aim(one, keep = false) {
     const { ctl } = this;
-    if (ctl.mode?.type === 'place') ctl.tryPlace(false);
+    if (ctl.mode?.type === 'place') ctl.tryPlace(keep);
     else if (ctl.mode) {
       const [x, y] = this.near(one);
       const target = ctl.pickAt(x, y);
       const w = ctl.view.screenToWorld(target ? x : one.x, target ? y : one.y);
-      if (w) ctl.executeTarget(w.x, w.y, target, false);
+      if (w) ctl.executeTarget(w.x, w.y, target, keep);
     }
   }
 

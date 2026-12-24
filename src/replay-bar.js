@@ -78,6 +78,12 @@ export class ReplayBar {
     SPEEDS.forEach((v, i) => this.speeds.children[i].setAttribute('aria-checked', String(v === s)));
   }
 
+  /** The next speed up or down. */
+  faster(by) {
+    const i = SPEEDS.indexOf(this.speed) + by;
+    if (SPEEDS[i]) this.setSpeed(SPEEDS[i]);
+  }
+
   toggle() {
     if (this.replay.done) return;
     this.playing = !this.playing;

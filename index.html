@@ -44,6 +44,7 @@
         <canvas id="talk-face" width="176" height="176" aria-hidden="true"></canvas>
         <div><b id="talk-name"></b><p id="talk-text"></p></div>
       </div>
+      <div id="pad-hints" aria-hidden="true" hidden></div>
       <div id="tooltip" role="tooltip" hidden></div>
       <div id="replay" aria-label="Replay" hidden></div>
       <form id="chat" hidden><label for="chat-text">Say</label><input id="chat-text" type="text" maxlength="200" autocomplete="off"></form>
@@ -382,6 +383,7 @@
     </div>
   </div>
 </div>
+<div id="pad-pointer" aria-hidden="true" hidden></div>
 <!-- /BUILD:BODY -->
 <script type="importmap">
 { "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }

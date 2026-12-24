@@ -8,6 +8,7 @@ import { Controller, GRID } from './controller.js';
 import { useClearColors } from './colors.js';
 import { UI } from './ui.js';
 import { Coach, STEP_IDS } from './coach.js';
+import { GamePad } from './pad.js';
 import { OPPONENTS, SIZES, STOCKS, skirmish } from './skirmish.js';
 import { lineChart } from './chart.js';
 import { Audio } from './audio.js';
@@ -68,6 +69,24 @@ const HELP_HTML = `
 <tr><td>Enter</td><td>Write to the others in a network game</td></tr>
 <tr><td>Esc</td><td>Cancel an order, or open the menu, where you can also save</td></tr>
 </table>
+<details><summary>With a game controller</summary>
+<table>
+<tr><td>Left stick</td><td>The pointer, on every page. Pushed against the edge, it scrolls the map</td></tr>
+<tr><td>Right stick</td><td>Scroll</td></tr>
+<tr><td>A</td><td>Pick, press or put down. Hold it to draw a box; press it twice for everybody of that kind</td></tr>
+<tr><td>X</td><td>Send the picked units there: move, attack, mine or board, depending on what is there</td></tr>
+<tr><td>Y</td><td>Attack there, and fight whoever is met on the way</td></tr>
+<tr><td>B</td><td>Cancel, let go, or back to the last page</td></tr>
+<tr><td>Hold LT</td><td>The orders in the panel: point the left stick at one of the nine, then A</td></tr>
+<tr><td>Hold RT</td><td>Like Shift: add to the selection, or give an order for afterwards</td></tr>
+<tr><td>LB, RB</td><td>Zoom</td></tr>
+<tr><td>D-pad</td><td>Up: everybody who can fight. Right: a worker with nothing to do. Down: the last alarm. Left: your town hall</td></tr>
+<tr><td>RT + D-pad</td><td>Pick one of four groups. Keep it pressed to make the group</td></tr>
+<tr><td>View</td><td>The next line of a conversation, or back to the selection</td></tr>
+<tr><td>Menu</td><td>The menu</td></tr>
+</table>
+<p>These are the names on an Xbox controller. On others, the buttons in the same places do the same.</p>
+</details>
 <p>Every order button shows its hotkey in the corner. The settings can put these keys in a block on the left of the keyboard instead. With a town hall or barracks selected, right-click the map to set a rally point.</p>
 <h3>Getting started</h3>
 <ul>
@@ -170,7 +189,7 @@ function saveCoached(known) {
 }
 
 function makeCoach(game, controller) {
-  const look = { game, controller, me: game.localPlayer, center: viewCenter, zooms: !!Renderer3D && settings.view !== '2d', touch: () => els.app.classList.contains('touch') || matchMedia('(pointer: coarse)').matches };
+  const look = { game, controller, me: game.localPlayer, center: viewCenter, zooms: !!Renderer3D && settings.view !== '2d', touch: () => els.app.classList.contains('touch') || matchMedia('(pointer: coarse)').matches, pad: () => pad.on && pad.labels };
   return new Coach(look, $('coach'), coached, (id) => saveCoached(id === null ? 'off' : [...new Set([...coached, id])]));
 }
 
@@ -282,6 +301,20 @@ const isCoast = (map) => map.tiles.reduce((n, t) => n + (t === T.WATER), 0) > ma
  *   `again` starts another game of the same kind; `label` names it in saved games;
  *   `mission` is the campaign mission being played, `replay` the replay being watched.
  */
+const pad = new GamePad({
+  session: () => session,
+  root: () => (els.app.classList.contains('editing') ? $('editor') : document.querySelector('.screen:not([hidden])') || (state === 'playing' && session ? null : document.body)),
+  get talk() {
+    return talk;
+  },
+  get bar() {
+    return replayBar;
+  },
+  used: (on) => els.app.classList.toggle('pad', on),
+  pointer: $('pad-pointer'),
+  hints: $('pad-hints'),
+});
+
 function createSession(game, opts = {}) {
   const same = session?.game === game; // only the view is new
   if (session) {
@@ -1340,6 +1373,7 @@ function frame(now) {
   const gap = (now - last) / 1000;
   const dt = Math.max(0, Math.min(0.1, gap));
   last = now;
+  pad.update(dt);
   if (session && !els.app.classList.contains('editing')) {
     advance(dt);
     // A network game may have been replaced by the host's copy just now.

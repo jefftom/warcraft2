@@ -67,6 +67,9 @@ input, views or the controller; screenshots after visual changes.
 - Marks, rings, bars and team colours come from `src/colors.js` and `TEAM_COLORS`,
   which have a second set for colour-blind players. Don't write such a colour
   into a view.
+- `src/touch.js` and `src/pad.js` (game controllers) turn fingers and buttons into the
+  controller's own methods. On other pages, `pad.js` sends the events a mouse would:
+  whatever can be clicked works with it, but a list (`<select>`) can't be opened.
 - All balance data lives in `src/config.js`. `UNITS` and `BUILDINGS` are the human
   side; `FACTIONS.orc` lists what differs. Use `game.defs(owner)` or `unit.def`.
 - The classic 2D renderer (`src/renderer.js`) and the 3D renderer

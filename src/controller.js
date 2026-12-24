@@ -40,6 +40,7 @@ export class Controller {
     this.viewW = 800;
     this.viewH = 600;
     this.enabled = true;
+    this.buttons = null; // the names of a game controller's buttons, while one is in use (pad.js)
     this.watching = null; // in a replay: what the space bar does. There are no orders to give
     this.isPaused = () => false; // a menu is open in front of the game
     this.onMessage = () => {};
