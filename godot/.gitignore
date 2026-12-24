@@ -4,3 +4,4 @@ obj/
 build/
 *.import.tmp
 .mono/
+tests/some.json

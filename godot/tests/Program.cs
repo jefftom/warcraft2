@@ -16,6 +16,7 @@ static class Program
 {
     static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path);
     static int failed;
+    static readonly SortedSet<string> seen = []; // what the battles have made use of
 
     static void Check(string name, bool ok, string more = "")
     {
@@ -42,7 +43,9 @@ static class Program
     {
         RuleData.Load(File.ReadAllText(Path.Combine(Here(), "../data/rules.json")));
         if (args.Contains("bench")) return Bench.Run();
-        Golden();
+        Golden(args.Contains("some") ? "some.json" : "golden.json");
+        if (args.Contains("some")) return failed;
+        Covered();
         Battle();
         Orders();
         Economy();
@@ -54,33 +57,70 @@ static class Program
     sealed class Timed { public int Tick { get; set; } }
 
     /// <summary>The same battles as the original, order for order, down to the last digit.</summary>
-    static void Golden()
+    static void Golden(string file)
     {
-        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Here(), "golden.json")));
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Here(), file)));
         var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-        Parallel.ForEach(doc.RootElement.EnumerateArray().ToList(), game =>
+        foreach (var kind in doc.RootElement.GetProperty("lands").EnumerateArray().GroupBy(l => l.GetProperty("kind").GetString()))
+        {
+            int right = kind.Count(l => LandSum(kind.Key, l.GetProperty("seed").GetUInt32(), l.GetProperty("size").GetInt32(), l.GetProperty("players").GetInt32()) == l.GetProperty("sum").GetUInt32());
+            Check($"{kind.Key}: the same land as the original", right == kind.Count(), $"{right} of {kind.Count()}");
+        }
+        Parallel.ForEach(doc.RootElement.GetProperty("games").EnumerateArray().ToList(), game =>
         {
             uint seed = game.GetProperty("seed").GetUInt32();
             var setups = game.GetProperty("players").EnumerateArray().Select(p =>
             {
                 string S(string k, string or) => p.TryGetProperty(k, out var v) ? v.GetString() : or;
                 int? I(string k) => p.TryGetProperty(k, out var v) ? v.GetInt32() : null;
-                return new PlayerSetup { Faction = S("faction", "human"), Controller = S("controller", "human") == "ai" ? Controller.Ai : Controller.Human, Difficulty = S("difficulty", "normal"), Gold = I("gold"), Wood = I("wood"), Locked = Locked };
+                return new PlayerSetup { Faction = S("faction", "human"), Controller = S("controller", "human") == "ai" ? Controller.Ai : Controller.Human, Difficulty = S("difficulty", "normal"), Gold = I("gold"), Wood = I("wood"), Oil = I("oil"), Team = I("team"), Might = I("might") ?? 100 };
             }).ToArray();
             var sums = game.GetProperty("sums").EnumerateArray().Select(x => x.GetUInt32()).ToArray();
             var orders = game.GetProperty("commands").EnumerateArray().Select(c => (c.GetProperty("tick").GetInt32(), c.Deserialize<Command>(options))).ToList();
             int ticks = game.GetProperty("ticks").GetInt32();
-            var g = Game.Battle(seed, setups);
+            var g = Game.Battle(seed, setups, game.GetProperty("size").GetInt32(), game.GetProperty("map").GetString(), null, game.GetProperty("heroes").GetBoolean());
             int next = 0, wrong = g.Checksum() == sums[0] ? -1 : 0;
             while (g.Tick < ticks && g.Winner == null && wrong < 0)
             {
                 while (next < orders.Count && orders[next].Item1 == g.Tick) g.Issue(0, orders[next++].Item2);
                 g.Update();
+                lock (seen) foreach (var e in g.Events) if (e.Type is EventType.Effect or EventType.Sound or EventType.Adrift or EventType.Point) seen.Add(e.Type == EventType.Effect ? "*" + e.Name : e.Name ?? e.Type.ToString());
+                if (g.Tick % 60 == 0) lock (seen) foreach (var u in g.Units) { seen.Add("u:" + u.Type); if (u.Order != null) seen.Add("o:" + u.Order.Type); if (u.Buff != null) seen.Add("b:" + u.Buff); }
+                if (g.Tick % 60 == 0) lock (seen) foreach (var b in g.Buildings) seen.Add("h:" + b.Type + b.Tier);
                 g.Events.Clear();
                 if (g.Tick % 120 == 0 && g.Checksum() != sums[g.Tick / 120]) wrong = g.Tick;
             }
-            Check($"battle {seed} is the same as the original", wrong < 0 && g.Tick == ticks, wrong < 0 ? $"{ticks / 3600.0:F1} minutes, {sums.Length} checksums, {orders.Count} orders" : $"parts ways by tick {wrong}");
+            Check($"{game.GetProperty("map").GetString()} {seed} is the same as the original", wrong < 0 && g.Tick == ticks, wrong < 0 ? $"{ticks / 3600.0:F1} minutes, {sums.Length} checksums, {orders.Count} orders" : $"parts ways by tick {wrong}");
         });
+    }
+
+    /// <summary>The comparison only means something for rules that were used in it.</summary>
+    static void Covered()
+    {
+        var d = RuleData.Current;
+        var want = d.Factions["human"].Units.Keys.Select(k => "u:" + k).Concat(d.Factions["human"].Buildings.Where(b => !b.Value.Special || b.Key is "goldmine" or "oilpatch").Select(b => b.Key).Select(k => "h:" + k + "1")).Concat(["h:townhall2", "h:tower2"])
+            .Concat(Enum.GetNames<OrderType>().Skip(1).Select(k => "o:" + k)).Concat(d.Spells.Keys.Select(k => "*" + k))
+            .Concat(new[] { "heal", "powder", "warcry", "lightning", "bloom", "volley", "splash", "blast" }.Select(k => "*" + k)).Append("Point");
+        var missing = want.Where(k => !seen.Contains(k)).ToList();
+        Check("the battles make use of everything", missing.Count == 0, missing.Count > 0 ? "not of " + string.Join(", ", missing) : $"{want.Count()} things");
+    }
+
+    static uint LandSum(string kind, uint seed, int size, int players)
+    {
+        var land = MapMaker.Make(kind, new Rng(seed), size, players);
+        uint h = 2166136261;
+        void Int(int v) => h = unchecked((h ^ (uint)v) * 16777619);
+        foreach (var t in land.Map.Tiles) Int((int)t);
+        foreach (var t in land.Map.Wood) Int(t);
+        foreach (var t in land.Map.Variant) Int(t);
+        foreach (var r in land.Starts.Concat(land.Mines).Concat(land.Patches))
+        {
+            Int(r.X);
+            Int(r.Y);
+            Int(r.W);
+            Int(r.H);
+        }
+        return h;
     }
 
     static void Battle()

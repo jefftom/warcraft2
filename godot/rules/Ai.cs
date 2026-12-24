@@ -1,12 +1,11 @@
-// The computer player: src/ai.js without the sea, colonies, walls, powder, casters and
-// heroes. It gathers, builds, trains, defends itself and attacks in growing waves.
+// The computer player: the first half of src/ai.js; what it does at sea is in AiSea.cs. It gathers, builds, trains, defends itself and attacks in growing waves.
 using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace Kop.Rules;
 
-public sealed class Ai
+public sealed partial class Ai
 {
     const double PATIENCE = 480; // seconds a side with nothing left to live on fights on
 
@@ -19,7 +18,9 @@ public sealed class Ai
     readonly List<int> waveIds = [];
     double waveSince;
     public double NextAttackTime;
-    readonly Dictionary<string, double> noRoom = [];
+    readonly Dictionary<string, double> noRoom = []; // building type, or a mine's id: no use looking for a site before this time
+    int[] call; // whoever went to help an ally
+    double callUntil;
     double stuckSince;
     Pt home, rally;
 
@@ -39,6 +40,7 @@ public sealed class Ai
         public bool Priority;
         public Building Mine;
         public Pt? Near;
+        public bool Overseas;
     }
 
     public Ai(Game game, int owner, string difficulty)
@@ -98,17 +100,19 @@ public sealed class Ai
             Buildings = g.Buildings.Where(b => !b.Dead && b.Owner == Owner).ToList(),
         };
         ctx.Workers = ctx.Units.Where(u => u.IsWorker).ToList();
-        ctx.Army = ctx.Units.Where(u => u.IsMilitary).ToList();
+        ctx.Army = ctx.Units.Where(u => u.IsMilitary && u.Moves != Moves.Sea).ToList();
         ctx.Halls = ctx.Buildings.Where(b => b.Type == "townhall" && !b.Constructing).ToList();
         if (ctx.Halls.Count > 0) home = ctx.Halls[0].CentreTile;
         // A hall is an even number of tiles wide: its middle lies between them.
         (ctx.MiddleX, ctx.MiddleY) = ctx.Halls.Count > 0 ? (ctx.Halls[0].X + (ctx.Halls[0].Size - 1) / 2.0, ctx.Halls[0].Y + (ctx.Halls[0].Size - 1) / 2.0) : (home.X, home.Y);
         ctx.Mines = ActiveMines(ctx);
+        overseas = !CanWalkToEnemy();
+        // A mine is of no use without anybody to dig.
         bool idle = ctx.Mines.Count == 0 || ctx.Workers.Count == 0;
         ctx.Spent = idle && g.Time > 600 && ctx.Workers.All(u => u.IsIdle && u.Carry == Res.None);
         ctx.Coming = ctx.Buildings.Exists(b => b.Constructing || b.Queue.Exists(q => q.Kind == "unit"));
         ctx.Hire = g.Defs(Owner).Units[ctx.Mines.Count > 0 ? "peasant" : "footman"].Cost;
-        ctx.Broke = ctx.Spent && !ctx.Coming && !g.CanAfford(Owner, ctx.Hire) && !Goods(ctx);
+        ctx.Broke = ctx.Spent && !ctx.Coming && !g.CanAfford(Owner, ctx.Hire) && Goods(ctx) == null && !ctx.Units.Exists(u => u.IsTanker && !u.IsIdle);
         if (ctx.Broke) ctx.Army.AddRange(ctx.Workers);
         if (GivesUp(ctx))
         {
@@ -117,21 +121,26 @@ public sealed class Ai
         }
         ManageConstruction(ctx);
         ManageWorkers(ctx);
+        ManageTowers(ctx);
         ManageProduction(ctx);
         ManageResearch(ctx);
         ManageArmy(ctx);
+        ManageWalls(ctx);
+        ManageBombs(ctx);
         ManageRepairs(ctx);
         ManageTrade(ctx);
+        ManageSea(ctx);
     }
 
     bool GivesUp(Ctx ctx)
     {
-        if (!g.Elimination) return false;
-        bool stuck = !ctx.Coming && (ctx.Mines.Count == 0 || ctx.Workers.Count == 0) && g.Time > 600 && !g.CanAfford(Owner, ctx.Hire) && !Goods(ctx)
-            && !ctx.Workers.Exists(u => u.Carry != Res.None || u.Order?.Type is OrderType.Harvest or OrderType.Build);
+        // Friends who are people may have other plans, and on a map with rules of its own only those decide.
+        if (!g.Elimination || g.Players.Any(p => p.Id != Owner && p.Team == Me.Team && p.Controller == Controller.Human && !p.Defeated)) return false;
+        bool stuck = !ctx.Coming && (ctx.Mines.Count == 0 || ctx.Workers.Count == 0) && g.Time > 600 && !g.CanAfford(Owner, ctx.Hire) && Goods(ctx) == null
+            && !ctx.Units.Exists(u => (u.IsWorker || u.IsTanker) && (u.Carry != Res.None || u.Order?.Type is OrderType.Harvest or OrderType.Build));
         if (!stuck) stuckSince = 0;
         else if (stuckSince == 0) stuckSince = g.Time;
-        return stuck && (ctx.Army.Count == 0 || g.Time - stuckSince > PATIENCE);
+        return stuck && ((ctx.Army.Count == 0 && !ctx.Units.Exists(u => u.IsMilitary)) || g.Time - stuckSince > PATIENCE);
     }
 
     int Count(Ctx ctx, string type) => ctx.Buildings.Count(b => b.Type == type);
@@ -139,8 +148,16 @@ public sealed class Ai
 
     // ---- living ------------------------------------------------------------------------
 
-    /// <summary>Whether there is lumber to turn into gold when nothing is left to gather.</summary>
-    bool Goods(Ctx ctx) => ctx.Halls.Count > 0 && Me.Wood >= RuleData.Current.Trade.Lot;
+    /// <summary>What could still be turned into gold when there is nothing left to gather. The price of a ferry stays.</summary>
+    string Goods(Ctx ctx)
+    {
+        if (ctx.Halls.Count == 0) return null;
+        var cost = g.Defs(Owner).Units["transport"].Cost;
+        bool ferry = overseas && ctx.Buildings.Exists(b => b.Type == "shipyard");
+        int lot = RuleData.Current.Trade.Lot;
+        if (Me.Oil >= lot + (ferry ? cost.Oil : 0)) return "oil";
+        return Me.Wood >= lot + (ferry ? cost.Wood : 0) ? "wood" : null;
+    }
 
     void ManageTrade(Ctx ctx)
     {
@@ -150,19 +167,21 @@ public sealed class Ai
         bool rich = Me.Gold > t.Price["wood"] * 2.5;
         if (hall != null && bare && rich)
         {
-            g.TradeWood(hall, true);
+            g.Trade(hall, "wood", true);
             return;
         }
         if (hall != null && ctx.Spent && ctx.Mines.Count == 0)
         {
-            if (!rich && Goods(ctx)) g.TradeWood(hall, false);
+            // Not while there is gold enough to buy it back at four times the price.
+            if (!rich && Goods(ctx) is { } res) g.Trade(hall, res);
             return;
         }
         bool dry = ctx.Mines.Count == 0 && !ctx.Workers.Exists(u => Harvests(u, Res.Gold));
         bool alone = ctx.Workers.Count == 0 && Me.Gold < g.Defs(Owner).Units["peasant"].Cost.Gold;
         if (hall == null || Me.Gold > 600 || (!dry && !alone && Easy)) return;
-        int keep = alone ? 0 : dry ? 400 : ctx.Mines.Count == 0 ? 1000 : 1500;
-        if (Me.Wood >= keep + t.Lot) g.TradeWood(hall, false);
+        var (keepWood, keepOil) = alone ? (0, 0) : dry ? (400, overseas ? 400 : 0) : ctx.Mines.Count == 0 ? (1000, 600) : (1500, 1000);
+        if (Me.Oil >= keepOil + t.Lot) g.Trade(hall, "oil");
+        else if (Me.Wood >= keepWood + t.Lot) g.Trade(hall, "wood");
     }
 
     void ManageRepairs(Ctx ctx)
@@ -172,6 +191,7 @@ public sealed class Ai
         foreach (var b in ctx.Buildings)
         {
             if (busy >= Cfg.Menders) return;
+            if (b.Def.Wall) continue;
             if (b.Hp > b.MaxHp * 0.8 || !g.CanRepair(Owner, b) || ctx.Workers.Exists(u => u.Order?.Type == OrderType.Repair && u.Order.Target == b.Id)) continue;
             var team = ctx.Workers.Where(u => !u.Hidden && u.Carry == Res.None && (u.Order == null || u.Order.Type == OrderType.Harvest) && g.CanReach(u.Tx, u.Ty, b.Rect))
                 .OrderBy(u => Util.Dist(u.Tx, u.Ty, b.Rect)).ThenBy(u => u.Id).Take(Math.Min(2, Cfg.Menders - busy)).ToList();
@@ -213,7 +233,7 @@ public sealed class Ai
         bool bare = false;
         foreach (var u in ctx.Workers)
         {
-            if (!u.IsIdle) continue;
+            if (!u.IsIdle || (colony != null && Array.IndexOf(colony.Ids, u.Id) >= 0)) continue;
             if (u.Carry != Res.None)
             {
                 g.CommandReturn([u]);
@@ -328,8 +348,19 @@ public sealed class Ai
         if (thin != null) g.Train(thin, "peasant");
         else if (free.Count > 0 && ctx.Workers.Count + queued < Cfg.Workers + settlers) g.Train(free[0], "peasant");
         if (saving && !underThreat) return;
+        // Heroes lead the army, but somebody has to pay for them first.
+        if (g.Heroes && ctx.Workers.Count >= 6)
+        {
+            var at = free.Find(h => h.Queue.Count == 0 && Reach(h.Rect));
+            var hero = at == null ? null : g.RefuseTrain(at, "champion") == null ? "champion" : g.RefuseTrain(at, "captain") == null ? "captain" : null;
+            if (hero != null) g.Train(at, hero);
+        }
+        // An army that can't get off its island is no use: ships come first then.
+        if (overseas && !underThreat && needShips && ctx.Army.Count >= WaveSize(ctx)) return;
         foreach (var b in ctx.Buildings)
         {
+            if (b.Type == "roost" && !b.Constructing && b.Queue.Count == 0 && ctx.Army.Count(u => u.Type == "flyer") < 2 + ctx.Army.Count * 0.2) g.Train(b, "flyer");
+            if (b.Type == "sanctum" && !b.Constructing && b.Queue.Count == 0 && ctx.Army.Count(u => u.Type == "caster") < 1 + Math.Min(3, ctx.Army.Count / 7.0)) g.Train(b, "caster");
             if (b.Type != "barracks" || b.Constructing || b.Queue.Count > 0) continue;
             var type = PickUnitType(ctx);
             if (!g.Train(b, type) && type != "footman") g.Train(b, "footman");
@@ -341,7 +372,9 @@ public sealed class Ai
     {
         int Of(string type) => ctx.Army.Count(u => u.Type == type);
         double total = ctx.Army.Count + 1;
-        if (g.RequirementsMet(Owner, "blacksmith") && !Me.Locked.Contains("knight") && Of("knight") / total < 0.25) return "knight";
+        if (g.RequirementsMet(Owner, "foundry") && Of("catapult") < Math.Min(3, total / 6)) return "catapult";
+        if (g.RequirementsMet(Owner, "foundry") && Of("barrow") < Math.Min(2, total / 8)) return "barrow";
+        if (g.RequirementsMet(Owner, "blacksmith") && Of("knight") / total < 0.25) return "knight";
         if (g.RequirementsMet(Owner, "lumbermill") && Of("archer") / total < 0.35) return "archer";
         return "footman";
     }
@@ -349,6 +382,8 @@ public sealed class Ai
     void ManageResearch(Ctx ctx)
     {
         if (saving || Me.Gold < 600 || Me.Wood < 250) return;
+        var den = ctx.Buildings.Find(b => b.Type == "sanctum" && !b.Constructing && b.Queue.Count == 0);
+        if (den != null && Me.Gold > 900 && Me.Upgrades["lore"] < g.Defs(Owner).Research["lore"].Levels.Length && !Me.Researching.Contains("lore") && ctx.Army.Exists(u => u.Type == "caster") && g.Research(den, "lore")) return;
         var smith = ctx.Buildings.Find(b => b.Type == "blacksmith" && !b.Constructing && b.Queue.Count == 0);
         if (smith == null) return;
         foreach (var r in new[] { "weapons", "armor" })
@@ -359,9 +394,14 @@ public sealed class Ai
 
     void ManageConstruction(Ctx ctx)
     {
-        saving = false;
+        // The price of the town hall sails with those who are to build it.
+        saving = colony != null && Founded(colony) == null;
+        if (saving) return;
         int constructing = ctx.Buildings.Count(b => b.Constructing) + Pending(ctx);
         var want = constructing < 2 ? NextBuilding(ctx) : null;
+        // Farms come before a keep: without them there is nobody to pay for it.
+        if (want?.Type != "farm" && ManageKeep(ctx)) return;
+        // The last few workers only build what gets more of them.
         if (want == null || (ctx.Workers.Count < 3 && want.Type != "farm" && want.Type != "townhall")) return;
         var def = g.Defs(Owner).Buildings[want.Type];
         if (!g.CanAfford(Owner, def.Cost))
@@ -369,7 +409,12 @@ public sealed class Ai
             saving = want.Priority && CanGather(ctx, def.Cost);
             return;
         }
-        var spot = want.Mine != null ? FindHallSpot(ctx, want.Mine) : FindBuildSpot(ctx, want.Type, want.Near ?? home);
+        if (want.Overseas)
+        {
+            StartColony(ctx, want.Mine);
+            return;
+        }
+        var spot = want.Type == "shipyard" ? FindShoreSpot(ctx) : want.Mine != null ? FindHallSpot(ctx, want.Mine) : FindBuildSpot(ctx, want.Type, want.Near ?? home);
         if (spot is not Pt at)
         {
             noRoom[want.Type] = g.Time + 60;
@@ -377,6 +422,34 @@ public sealed class Ai
         }
         var builder = PickBuilder(ctx, new Rect(at.X, at.Y, def.Size, def.Size));
         if (builder != null) g.CommandBuild(builder, want.Type, at.X, at.Y);
+    }
+
+    /// <summary>
+    /// A keep pays for itself in time, and casters need one, so it is worth saving for while
+    /// nobody attacks. Returns true while the money is short.
+    /// </summary>
+    bool ManageKeep(Ctx ctx)
+    {
+        if (Easy || g.Time < 480 || ctx.Army.Count < 8) return false;
+        if (ctx.Halls.Exists(h => h.Tier == 2 || h.Queue.Exists(q => q.Kind == "keep"))) return false;
+        var hall = ctx.Halls.Find(h => h.Queue.Count == 0);
+        if (hall == null || g.KeepLocked(hall) || !g.RequirementsMet(Owner, hall.Def.Keep.Requires) || FindThreat(ctx) != null) return false;
+        if (g.CanAfford(Owner, hall.Def.Keep.Cost)) return g.StartKeep(hall);
+        saving = CanGather(ctx, hall.Def.Keep.Cost);
+        return saving;
+    }
+
+    /// <summary>
+    /// Guns for the towers, as long as one is left that can shoot at flyers. Bought from what is
+    /// left over: whoever stops training soldiers to save up for one loses.
+    /// </summary>
+    void ManageTowers(Ctx ctx)
+    {
+        if (saving || Easy || ctx.Army.Count < 10 || underThreat) return;
+        var plain = ctx.Buildings.Where(b => b.Type == "tower" && !b.Constructing && b.Tier == 1).ToList();
+        if (plain.Count < 2 || plain.Exists(b => b.Queue.Count > 0) || g.KeepLocked(plain[0])) return;
+        var cost = plain[0].Def.Keep.Cost;
+        if (Me.Gold >= cost.Gold + 150 && Me.Wood >= cost.Wood + 100 && g.RefuseKeep(plain[0]) == null) g.StartKeep(plain[0]);
     }
 
     bool CanGather(Ctx ctx, Cost cost)
@@ -389,7 +462,7 @@ public sealed class Ai
     {
         double t = g.Time;
         int N(string type) => Count(ctx, type) + Pending(ctx, type);
-        bool Room(string type) => !(noRoom.GetValueOrDefault(type) > t) && !Me.Locked.Contains(type);
+        bool Room(string type) => !(noRoom.GetValueOrDefault(type) > t);
         int farms = ctx.Buildings.Count(b => b.Type == "farm" && b.Constructing) + Pending(ctx, "farm");
         int barracks = N("barracks");
         if (N("townhall") == 0 && Room("townhall"))
@@ -400,25 +473,44 @@ public sealed class Ai
         if (Me.FoodCap < RuleData.Current.MaxFood && Me.FoodCap - Me.Food <= 2 + barracks && farms == 0 && Room("farm")) return new Want { Type = "farm", Priority = true };
         if (barracks == 0 && ctx.Workers.Count >= 5 && Room("barracks")) return new Want { Type = "barracks", Priority = true };
         if (N("lumbermill") == 0 && Count(ctx, "barracks") > 0 && Room("lumbermill")) return new Want { Type = "lumbermill", Priority = true };
+        // By a lake with oil in it, a fleet is worth having once there is an army.
+        bool sails = overseas || (!Easy && t > 240 && ctx.Army.Count >= 6 && OilNearby());
+        if (sails && Room("shipyard") && N("shipyard") == 0 && g.RequirementsMet(Owner, "lumbermill")) return new Want { Type = "shipyard", Priority = true };
         int left = ctx.Mines.Sum(m => m.Gold);
         int halls = N("townhall");
         int settling = halls - ctx.Halls.Count;
+        Want Across() => settling == 0 && halls < 6 && t > 300 && FindColonyMine(ctx) is { } there ? new Want { Type = "townhall", Priority = true, Mine = there, Overseas = true } : null;
+        if (left < 5000 && !(left < 3500 && FindExpansionMine(ctx) != null) && Across() is { } settlers) return settlers;
         if (N("blacksmith") == 0 && Room("blacksmith") && g.RequirementsMet(Owner, "barracks") && ctx.Army.Count >= 4) return new Want { Type = "blacksmith" };
-        int towers = Cfg.Label == "Hard" ? 2 : Cfg.Label == "Normal" ? 1 : 0;
+        int armed = g.RequirementsMet(Owner, "foundry") ? 1 : 0; // one more, when they can have guns
+        int towers = Cfg.Label == "Hard" ? 2 + armed : Cfg.Label == "Normal" ? 1 + armed : 0;
         if (N("tower") < towers && Room("tower") && t > 200 && g.RequirementsMet(Owner, "lumbermill")) return new Want { Type = "tower", Near = rally };
         if (barracks < (ctx.Mines.Count > 1 ? 3 : 2) && Room("barracks") && !Easy && t > 280 && Me.Gold > 350) return new Want { Type = "barracks" };
+        if (N("sanctum") == 0 && Room("sanctum") && ctx.Army.Count >= 6 && g.RequirementsMet(Owner, "keep")) return new Want { Type = "sanctum", Priority = true };
+        if (!Easy && t > 420 && g.RequirementsMet(Owner, "blacksmith"))
+        {
+            // Oil is good for nothing but ships, and the better ones need a foundry.
+            if (N("foundry") == 0 && Room("foundry") && overseas && Me.Oil >= 500) return new Want { Type = "foundry", Priority = true };
+            if (ctx.Army.Count >= 6)
+            {
+                if (N("foundry") == 0 && Room("foundry") && Me.Gold > 350) return new Want { Type = "foundry" };
+                if (N("roost") == 0 && Room("roost") && t > 600 && Me.Gold > 450 && g.RequirementsMet(Owner, "foundry")) return new Want { Type = "roost" };
+            }
+        }
+        // Another mine, before the gold runs out; the ambitious don't wait for that.
         bool eager = t > Cfg.Expand && ctx.Mines.Count < 2 && ctx.Army.Count >= 6;
         if ((left < 3500 || eager) && Room("townhall") && settling == 0 && halls < 6 && t > 300)
         {
             var next = FindExpansionMine(ctx);
             if (next != null) return new Want { Type = "townhall", Priority = true, Mine = next };
         }
-        return null;
+        return t > Cfg.Expand + 240 && ctx.Mines.Count < 3 && ctx.Army.Count >= 8 ? Across() : null;
     }
 
-    /// <summary>Where a town hall has the shortest way to a mine, on foot: there may be woods in between.</summary>
-    Pt? FindHallSpot(Ctx ctx, Building mine)
+    /// <summary>Where a town hall has the shortest way to a mine, on foot: there may be woods in between. On another island, `from` is a tile there.</summary>
+    Pt? FindHallSpot(Ctx ctx, Building mine, Pt? from = null)
     {
+        if (from is Pt shore) ctx = new Ctx { Asked = true, Ground = g.OnFoot(shore.X, shore.Y) };
         int w = g.Map.W;
         int size = g.Defs(Owner).Buildings["townhall"].Size;
         const int REACH = 12;
@@ -457,7 +549,9 @@ public sealed class Ai
                 foreach (var p in Ring(rect)) n = Math.Min(n, steps.GetValueOrDefault(p.Y * w + p.X, int.MaxValue));
                 if (n >= fewest) continue;
                 var check = g.CanPlace("townhall", Owner, x, y);
-                if ((!check.Ok && check.Units == null) || !OnFoot(ctx, rect) || !HasMargin(rect)) continue;
+                if ((!check.Ok && check.Units == null) || !OnFoot(ctx, rect)) continue;
+                // On a small island there may be less room than one would like.
+                if (!HasMargin(rect) && !(from != null && StaysOpen(rect))) continue;
                 fewest = n;
                 best = new Pt(x, y);
             }
@@ -536,7 +630,7 @@ public sealed class Ai
         foreach (var u in ctx.Workers)
         {
             if (u.Hidden || u.Dead || u.Order?.Type is OrderType.Build or OrderType.Construct) continue;
-            if (!g.CanReach(u.Tx, u.Ty, spot)) continue;
+            if (!g.CanReach(u.Tx, u.Ty, spot) || (colony != null && Array.IndexOf(colony.Ids, u.Id) >= 0)) continue;
             double d = Util.Length(u.Tx - spot.X, u.Ty - spot.Y) + (u.Carry != Res.None ? 6 : 0);
             if (d < bestD)
             {
@@ -555,7 +649,7 @@ public sealed class Ai
         int bestD = int.MaxValue;
         foreach (var e in g.Units)
         {
-            if (e.Dead || e.Hidden || !Hostile(e) || !Reach(e.Rect)) continue;
+            if (e.Dead || e.Hidden || !Hostile(e) || e.Moves == Moves.Sea || (e.Moves == Moves.Land && !Reach(e.Rect))) continue;
             foreach (var b in ctx.Buildings)
             {
                 int d = Util.Dist(e.Tx, e.Ty, b.Rect);
@@ -576,7 +670,7 @@ public sealed class Ai
         foreach (var b in ctx.Buildings)
         {
             int d = Util.Dist(e.Tx, e.Ty, b.Rect);
-            if (d < bestD)
+            if (d < bestD && b.Def.Site == null)
             {
                 bestD = d;
                 best = b;
@@ -592,7 +686,9 @@ public sealed class Ai
         double bestD = double.PositiveInfinity;
         foreach (var b in g.Buildings)
         {
-            if (b.Dead || !Hostile(b) || (unit != null && !g.CanReach(unit.Tx, unit.Ty, b.Rect, range))) continue;
+            // Walls are no goal, unless somebody shuts us in with them.
+            if (b.Def.Wall && Util.Dist(home.X, home.Y, b.Rect) > 14) continue;
+            if (b.Dead || b.Invincible || !Hostile(b) || (unit != null && !g.CanReach(unit, b.Rect, range))) continue;
             int d = Util.Dist(from.X, from.Y, b.Rect);
             if (d < bestD)
             {
@@ -603,7 +699,7 @@ public sealed class Ai
         if (best != null) return best;
         foreach (var u in g.Units)
         {
-            if (u.Dead || u.Hidden || !Hostile(u) || (unit != null && !g.CanReach(unit.Tx, unit.Ty, u.Rect, range))) continue;
+            if (u.Dead || u.Hidden || !Hostile(u) || !g.MakesOut(Owner, u) || (unit != null && (!g.CanHit(unit, u) || !g.CanReach(unit, u.Rect, range)))) continue;
             double d = Util.Length(u.Tx - from.X, u.Ty - from.Y);
             if (d < bestD)
             {
@@ -622,8 +718,9 @@ public sealed class Ai
         int island = g.Map.Region(home.X, home.Y);
         if (threat != null)
         {
-            var defenders = visible.Where(u => (!waveIds.Contains(u.Id) || Util.Dist(u.Tx, u.Ty, threat.Rect) < 16) && g.Map.Region(u.Tx, u.Ty) == island).ToList();
+            var defenders = visible.Where(u => (!waveIds.Contains(u.Id) || Util.Dist(u.Tx, u.Ty, threat.Rect) < 16) && (u.Moves == Moves.Air || g.Map.Region(u.Tx, u.Ty) == island)).ToList();
             var idle = defenders.Where(u => u.Order == null || u.Order.Type == OrderType.Move).ToList();
+            // A flyer may hover where nobody can walk to: then they gather below what it is after.
             var at = Reach(threat.Rect, 0) ? new Pt(threat.Tx, threat.Ty) : NearestOwn(ctx, threat);
             g.CommandMove(idle, at.X, at.Y, true);
             if (defenders.Count == 0)
@@ -638,29 +735,121 @@ public sealed class Ai
             wave++;
             NextAttackTime = g.Time + 45;
         }
+        var helping = Helping();
         if (attacking)
             foreach (int id in waveIds.ToArray())
             {
-                if (g.Get(id) is not Unit u || u.Hidden || !u.IsIdle) continue;
+                if (g.Get(id) is not Unit u || u.Hidden || !u.IsIdle || helping.Contains(id)) continue;
                 if (PickAttackTarget(new Pt(u.Tx, u.Ty), u) is Pt target) g.CommandMove([u], target.X, target.Y, true);
                 else waveIds.Remove(id);
             }
         if (threat != null) return;
-        var atHome = visible.Where(u => !waveIds.Contains(u.Id) && g.Map.Region(u.Tx, u.Ty) == island).ToList();
+        var boarding = landing != null ? landing.Ids.Concat(landing.Flyers).ToHashSet() : [];
+        var atHome = visible.Where(u => !waveIds.Contains(u.Id) && !boarding.Contains(u.Id) && !helping.Contains(u.Id) && (u.Moves == Moves.Air || g.Map.Region(u.Tx, u.Ty) == island)).ToList();
         foreach (var u in atHome) if (u.IsIdle && Util.Length(u.Tx - rally.X, u.Ty - rally.Y) > 5) g.CommandMove([u], rally.X, rally.Y);
         if (ctx.Halls.Count == 0 && ctx.Workers.Count == 0)
             foreach (var u in visible)
-                if (u.IsIdle && PickAttackTarget(new Pt(u.Tx, u.Ty), u) is Pt target) g.CommandMove([u], target.X, target.Y, true);
-        if (!attacking && g.Time >= NextAttackTime && atHome.Count >= WaveSize(ctx) && PickAttackTarget(home) is Pt goal)
+                if (u.IsIdle && !boarding.Contains(u.Id) && !helping.Contains(u.Id) && PickAttackTarget(new Pt(u.Tx, u.Ty), u) is Pt target) g.CommandMove([u], target.X, target.Y, true);
+        if (attacking || landing != null || g.Time < NextAttackTime || atHome.Count < WaveSize(ctx)) return;
+        if (overseas) StartLanding(ctx, atHome);
+        else if (PickAttackTarget(home) is Pt goal)
         {
-            if (atHome.Count > 0)
-            {
-                attacking = true;
-                waveSince = g.Time;
-            }
-            foreach (var u in atHome) if (!waveIds.Contains(u.Id)) waveIds.Add(u.Id);
+            Launch(atHome);
             g.CommandMove(atHome, goal.X, goal.Y, true);
         }
+    }
+
+    void Launch(List<Unit> units)
+    {
+        if (units.Count > 0 && !attacking)
+        {
+            attacking = true;
+            waveSince = g.Time;
+        }
+        foreach (var u in units) if (!waveIds.Contains(u.Id)) waveIds.Add(u.Id);
+    }
+
+    /// <summary>
+    /// Somebody else's walls in our town: whoever is at home takes them down, one after the
+    /// other, and a few workers help if the mine is walled in.
+    /// </summary>
+    void ManageWalls(Ctx ctx)
+    {
+        if (underThreat || ctx.Halls.Count == 0) return;
+        int Near(Building b) => Util.Dist(home.X, home.Y, b.Rect);
+        var walls = g.Buildings.Where(b => b.Def.Wall && !b.Dead && Hostile(b) && Near(b) <= 14).ToList();
+        if (walls.Count == 0) return;
+        bool Free(Unit u) => !u.Hidden && u.Moves == Moves.Land && !u.IsBomb && u.CanAttack && !waveIds.Contains(u.Id) && u.Order?.Type != OrderType.Attack;
+        var crew = ctx.Army.Where(u => Free(u) && (u.IsIdle || u.Order?.Type == OrderType.Move)).Take(8).ToList();
+        var mine = g.NearestMine(home.X, home.Y, 14);
+        var fence = mine != null ? walls.Where(b => Util.Dist(b.Rect, mine.Rect) <= 3).ToList() : [];
+        if (crew.Count < 3 && fence.Count > 3)
+        {
+            int busy = ctx.Workers.Count(u => u.Order?.Type == OrderType.Attack);
+            crew.AddRange(ctx.Workers.Where(u => Free(u) && u.Carry == Res.None && u.Order?.Type is not (OrderType.Build or OrderType.Construct)).Take(Math.Max(0, 5 - busy)).ToList());
+        }
+        if (crew.Count > 0) g.CommandAttack(crew, (fence.Count > 0 ? fence : walls).MinBy(Near));
+    }
+
+    /// <summary>Powder barrows go for a crowd close by, or for the nearest building: towers rather than farms.</summary>
+    void ManageBombs(Ctx ctx)
+    {
+        foreach (var u in ctx.Army)
+        {
+            if (!u.IsBomb || u.Hidden || !u.CanAttack || u.Order?.Type is OrderType.Attack or OrderType.Board) continue;
+            Entity best = null;
+            double bestScore = double.PositiveInfinity;
+            foreach (var b in g.Buildings)
+            {
+                if (b.Dead || b.Invincible || b.Def.Wall || !Hostile(b)) continue;
+                int d = Util.Dist(u.Tx, u.Ty, b.Rect);
+                double score = d + (b.CanAttack ? 0 : b.Type == "farm" ? 6 : 3);
+                if (d > 11 || score >= bestScore || !g.CanReach(u, b.Rect)) continue;
+                // Two are enough for one building.
+                if (ctx.Army.Count(o => o != u && o.IsBomb && o.Order?.Target == b.Id) > 1) continue;
+                bestScore = score;
+                best = b;
+            }
+            foreach (var e in g.Units)
+            {
+                if (e.Dead || e.Hidden || e.Moves != Moves.Land || !Hostile(e)) continue;
+                int d = Util.Dist(u.Tx, u.Ty, e.Rect);
+                if (d > 6 || d >= bestScore) continue;
+                int crowd = g.Units.Count(o => !o.Dead && !o.Hidden && o.Moves == Moves.Land && o.IsMilitary && Hostile(o) && Util.Dist(o.Tx, o.Ty, e.Rect) <= 1);
+                if (crowd < 3 || !g.CanReach(u, e.Rect)) continue;
+                bestScore = d;
+                best = e;
+            }
+            if (best != null) g.CommandAttack([u], best);
+        }
+    }
+
+    // ---- helping an ally ---------------------------------------------------------------------
+
+    /// <summary>An ally points at a spot: whoever can get there goes, and stays for a while.</summary>
+    public void Answer(int from, int x, int y)
+    {
+        call = null;
+        var away = landing != null ? landing.Ids.Concat(landing.Flyers).ToHashSet() : [];
+        var spot = Rect.Tile(x, y);
+        // Soldiers and ships that aren't busy with a landing and can get close.
+        var helpers = g.Units.Where(u => u.Owner == Owner && !u.Dead && !u.Hidden && u.CanAttack && u.IsMilitary && !u.IsBomb && u.Order?.Type != OrderType.Hold && !away.Contains(u.Id) && g.CanReach(u, spot, u.Moves == Moves.Sea ? 6 : 3)).ToList();
+        if (underThreat) g.Message(from, $"{Me.Name}: We are under attack ourselves!");
+        else if (helpers.Count == 0) g.Message(from, $"{Me.Name}: We have nobody who could get there.");
+        else
+        {
+            call = helpers.Select(u => u.Id).ToArray();
+            callUntil = g.Time + 90;
+            g.CommandMove(helpers, x, y, true);
+            g.Message(from, $"{Me.Name}: On our way!");
+        }
+    }
+
+    /// <summary>Whoever went to help. They are free again when the time is up or the town at home needs them.</summary>
+    HashSet<int> Helping()
+    {
+        if (call != null && (g.Time > callUntil || underThreat)) call = null;
+        return call != null ? [.. call] : [];
     }
 
     int WaveSize(Ctx ctx)

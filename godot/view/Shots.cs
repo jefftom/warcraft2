@@ -97,6 +97,6 @@ public sealed class Shots(Main main)
         {
             GD.PrintErr(e);
         }
-        main.GetTree().Quit();
+        main.Leave();
     }
 }

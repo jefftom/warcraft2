@@ -1,8 +1,19 @@
-# Kingdoms of Plastic: the Godot trial
+# Kingdoms of Plastic in Godot
 
-One battle, humans against a computer-played orc side, built in Godot 4.6 to judge
-whether the whole game should move there. It lives in this folder alone; the
-browser game in the rest of the repository doesn't know about it.
+The game is moving here from the browser, for Steam. It began as a trial of one battle;
+the browser game in the rest of the repository stays the reference until this one has
+caught up, and doesn't know about this folder.
+
+## How far it is
+
+- [x] The rules, all of them: three sides, six kinds of land, ships, flyers, spells, heroes, walls, powder, the
+      computer player. `tests/` plays 16 battles beside the original and gets the same numbers.
+- [ ] Hand-made maps, triggers, the three stories, saved games, replays
+- [ ] On screen: only the first units and buildings of humans and orcs. The title page locks the rest (`Main.Locked`)
+- [ ] Menus, all orders in the panels, controllers, deeds
+- [ ] Network games, the map editor, Steam's own things
+
+Not coming along, unless somebody misses them: the brick, bedroom and flat looks, and playing in a browser.
 
 ## Run it
 
@@ -20,7 +31,7 @@ dotnet run -c Release --project godot/tests -- bench   # how long the rules take
 
 | Folder | Holds |
 | --- | --- |
-| `rules/` | The battle itself, in plain C# that knows nothing of Godot: sixty fixed steps a second, orders only through `Game.Issue`. A port of the land rules in `src/`, exact to the last digit |
+| `rules/` | The battle itself, in plain C# that knows nothing of Godot: sixty fixed steps a second, orders only through `Game.Issue`. `src/game.js` is in `Game`, `Sea` and `Magic`, `src/ai.js` in `Ai` and `AiSea`, the lands in `MapMaker`. Exact to the last digit |
 | `view/` | What is seen and heard: `Battle` runs the rules and the layers (`Land`, `Houses`, `Crowd`, `Puffs`, `Marks`), `Controls` the mouse and keys, `Hud` the panels, `Main` the title page |
 | `shaders/` | Ground, water, grass, leaves, building materials, figures, fog of war |
 | `data/` | Written by the tools: `rules.json` is `src/config.js` |
@@ -68,5 +79,3 @@ ignores. It needs the export templates of the .NET version. `PLAY-ME.txt` goes a
 - **One picture of poses for each kind of figure** rather than a skeleton for each soldier. A
   thousand soldiers cost the processor 1.6 ms a frame this way and 28.7 ms the other, and take some 200
   draw calls instead of 2,200. The stress test can draw both ways.
-- **Not in the trial:** riders, engines, ships, flyers, spells, heroes, walls, keeps, seasons, the
-  campaign, the editor, network games, saves, controllers.

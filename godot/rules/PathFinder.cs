@@ -32,6 +32,8 @@ public sealed class PathFinder
     // What one search has to know about who may stand where.
     Unit walker;
     bool avoid;
+    Moves moves;
+    int[] grid;
 
     public PathFinder(Game game, int w, int h)
     {
@@ -107,9 +109,9 @@ public sealed class PathFinder
 
     bool Passable(int i, int x, int y)
     {
-        if (!game.IsPassable(x, y)) return false;
+        if (!game.IsPassable(x, y, moves)) return false;
         if (!avoid) return true;
-        int id = game.UnitGrid[i];
+        int id = grid[i];
         if (id != 0 && id != walker.Id)
         {
             int d = Math.Max(Math.Abs(x - walker.Tx), Math.Abs(y - walker.Ty));
@@ -130,6 +132,8 @@ public sealed class PathFinder
         if (Util.Dist(sx, sy, goal) <= range) return new PathResult { Path = [], Reached = true };
         walker = unit;
         avoid = avoidUnits;
+        moves = unit.Moves;
+        grid = game.GridFor(moves);
         gen++;
         count = 0;
         int x0 = goal.X, y0 = goal.Y, x1 = goal.X + goal.W - 1, y1 = goal.Y + goal.H - 1;

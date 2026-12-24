@@ -26,6 +26,7 @@ public sealed partial class Main : Node
             int i = a.IndexOf('=');
             Args[i < 0 ? a : a[..i]] = i < 0 ? "1" : a[(i + 1)..];
         }
+        GetTree().AutoAcceptQuit = false;
         RuleData.Load(FileAccess.GetFileAsString("res://data/rules.json"));
         Settings.Load();
         if (Args.TryGetValue("quality", out var q)) Settings.Quality = int.Parse(q);
@@ -35,6 +36,33 @@ public sealed partial class Main : Node
         Look.Load();
         AddChild(sounds = new Sounds());
         Start();
+    }
+
+    /// <summary>
+    /// The way out of the program. Whatever C# still holds of Godot's is let go first: if the
+    /// collector gets to it while the engine is shutting down, the program crashes now and then.
+    /// </summary>
+    public async void Leave(int code = 0)
+    {
+        if (leaving) return;
+        leaving = true;
+        foreach (var child in GetChildren()) child.QueueFree();
+        battle = null;
+        page = null;
+        for (int i = 0; i < 3; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        GetTree().Quit(code);
+    }
+
+    bool leaving;
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMCloseRequest) Leave();
     }
 
     public static void Mark(string what)
@@ -62,7 +90,7 @@ public sealed partial class Main : Node
             // The page as it stands after a few frames.
             for (int i = 0; i < int.Parse(Args.GetValueOrDefault("frames", "3")); i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             GetViewport().GetTexture().GetImage().SavePng(file);
-            GetTree().Quit();
+            Leave();
         }
     }
 
@@ -144,7 +172,7 @@ public sealed partial class Main : Node
         box.AddChild(row);
         box.AddChild(Ui.Button("Stress test", Stress, 22));
         box.AddChild(SettingsRow.Make(b));
-        box.AddChild(Ui.Button("Quit", () => GetTree().Quit(), 19));
+        box.AddChild(Ui.Button("Quit", () => Leave(), 19));
         var gpu = Ui.Label($"{RenderingServer.GetVideoAdapterName()}   {Renderer}", 14, Ui.Dim);
         box.AddChild(gpu);
     }

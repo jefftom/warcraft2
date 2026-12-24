@@ -1,4 +1,4 @@
-// The battle itself: src/game.js without ships, flyers, spells, heroes and powder.
+// The battle itself: src/game.js. Ships are in Sea.cs, spells, heroes and powder in Magic.cs.
 // Runs at 60 steps a second and never asks for the time or for the screen.
 using System;
 using System.Collections.Generic;
@@ -12,8 +12,10 @@ public sealed class PlayerSetup
 {
     public string Name, Faction = "human", Difficulty = "normal";
     public Controller Controller = Controller.Human;
-    public int? Gold, Wood;
-    public string[] Locked = [];
+    public int? Gold, Wood, Oil, Team;
+    public int Might = 100; // the damage this player deals, in percent
+    public double Calm; // a computer player doesn't attack before this time
+    public string[] Locked = []; // what they can't have on a hand-made map
 }
 
 public sealed class Player
@@ -22,14 +24,22 @@ public sealed class Player
     public string Name, Faction;
     public Controller Controller;
     public double GatherBonus = 1;
+    public int Might = 100;
     public bool Defeated;
+    public bool Person; // somebody who has left a network game and may come back
     public int Gold, Wood, Oil;
     public HashSet<string> Locked;
     public int Food, FoodCap, UnitCount, BuildingCount;
     public readonly Dictionary<string, int> Upgrades = new() { ["weapons"] = 0, ["armor"] = 0, ["lore"] = 0 };
     public readonly HashSet<string> Researching = [];
     public double LastAlert = -100;
-    public int GoldMined, WoodHarvested, UnitsTrained, UnitsLost, Kills, BuildingsBuilt, BuildingsLost, Razed;
+    public bool WasHit;
+    public double HitTime;
+    public Pt HitAt; // where they were last hurt
+    public bool Ashore; // whether there ever was anything on land
+    public double Adrift; // when a fleet without a home gives up
+    public double PointAgain;
+    public int GoldMined, WoodHarvested, OilPumped, UnitsTrained, UnitsLost, Kills, BuildingsBuilt, BuildingsLost, Razed;
     public readonly List<int> ArmyHistory = [], RichesHistory = [];
 }
 
@@ -44,7 +54,7 @@ public sealed class Projectile
     public bool Dead;
 }
 
-public enum EventType { Sound, Message, Alert, Hit, Corpse, Rubble, Explosion, Dust, Shot, GameOver }
+public enum EventType { Sound, Message, Alert, Hit, Corpse, Rubble, Explosion, Dust, Shot, GameOver, Effect, Adrift, Point, Defeated }
 
 /// <summary>Something the view may want to show or to play. The rules never read these.</summary>
 public struct GameEvent
@@ -53,6 +63,7 @@ public struct GameEvent
     public string Name, Text; // a sound, or a message and its cue
     public double X, Y;
     public int Owner, Id, Size;
+    public double Radius, Life; // of an effect, in tiles and seconds
     public string Unit, Faction;
     public int DirX, DirY;
 }
@@ -69,7 +80,7 @@ public sealed class Refusal(string message, string cue = "")
     public readonly string Message = message, Cue = cue;
 }
 
-public sealed class Game
+public sealed partial class Game
 {
     public const int NEUTRAL = -1;
 
@@ -90,7 +101,10 @@ public sealed class Game
     public bool Elimination = true;
     public int? Winner; // the winning team, or -1 if nobody is left
     public int LocalPlayer;
-    public int[] UnitGrid, BuildingGrid;
+    public bool Heroes; // heroes can be called at a town hall
+    public bool AllFogs; // keep the computer's fog up to date too, for watching a replay
+    public bool RevealMap;
+    public int[] UnitGrid, AirGrid, BuildingGrid;
     public PathFinder PathFinder;
     public Fog[] Fogs;
     public Rect[] Starts;
@@ -107,6 +121,7 @@ public sealed class Game
     bool deadEndOn, deadEndSet;
     Rect deadEndRect;
     int deadEndRange;
+    Moves deadEndMoves;
     Pt deadEnd;
 
     static RuleData Data => RuleData.Current;
@@ -118,13 +133,14 @@ public sealed class Game
     }
 
     /// <summary>A battle on a new map, with a town hall and three workers for everybody.</summary>
-    public static Game Battle(uint seed, PlayerSetup[] setups, int mapSize = 80)
+    public static Game Battle(uint seed, PlayerSetup[] setups, int mapSize = 80, string land = "mainland", string season = null, bool heroes = false)
     {
-        var g = new Game(seed);
+        var g = new Game(seed) { Heroes = heroes };
         g.AddPlayers(setups);
-        var land = MapMaker.Mainland(g.Rng, mapSize);
-        g.SetMap(land.Map);
-        g.PlaceStarts(land);
+        var made = MapMaker.Make(land, g.Rng, mapSize, setups.Length);
+        if (season != null && Data.Seasons.ContainsKey(season)) made.Map.Season = season;
+        g.SetMap(made.Map);
+        g.PlaceStarts(made);
         g.Begin(setups);
         return g;
     }
@@ -143,8 +159,10 @@ public sealed class Game
         Players = setups.Select((s, i) => new Player
         {
             Id = i,
-            Team = i,
+            Team = s.Team ?? i,
             Name = s.Name ?? Data.Factions[s.Faction].Name,
+            Might = s.Might,
+            Oil = s.Oil ?? Data.Start.Oil,
             Faction = s.Faction,
             Controller = s.Controller,
             Gold = s.Gold ?? Data.Start.Gold,
@@ -158,18 +176,51 @@ public sealed class Game
         for (int i = 0; i < setups.Length; i++)
         {
             if (setups[i].Controller != Controller.Ai) continue;
-            var ai = new Ai(this, i, setups[i].Difficulty);
-            Players[i].GatherBonus = ai.Cfg.GatherBonus;
-            Ais.Add(ai);
+            AddAi(i, setups[i].Difficulty, setups[i].Calm);
         }
         UpdatePlayers();
         UpdateFog();
     }
 
-    void SetMap(GameMap map)
+    /// <summary>Hands a player over to the computer.</summary>
+    public void AddAi(int owner, string difficulty, double calm = 0)
+    {
+        var ai = new Ai(this, owner, difficulty);
+        if (calm > 0) ai.NextAttackTime = calm;
+        Players[owner].Controller = Controller.Ai;
+        Players[owner].GatherBonus = ai.Cfg.GatherBonus;
+        Ais = Ais.Where(x => x.Owner != owner).ToList();
+        Ais.Add(ai);
+    }
+
+    /// <summary>Somebody left a network game: the computer plays on for them, except on scripted maps, where they are out.</summary>
+    public bool Leave(int owner)
+    {
+        if (Players[owner].Defeated) return false;
+        Recorder?.Invoke(Tick, owner, new Command { T = "left" });
+        Players[owner].Person = true;
+        if (Elimination) AddAi(owner, "normal");
+        else Defeat(owner);
+        return true;
+    }
+
+    /// <summary>Somebody who had left is back and takes over from the computer.</summary>
+    public bool ComeBack(int owner)
+    {
+        var p = Players[owner];
+        if (!p.Person || p.Defeated || p.Controller != Controller.Ai) return false;
+        Recorder?.Invoke(Tick, owner, new Command { T = "back" });
+        Ais = Ais.Where(x => x.Owner != owner).ToList();
+        p.Controller = Controller.Human;
+        p.GatherBonus = 1;
+        return true;
+    }
+
+    internal void SetMap(GameMap map)
     {
         Map = map;
         UnitGrid = new int[map.W * map.H];
+        AirGrid = new int[map.W * map.H];
         BuildingGrid = new int[map.W * map.H];
         shelves = new Unit[map.W * map.H];
         footStamp = new int[map.W * map.H];
@@ -180,7 +231,8 @@ public sealed class Game
     void PlaceStarts(Land land)
     {
         Starts = land.Starts;
-        foreach (var m in land.Mines) AddBuilding("goldmine", NEUTRAL, m.X, m.Y).Gold = Data.MineGold;
+        foreach (var m in land.Mines) AddBuilding("goldmine", NEUTRAL, m.X, m.Y).Gold = land.MineGold > 0 ? land.MineGold : Data.MineGold;
+        foreach (var p in land.Patches) AddPatch(p.X, p.Y);
         foreach (var p in Players)
         {
             var s = land.Starts[p.Id];
@@ -188,6 +240,7 @@ public sealed class Game
             var mine = NearestMine(s.X + 2, s.Y + 2, 20);
             var toward = mine?.CentreTile ?? new Pt(s.X + 2, s.Y + 6);
             for (int i = 0; i < 3; i++) if (FindFreeTileAround(hall.Rect, toward.X, toward.Y, 4, out var spot)) AddUnit("peasant", p.Id, spot.X, spot.Y);
+            if (Heroes && FindFreeTileAround(hall.Rect, toward.X, toward.Y, 4, out var beside)) AddUnit("champion", p.Id, beside.X, beside.Y);
         }
     }
 
@@ -195,7 +248,13 @@ public sealed class Game
 
     void UpdateFog()
     {
-        foreach (var p in Players) if (p.Controller == Controller.Human || p.Id == LocalPlayer) Fogs[p.Id].Update(this, p.Id);
+        foreach (var p in Players) 
+        {
+            // The rules only ask about people's fog; the computer plays without it.
+            if (p.Controller != Controller.Human && !p.Person && p.Id != LocalPlayer && !AllFogs) continue;
+            if (RevealMap) Fogs[p.Id].RevealAll();
+            else Fogs[p.Id].Update(this, p.Id);
+        }
     }
 
     public FactionDefs Defs(int owner) => Data.Factions[owner >= 0 ? Players[owner].Faction : "human"];
@@ -204,9 +263,9 @@ public sealed class Game
 
     public Entity Get(int id) => id != 0 && entities.TryGetValue(id, out var e) ? e : null;
 
-    public Unit AddUnit(string type, int owner, int x, int y)
+    public Unit AddUnit(string type, int owner, int x, int y, string faction = null)
     {
-        var u = new Unit(NextId++, type, owner, x, y, Players[owner].Faction);
+        var u = new Unit(NextId++, type, owner, x, y, faction ?? Players[owner].Faction);
         Units.Add(u);
         entities[u.Id] = u;
         Occupy(u, x, y);
@@ -219,16 +278,20 @@ public sealed class Game
         var b = new Building(NextId++, type, owner, x, y, owner >= 0 ? Players[owner].Faction : "human");
         Buildings.Add(b);
         entities[b.Id] = b;
+        if (b.Def.Flat) return b;
         for (int ty = y; ty < y + b.Size; ty++) for (int tx = x; tx < x + b.Size; tx++) BuildingGrid[ty * Map.W + tx] = b.Id;
         return b;
     }
 
-    public void Occupy(Unit u, int x, int y) => UnitGrid[y * Map.W + x] = u.Id;
+    public int[] GridFor(Moves m) => m == Moves.Air ? AirGrid : UnitGrid;
+
+    public void Occupy(Unit u, int x, int y) => GridFor(u.Moves)[y * Map.W + x] = u.Id;
 
     public void Release(Unit u, int x, int y)
     {
         int i = y * Map.W + x;
-        if (UnitGrid[i] == u.Id) UnitGrid[i] = 0;
+        var grid = GridFor(u.Moves);
+        if (grid[i] == u.Id) grid[i] = 0;
     }
 
     /// <summary>Puts a unit on the shelf of the tile it stands on now.</summary>
@@ -253,9 +316,24 @@ public sealed class Game
         u.shelf = -1;
     }
 
-    public Unit UnitAt(int x, int y) => Map.InBounds(x, y) ? Get(UnitGrid[y * Map.W + x]) as Unit : null;
-    public Building BuildingAt(int x, int y) => Map.InBounds(x, y) ? Get(BuildingGrid[y * Map.W + x]) as Building : null;
-    public bool IsPassable(int x, int y) => Map.IsWalkable(x, y) && BuildingGrid[y * Map.W + x] == 0;
+    /// <summary>Whoever stands or floats there, or with Moves.Air the flyer above.</summary>
+    public Unit UnitAt(int x, int y, Moves m = Moves.Land) => Map.InBounds(x, y) ? Get(GridFor(m)[y * Map.W + x]) as Unit : null;
+
+    public Building BuildingAt(int x, int y)
+    {
+        if (!Map.InBounds(x, y)) return null;
+        int id = BuildingGrid[y * Map.W + x];
+        if (id != 0) return Get(id) as Building;
+        return Map.IsSea(x, y) ? PatchAt(x, y) : null;
+    }
+
+    public bool IsPassable(int x, int y, Moves m = Moves.Land)
+    {
+        if (m == Moves.Air) return Map.InBounds(x, y);
+        return (m == Moves.Sea ? Map.IsSea(x, y) : Map.IsWalkable(x, y)) && BuildingGrid[y * Map.W + x] == 0;
+    }
+
+    public bool CanReach(Unit u, in Rect r, int range = 1) => u.Moves == Moves.Air || CanReach(u.Tx, u.Ty, r, range);
 
     /// <summary>Whether somebody at (tx, ty) could ever get within range of a rectangle.</summary>
     public bool CanReach(int tx, int ty, in Rect r, int range = 1)
@@ -273,7 +351,7 @@ public sealed class Game
     readonly List<int> footQueue = [];
 
     /// <summary>Marks the ground that can be walked to from a tile as things stand, and counts it. Stops after `limit` tiles.</summary>
-    int Flood(int x, int y, int limit)
+    int Spread(int x, int y, int limit)
     {
         footGen++;
         footQueue.Clear();
@@ -298,13 +376,13 @@ public sealed class Game
 
     public bool[] OnFoot(int x, int y)
     {
-        Flood(x, y, int.MaxValue);
+        Spread(x, y, int.MaxValue);
         var ground = new bool[Map.W * Map.H];
         foreach (int i in footQueue) ground[i] = true;
         return ground;
     }
 
-    bool Roomy(int x, int y) => Flood(x, y, 12) >= 12;
+    bool Roomy(int x, int y) => Spread(x, y, 12) >= 12;
 
     /// <summary>The walkable tile nearest to a spot that isn't shut in.</summary>
     public Pt? Footing(int x, int y)
@@ -331,7 +409,7 @@ public sealed class Game
     public PathResult FindPath(Unit unit, in Rect rect, int range, bool avoidUnits, int longest = int.MaxValue)
     {
         if (avoidUnits) return PathFinder.Find(unit, rect, range, true, longest);
-        if (deadEndSet && deadEndRange == range && deadEndRect.Same(rect))
+        if (deadEndSet && deadEndMoves == unit.Moves && deadEndRange == range && deadEndRect.Same(rect))
         {
             var there = PathFinder.Find(unit, Rect.Tile(deadEnd.X, deadEnd.Y), 0, false);
             if (there.Reached) return new PathResult { Path = there.Path };
@@ -342,14 +420,16 @@ public sealed class Game
             deadEndSet = true;
             deadEndRect = rect;
             deadEndRange = range;
+            deadEndMoves = unit.Moves;
             deadEnd = res.Path.Length > 0 ? res.Path[^1] : new Pt(unit.Tx, unit.Ty);
         }
         return res;
     }
 
-    public bool FindFreeTileAround(in Rect rect, int prefX, int prefY, int maxRing, out Pt best)
+    public bool FindFreeTileAround(in Rect rect, int prefX, int prefY, int maxRing, out Pt best, Moves moves = Moves.Land)
     {
         best = default;
+        var grid = GridFor(moves);
         for (int r = rect.W == 1 && rect.H == 1 ? 0 : 1; r <= maxRing; r++)
         {
             double bestD = double.PositiveInfinity;
@@ -357,7 +437,7 @@ public sealed class Game
                 for (int x = rect.X - r; x < rect.X + rect.W + r; x++)
                 {
                     if (Util.Dist(x, y, rect) != r) continue;
-                    if (!IsPassable(x, y) || UnitGrid[y * Map.W + x] != 0) continue;
+                    if (!IsPassable(x, y, moves) || grid[y * Map.W + x] != 0) continue;
                     double d = Util.Sq(x - prefX) + Util.Sq(y - prefY);
                     if (d < bestD)
                     {
@@ -385,6 +465,7 @@ public sealed class Game
         Entity best = null;
         double bestScore = double.PositiveInfinity;
         int owner = src.Owner;
+        bool wings = src is Unit { Moves: Moves.Air };
         // Rings from the inside out: once a ring is worse than the best, so are all beyond it.
         int w = Map.W, h = Map.H;
         for (int r = 0; r <= radius && r <= bestScore; r++)
@@ -399,10 +480,10 @@ public sealed class Game
                     if (x < 0 || x >= w) continue;
                     for (var u = shelves[y * w + x]; u != null; u = u.shelfNext)
                     {
-                        if (u.Dead || u.Hidden || !IsHostile(owner, u.Owner)) continue;
+                        if (u.Dead || u.Hidden || u.Invincible || !IsHostile(owner, u.Owner) || !CanHit(src, u) || !MakesOut(owner, u)) continue;
                         double score = r + (u.IsMilitary ? 0 : 3);
                         if (score > bestScore || (score == bestScore && u.Id > best.Id)) continue;
-                        if (r < near || (r > range && !CanReach(at.X, at.Y, u.Rect, range))) continue;
+                        if (r < near || (r > range && !wings && !CanReach(at.X, at.Y, u.Rect, range))) continue;
                         bestScore = score;
                         best = u;
                     }
@@ -411,12 +492,13 @@ public sealed class Game
         }
         foreach (var b in Buildings)
         {
-            if (b.Dead || !IsHostile(owner, b.Owner)) continue;
+            // Walls are only in the way: see Breach in Unit.cs.
+            if (b.Dead || b.Invincible || b.Def.Wall || !IsHostile(owner, b.Owner) || !CanHit(src, b)) continue;
             var br = b.Rect;
             int d = Util.Dist(sr, br);
             if (d > radius) continue;
             double score = d + (b.CanAttack ? 2 : src.Def.Siege ? 3 : 6);
-            if (score < bestScore && d >= near && (d <= range || CanReach(at.X, at.Y, br, range)))
+            if (score < bestScore && d >= near && (d <= range || wings || CanReach(at.X, at.Y, br, range)))
             {
                 bestScore = score;
                 best = b;
@@ -427,14 +509,14 @@ public sealed class Game
 
     public Building NearestDepot(int owner, Res res, int x, int y, Unit unit)
     {
-        string what = res == Res.Gold ? "gold" : "wood";
+        string what = NameOf(res);
         Building best = null;
         int bestD = int.MaxValue;
         foreach (var b in Buildings)
         {
             if (b.Dead || b.Owner != owner || b.Constructing || Array.IndexOf(b.Def.Depot, what) < 0) continue;
             int d = Util.Dist(x, y, b.Rect);
-            if (d < bestD && (unit == null || CanReach(unit.Tx, unit.Ty, b.Rect)))
+            if (d < bestD && (unit == null || CanReach(unit, b.Rect)))
             {
                 bestD = d;
                 best = b;
@@ -465,7 +547,7 @@ public sealed class Game
     public bool CanRepair(int owner, Entity e)
     {
         if (e == null || e.Dead || e.Hidden || e.Hp >= e.MaxHp || e.Owner < 0 || !IsAlly(owner, e.Owner)) return false;
-        return e is Building b ? !b.Constructing : e.Def.Machine;
+        return e is Building b ? !b.Constructing : e.Def.Machine || e.Def.Moves == Moves.Sea;
     }
 
     public Building NearestDamage(Unit worker, int maxDist)
@@ -521,13 +603,13 @@ public sealed class Game
 
     public bool RequirementsMet(int owner, params string[] reqs)
     {
-        foreach (var r in reqs) if (!Buildings.Exists(b => !b.Dead && b.Owner == owner && b.Type == r && !b.Constructing)) return false;
+        foreach (var r in reqs) if (!Buildings.Exists(b => !b.Dead && b.Owner == owner && (r == "keep" ? b.Type == "townhall" && b.Tier == 2 : b.Type == r) && !b.Constructing)) return false;
         return true;
     }
 
     public string MissingFor(int owner, string[] reqs)
     {
-        var names = reqs.Where(r => !RequirementsMet(owner, r)).Select(r => Defs(owner).Buildings[r].Name).ToList();
+        var names = reqs.Where(r => !RequirementsMet(owner, r)).Select(r => r == "keep" ? Defs(owner).Buildings["townhall"].Keep.Name : Defs(owner).Buildings[r].Name).ToList();
         return names.Count > 0 ? $"Requires: {string.Join(", ", names)}." : "";
     }
 
@@ -569,6 +651,11 @@ public sealed class Game
             p.Gold += amount;
             p.GoldMined += amount;
         }
+        else if (type == Res.Oil)
+        {
+            p.Oil += amount;
+            p.OilPumped += amount;
+        }
         else
         {
             p.Wood += amount;
@@ -578,15 +665,19 @@ public sealed class Game
 
     public PlaceCheck CanPlace(string type, int owner, int x, int y, Unit ignore = null)
     {
-        int s = Defs(owner).Buildings[type].Size;
+        var def = Defs(owner).Buildings[type];
+        int s = def.Size, wet = 0;
         var fog = Players[owner].Controller == Controller.Human ? Fogs[owner] : null;
         if (x < 0 || y < 0 || x + s > Map.W || y + s > Map.H) return new PlaceCheck { Message = "Can't build there." };
+        if (def.Site == "oil" && !Buildings.Exists(b => b.Type == "oilpatch" && !b.Dead && b.X == x && b.Y == y)) return new PlaceCheck { Message = "That goes on an oil patch." };
         List<Unit> units = null;
         for (int ty = y; ty < y + s; ty++)
             for (int tx = x; tx < x + s; tx++)
             {
                 if (fog != null && !fog.IsExplored(tx, ty)) return new PlaceCheck { Message = "You must explore that area first." };
-                if (!Map.IsWalkable(tx, ty) || BuildingGrid[ty * Map.W + tx] != 0) return new PlaceCheck { Message = "Can't build there." };
+                bool sea = Map.IsSea(tx, ty);
+                if (sea) wet++;
+                if (!(sea ? def.Site != null : Map.IsWalkable(tx, ty)) || BuildingGrid[ty * Map.W + tx] != 0) return new PlaceCheck { Message = "Can't build there." };
                 var u = UnitAt(tx, ty);
                 if (u != null && u != ignore)
                 {
@@ -594,6 +685,7 @@ public sealed class Game
                     if (!units.Contains(u)) units.Add(u);
                 }
             }
+        if (def.Site == "shore" && !OnShore(x, y, s, wet)) return new PlaceCheck { Message = "That goes on the coast, partly in the water." };
         if (type == "townhall")
         {
             var rect = new Rect(x, y, s, s);
@@ -604,7 +696,7 @@ public sealed class Game
 
     // ---- coming and going ----------------------------------------------------------------
 
-    public void EnterBuilding(Unit u, Building b)
+    public void EnterBuilding(Unit u, Entity b)
     {
         Release(u, u.Tx, u.Ty);
         u.Hidden = true;
@@ -616,7 +708,7 @@ public sealed class Game
     {
         if (!u.Hidden) return true;
         var host = Get(u.Inside);
-        if (!FindFreeTileAround(host?.Rect ?? Rect.Tile(u.Tx, u.Ty), prefX, prefY, 8, out var spot)) return false;
+        if (!FindFreeTileAround(host?.Rect ?? Rect.Tile(u.Tx, u.Ty), prefX, prefY, 8, out var spot, u.Moves)) return false;
         u.Hidden = false;
         u.Inside = 0;
         u.Tx = spot.X;
@@ -630,11 +722,23 @@ public sealed class Game
         return true;
     }
 
-    public bool LeaveSite(Unit u, Building b) => EjectUnit(u, b.CentreTile.X, b.Y + b.Size);
+    /// <summary>A worker steps out of what they have built: in front of it or, from a wall, on the side of the town.</summary>
+    public bool LeaveSite(Unit u, Building b)
+    {
+        var hall = b.Def.Wall ? NearestDepot(b.Owner, Res.Gold, b.X, b.Y, null) : null;
+        return hall != null ? EjectUnit(u, hall.CentreTile.X, hall.CentreTile.Y) : EjectUnit(u, b.CentreTile.X, b.Y + b.Size);
+    }
 
     public Building StartConstruction(Unit builder, string type, int x, int y)
     {
+        var patch = Defs(builder.Owner).Buildings[type].Site == "oil" ? PatchAt(x, y) : null;
         var b = AddBuilding(type, builder.Owner, x, y);
+        if (patch != null)
+        {
+            b.Oil = patch.Oil;
+            patch.Dead = true;
+            needsCleanup = true;
+        }
         b.Constructing = true;
         b.Progress = 0;
         b.Hp = Math.Max(1, Util.Round(b.MaxHp * 0.1));
@@ -651,10 +755,18 @@ public sealed class Game
         b.Constructing = false;
         b.Progress = 1;
         b.Hp = Math.Min(b.MaxHp, b.Hp + 1);
-        Players[b.Owner].BuildingsBuilt++;
-        if (Get(b.Builder) is Unit u && u.Hidden && u.Inside == b.Id && LeaveSite(u, b)) u.FinishOrder();
-        Sound("complete", b.Px, b.Py, b.Owner);
-        Message(b.Owner, $"{b.Def.Name} complete.", "built");
+        if (!b.Def.Wall) Players[b.Owner].BuildingsBuilt++;
+        if (Get(b.Builder) is Unit u && u.Hidden && u.Inside == b.Id && LeaveSite(u, b))
+        {
+            u.FinishOrder();
+            // A tanker starts pumping from the platform it has just finished.
+            if (u.IsTanker && u.Order == null) CommandHarvestOil([u], b);
+        }
+        if (!b.Def.Wall)
+        {
+            Sound("complete", b.Px, b.Py, b.Owner);
+            Message(b.Owner, $"{b.Def.Name} complete.", "built");
+        }
         Emit(new GameEvent { Type = EventType.Dust, X = b.Px, Y = b.Py, Size = b.Size, Owner = b.Owner });
     }
 
@@ -662,6 +774,13 @@ public sealed class Game
     {
         if (!b.Constructing || b.Dead) return;
         Refund(b.Owner, b.Def.Cost, 0.75);
+        RemoveBuilding(b);
+        Emit(new GameEvent { Type = EventType.Dust, X = b.Px, Y = b.Py, Size = b.Size, Owner = b.Owner });
+    }
+
+    /// <summary>Takes down one's own wall, to get out or to start over.</summary>
+    public void RazeWall(Building b)
+    {
         RemoveBuilding(b);
         Emit(new GameEvent { Type = EventType.Dust, X = b.Px, Y = b.Py, Size = b.Size, Owner = b.Owner });
     }
@@ -675,6 +794,8 @@ public sealed class Game
         if (b.Owner >= 0) foreach (var q in b.Queue) if (q.Kind == "research") Players[b.Owner].Researching.Remove(q.Type);
         b.Queue.Clear();
         needsCleanup = true;
+        // The oil is still down there.
+        if (b.Oil > 0 && !b.Def.Flat) AddPatch(b.X, b.Y, b.Oil).SeenBy = b.SeenBy;
     }
 
     public void Kill(Entity e, int killer = -1)
@@ -693,12 +814,22 @@ public sealed class Game
                 Release(u, u.ToX, u.ToY);
             }
             Unshelve(u);
+            if (Heroes && u.Def.Hero) Message(u.Owner, $"{u.Def.Name} has fallen. A {Defs(u.Owner).Buildings["townhall"].Name} can call for help again.");
+            // Everyone on board goes down with the ship.
+            foreach (int id in u.Cargo.ToArray()) if (Get(id) is Unit passenger) Kill(passenger, killer);
+            u.Cargo.Clear();
             needsCleanup = true;
-            Players[u.Owner].UnitsLost++;
             if (killer >= 0) Players[killer].Kills++;
-            if (u.Hidden) return;
+            if (u.Hidden)
+            {
+                if (Get(u.Inside) is Unit ship) ship.Cargo.Remove(u.Id);
+                Players[u.Owner].UnitsLost++;
+                return;
+            }
+            if (u.Def.Lifetime == 0) Players[u.Owner].UnitsLost++;
+            if (u.Blown) return;
             Emit(new GameEvent { Type = EventType.Corpse, X = u.X, Y = u.Y, Unit = u.Type, Faction = u.Faction, Owner = u.Owner, Id = u.Id, DirX = u.DirX, DirY = u.DirY });
-            Emit(new GameEvent { Type = EventType.Sound, Name = "death", X = u.X, Y = u.Y, Owner = u.Owner, Unit = u.Type, Faction = u.Faction });
+            Emit(new GameEvent { Type = EventType.Sound, Name = u.Moves == Moves.Sea ? "sink" : "death", X = u.X, Y = u.Y, Owner = u.Owner, Unit = u.Type, Faction = u.Faction });
             return;
         }
         var b = (Building)e;
@@ -712,6 +843,7 @@ public sealed class Game
         }
         Emit(new GameEvent { Type = EventType.Explosion, X = b.Px, Y = b.Py, Size = b.Size, Owner = b.Owner });
         Sound("collapse", b.Px, b.Py, b.Owner);
+        if (b.Def.Wall) return;
         Players[b.Owner].BuildingsLost++;
         if (killer >= 0) Players[killer].Razed++;
     }
@@ -742,7 +874,7 @@ public sealed class Game
     {
         int px = b.HasRally ? b.Rally.X : b.X + b.Size / 2;
         int py = b.HasRally ? b.Rally.Y : b.Y + b.Size;
-        if (!FindFreeTileAround(b.Rect, px, py, 3, out var spot)) return false;
+        if (!FindFreeTileAround(b.Rect, px, py, 3, out var spot, Defs(b.Owner).Units[type].Moves)) return false;
         var u = AddUnit(type, b.Owner, spot.X, spot.Y);
         Players[b.Owner].UnitsTrained++;
         if (b.HasRally)
@@ -753,6 +885,13 @@ public sealed class Game
         }
         Emit(new GameEvent { Type = EventType.Sound, Name = "ready", X = u.X, Y = u.Y, Owner = u.Owner, Unit = type, Faction = u.Faction });
         return true;
+    }
+
+    public void CompleteKeep(Building b)
+    {
+        b.Promote();
+        Message(b.Owner, $"Your {b.Def.Name} is ready.", "built");
+        Sound("complete", b.Px, b.Py, b.Owner);
     }
 
     public void CompleteResearch(int owner, string type)
@@ -773,7 +912,7 @@ public sealed class Game
         return (src.Def.Damage + bonus, src.Def.Pierce);
     }
 
-    double ArmorOf(Entity t) => t is Unit u && u.IsMilitary && t.Owner >= 0 ? t.Def.Armor + 2 * Players[t.Owner].Upgrades["armor"] : t.Def.Armor;
+    double ArmorOf(Entity t) => t is Unit { IsDuck: true } ? 0 : t is Unit u && u.IsMilitary && t.Owner >= 0 ? t.Def.Armor + 2 * Players[t.Owner].Upgrades["armor"] : t.Def.Armor;
 
     public void DealDamage(Entity attacker, Entity target)
     {
@@ -785,17 +924,22 @@ public sealed class Game
 
     void ApplyHit(Entity target, double damage, double pierce, int attackerId, int attackerOwner)
     {
-        if (target.Dead) return;
+        if (target.Dead || target.Invincible) return;
+        var hurt = target as Unit;
         double basis = Math.Max(0, damage - ArmorOf(target)) + pierce;
-        int dmg = Math.Max(1, Util.Round(basis * (0.5 + Rng.Next() * 0.5)));
+        int dmg = Math.Max(1, Util.Round(basis * (hurt?.Buff == "guard" ? 0.5 : 1) * (attackerOwner >= 0 ? Players[attackerOwner].Might / 100.0 : 1) * (0.5 + Rng.Next() * 0.5)));
         target.Hp -= dmg;
         target.Flash = 0.12;
+        if (hurt != null && hurt.IsAsleep) hurt.Buff = null;
         double px = target.Px, py = target.Py;
         double hx = px + (Rng.Next() - 0.5) * 10, hy = py + (Rng.Next() - 0.5) * 10;
         Emit(new GameEvent { Type = EventType.Hit, X = hx, Y = hy, Id = target.Id, Owner = target.Owner, Size = target.IsUnit ? 1 : 2 });
         if (target.Owner >= 0)
         {
             var p = Players[target.Owner];
+            p.WasHit = true;
+            p.HitTime = Time;
+            p.HitAt = target.CentreTile;
             if (Time - p.LastAlert > 15)
             {
                 p.LastAlert = Time;
@@ -809,10 +953,10 @@ public sealed class Game
             Kill(target, attackerOwner);
             return;
         }
-        if (target is Unit u && u.Order == null && u.CanAttack)
+        if (target is Unit u && u.Order == null && u.CanAttack && !u.IsBomb)
         {
             var a = Get(attackerId);
-            if (a != null && !a.Dead && !a.Hidden && IsHostile(u.Owner, a.Owner) && CanReach(u.Tx, u.Ty, a.Rect, u.Def.Range))
+            if (a != null && !a.Dead && !a.Hidden && IsHostile(u.Owner, a.Owner) && CanHit(u, a) && MakesOut(u.Owner, a) && CanReach(u, a.Rect, u.Def.Range))
                 u.SetOrder(this, new Order { Type = OrderType.Attack, Target = a.Id, HasLeash = true, LeashX = u.Tx, LeashY = u.Ty, LeashD = 12 });
         }
     }
@@ -822,7 +966,17 @@ public sealed class Game
         var shot = Data.Projectiles[kind];
         double sx = src.Px, sy = src.Py - (src.IsUnit ? 6 : 20);
         var (damage, pierce) = AttackStats(src);
-        var p = new Projectile { Id = nextShot++, Kind = kind, X = sx, Y = sy, Sx = sx, Sy = sy, Target = target.Id, Tx = target.Px, Ty = target.Py, Speed = shot.Speed, Damage = damage, Pierce = pierce, Owner = src.Owner, Src = src.Id };
+        double tx = target.Px, ty = target.Py;
+        if (shot.Splash > 0 && target is Unit { Moving: true } runner)
+        {
+            // Aim a little ahead of a running target: a straight run gets you hit, a change of direction saves you.
+            double lead = Math.Min(2.5, Util.Length(tx - sx, ty - sy) / shot.Speed) * runner.Def.Speed * Util.TILE;
+            double len = Util.Length(runner.DirX, runner.DirY);
+            if (len == 0) len = 1;
+            tx += runner.DirX / len * lead;
+            ty += runner.DirY / len * lead;
+        }
+        var p = new Projectile { Id = nextShot++, Kind = kind, X = sx, Y = sy, Sx = sx, Sy = sy, Target = shot.Splash > 0 ? 0 : target.Id, Tx = tx, Ty = ty, Speed = shot.Speed, Damage = damage, Pierce = pierce, Owner = src.Owner, Src = src.Id };
         Projectiles.Add(p);
         Emit(new GameEvent { Type = EventType.Shot, Id = src.Id, Name = kind, X = sx, Y = sy, Owner = src.Owner });
         Sound(shot.Sound, sx, sy, src.Owner);
@@ -848,7 +1002,8 @@ public sealed class Game
             {
                 p.Dead = true;
                 landed = true;
-                if (alive) ApplyHit(t, p.Damage, p.Pierce, p.Src, p.Owner);
+                if (Data.Projectiles[p.Kind].Splash > 0) Burst(p);
+                else if (alive) ApplyHit(t, p.Damage, p.Pierce, p.Src, p.Owner);
             }
             else
             {
@@ -871,16 +1026,21 @@ public sealed class Game
     List<Pt> FormationTiles(int x, int y, int n, List<Unit> group)
     {
         int w = Map.W;
+        // Ships and flyers are longer than a tile, so they keep every other one free.
+        var moves = group[0].Moves;
+        bool loose = moves != Moves.Land;
+        int home = moves == Moves.Air ? 0 : Map.Region(group[0].Tx, group[0].Ty);
         var ids = new HashSet<int>(group.Select(u => u.Id));
         var tiles = new List<Pt>();
         Pt? start = null;
-        for (int r = 0; r <= 6 && start == null; r++)
+        for (int r = 0; r <= (loose ? 24 : 6) && start == null; r++)
         {
             double bestD = double.PositiveInfinity;
             for (int ty = y - r; ty <= y + r; ty++)
                 for (int tx = x - r; tx <= x + r; tx++)
                 {
-                    if (Math.Max(Math.Abs(tx - x), Math.Abs(ty - y)) != r || !IsPassable(tx, ty)) continue;
+                    if (Math.Max(Math.Abs(tx - x), Math.Abs(ty - y)) != r || !IsPassable(tx, ty, moves)) continue;
+                    if (loose && home != 0 && Map.Region(tx, ty) != home) continue;
                     double d = Util.Sq(tx - x) + Util.Sq(ty - y);
                     if (d < bestD)
                     {
@@ -896,13 +1056,14 @@ public sealed class Game
         for (int qi = 0; qi < queue.Count && tiles.Count < n && qi < 600; qi++)
         {
             var c = queue[qi];
-            var occ = UnitAt(c.X, c.Y);
-            if (occ == null || ids.Contains(occ.Id) || occ.Moving) tiles.Add(c);
+            var occ = UnitAt(c.X, c.Y, moves);
+            bool spaced = !loose || ((c.X - start.Value.X) % 2 == 0 && (c.Y - start.Value.Y) % 2 == 0);
+            if (spaced && (occ == null || ids.Contains(occ.Id) || occ.Moving)) tiles.Add(c);
             for (int d = 0; d < 8; d++)
             {
                 int nx = c.X + dxs[d], ny = c.Y + dys[d];
                 int i = ny * w + nx;
-                if (seen.Contains(i) || !IsPassable(nx, ny)) continue;
+                if (seen.Contains(i) || !IsPassable(nx, ny, moves)) continue;
                 seen.Add(i);
                 queue.Add(new Pt(nx, ny));
             }
@@ -912,14 +1073,14 @@ public sealed class Game
 
     public void CommandMove(List<Unit> units, int x, int y, bool attack = false)
     {
-        if (units.Count == 0) return;
-        SendTo(units, x, y, (u, tx, ty) => new Order { Type = attack ? OrderType.AttackMove : OrderType.Move, X = tx, Y = ty });
+        foreach (var kind in units.Select(u => u.Moves).Distinct().ToList())
+            SendTo(units.Where(u => u.Moves == kind).ToList(), x, y, (u, tx, ty) => new Order { Type = attack ? OrderType.AttackMove : OrderType.Move, X = tx, Y = ty });
     }
 
     public void CommandPatrol(List<Unit> units, int x, int y)
     {
-        if (units.Count == 0) return;
-        SendTo(units, x, y, (u, tx, ty) => Queueing && u.Order != null
+        foreach (var kind in units.Select(u => u.Moves).Distinct().ToList())
+        SendTo(units.Where(u => u.Moves == kind).ToList(), x, y, (u, tx, ty) => Queueing && u.Order != null
             ? new Order { Type = OrderType.Patrol, X = tx, Y = ty }
             : new Order { Type = OrderType.Patrol, X = tx, Y = ty, HasBack = true, BackX = u.Tx, BackY = u.Ty });
     }
@@ -929,7 +1090,9 @@ public sealed class Game
     {
         if (units.Count == 1)
         {
-            units[0].SetOrder(this, make(units[0], x, y));
+            var only = units[0];
+            var spot = only.Moves == Moves.Sea ? FormationTiles(x, y, 1, units) : [];
+            only.SetOrder(this, spot.Count > 0 ? make(only, spot[0].X, spot[0].Y) : make(only, x, y));
             return;
         }
         var remaining = new List<Unit>(units);
@@ -956,7 +1119,7 @@ public sealed class Game
     public void CommandAttack(List<Unit> units, Entity target)
     {
         foreach (var u in units)
-            u.SetOrder(this, u.CanAttack ? new Order { Type = OrderType.Attack, Target = target.Id } : new Order { Type = OrderType.Move, Target = target.Id, Range = 1 });
+            u.SetOrder(this, u.CanAttack && CanHit(u, target) ? new Order { Type = OrderType.Attack, Target = target.Id } : new Order { Type = OrderType.Move, Target = target.Id, Range = 1 });
     }
 
     public void CommandHarvestGold(List<Unit> workers, Building mine)
@@ -1008,18 +1171,20 @@ public sealed class Game
         }
     }
 
-    static string NameOf(Res r) => r == Res.Gold ? "gold" : "wood";
+    static string NameOf(Res r) => r == Res.Gold ? "gold" : r == Res.Oil ? "oil" : "wood";
 
-    /// <summary>What a right-click will turn into: 'attack', 'harvest', 'repair' or 'move'.</summary>
+    /// <summary>What a right-click will turn into: 'attack', 'harvest', 'repair', 'board', 'unload' or 'move'.</summary>
     public string SmartKind(List<Unit> units, int x, int y, Entity target)
     {
-        bool workers = units.Exists(u => u.IsWorker);
+        bool workers = units.Exists(u => u.IsWorker || u.IsTanker);
+        var ships = SmartShips(units, x, y, target, false);
+        if (ships != null) return ships;
         if (target != null && !target.Dead)
         {
             if (IsHostile(units[0].Owner, target.Owner)) return "attack";
             if (target.Type == "goldmine") return workers ? "harvest" : "move";
             if (target is Building b && b.Owner == units[0].Owner && !b.Constructing && units.Exists(u => u.Carry != Res.None && Array.IndexOf(b.Def.Depot, NameOf(u.Carry)) >= 0)) return "harvest";
-            return workers && CanRepair(units[0].Owner, target) ? "repair" : "move";
+            return units.Exists(u => u.IsWorker) && CanRepair(units[0].Owner, target) ? "repair" : "move";
         }
         return Map.IsTree(x, y) && workers ? "harvest" : "move";
     }
@@ -1031,6 +1196,8 @@ public sealed class Game
         int owner = units[0].Owner;
         var workers = units.Where(u => u.IsWorker).ToList();
         var others = units.Where(u => !u.IsWorker).ToList();
+        var ships = SmartShips(units, x, y, target, true);
+        if (ships != null) return ships;
         if (target != null && !target.Dead)
         {
             if (IsHostile(owner, target.Owner))
@@ -1068,7 +1235,8 @@ public sealed class Game
     public Refusal RefuseBuild(Unit unit, string type, int x, int y)
     {
         var early = RefuseBuildType(unit.Owner, type);
-        if (!unit.IsWorker) return new("Can't build that.");
+        bool can = Defs(unit.Owner).Buildings.TryGetValue(type, out var def) && (def.Site == "oil" ? unit.IsTanker : unit.IsWorker);
+        if (!can) return new("Can't build that.");
         if (early != null) return early;
         var check = CanPlace(type, unit.Owner, x, y, unit);
         return check.Ok || check.Units != null ? null : new(check.Message);
@@ -1077,7 +1245,7 @@ public sealed class Game
     /// <summary>As much of that as is known before a place has been chosen.</summary>
     public Refusal RefuseBuildType(int owner, string type)
     {
-        if (!Defs(owner).Buildings.TryGetValue(type, out var def) || def.Neutral || def.Special || def.Site == "oil") return new("Can't build that.");
+        if (!Defs(owner).Buildings.TryGetValue(type, out var def) || def.Neutral || def.Special) return new("Can't build that.");
         if (Players[owner].Locked.Contains(type)) return new("Not available on this map.");
         var missing = MissingFor(owner, def.Requires);
         if (missing != "") return new(missing);
@@ -1087,15 +1255,54 @@ public sealed class Game
     public Refusal RefuseTrain(Building b, string type)
     {
         int owner = b.Owner;
-        if (b.Dead || b.Constructing || !Defs(owner).Units.TryGetValue(type, out var def) || def.Hero || Array.IndexOf(b.Def.Trains, type) < 0) return new("Can't train that here.");
+        if (b.Dead || b.Constructing || !Defs(owner).Units.TryGetValue(type, out var def) || (def.Hero && !Heroes) || Array.IndexOf(b.Def.Trains, type) < 0) return new("Can't train that here.");
         var p = Players[owner];
         if (p.Locked.Contains(type)) return new("Not available on this map.");
         var missing = MissingFor(owner, def.Requires);
         if (missing != "") return new(missing);
+        var here = def.Hero ? HeroHere(owner, type) : null;
+        if (here != null) return new(here);
         if (b.Queue.Count >= Data.MaxQueue) return new("The training queue is full.");
         if (p.Food + def.Food > p.FoodCap)
             return p.FoodCap >= Data.MaxFood ? new("Food limit reached.") : new($"Not enough food. Build more {Defs(owner).Buildings["farm"].Name}s.", "needFood");
         return CanAfford(owner, def.Cost) ? null : Poor(owner, def.Cost);
+    }
+
+    /// <summary>Why a hero can't be called just now, or null. There is only one of each.</summary>
+    string HeroHere(int owner, string type)
+    {
+        var name = Defs(owner).Units[type].Name;
+        if (Units.Exists(u => !u.Dead && u.Owner == owner && u.Type == type)) return $"{name} is already with you.";
+        return Buildings.Exists(b => !b.Dead && b.Owner == owner && b.Queue.Exists(q => q.Type == type)) ? $"{name} is on the way." : null;
+    }
+
+    /// <summary>Whether this map doesn't let a player turn this building into a better one.</summary>
+    public bool KeepLocked(Building b)
+    {
+        var locked = Players[b.Owner].Locked;
+        return b.Type == "townhall" ? locked.Contains("sanctum") : b.Def.Keep.Requires.Any(locked.Contains);
+    }
+
+    public Refusal RefuseKeep(Building b)
+    {
+        var keep = b.Def.Keep;
+        if (b.Dead || b.Constructing || keep == null) return new("Can't do that here.");
+        if (KeepLocked(b)) return new("Not available on this map.");
+        var missing = MissingFor(b.Owner, keep.Requires);
+        if (missing != "") return new(missing);
+        if (b.Queue.Exists(q => q.Kind == "keep")) return new("Already being built.");
+        if (b.Queue.Count >= Data.MaxQueue) return new("The queue is full.");
+        return CanAfford(b.Owner, keep.Cost) ? null : Poor(b.Owner, keep.Cost);
+    }
+
+    /// <summary>Starts turning a town hall into a keep, or a tower into one with a gun.</summary>
+    public bool StartKeep(Building b)
+    {
+        if (Refused(b.Owner, RefuseKeep(b))) return false;
+        var keep = b.Def.Keep;
+        Spend(b.Owner, keep.Cost);
+        b.Queue.Add(new QueueItem { Kind = "keep", Type = "keep", Time = keep.Time, Cost = keep.Cost });
+        return true;
     }
 
     public Refusal RefuseResearch(Building b, string type)
@@ -1145,18 +1352,25 @@ public sealed class Game
         return true;
     }
 
-    public bool TradeWood(Building b, bool buy)
+    public Refusal RefuseTrade(Building b, string res, bool buy)
     {
         var p = Players[b.Owner];
         var t = Data.Trade;
-        if (b.Type != "townhall" || b.Constructing) return false;
-        if (buy ? p.Gold < t.Price["wood"] : p.Wood < t.Lot)
-        {
-            Message(b.Owner, buy ? "Not enough gold." : "Not enough lumber to sell.", buy ? "needGold" : "");
-            return false;
-        }
-        p.Wood += buy ? t.Lot : -t.Lot;
-        p.Gold += buy ? -t.Price["wood"] : t.Gold["wood"];
+        if (b.Type != "townhall" || b.Constructing) return new("Only a finished town hall trades.");
+        if (!(buy ? t.Price : t.Gold).ContainsKey(res)) return new("Nobody trades that.");
+        if (buy) return p.Gold >= t.Price[res] ? null : new("Not enough gold.", "needGold");
+        return (res == "oil" ? p.Oil : p.Wood) < t.Lot ? new($"Not enough {(res == "wood" ? "lumber" : "oil")} to sell.") : null;
+    }
+
+    /// <summary>Sells a lot of lumber or oil to the town hall, or buys one from it.</summary>
+    public bool Trade(Building b, string res, bool buy = false)
+    {
+        if (Refused(b.Owner, RefuseTrade(b, res, buy))) return false;
+        var p = Players[b.Owner];
+        var t = Data.Trade;
+        if (res == "oil") p.Oil += buy ? t.Lot : -t.Lot;
+        else p.Wood += buy ? t.Lot : -t.Lot;
+        p.Gold += buy ? -t.Price[res] : t.Gold[res];
         Sound("gold", b.Px, b.Py, b.Owner);
         return true;
     }
@@ -1194,7 +1408,7 @@ public sealed class Game
         {
             if (b.Dead || b.Owner < 0) continue;
             var p = Players[b.Owner];
-            p.BuildingCount++;
+            if (!b.Def.Wall) p.BuildingCount++;
             if (!b.Constructing) p.FoodCap += b.Def.Food;
             foreach (var q in b.Queue) if (q.Kind == "unit") p.Food += Defs(b.Owner).Units[q.Type].Food;
         }
@@ -1214,10 +1428,33 @@ public sealed class Game
     public void CheckVictory()
     {
         if (Winner != null || !Elimination) return;
+        var alive = new bool[Players.Length];
+        var afloat = new bool[Players.Length];
+        // Tankers, empty ferries, platforms and scouts can't keep a lost war going.
+        foreach (var u in Units)
+        {
+            if (u.Dead || u.Owner < 0 || u.IsTanker || u.IsTransport || u.Def.Scout) continue;
+            (u.Moves == Moves.Sea ? afloat : alive)[u.Owner] = true;
+        }
+        foreach (var b in Buildings) if (!b.Dead && b.Owner >= 0 && b.Def.Site != "oil" && !b.Def.Wall) alive[b.Owner] = true;
+        var holding = Players.Where(p => alive[p.Id]).Select(p => p.Team).ToHashSet();
         foreach (var p in Players)
         {
             if (p.Defeated) continue;
-            if (!Units.Exists(u => !u.Dead && u.Owner == p.Id) && !Buildings.Exists(b => !b.Dead && b.Owner == p.Id)) Defeat(p.Id);
+            if (alive[p.Id])
+            {
+                p.Ashore = true;
+                p.Adrift = 0;
+            }
+            else if (afloat[p.Id] && holding.Contains(p.Team)) p.Adrift = 0; // the fleet still has friends ashore
+            else if (!afloat[p.Id] || (p.Adrift > 0 && Time >= p.Adrift)) Defeat(p.Id);
+            else if (p.Ashore && p.Adrift == 0)
+            {
+                // Warships whose home is gone fight on for a while, but nobody has to hunt the last one
+                // down on a lake of its own. A fleet that never had a home may sail on.
+                p.Adrift = Time + Data.Adrift;
+                Emit(new GameEvent { Type = EventType.Adrift, Owner = p.Id });
+            }
         }
         var teams = Players.Where(p => !p.Defeated).Select(p => p.Team).Distinct().ToList();
         if (teams.Count <= 1) EndGame(teams.Count > 0 ? teams[0] : -1);
@@ -1232,9 +1469,13 @@ public sealed class Game
         foreach (var u in Units.ToArray()) if (u.Owner == owner && !u.Dead) Kill(u);
         foreach (var b in Buildings.ToArray()) if (b.Owner == owner && !b.Dead) Kill(b);
         Ais = Ais.Where(a => a.Owner != owner).ToList();
+        if (Players.Length > 2) Emit(new GameEvent { Type = EventType.Defeated, Owner = owner });
+        // Scripted maps decide who wins, but with nobody left to play, it's over.
+        if (!Elimination && !Players.Any(q => q.Controller == Controller.Human && !q.Defeated))
+            EndGame(Players.FirstOrDefault(q => !q.Defeated && q.Team != p.Team)?.Team ?? -1);
     }
 
-    void EndGame(int team)
+    public void EndGame(int team)
     {
         if (Winner != null) return;
         Winner = team;
@@ -1250,9 +1491,9 @@ public sealed class Game
         foreach (var p in Players)
         {
             int army = 0;
-            foreach (var u in Units) if (!u.Dead && u.Owner == p.Id && !u.IsWorker) army += u.Def.Cost.Gold + u.Def.Cost.Wood;
+            foreach (var u in Units) if (!u.Dead && u.Owner == p.Id && !u.IsWorker && !u.IsTanker) army += u.Def.Cost.Gold + u.Def.Cost.Wood + u.Def.Cost.Oil;
             p.ArmyHistory.Add(army);
-            p.RichesHistory.Add(p.GoldMined + p.WoodHarvested);
+            p.RichesHistory.Add(p.GoldMined + p.WoodHarvested + p.OilPumped);
         }
     }
 
@@ -1271,6 +1512,7 @@ public sealed class Game
         Cleanup();
         UpdatePlayers();
         foreach (var ai in Ais.ToArray()) ai.Update(dt);
+        if (Tick % 12 == 6) SpotConcealed();
         if (Tick % 12 == 0) UpdateFog();
         if (Tick % 30 == 0) CheckVictory();
         if (Tick % (Data.HistoryEvery * 60) == 0) KeepHistory();
@@ -1297,6 +1539,8 @@ public sealed class Game
             Int(p.Wood);
             Int(p.Food);
             Int(p.FoodCap);
+            Int(p.Oil);
+            Int(p.Upgrades["lore"]);
             Int(p.Upgrades["weapons"]);
             Int(p.Upgrades["armor"]);
             Int(p.Kills);
@@ -1317,6 +1561,13 @@ public sealed class Game
             Int(u.Plans.Count);
             Int(u.Path == null ? -1 : u.Path.Length - u.PathIndex);
             Int(u.CarryAmount);
+            Num(u.Mana);
+            Num(u.Recharge);
+            Num(u.Surfaced);
+            Num(u.Life);
+            Num(u.Buff != null ? u.BuffTime : -1);
+            Int(u.Spotted);
+            Int(u.Cargo.Count);
         }
         foreach (var b in Buildings)
         {
@@ -1327,7 +1578,14 @@ public sealed class Game
             Num(b.Hp);
             Num(b.Progress);
             Int(b.Gold);
+            Int(b.Oil);
+            Int(b.Tier);
             Int(b.Queue.Count);
+        }
+        foreach (var p in Projectiles)
+        {
+            Num(p.X);
+            Num(p.Y);
         }
         Int(Projectiles.Count);
         return h;

@@ -12,6 +12,7 @@ public abstract class Entity
     public double Hp;
     public int MaxHp;
     public bool Dead, Hidden;
+    public bool Invincible; // set on hand-made maps
     public double Cooldown, ScanTimer, Flash;
     public bool IsUnit;
 
@@ -21,11 +22,12 @@ public abstract class Entity
     public abstract double Px { get; }
     public abstract double Py { get; }
     public abstract bool CanAttack { get; }
+    public abstract bool AntiAir { get; }
 }
 
 public sealed class QueueItem
 {
-    public string Kind, Type; // 'unit' or 'research'
+    public string Kind, Type; // 'unit', 'research' or 'keep'
     public double Time, Elapsed;
     public Cost Cost;
 }
@@ -41,7 +43,8 @@ public sealed class Building : Entity
     public bool HasRally;
     public Pt Rally;
     public int RallyEntity;
-    public int Gold;
+    public int Gold, Oil;
+    public int Tier = 1; // 2 for a town hall turned into a keep, or a tower that got a gun
     public int Target;
     public int SeenBy; // one bit per player who has laid eyes on it
 
@@ -63,6 +66,18 @@ public sealed class Building : Entity
     public override double Px => (X + Size / 2.0) * Util.TILE;
     public override double Py => (Y + Size / 2.0) * Util.TILE;
     public override bool CanAttack => Def.Attack != null && !Constructing;
+    public override bool AntiAir => Def.Attack != null && Def.Attack.AntiAir;
+
+    /// <summary>Turns a town hall into a keep, or gives a tower its gun.</summary>
+    public void Promote()
+    {
+        Tier = 2;
+        Def = Def.Keep;
+        Hp += Def.Hp - MaxHp;
+        MaxHp = Def.Hp;
+        Target = 0;
+        Cooldown = 0;
+    }
 
     public void Update(Game game, double dt)
     {
@@ -75,6 +90,8 @@ public sealed class Building : Entity
             if (Progress >= 1) game.CompleteConstruction(this);
             return;
         }
+        // What the elves build is alive, and heals.
+        if (Def.Mends > 0 && Hp < MaxHp) Hp = Math.Min(MaxHp, Hp + Def.Mends * dt);
         if (Queue.Count > 0)
         {
             var item = Queue[0];
@@ -88,7 +105,8 @@ public sealed class Building : Entity
                 else
                 {
                     Queue.RemoveAt(0);
-                    game.CompleteResearch(Owner, item.Type);
+                    if (item.Kind == "keep") game.CompleteKeep(this);
+                    else game.CompleteResearch(Owner, item.Type);
                 }
             }
         }
@@ -100,7 +118,7 @@ public sealed class Building : Entity
         var atk = Def.Attack;
         if (Cooldown > 0) Cooldown -= dt;
         var t = Target != 0 ? game.Get(Target) : null;
-        if (t == null || t.Dead || t.Hidden || !game.IsHostile(Owner, t.Owner) || Util.Dist(Rect, t.Rect) > atk.Range)
+        if (t == null || t.Dead || t.Hidden || !game.IsHostile(Owner, t.Owner) || !game.CanHit(this, t) || !game.MakesOut(Owner, t) || Util.Dist(Rect, t.Rect) > atk.Range)
         {
             Target = 0;
             ScanTimer -= dt;

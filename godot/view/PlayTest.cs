@@ -134,7 +134,7 @@ public sealed partial class PlayTest : Node
     void End(int code)
     {
         SetProcess(false);
-        main.GetTree().Quit(code);
+        main.Leave(code);
     }
 
     void Think()

@@ -219,6 +219,6 @@ public sealed partial class StressTest : Node
         row.AddChild(Ui.Button("Again", Ask, 19));
         row.AddChild(Ui.Button("Back to the title page", () => Leave(), 19));
         using (var f = FileAccess.Open("user://stress-test.txt", FileAccess.ModeFlags.Write)) f?.StoreString(text);
-        if (auto && Main.Args.ContainsKey("quit")) GetTree().Quit();
+        if (auto && Main.Args.ContainsKey("quit")) main.Leave();
     }
 }
