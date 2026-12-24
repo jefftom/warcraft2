@@ -4,12 +4,13 @@
 //   sync(frame, clock)     draws every visible unit, animated from its game state
 //   metrics(unit)          { height, radius } in world units, for picking and bars
 //   dispose()
-// Also exports createUnitModel(type, owner, palette) -> THREE.Object3D: the unit
-// in a neutral standing pose (shared geometry and materials; used for corpses).
+// Also exports createUnitModel(type, owner, palette, faction) -> THREE.Object3D:
+// the unit in a neutral standing pose (shared geometry and materials; used for
+// corpses).
 //
-// How it works. Each unit type is a rig of rigid parts ("bones"): every vertex
-// of a model carries the index of the bone it belongs to (attribute `aBone`).
-// All units of one (type, team) are drawn as one InstancedMesh per material
+// How it works. Each unit type of each faction is a rig of rigid parts
+// ("bones"): every vertex of a model carries the index of the bone it belongs to
+// (attribute `aBone`). All units of one (type, team) are drawn as one InstancedMesh per material
 // (matte + metal), and each instance's posed bone matrices live in a float
 // texture (one row per instance, three texels per bone) that the vertex shader
 // reads. A whole army of one kind therefore costs two draw calls plus two for
@@ -47,6 +48,20 @@ const COL = {
   slit: '#141414',
   string: '#efe6cf',
   feather: '#f4f1e8',
+  orc: '#a4bd55',
+  orcLight: '#bccf74',
+  orcDark: '#6f8c34',
+  moss: '#7cc49c',
+  mossDark: '#4c9270',
+  tusk: '#f5ecd2',
+  horn: '#e3d6b8',
+  hornDark: '#a08c64',
+  amber: '#ffc23a',
+  fur: '#6e4c30',
+  furDark: '#4a3220',
+  wolf: '#858b95',
+  wolfDark: '#4d525c',
+  wolfLight: '#cdd0d3',
 };
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -176,6 +191,7 @@ function makeRig(type, defs, opts) {
     optional: new Set((opts.optional || []).map((n) => b[n])),
     build: opts.build,
     pose: opts.pose,
+    grip: opts.grip,
     metrics: opts.metrics,
   };
   rig.parents.forEach((p, i) => {
@@ -257,37 +273,47 @@ function buildPeasant(k, tc) {
     k.m(cyl(0.042, 0.038, 0.1, 6, SWATCH.skin, { x: 0.195 * s, y: 0.37 }));
     k.m(ico(0.05, 0, SWATCH.skin, { x: 0.2 * s, y: 0.3 }));
   }
-  // Tools, held in the right fist with the handle pointing forward.
-  k.on('axe').local({ x: HAND_R[0], y: HAND_R[1] }, () => {
-    k.m(cyl(0.019, 0.019, 0.46, 5, SWATCH.woodLight, { z: 0.15, rx: HALF_PI }));
-    k.x(prism([[-0.035, 0.02], [0.04, 0.02], [0.08, -0.12], [-0.065, -0.12]], 0.028, SWATCH.steel, { z: 0.33, ry: HALF_PI }));
+  workTools(k, HAND_R, SWATCH.woodLight, SWATCH.steel);
+  workLoads(k);
+}
+
+/** A worker's axe and pick, held in the right fist with the handle pointing forward. */
+function workTools(k, hand, wood, blade) {
+  const at = { x: hand[0], y: hand[1], z: hand[2] };
+  k.on('axe').local(at, () => {
+    k.m(cyl(0.019, 0.019, 0.46, 5, wood, { z: 0.15, rx: HALF_PI }));
+    k.x(prism([[-0.035, 0.02], [0.04, 0.02], [0.08, -0.12], [-0.065, -0.12]], 0.028, blade, { z: 0.33, ry: HALF_PI }));
     k.x(box(0.036, 0.055, 0.065, SWATCH.ironDark, { z: 0.33, y: 0.012 }));
   });
-  k.on('pick').local({ x: HAND_R[0], y: HAND_R[1] }, () => {
-    k.m(cyl(0.019, 0.019, 0.46, 5, SWATCH.woodLight, { z: 0.15, rx: HALF_PI }));
+  k.on('pick').local(at, () => {
+    k.m(cyl(0.019, 0.019, 0.46, 5, wood, { z: 0.15, rx: HALF_PI }));
     k.x(box(0.036, 0.06, 0.055, SWATCH.ironDark, { z: 0.35 }));
     k.x(cone(0.027, 0.17, 4, SWATCH.iron, { z: 0.335, y: 0.1, rx: -0.3 }));
     k.x(cone(0.027, 0.17, 4, SWATCH.iron, { z: 0.335, y: -0.1, rx: Math.PI + 0.3 }));
   });
-  // A sack of gold slung over the right shoulder.
-  k.on('sack');
-  k.m(ico(0.165, 1, COL.burlap, { x: -0.1, y: 0.5, z: -0.2, s: 1 }));
-  k.m(ico(0.12, 0, COL.burlapDark, { x: -0.12, y: 0.4, z: -0.19 }));
-  k.m(rod([-0.11, 0.62, -0.17], [-0.15, 0.72, -0.1], 0.065, 0.04, 6, COL.burlapDark));
-  k.x(dodeca(0.045, SWATCH.gold, { x: -0.06, y: 0.635, z: -0.24 }));
-  k.x(dodeca(0.04, SWATCH.gold, { x: -0.17, y: 0.62, z: -0.25 }));
-  k.x(dodeca(0.035, SWATCH.gold, { x: -0.21, y: 0.56, z: -0.17 }));
-  // A bundle of logs on the right shoulder.
-  k.on('logs');
-  for (const [x, y, z, l] of [
-    [-0.25, 0.62, 0.02, 0.5],
-    [-0.17, 0.625, -0.02, 0.52],
-    [-0.21, 0.69, 0.0, 0.47],
-  ]) {
-    k.m(cyl(0.043, 0.043, l, 6, SWATCH.bark, { x, y, z, rx: HALF_PI }));
-    k.m(cyl(0.034, 0.034, l + 0.014, 6, SWATCH.woodLight, { x, y, z, rx: HALF_PI }));
-  }
-  k.m(box(0.19, 0.17, 0.035, COL.leatherDark, { x: -0.21, y: 0.65, z: 0.0 }));
+}
+
+/** What a worker carries home on the right shoulder; `sack` and `logs` place them. */
+function workLoads(k, sack = {}, logs = {}) {
+  k.on('sack').local(sack, () => {
+    k.m(ico(0.165, 1, COL.burlap, { x: -0.1, y: 0.5, z: -0.2, s: 1 }));
+    k.m(ico(0.12, 0, COL.burlapDark, { x: -0.12, y: 0.4, z: -0.19 }));
+    k.m(rod([-0.11, 0.62, -0.17], [-0.15, 0.72, -0.1], 0.065, 0.04, 6, COL.burlapDark));
+    k.x(dodeca(0.045, SWATCH.gold, { x: -0.06, y: 0.635, z: -0.24 }));
+    k.x(dodeca(0.04, SWATCH.gold, { x: -0.17, y: 0.62, z: -0.25 }));
+    k.x(dodeca(0.035, SWATCH.gold, { x: -0.21, y: 0.56, z: -0.17 }));
+  });
+  k.on('logs').local(logs, () => {
+    for (const [x, y, z, l] of [
+      [-0.25, 0.62, 0.02, 0.5],
+      [-0.17, 0.625, -0.02, 0.52],
+      [-0.21, 0.69, 0.0, 0.47],
+    ]) {
+      k.m(cyl(0.043, 0.043, l, 6, SWATCH.bark, { x, y, z, rx: HALF_PI }));
+      k.m(cyl(0.034, 0.034, l + 0.014, 6, SWATCH.woodLight, { x, y, z, rx: HALF_PI }));
+    }
+    k.m(box(0.19, 0.17, 0.035, COL.leatherDark, { x: -0.21, y: 0.65, z: 0.0 }));
+  });
 }
 
 // -- footman ----------------------------------------------------------------------
@@ -528,6 +554,325 @@ function buildKnight(k, tc) {
   });
 }
 
+// -- orcs: shared parts -------------------------------------------------------------
+
+/** Broad jaw, tusks, heavy brow and pointed ears; (y, z) is the middle of the skull. */
+function orcFace(k, y, z, skin, dark, opts = {}) {
+  const r = opts.r || 0.115;
+  k.m(sphere(r, 8, 6, skin, { y, z, sx: 1.06, sy: 0.95 }));
+  k.m(cyl(r * 0.98, r * 0.76, 0.085, 7, skin, { y: y - r * 0.62, z: z + r * 0.36, ry: TAU / 14 }));
+  k.m(box(0.05, 0.042, 0.045, dark, { y: y - r * 0.08, z: z + r * 1.04 }));
+  k.m(box(0.115, 0.014, 0.02, COL.eye, { y: y - r * 0.4, z: z + r * 1.08 }));
+  for (const s of [1, -1]) {
+    k.m(box(r * 0.72, 0.026, 0.045, dark, { x: r * 0.36 * s, y: y + r * 0.42, z: z + r * 0.84, rz: 0.3 * s }));
+    k.m(box(0.04, 0.03, 0.016, COL.amber, { x: 0.049 * s, y: y + r * 0.13, z: z + r * 0.93, ry: 0.3 * s }));
+    k.m(box(0.014, 0.018, 0.012, COL.eye, { x: 0.047 * s, y: y + r * 0.12, z: z + r * 1.005, ry: 0.3 * s }));
+    k.m(cone(0.02, 0.085, 5, COL.tusk, { x: 0.056 * s, y: y - r * 0.38, z: z + r * 1.16, rx: 0.12, rz: -0.18 * s }));
+    k.m(cone(0.036, 0.16, 4, skin, { x: (r + 0.052) * s, y: y + r * 0.16, z: z - 0.012, rz: -1.15 * s, ry: 0.3 * s, sz: 0.55 }));
+  }
+}
+
+/** A curved horn growing out of (x, y, z) to the side s, bending up. */
+function horn(k, x, y, z, s, size) {
+  const a = [x * s, y, z];
+  const b = [(x + 0.085 * size) * s, y + 0.025 * size, z + 0.01];
+  const c = [(x + 0.125 * size) * s, y + 0.115 * size, z + 0.025];
+  k.m(rod(a, b, 0.036 * size, 0.03 * size, 5, COL.hornDark));
+  k.m(rod(b, c, 0.031 * size, 0.017 * size, 5, COL.horn));
+  k.m(rod(c, [(x + 0.115 * size) * s, y + 0.19 * size, z + 0.04], 0.017 * size, 0.002, 5, COL.tusk));
+}
+
+/** Loincloth flaps front and back with a light hem, hanging from y; rz is the belt's depth. */
+function loincloth(k, y, w, h, rz, tc) {
+  for (const s of [1, -1]) {
+    k.m(box(w, h, 0.022, tc.main, { y: y - h / 2, z: rz * s, rx: -0.12 * s }));
+    k.m(box(w + 0.006, 0.028, 0.026, tc.light, { y: y - h + 0.012, z: (rz + h * 0.06) * s, rx: -0.12 * s }));
+  }
+}
+
+function orcLegs(k, x0, skin, trousers, r) {
+  for (const s of [1, -1]) {
+    k.on(s > 0 ? 'legL' : 'legR');
+    const x = x0 * s;
+    k.m(cyl(r, r * 0.84, 0.2, 6, trousers, { x, y: 0.2 }));
+    k.m(cyl(r * 1.06, r * 0.98, 0.075, 6, COL.fur, { x, y: 0.1 }));
+    k.m(box(r * 2, 0.065, 0.165, skin, { x, y: 0.034, z: 0.032 }));
+    for (const t of [-1, 1]) k.m(box(0.024, 0.026, 0.03, COL.hornDark, { x: x + t * r * 0.5, y: 0.022, z: 0.12 }));
+  }
+}
+
+/** Bare muscular arms with a leather bracer, hanging from the shoulders to the hands. */
+function orcArms(k, sx, sy, hy, r, skin) {
+  const len = sy - hy;
+  for (const s of [1, -1]) {
+    k.on(s > 0 ? 'armL' : 'armR');
+    k.m(ico(r * 1.35, 0, skin, { x: sx * s, y: sy }));
+    k.m(cyl(r, r * 0.86, len * 0.48, 6, skin, { x: (sx + 0.004) * s, y: sy - len * 0.28 }));
+    k.m(cyl(r * 0.98, r * 0.8, len * 0.38, 6, SWATCH.leather, { x: (sx + 0.01) * s, y: sy - len * 0.7 }));
+    k.m(ico(r * 1.02, 0, skin, { x: (sx + 0.012) * s, y: hy }));
+  }
+}
+
+// -- peon ---------------------------------------------------------------------------
+
+const PEON_HAND = [-0.232, 0.225, 0.045];
+
+function buildPeon(k, tc) {
+  orcLegs(k, 0.085, COL.orc, COL.burlapDark, 0.06);
+  k.on('root');
+  k.m(cyl(0.15, 0.165, 0.11, 8, COL.burlapDark, { y: 0.285, z: -0.01 }));
+  loincloth(k, 0.325, 0.17, 0.2, 0.17, tc);
+  // Bent forward under years of sacks: pot belly low in front, hump high behind.
+  k.on('torso');
+  k.m(sphere(0.165, 8, 5, COL.orc, { y: 0.41, z: 0.015, sy: 0.85 }));
+  k.m(sphere(0.185, 8, 5, COL.orc, { y: 0.505, z: -0.015, sx: 1.08, sy: 0.72, sz: 0.92, rx: 0.4 }));
+  k.m(box(0.17, 0.055, 0.05, COL.orcLight, { y: 0.475, z: 0.135, rx: -0.15 }));
+  k.m(cyl(0.166, 0.17, 0.045, 8, COL.leatherDark, { y: 0.345 }));
+  k.m(skirt(0.226, 0.19, 0.226, 0.19, 0.055, 12, SWATCH.leather, { y: 0.462, z: -0.004, rz: -0.72, rx: 0.12 }));
+  k.x(box(0.05, 0.05, 0.024, SWATCH.goldDark, { y: 0.345, z: 0.168 }));
+  k.on('head');
+  orcFace(k, 0.625, 0.105, COL.orc, COL.orcDark, { r: 0.12 });
+  // A head scarf knotted at the nape.
+  k.m(sphere(0.135, 8, 4, tc.main, { y: 0.655, z: 0.085, sy: 0.78, rx: -0.12 }));
+  k.m(cyl(0.137, 0.137, 0.03, 8, tc.light, { y: 0.652, z: 0.092, rx: -0.12 }));
+  k.m(ico(0.036, 0, tc.dark, { y: 0.645, z: -0.055 }));
+  for (const s of [1, -1]) k.m(prism([[-0.026, 0], [0.026, 0], [0.04, -0.13], [-0.012, -0.11]], 0.016, tc.main, { x: 0.02 * s, y: 0.645, z: -0.075, rz: 0.32 * s, rx: 0.5 }));
+  orcArms(k, 0.215, 0.5, PEON_HAND[1], 0.054, COL.orc);
+  workTools(k, PEON_HAND, SWATCH.woodDark, SWATCH.iron);
+  workLoads(k, { x: 0.02, y: 0.03, z: -0.045 }, { x: -0.02, y: -0.02 });
+}
+
+// -- grunt --------------------------------------------------------------------------
+
+const GRUNT_HAND = [-0.262, 0.29, 0];
+// Where the left hand takes hold, up the haft from the right.
+const GRUNT_GRIP = [GRUNT_HAND[0], GRUNT_HAND[1] + 0.17, GRUNT_HAND[2]];
+
+const AXE_BIT = [
+  [0.02, 0.055],
+  [0.1, 0.1],
+  [0.135, 0.165],
+  [0.175, 0.08],
+  [0.185, 0],
+  [0.175, -0.08],
+  [0.135, -0.165],
+  [0.1, -0.1],
+  [0.02, -0.055],
+];
+const flipX = (pts) => pts.map(([x, y]) => [-x, y]).reverse();
+
+function buildGrunt(k, tc) {
+  orcLegs(k, 0.092, COL.orc, COL.trousers, 0.068);
+  k.on('root');
+  k.m(cyl(0.155, 0.175, 0.11, 8, COL.leatherDark, { y: 0.315 }));
+  loincloth(k, 0.355, 0.19, 0.225, 0.172, tc);
+  k.on('torso');
+  k.m(cyl(0.165, 0.15, 0.12, 8, COL.orc, { y: 0.425, sz: 0.92 }));
+  k.m(cyl(0.19, 0.17, 0.15, 8, COL.orc, { y: 0.535, sx: 1.16, sz: 0.86 }));
+  k.m(cyl(0.1, 0.2, 0.065, 8, COL.orc, { y: 0.64, sx: 1.12, sz: 0.86 }));
+  for (const s of [1, -1]) k.m(box(0.135, 0.095, 0.05, COL.orcLight, { x: 0.074 * s, y: 0.555, z: 0.148, ry: 0.16 * s }));
+  k.m(box(0.15, 0.03, 0.03, COL.orcLight, { y: 0.45, z: 0.142 }));
+  k.m(box(0.13, 0.03, 0.03, COL.orcLight, { y: 0.41, z: 0.138 }));
+  k.m(cyl(0.166, 0.17, 0.05, 8, SWATCH.leather, { y: 0.368 }));
+  k.x(ico(0.045, 0, SWATCH.gold, { y: 0.368, z: 0.165, sz: 0.6 }));
+  // Harness: two straps crossing under an iron boss.
+  for (const s of [1, -1]) k.m(skirt(0.236, 0.182, 0.236, 0.182, 0.042, 12, COL.leatherDark, { y: 0.51, rz: 0.78 * s }));
+  k.x(cyl(0.042, 0.05, 0.03, 6, SWATCH.iron, { y: 0.51, z: 0.186, rx: HALF_PI }));
+  k.on('head');
+  orcFace(k, 0.725, 0.05, COL.orc, COL.orcDark, { r: 0.118 });
+  k.x(sphere(0.135, 8, 5, SWATCH.iron, { y: 0.765, z: 0.035, sy: 0.8 }));
+  k.m(cyl(0.139, 0.142, 0.036, 8, tc.main, { y: 0.765, z: 0.037 }));
+  k.x(cone(0.026, 0.07, 5, SWATCH.steel, { y: 0.89, z: 0.03 }));
+  k.x(box(0.034, 0.075, 0.03, SWATCH.ironDark, { y: 0.755, z: 0.172 }));
+  for (const s of [1, -1]) horn(k, 0.115, 0.79, 0.03, s, 1.15);
+  orcArms(k, 0.25, 0.565, GRUNT_HAND[1], 0.064, COL.orc);
+  for (const s of [1, -1]) {
+    k.on(s > 0 ? 'armL' : 'armR');
+    k.local({ x: 0.26 * s, y: 0.59, rz: -0.35 * s }, () => {
+      k.m(sphere(0.115, 6, 4, tc.main, { sy: 0.75 }));
+      k.x(cyl(0.12, 0.125, 0.028, 6, SWATCH.ironDark, { y: -0.028 }));
+      k.x(cone(0.03, 0.1, 5, SWATCH.steel, { y: 0.11 }));
+    });
+  }
+  // The great axe, haft along +Y, bits fore and aft.
+  k.on('axe').local({ x: GRUNT_HAND[0], y: GRUNT_HAND[1], z: GRUNT_HAND[2] }, () => {
+    k.m(cyl(0.021, 0.024, 0.72, 6, SWATCH.woodDark, { y: 0.16 }));
+    k.m(cyl(0.028, 0.028, 0.11, 6, SWATCH.leather, { y: 0.0 }));
+    k.m(cyl(0.028, 0.028, 0.09, 6, SWATCH.leather, { y: 0.17 }));
+    k.x(cyl(0.03, 0.036, 0.04, 6, SWATCH.ironDark, { y: -0.19 }));
+    k.x(box(0.062, 0.13, 0.07, SWATCH.ironDark, { y: 0.42 }));
+    k.x(prism(AXE_BIT, 0.026, SWATCH.steel, { y: 0.42, ry: HALF_PI }));
+    k.x(prism(flipX(scalePts(AXE_BIT, 0.82)), 0.026, SWATCH.steel, { y: 0.42, ry: HALF_PI }));
+    k.x(cone(0.026, 0.09, 5, SWATCH.steel, { y: 0.56 }));
+  });
+}
+
+// -- axe thrower ----------------------------------------------------------------------
+
+const THROWER_HAND = [-0.205, 0.285, 0];
+
+/** A throwing hatchet, gripped at the origin with the haft along +Y and the bit toward +Z. */
+function hatchet(k, size = 1) {
+  k.m(cyl(0.015 * size, 0.018 * size, 0.3 * size, 5, SWATCH.woodLight, { y: 0.075 * size }));
+  k.x(prism(scalePts([[0.015, 0.035], [-0.09, 0.085], [-0.115, 0], [-0.09, -0.075], [0.015, -0.03], [0.05, 0]], size), 0.024 * size, SWATCH.steel, { y: 0.19 * size, ry: HALF_PI }));
+}
+
+function buildThrower(k, tc) {
+  orcLegs(k, 0.07, COL.moss, COL.leatherDark, 0.052);
+  k.on('root');
+  k.m(cyl(0.112, 0.135, 0.1, 8, COL.leatherDark, { y: 0.315 }));
+  loincloth(k, 0.35, 0.15, 0.21, 0.135, tc);
+  k.on('torso');
+  k.m(cyl(0.118, 0.1, 0.12, 8, COL.moss, { y: 0.425 }));
+  k.m(cyl(0.135, 0.12, 0.12, 8, COL.moss, { y: 0.525, sx: 1.12, sz: 0.88 }));
+  k.m(cyl(0.065, 0.15, 0.06, 8, COL.moss, { y: 0.61 }));
+  k.m(box(0.15, 0.07, 0.04, mix(COL.moss, '#ffffff', 0.16), { y: 0.535, z: 0.112 }));
+  k.m(cyl(0.12, 0.124, 0.042, 8, SWATCH.leather, { y: 0.365 }));
+  k.x(box(0.045, 0.045, 0.02, SWATCH.gold, { y: 0.365, z: 0.122 }));
+  k.m(skirt(0.176, 0.14, 0.176, 0.14, 0.062, 12, tc.main, { y: 0.49, rz: 0.78 }));
+  // Spare hatchets crossed on the back.
+  k.m(box(0.12, 0.15, 0.04, COL.leatherDark, { y: 0.5, z: -0.128 }));
+  for (const s of [1, -1]) {
+    k.local({ x: 0.085 * s, y: 0.415, z: -0.165 - 0.014 * s, rz: 0.6 * s }, () => k.local({ ry: -HALF_PI * s }, () => hatchet(k, 1.05)));
+  }
+  k.on('head');
+  orcFace(k, 0.7, 0.045, COL.moss, COL.mossDark, { r: 0.106 });
+  k.m(cyl(0.114, 0.116, 0.03, 8, tc.dark, { y: 0.745, z: 0.04, rx: -0.1 }));
+  for (const s of [1, -1]) k.x(ico(0.02, 0, SWATCH.gold, { x: 0.142 * s, y: 0.69, z: 0.03 }));
+  // Mohawk: spikes swept back from brow to nape.
+  k.on('crest');
+  const comb = [
+    [-0.1, -0.02],
+    [-0.105, 0.075],
+    [-0.055, 0.135],
+    [-0.035, 0.085],
+    [0.03, 0.195],
+    [0.035, 0.095],
+    [0.12, 0.165],
+    [0.09, 0.06],
+    [0.18, 0.08],
+    [0.12, 0.005],
+    [0.175, -0.03],
+    [0.1, -0.09],
+  ];
+  k.m(prism(comb, 0.05, tc.main, { y: 0.79, z: 0.03, ry: HALF_PI }));
+  k.m(prism(scalePts(comb, 0.48), 0.062, tc.dark, { y: 0.782, z: 0.03, ry: HALF_PI }));
+  orcArms(k, 0.185, 0.555, THROWER_HAND[1], 0.047, COL.moss);
+  k.on('armL').local({ x: 0.19, y: 0.578, rz: -0.35 }, () => {
+    k.m(sphere(0.089, 6, 4, tc.main, { sy: 0.78 }));
+    k.m(cyl(0.093, 0.098, 0.024, 6, tc.dark, { y: -0.022 }));
+    k.m(cone(0.024, 0.08, 5, COL.tusk, { y: 0.088 }));
+  });
+  k.on('axe').local({ x: THROWER_HAND[0], y: THROWER_HAND[1], z: THROWER_HAND[2] }, () => hatchet(k, 1.25));
+}
+
+// -- wolf rider -----------------------------------------------------------------------
+
+const RIDER_HAND = [-0.24, 0.74, -0.03];
+
+function buildWolfRider(k, tc) {
+  k.on('wolf');
+  k.m(ico(1, 1, COL.wolf, { y: 0.53, z: 0.17, sx: 0.175, sy: 0.19, sz: 0.27 }));
+  k.m(ico(1, 1, COL.wolf, { y: 0.51, z: -0.24, sx: 0.15, sy: 0.16, sz: 0.23 }));
+  k.m(cyl(0.135, 0.15, 0.34, 8, COL.wolf, { y: 0.52, z: -0.05, rx: HALF_PI }));
+  k.m(ico(1, 0, COL.wolfLight, { y: 0.44, z: 0.2, sx: 0.12, sy: 0.13, sz: 0.2 }));
+  // Shaggy ruff over the shoulders and a dark ridge down the spine.
+  k.m(ico(1, 0, COL.wolfDark, { y: 0.61, z: 0.27, sx: 0.185, sy: 0.16, sz: 0.17 }));
+  for (const [x, y, z, rz] of [[0.13, 0.62, 0.2, -1.0], [-0.13, 0.62, 0.2, 1.0], [0.08, 0.71, 0.19, -0.45], [-0.08, 0.71, 0.19, 0.45], [0, 0.735, 0.2, 0]]) {
+    k.m(cone(0.06, 0.17, 4, COL.wolfDark, { x, y, z, rz, rx: -0.85 }));
+  }
+  for (const z of [-0.27, -0.36]) k.m(cone(0.045, 0.13, 4, COL.wolfDark, { y: 0.67, z, rx: -1.0 }));
+  // Saddle cloth with a light hem over a leather saddle.
+  k.m(skirt(0.15, 0.17, 0.215, 0.235, 0.24, 10, tc.main, { y: 0.55, z: -0.06 }));
+  k.m(skirt(0.217, 0.238, 0.224, 0.245, 0.042, 10, tc.light, { y: 0.442, z: -0.06 }));
+  k.m(box(0.29, 0.026, 0.31, tc.main, { y: 0.672, z: -0.06 }));
+  for (const z of [0.09, -0.21]) k.m(box(0.295, 0.03, 0.03, tc.light, { y: 0.673, z }));
+  k.m(box(0.17, 0.05, 0.22, SWATCH.leather, { y: 0.705, z: -0.05 }));
+  k.on('neck');
+  k.m(cyl(0.1, 0.14, 0.2, 7, COL.wolf, { y: 0.66, z: 0.38, rx: 0.95 }));
+  k.m(cyl(0.133, 0.133, 0.04, 8, tc.main, { y: 0.655, z: 0.375, rx: 0.95 }));
+  k.x(ico(0.035, 0, SWATCH.gold, { y: 0.545, z: 0.455 }));
+  k.m(box(0.17, 0.145, 0.18, COL.wolf, { y: 0.72, z: 0.52 }));
+  k.m(box(0.176, 0.04, 0.12, COL.wolfDark, { y: 0.79, z: 0.49 }));
+  k.m(cyl(0.042, 0.066, 0.19, 5, COL.wolf, { y: 0.705, z: 0.68, rx: HALF_PI, sy: 1 }));
+  k.m(box(0.055, 0.02, 0.17, COL.wolfDark, { y: 0.752, z: 0.665, rx: 0.1 }));
+  k.m(box(0.042, 0.036, 0.034, COL.eye, { y: 0.722, z: 0.775 }));
+  for (const s of [1, -1]) {
+    k.m(cone(0.045, 0.14, 4, COL.wolfDark, { x: 0.062 * s, y: 0.85, z: 0.47, rx: -0.2, rz: -0.18 * s }));
+    k.m(cone(0.075, 0.13, 4, COL.wolfLight, { x: 0.085 * s, y: 0.675, z: 0.49, rx: -2.1, rz: 0.5 * s }));
+    k.m(box(0.034, 0.02, 0.022, COL.amber, { x: 0.055 * s, y: 0.75, z: 0.606 }));
+    k.m(cone(0.011, 0.045, 4, COL.tusk, { x: 0.028 * s, y: 0.655, z: 0.735, rx: Math.PI }));
+    k.m(strut([0.06 * s, 0.7, 0.62], [0.13 * s, 0.74, 0.24], 0.012, 0.012, COL.leatherDark));
+  }
+  k.on('jaw');
+  k.m(box(0.062, 0.026, 0.17, COL.wolfLight, { y: 0.648, z: 0.665 }));
+  k.m(box(0.04, 0.012, 0.13, '#a8483c', { y: 0.664, z: 0.66 }));
+  for (const [name, x, z, back] of [
+    ['legFL', 0.1, 0.23, 0],
+    ['legFR', -0.1, 0.23, 0],
+    ['legBL', 0.095, -0.27, 1],
+    ['legBR', -0.095, -0.27, 1],
+  ]) {
+    k.on(name);
+    if (back) {
+      k.m(ico(1, 0, COL.wolf, { x, y: 0.42, z, sx: 0.068, sy: 0.13, sz: 0.11 }));
+      k.m(strut([x, 0.33, z + 0.02], [x, 0.19, z - 0.07], 0.062, 0.075, COL.wolf));
+      k.m(strut([x, 0.2, z - 0.07], [x, 0.04, z - 0.02], 0.048, 0.05, COL.wolfLight));
+    } else {
+      k.m(cyl(0.07, 0.046, 0.26, 6, COL.wolf, { x, y: 0.36, z }));
+      k.m(cyl(0.04, 0.036, 0.2, 6, COL.wolfLight, { x, y: 0.14, z }));
+    }
+    k.m(box(0.085, 0.05, 0.12, COL.wolfLight, { x, y: 0.026, z: z + 0.02 }));
+  }
+  k.on('tail');
+  k.m(rod([0, 0.57, -0.42], [0, 0.6, -0.56], 0.045, 0.07, 6, COL.wolf));
+  k.m(rod([0, 0.6, -0.56], [0, 0.56, -0.72], 0.072, 0.058, 6, COL.wolf));
+  k.m(rod([0, 0.56, -0.72], [0, 0.49, -0.83], 0.058, 0.004, 6, COL.wolfLight));
+  k.on('rider');
+  k.m(cyl(0.11, 0.125, 0.09, 8, COL.leatherDark, { y: 0.755, z: -0.05 }));
+  for (const s of [1, -1]) {
+    k.m(strut([0.08 * s, 0.76, -0.04], [0.21 * s, 0.68, 0.06], 0.095, 0.095, COL.trousers));
+    k.m(strut([0.215 * s, 0.7, 0.07], [0.235 * s, 0.5, -0.02], 0.075, 0.08, COL.orc));
+    k.m(cyl(0.05, 0.056, 0.05, 6, COL.fur, { x: 0.234 * s, y: 0.52, z: -0.01 }));
+    k.m(box(0.082, 0.05, 0.14, COL.orcDark, { x: 0.238 * s, y: 0.475, z: 0.015 }));
+  }
+  k.m(cyl(0.13, 0.115, 0.1, 8, COL.orc, { y: 0.83, z: -0.045 }));
+  k.m(cyl(0.155, 0.135, 0.12, 8, COL.orc, { y: 0.925, z: -0.03, sx: 1.12, sz: 0.88 }));
+  k.m(cyl(0.08, 0.165, 0.055, 8, COL.orc, { y: 1.01, z: -0.025, sx: 1.08, sz: 0.88 }));
+  k.m(box(0.2, 0.075, 0.045, COL.orcLight, { y: 0.94, z: 0.1 }));
+  k.m(skirt(0.19, 0.15, 0.19, 0.15, 0.045, 12, COL.leatherDark, { y: 0.9, z: -0.035, rz: 0.78 }));
+  k.m(cyl(0.122, 0.128, 0.04, 8, SWATCH.leather, { y: 0.8, z: -0.047 }));
+  k.on('head');
+  orcFace(k, 1.105, 0.025, COL.orc, COL.orcDark, { r: 0.108 });
+  k.x(sphere(0.122, 8, 5, SWATCH.ironDark, { y: 1.145, z: 0.01, sy: 0.78 }));
+  k.x(cyl(0.128, 0.132, 0.026, 8, SWATCH.gold, { y: 1.14, z: 0.012 }));
+  k.x(cone(0.022, 0.09, 5, SWATCH.steel, { y: 1.185, z: 0.13, rx: 0.9 }));
+  // A horsetail plume streaming back from the crown.
+  k.on('crest');
+  k.x(cyl(0.024, 0.032, 0.06, 6, SWATCH.gold, { y: 1.255, z: -0.005 }));
+  k.m(rod([0, 1.27, -0.005], [0, 1.38, -0.09], 0.036, 0.058, 6, tc.main));
+  k.m(rod([0, 1.38, -0.09], [0, 1.33, -0.24], 0.058, 0.05, 6, tc.main));
+  k.m(rod([0, 1.33, -0.24], [0, 1.18, -0.32], 0.05, 0.004, 6, tc.light));
+  orcArms(k, 0.21, 0.965, RIDER_HAND[1], 0.054, COL.orc);
+  for (const s of [1, -1]) {
+    k.on(s > 0 ? 'armL' : 'armR');
+    k.local({ x: 0.22 * s, y: 0.99, rz: -0.35 * s }, () => {
+      k.m(sphere(0.103, 6, 4, tc.main, { sy: 0.75 }));
+      k.x(cyl(0.107, 0.112, 0.026, 6, SWATCH.ironDark, { y: -0.026 }));
+      k.m(cone(0.026, 0.09, 5, COL.tusk, { y: 0.1 }));
+    });
+  }
+  // A long-hafted bearded axe, bit forward.
+  k.on('axe').local({ x: RIDER_HAND[0], y: RIDER_HAND[1], z: RIDER_HAND[2] }, () => {
+    k.m(cyl(0.018, 0.022, 0.76, 6, SWATCH.woodDark, { y: 0.17 }));
+    k.m(cyl(0.026, 0.026, 0.1, 6, SWATCH.leather, {}));
+    k.x(box(0.05, 0.11, 0.06, SWATCH.ironDark, { y: 0.44 }));
+    k.x(prism([[-0.02, 0.05], [-0.13, 0.14], [-0.185, 0.06], [-0.19, -0.06], [-0.14, -0.2], [-0.1, -0.08], [-0.02, -0.05]], 0.026, SWATCH.steel, { y: 0.44, ry: HALF_PI }));
+    k.x(cone(0.03, 0.12, 4, SWATCH.steel, { y: 0.44, z: -0.075, rx: -HALF_PI }));
+    k.x(cone(0.024, 0.1, 5, SWATCH.steel, { y: 0.59 }));
+  });
+}
+
 // ---- posing -----------------------------------------------------------------------
 
 /** Per-bone pose for one unit: euler rotation, translation, scale, and optional aim/orient. */
@@ -722,10 +1067,10 @@ function posePeasant(P, u, st, clock, dt, layer) {
   P.rot(b.axe, -0.6, 0, 0);
   P.rot(b.pick, -0.6, 0, 0);
   if (carry === 'gold') {
-    P.aim(b.armR, -0.17, 0.74, -0.08, b.torso);
+    P.aim(b.armR, ...this.grip.gold, b.torso);
     P.rot(b.torso, 0.06, 0, 0);
   } else if (carry === 'wood') {
-    P.aim(b.armR, -0.23, 0.78, 0.13, b.torso);
+    P.aim(b.armR, ...this.grip.wood, b.torso);
     P.rot(b.torso, 0.03, 0, -0.04);
   }
 
@@ -919,9 +1264,164 @@ function poseKnight(P, u, st, clock, dt, layer) {
   }
 }
 
+// -- orcs ---------------------------------------------------------------------------
+
+function poseGrunt(P, u, st, clock, dt) {
+  const b = this.b;
+  humanMotion(P, b, u, st, clock, 0.92, 0.5);
+  const w = st.walk;
+  // A swaggering roll of the shoulders on the march.
+  P.rot(b.torso, 0.04, 0, 0.05 * Math.sin(u.walkAnim * (TAU / 0.92)) * w);
+  // At ease the axe lies over the right shoulder, bits flat to the sky.
+  const fight = inCombat(u);
+  st.guard = approach(st.guard, fight ? 1 : 0, dt * 7);
+  const g = smooth(st.guard);
+  P.mixRot(b.armR, -1.05 + 0.06 * Math.sin(clock * 2.1 + st.seed * TAU), 0, 0.12, 1 - g);
+  let tilt = -0.85;
+  let roll = HALF_PI;
+
+  if (g > 0) {
+    // Both fists on the haft: held low across the body, hauled up behind the
+    // head as the blow comes due, then brought down with the whole back.
+    const ready = readiness(u, 0.4);
+    let raise = ready;
+    let down = 0;
+    if (u.attackAnim > 0) {
+      const s = 1 - u.attackAnim / 0.3;
+      down = strikeCurve(s, 0.4) * (1 - smooth((s - 0.65) / 0.35));
+      raise = 1 - smooth(s / 0.4);
+    }
+    const arm = lerp(lerp(-0.95, -2.75, raise), -0.8, down);
+    P.mixRot(b.armR, arm, 0, 0.42, g);
+    tilt = lerp(tilt, lerp(lerp(0.35, -1.15, raise), 1.95, down), g);
+    roll = lerp(roll, 0, g);
+    P.rot(b.torso, lerp(lerp(0.06, -0.2, raise), 0.36, down) * g, lerp(0.1, -0.12, raise) * g, 0);
+    P.rot(b.head, lerp(0.12 * raise, -0.2, down) * g, 0, 0);
+    P.move(b.root, 0, -0.03 * down * g, (0.07 * down - 0.02 * raise) * g);
+    P.rot(b.legL, (-0.28 - 0.12 * down) * g, 0, 0.08 * g);
+    P.rot(b.legR, (0.26 + 0.1 * down) * g, 0, -0.08 * g);
+    P.aim(b.armL, ...GRUNT_GRIP, b.axe, g);
+  }
+  P.orient(b.axe, tilt, roll, 0);
+  humanHit(P, b, u);
+}
+
+function poseThrower(P, u, st, clock, dt) {
+  const b = this.b;
+  const ph = humanMotion(P, b, u, st, clock, 0.86, 0.62);
+  const w = st.walk;
+  P.rot(b.torso, 0.08, 0, 0);
+  P.rot(b.crest, -0.1 * w * Math.abs(Math.sin(ph)) + 0.03 * Math.sin(clock * 1.9 + st.seed * 9), 0, 0);
+  P.rot(b.axe, 0.95, 0, 0);
+
+  // Crouched sideways with the free arm pointing at the mark; the hatchet goes
+  // back behind the head, and leaves the hand the moment the game launches it.
+  const fight = inCombat(u);
+  st.aim = approach(st.aim, fight ? 1 : 0, dt * 7);
+  const A = smooth(st.aim);
+  if (A > 0) {
+    const cd = u.def.cooldown;
+    let cock = 0;
+    let fling = 0;
+    if (u.attackAnim > 0) {
+      const s = 1 - u.attackAnim / 0.3;
+      fling = 0.35 + 0.65 * smooth(s / 0.5);
+      st.draw = 0;
+    } else {
+      fling = smooth((u.cooldown - cd * 0.55) / (cd * 0.2));
+      st.draw = approach(st.draw, u.cooldown < cd * 0.5 ? 1 : 0, dt * 9);
+      cock = smooth(st.draw);
+    }
+    const twist = lerp(lerp(-0.25, -0.75, cock), 0.55, fling) * A;
+    P.rot(b.root, 0, -0.3 * A, 0);
+    P.rot(b.torso, lerp(-0.12 * cock, 0.3, fling) * A, twist, 0);
+    P.rot(b.head, -0.1 * fling * A, 0.3 * A - twist, 0);
+    P.rot(b.legL, -0.32 * A, 0, 0.08 * A);
+    P.rot(b.legR, 0.3 * A, 0, -0.08 * A);
+    P.move(b.root, 0, -0.02 * A, 0.05 * fling * A);
+    P.mixRot(b.armR, lerp(lerp(-1.1, -3.5, cock), -0.75, fling), 0, lerp(-0.15, 0.5, fling), A);
+    P.mixRot(b.armL, lerp(-1.25, 0.35, fling), 0, lerp(-0.1, 0.35, fling), A);
+    P.rot(b.axe, lerp(-0.3, 0.5, cock) * A, 0, 0);
+    // Empty-handed until the next hatchet is drawn from the back.
+    if (u.attackAnim > 0 || u.cooldown > cd * 0.55) P.hide(b.axe);
+  } else st.draw = 0;
+  humanHit(P, b, u);
+}
+
+function poseWolfRider(P, u, st, clock, dt, layer) {
+  const b = this.b;
+  const w = st.walk;
+  const idle = 1 - w;
+  // A bounding lope: fore and hind legs swing in opposite pairs, each pair a little apart.
+  const ph = u.walkAnim * (TAU / 1.35);
+  const leg = (off) => Math.sin(ph + off) * 0.85 * w;
+  P.rot(b.legFL, -leg(0), 0, 0);
+  P.rot(b.legFR, -leg(-0.6), 0, 0);
+  P.rot(b.legBL, leg(-0.2), 0, 0);
+  P.rot(b.legBR, leg(-0.8), 0, 0);
+  const bound = Math.sin(ph - 0.3);
+  P.move(b.wolf, 0, (0.5 + 0.5 * Math.cos(2 * ph)) * 0.05 * w, 0);
+  P.rot(b.wolf, bound * 0.085 * w, 0, 0);
+  P.rot(b.neck, (0.12 - bound * 0.13) * w, 0, 0);
+  P.rot(b.jaw, (0.16 + 0.05 * Math.sin(ph)) * w, 0, 0);
+  P.rot(b.tail, (0.28 + 0.16 * bound) * w, Math.sin(clock * 2.3 + st.seed * 9) * (0.32 * idle + 0.08), 0);
+  P.rot(b.rider, (0.2 - bound * 0.09) * w, 0, 0);
+  P.rot(b.head, -0.14 * w, 0.4 * Math.sin(clock * 0.31 + st.seed * 13) * idle, 0);
+  P.rot(b.crest, (-0.25 + 0.1 * bound) * w, 0, 0.07 * Math.sin(clock * 1.5 + st.seed));
+  // Idle: panting, and now and then a low sniff at the ground.
+  const pant = Math.sin(clock * 7 + st.seed * TAU);
+  P.move(b.wolf, 0, 0.004 * Math.sin(clock * 2.4 + st.seed * TAU) * idle, 0);
+  P.rot(b.jaw, (0.1 + 0.05 * pant) * idle, 0, 0);
+  const sniff = smooth((Math.sin(clock * 0.41 + st.seed * 23) - 0.6) / 0.3) * idle;
+  P.rot(b.neck, 0.45 * sniff, 0.22 * Math.sin(clock * 0.57 + st.seed * 5) * idle, 0);
+  // Left hand on the reins, axe held upright and tipped forward at a run.
+  P.rot(b.armL, -0.75, 0, -0.28);
+  P.rot(b.armR, -0.5 - 0.1 * w, 0, -0.12);
+  let tilt = 0.3 + 0.2 * w;
+
+  // Combat: rear back with the axe high, then lunge, bite and chop together.
+  const fight = inCombat(u);
+  st.guard = approach(st.guard, fight ? 1 : 0, dt * 6);
+  const g = smooth(st.guard);
+  if (g > 0) {
+    let raise = readiness(u, 0.38);
+    let down = 0;
+    if (u.attackAnim > 0) {
+      const s = 1 - u.attackAnim / 0.3;
+      down = strikeCurve(s, 0.36) * (1 - smooth((s - 0.6) / 0.4));
+      raise = 1 - smooth(s / 0.36);
+    }
+    P.mixRot(b.armR, lerp(lerp(-1.0, -2.8, raise), -0.95, down), 0, lerp(-0.1, 0.02, down), g);
+    tilt = lerp(tilt, lerp(lerp(0.15, -0.9, raise), 1.9, down), g);
+    P.rot(b.rider, lerp(-0.14 * raise, 0.3, down) * g, lerp(-0.2 * raise, 0.25, down) * g, 0);
+    P.rot(b.wolf, lerp(-0.12 * raise, 0.07, down) * g, 0, 0);
+    P.move(b.wolf, 0, 0.02 * raise * g, (0.1 * down - 0.03 * raise) * g);
+    P.rot(b.neck, lerp(lerp(0.15, -0.2, raise), 0.22, down) * g, 0, 0);
+    P.rot(b.jaw, lerp(0.2 + 0.45 * raise, 0.02, down) * g, 0, 0);
+    P.rot(b.legFL, -0.4 * raise * g, 0, 0);
+    P.rot(b.legFR, (-0.15 * raise - 0.25 * down) * g, 0, 0);
+    P.rot(b.legBL, (0.12 + 0.15 * down) * g, 0, 0);
+    P.rot(b.tail, 0.35 * g, 0, 0);
+  }
+  P.orient(b.axe, tilt, 0, lerp(0.32, 0.14, g));
+  const hk = clamp01(u.flash / 0.12);
+  if (hk > 0) {
+    P.rot(b.rider, -0.25 * hk, 0, 0);
+    P.rot(b.head, -0.2 * hk, 0, 0);
+    P.rot(b.neck, -0.25 * hk, 0.2 * hk, 0);
+    P.move(b.wolf, 0, 0, -0.04 * hk);
+  }
+  const beat = Math.floor(ph / Math.PI);
+  if (beat !== st.beat) {
+    if (w > 0.5 && st.beat >= 0) layer.dust(st, beat & 1 ? 0.085 : -0.085);
+    st.beat = beat;
+  }
+}
+
+
 // ---- rig table -------------------------------------------------------------------
 
-const RIGS = {
+const HUMANS = {
   peasant: makeRig(
     'peasant',
     humanBones(
@@ -935,7 +1435,7 @@ const RIGS = {
         { name: 'logs', parent: 'torso', pivot: [-0.2, 0.62, 0] },
       ],
     ),
-    { build: buildPeasant, pose: posePeasant, optional: ['axe', 'sack', 'logs'], metrics: { height: 0.86, radius: 0.28 } },
+    { build: buildPeasant, pose: posePeasant, optional: ['axe', 'sack', 'logs'], grip: { gold: [-0.17, 0.74, -0.08], wood: [-0.23, 0.78, 0.13] }, metrics: { height: 0.86, radius: 0.28 } },
   ),
   footman: makeRig('footman', humanBones([], [], [{ name: 'crest', parent: 'head', pivot: [0, 0.8, 0] }]), {
     build: buildFootman,
@@ -977,20 +1477,109 @@ const RIGS = {
   ),
 };
 
+
+/** Bones of an orc on foot; the weapon hand comes first so the other can reach for the haft. */
+function orcBones({ hip, hipX, waist, neck, neckZ = 0, shoulder, right = [], extra = [] }) {
+  return [
+    { name: 'root', pivot: [0, hip, 0] },
+    { name: 'torso', parent: 'root', pivot: [0, waist, 0] },
+    { name: 'head', parent: 'torso', pivot: [0, neck, neckZ] },
+    { name: 'legL', parent: 'root', pivot: [hipX, hip, 0] },
+    { name: 'legR', parent: 'root', pivot: [-hipX, hip, 0] },
+    { name: 'armR', parent: 'torso', pivot: [-shoulder[0], shoulder[1], 0] },
+    ...right,
+    { name: 'armL', parent: 'torso', pivot: [shoulder[0], shoulder[1], 0] },
+    ...extra,
+  ];
+}
+
+const ORCS = {
+  peasant: makeRig(
+    'peon',
+    orcBones({
+      hip: 0.29,
+      hipX: 0.085,
+      waist: 0.34,
+      neck: 0.55,
+      neckZ: 0.06,
+      shoulder: [0.215, 0.5],
+      right: [
+        { name: 'axe', parent: 'armR', pivot: PEON_HAND },
+        { name: 'pick', parent: 'armR', pivot: PEON_HAND },
+      ],
+      extra: [
+        { name: 'sack', parent: 'torso', pivot: [0, 0.53, -0.2] },
+        { name: 'logs', parent: 'torso', pivot: [-0.22, 0.6, 0] },
+      ],
+    }),
+    { build: buildPeon, pose: posePeasant, optional: ['axe', 'sack', 'logs'], grip: { gold: [-0.16, 0.76, -0.1], wood: [-0.25, 0.75, 0.16] }, metrics: { height: 0.82, radius: 0.3 } },
+  ),
+  footman: makeRig(
+    'grunt',
+    orcBones({
+      hip: 0.31,
+      hipX: 0.092,
+      waist: 0.37,
+      neck: 0.62,
+      neckZ: 0.02,
+      shoulder: [0.25, 0.565],
+      right: [{ name: 'axe', parent: 'armR', pivot: GRUNT_HAND, dir: [0, 1, 0] }],
+    }),
+    { build: buildGrunt, pose: poseGrunt, metrics: { height: 0.96, radius: 0.35 } },
+  ),
+  archer: makeRig(
+    'axe thrower',
+    orcBones({
+      hip: 0.31,
+      hipX: 0.07,
+      waist: 0.36,
+      neck: 0.6,
+      neckZ: 0.02,
+      shoulder: [0.185, 0.555],
+      right: [{ name: 'axe', parent: 'armR', pivot: THROWER_HAND, dir: [0, 1, 0] }],
+      extra: [{ name: 'crest', parent: 'head', pivot: [0, 0.79, 0.03] }],
+    }),
+    { build: buildThrower, pose: poseThrower, metrics: { height: 0.96, radius: 0.28 } },
+  ),
+  knight: makeRig(
+    'wolf rider',
+    [
+      { name: 'wolf', pivot: [0, 0.5, 0] },
+      { name: 'neck', parent: 'wolf', pivot: [0, 0.6, 0.3] },
+      { name: 'jaw', parent: 'neck', pivot: [0, 0.66, 0.59] },
+      { name: 'legFL', parent: 'wolf', pivot: [0.1, 0.47, 0.22] },
+      { name: 'legFR', parent: 'wolf', pivot: [-0.1, 0.47, 0.22] },
+      { name: 'legBL', parent: 'wolf', pivot: [0.095, 0.46, -0.25] },
+      { name: 'legBR', parent: 'wolf', pivot: [-0.095, 0.46, -0.25] },
+      { name: 'tail', parent: 'wolf', pivot: [0, 0.57, -0.42] },
+      { name: 'rider', parent: 'wolf', pivot: [0, 0.75, -0.05] },
+      { name: 'head', parent: 'rider', pivot: [0, 1.01, -0.01] },
+      { name: 'crest', parent: 'head', pivot: [0, 1.25, -0.005] },
+      { name: 'armL', parent: 'rider', pivot: [0.21, 0.965, -0.03] },
+      { name: 'armR', parent: 'rider', pivot: [-0.21, 0.965, -0.03] },
+      { name: 'axe', parent: 'armR', pivot: RIDER_HAND, dir: [0, 1, 0] },
+    ],
+    { build: buildWolfRider, pose: poseWolfRider, scale: 0.92, metrics: { height: 1.26, radius: 0.46 } },
+  ),
+};
+
+const RIGS = { human: HUMANS, orc: ORCS };
+const rigOf = (type, faction) => (RIGS[faction] || HUMANS)[type] || HUMANS.peasant;
+
 // ---- geometry cache ------------------------------------------------------------
 
 const geoCache = new Map();
 
 /**
- * Merged geometries for one (type, team): { matte, metal } with an `aBone`
+ * Merged geometries for one (faction, type, team): { matte, metal } with an `aBone`
  * attribute. `still` leaves out parts that only appear in some poses (the
  * carried sack and logs, the nocked arrow, the second tool) for static models.
  */
-function unitGeometry(type, owner, still = false) {
-  const key = `${type}:${owner}:${still ? 's' : 'a'}`;
+function unitGeometry(type, owner, faction, still = false) {
+  const key = `${faction}:${type}:${owner}:${still ? 's' : 'a'}`;
   let entry = geoCache.get(key);
   if (entry) return entry;
-  const rig = RIGS[type] || RIGS.peasant;
+  const rig = rigOf(type, faction);
   const kit = new Kit(rig);
   rig.build(kit, teamColors(owner));
   const lists = { matte: [], metal: [] };
@@ -1016,8 +1605,8 @@ function unitGeometry(type, owner, still = false) {
  * A unit in a neutral standing pose, facing +Z, feet on y = 0 (for corpses).
  * Geometry and materials are shared between copies: do not dispose them.
  */
-export function createUnitModel(type, owner, palette) {
-  const geos = unitGeometry(RIGS[type] ? type : 'peasant', owner, true);
+export function createUnitModel(type, owner, palette, faction = 'human') {
+  const geos = unitGeometry(type, owner, faction, true);
   const group = new THREE.Group();
   for (const [name, mat] of [
     ['matte', palette.matte],
@@ -1078,12 +1667,12 @@ function rigDepthMaterial(uniforms) {
   return mat;
 }
 
-/** All units of one (type, team): two instanced meshes sharing a bone texture. */
+/** All units of one (faction, type, team): two instanced meshes sharing a bone texture. */
 class Batch {
-  constructor(layer, type, owner) {
+  constructor(layer, type, owner, faction) {
     this.layer = layer;
-    this.rig = RIGS[type];
-    this.geos = unitGeometry(type, owner);
+    this.rig = rigOf(type, faction);
+    this.geos = unitGeometry(type, owner, faction);
     this.uniforms = { uBones: { value: null } };
     const { palette } = layer.ctx;
     this.materials = {
@@ -1178,15 +1767,14 @@ export class UnitLayer {
   }
 
   metrics(u) {
-    const rig = RIGS[u.type];
-    return rig ? rig.metrics : RIGS.peasant.metrics;
+    return rigOf(u.type, u.faction).metrics;
   }
 
-  batch(type, owner) {
-    const key = `${type}:${owner}`;
+  batch(type, owner, faction) {
+    const key = `${faction}:${type}:${owner}`;
     let b = this.batches.get(key);
     if (!b) {
-      b = new Batch(this, type, owner);
+      b = new Batch(this, type, owner, faction);
       this.batches.set(key, b);
     }
     return b;
@@ -1199,8 +1787,8 @@ export class UnitLayer {
     this.frameNo++;
     for (const b of this.batches.values()) b.list.length = 0;
     for (const u of game.units) {
-      if (u.dead || u.hidden || !RIGS[u.type] || !this.ctx.visible(u)) continue;
-      this.batch(u.type, u.owner).list.push(u);
+      if (u.dead || u.hidden || !this.ctx.visible(u)) continue;
+      this.batch(u.type, u.owner, u.faction).list.push(u);
     }
     for (const b of this.batches.values()) {
       const n = b.list.length;
@@ -1313,7 +1901,7 @@ export class UnitLayer {
     }
   }
 
-  /** A puff of dust behind a trotting horse. */
+  /** A puff of dust behind a running mount. */
   dust(st, side) {
     const p = this.ctx.particles && this.ctx.particles.smoke;
     if (!p) return;

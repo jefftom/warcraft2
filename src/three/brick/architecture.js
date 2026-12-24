@@ -696,6 +696,55 @@ function goldmine() {
   return s.done(1.9);
 }
 
+/**
+ * A gun emplacement, the same for every side. The gun is a mesh of its own so
+ * that it can turn: `gun.at` is its pivot, it points to +Z, and `gun.muzzle`
+ * is where shells leave it, as [height above the pivot, distance out].
+ */
+function cannon(tc) {
+  const s = new Site(2);
+  s.plates(0, 0, 10, 10, (x, z) => ((x + z) % 10 ? C.darkTan : C.tan));
+  const y = PLATE;
+  const corner = (x, z) => (x === 1 || x === 8) && (z === 1 || z === 8);
+  s.walls(1, 1, 8, 8, 2, y, mixed(C.lightGrey, C.darkGrey, 0.24, C.darkGrey), corner);
+  for (const [x, z] of [[1, 1], [8, 1], [1, 8], [8, 8]]) for (let c = 0; c < 2; c++) s.add(roundBrick(3, c ? C.lightGrey : C.darkGrey, s.at(x), y + c * BRICK, s.at(z)));
+  const deck = y + 2 * BRICK;
+  s.plates(1, 1, 8, 8, C.darkGrey, deck, 4, false);
+  // Parapet: two merlons to a side, capped in team colour, with the corners left open.
+  for (const k of [2, 6]) {
+    for (const edge of [1, 8]) {
+      s.block(k, edge, 2, 1, 3, C.lightGrey, deck + PLATE, false).block(k, edge, 2, 1, 1, tc.main, deck + PLATE + BRICK);
+      s.block(edge, k, 1, 2, 3, C.lightGrey, deck + PLATE, false).block(edge, k, 1, 2, 1, tc.main, deck + PLATE + BRICK);
+    }
+  }
+  s.shield(4.5, 8.62, y + 1.05 * BRICK, tc, 0.19);
+  // Shot stacked on one side, a powder keg on the other, a pennant behind.
+  const shot = (x, z, up) => sphere(0.082, C.black, { x: s.at(x), y: y + 0.08 + up, z: s.at(z) }, 14, 10);
+  s.add(shot(0, 9, 0), shot(0.85, 9.05, 0), shot(0.05, 8.15, 0), shot(0.35, 8.7, 0.125));
+  s.add(roundBrick(3, C.reddishBrown, s.at(9), y, s.at(9)), cyl(0.102, 0.102, 0.025, 12, C.darkGrey, { x: s.at(9), y: y + 0.06, z: s.at(9) }), cyl(0.102, 0.102, 0.025, 12, C.darkGrey, { x: s.at(9), y: y + 0.18, z: s.at(9) }));
+  s.flag(0.2, 0.2, y, 1.25, tc, 0.9);
+
+  const pitch = 0.42;
+  const along = (d) => ({ y: 0.36 + Math.sin(pitch) * d, z: -0.05 + Math.cos(pitch) * d, rx: Math.PI / 2 - pitch });
+  const gun = [cyl(0.48, 0.48, PLATE - 0.006, 28, C.darkTan, { y: PLATE / 2 })];
+  for (const x of [-0.27, 0.27]) {
+    gun.push(brick(1, 3, 3, C.reddishBrown, x, PLATE, -0.02, { studs: false }), slope(1, 2, C.reddishBrown, x, PLATE + BRICK, -0.06, 0, { studs: false }));
+    gun.push(cyl(0.05, 0.05, 0.03, 12, C.yellow, { x: x * 1.4, y: 0.33, z: 0.02, rz: Math.PI / 2 }));
+  }
+  gun.push(
+    cyl(0.165, 0.2, 0.62, 20, C.black, along(0.2)),
+    sphere(0.2, C.black, along(-0.11), 20, 12),
+    sphere(0.06, C.black, along(-0.33), 12, 8),
+    cyl(0.205, 0.208, 0.05, 20, C.darkGrey, along(0.0)),
+    cyl(0.198, 0.203, 0.08, 20, tc.main, along(0.27)),
+    cyl(0.225, 0.19, 0.12, 20, C.black, along(0.5)),
+    cyl(0.23, 0.23, 0.035, 20, C.darkGrey, along(0.57)),
+    cyl(0.145, 0.145, 0.012, 20, '#050505', along(0.585)),
+  );
+  const { y: up, z: out } = along(0.6);
+  return { ...s.done(1.25), gun: { geometry: merge(gun), at: [0, deck + PLATE, 0], muzzle: [up, out] } };
+}
+
 const DESIGNS = {
   human: { townhall: humanTownhall, barracks: humanBarracks, lumbermill: humanLumbermill, blacksmith: humanBlacksmith, tower: humanTower },
   orc: { townhall: orcTownhall, farm: orcFarm, barracks: orcBarracks, lumbermill: orcLumbermill, blacksmith: orcBlacksmith, tower: orcTower },
@@ -704,6 +753,7 @@ const DESIGNS = {
 /** Builds a design, or returns null if there isn't one for this building. */
 export function design(type, faction, owner) {
   if (type === 'goldmine') return goldmine();
+  if (type === 'cannon') return cannon(teamColors(owner));
   const make = DESIGNS[faction]?.[type];
   return make ? make(teamColors(owner)) : null;
 }

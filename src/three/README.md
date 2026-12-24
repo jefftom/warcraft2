@@ -27,7 +27,7 @@ Each layer receives a `LayerContext` (see the typedef in `index.js`):
 | `terrain.js` | `Terrain` | `update(clock)` | `heightAt(x, z)` |
 | `foliage.js` | `FoliageLayer` | `update(frame, clock)`, `onTileChanged(x, y, tile)` | |
 | `buildings.js` | `BuildingLayer` | `sync(frame, clock)`, `metrics(b) → { height }` | `createBuildingModel(type, owner, palette)` |
-| `units.js` | `UnitLayer` | `sync(frame, clock)`, `metrics(u) → { height, radius }` | `createUnitModel(type, owner, palette)` |
+| `units.js` | `UnitLayer` | `sync(frame, clock)`, `metrics(u) → { height, radius }` | `createUnitModel(type, owner, palette, faction = 'human')` |
 | `effects.js` | `EffectsLayer` | `sync(frame, clock)` | |
 
 `frame` is `{ time, dt, selection: Set<id>, hover, markers, alerts, dragRect, placement }`
@@ -79,7 +79,7 @@ depth (lighter tops, darker undersides and trims), bold team colour.
   weapon swings, chopping, smoke from chimneys, swaying trees, flags in the wind,
   glinting water.
 - **Budget.** The whole scene should stay at a few hundred draw calls with 150
-  units on screen. Merge static parts; share geometries per (type, team); use
+  units on screen. Merge static parts; share geometries per (faction, type, team); use
   `InstancedMesh` for anything numerous (trees, rocks, grass, rubble).
 
 ## Checking your work
@@ -94,7 +94,8 @@ node tools/shot.mjs --page game --view 3d
 ```
 
 Presets: `overview, units, unitsclose, fight, buildings, townhall, workshops,
-construction, foliage, effects, fog`. For a custom scene, put a page under
+construction, foliage, effects, fog`, plus `warband` (orcs working and fighting)
+and `siege` (cannons shelling runners); `&skip=2` starts a scene two seconds in. For a custom scene, put a page under
 `.shots/` (gitignored) and shoot it with `--url /.shots/<dir>/<page>.html`. The tool prints console errors and renderer stats (draw calls,
 triangles). Headless Chromium renders with SwiftShader (software), so it is
 slow; judge performance by draw calls and triangles, not frame rate.

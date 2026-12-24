@@ -4,6 +4,7 @@
 // design lives in architecture.js.
 
 import * as THREE from 'three';
+import { TILE } from '../../config.js';
 import { teamColors } from '../palette.js';
 import { hash } from '../geo.js';
 import { BRICK, BRICK_COLORS, PITCH, PLATE, brick, cyl, merge, plastic, rbox, roundBrick, slope, sphere } from './kit.js';
@@ -137,7 +138,7 @@ function model(type, faction, owner) {
       const geometry = merge(d.pieces);
       geometry.computeBoundingSphere();
       for (const g of d.pieces) if (g !== geometry) g.dispose();
-      MODELS[key] = { geometry, ends, height: d.height, smoke: d.smoke };
+      MODELS[key] = { geometry, ends, height: d.height, smoke: d.smoke, gun: d.gun };
     } else MODELS[key] = null;
   }
   return MODELS[key];
@@ -170,7 +171,9 @@ export class BrickBuildingLayer {
 
   /** A see-through copy for the placement preview. */
   ghostGeometry(type, owner) {
-    return model(type, factionOf(this.ctx.game, owner), owner)?.geometry ?? null;
+    const m = model(type, factionOf(this.ctx.game, owner), owner);
+    if (!m?.gun) return m?.geometry ?? null;
+    return (m.ghost ??= merge([m.geometry, m.gun.geometry.clone().translate(...m.gun.at)]));
   }
 
   sync(frame, clock) {
@@ -192,6 +195,7 @@ export class BrickBuildingLayer {
         rec.mesh.position.set(cx, this.ctx.heightAt(cx, cz), cz);
         this.group.add(rec.mesh);
         this.models.set(b.id, rec);
+        if (m.gun) this.mountGun(rec, m.gun, b);
       }
       // Assemble: show as many pieces as construction allows.
       const all = m.ends.length;
@@ -210,11 +214,55 @@ export class BrickBuildingLayer {
       rec.hop = Math.max(0, (rec.hop || 0) - dt * 6);
       rec.mesh.scale.y = 1 + rec.hop * 0.012;
       this.emitSmoke(b, m, rec.mesh.position.y, dt);
+      if (rec.gun) this.aimGun(rec, m.gun, b, dt);
     }
     for (const [id, rec] of this.models) {
       if (seen.has(id)) continue;
       rec.mesh.removeFromParent();
+      rec.gun?.removeFromParent();
       this.models.delete(id);
+    }
+  }
+
+  mountGun(rec, gun, b) {
+    rec.gun = new THREE.Mesh(gun.geometry, this.mat);
+    rec.gun.rotation.order = 'YXZ';
+    rec.gun.castShadow = true;
+    rec.gun.receiveShadow = true;
+    rec.cooldown = b.cooldown;
+    rec.recoil = 0;
+    this.group.add(rec.gun);
+  }
+
+  /** Turns the gun toward its target and kicks it back when it fires. */
+  aimGun(rec, gun, b, dt) {
+    const g = rec.gun;
+    g.visible = !b.constructing || b.progress > 0.9;
+    const fired = b.cooldown > rec.cooldown + 0.01;
+    rec.cooldown = b.cooldown;
+    const t = b.target ? this.ctx.game.get(b.target) : null;
+    if (t) {
+      const [x, y] = t.kind === 'building' ? [t.px, t.py] : [t.x, t.y];
+      const d = Math.atan2(x / TILE - rec.mesh.position.x, y / TILE - rec.mesh.position.z) - g.rotation.y;
+      const turn = Math.atan2(Math.sin(d), Math.cos(d));
+      g.rotation.y += fired ? turn : turn * Math.min(1, dt * 8);
+    }
+    rec.recoil = fired ? 1 : Math.max(0, rec.recoil - dt * 2.4);
+    const kick = rec.recoil * rec.recoil;
+    const dx = Math.sin(g.rotation.y);
+    const dz = Math.cos(g.rotation.y);
+    g.position.set(gun.at[0] - dx * 0.14 * kick, gun.at[1], gun.at[2] - dz * 0.14 * kick).add(rec.mesh.position);
+    g.rotation.x = -0.1 * kick;
+    if (fired) this.muzzleFlash(g.position.x + dx * gun.muzzle[1], g.position.y + gun.muzzle[0], g.position.z + dz * gun.muzzle[1], dx, dz);
+  }
+
+  muzzleFlash(x, y, z, dx, dz) {
+    const { smoke, glow } = this.ctx.particles;
+    const near = (k) => (Math.random() - 0.5) * k;
+    for (let i = 0; i < 7; i++) {
+      const v = 0.4 + Math.random() * 1.8;
+      glow.emit({ x, y, z, vx: dx * v + near(0.5), vy: v * 0.5, vz: dz * v + near(0.5), life: 0.14 + Math.random() * 0.14, size: 0.65, size1: 0.1, color: [1, 0.75, 0.35, 1], color1: [1, 0.3, 0.05, 0], drag: 2 });
+      smoke.emit({ x, y, z, vx: dx * v * 0.8 + near(0.4), vy: 0.3 + v * 0.35, vz: dz * v * 0.8 + near(0.4), life: 0.9 + Math.random() * 0.7, size: 0.26, size1: 0.8, color: [0.88, 0.87, 0.84, 0.6], color1: [0.95, 0.95, 0.95, 0], drag: 1.6 });
     }
   }
 

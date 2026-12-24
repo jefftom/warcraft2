@@ -1,11 +1,12 @@
 // Effects for the brick style. Toys don't bleed: beaten figures topple over,
-// and buildings burst into loose bricks that rain down and lie about.
+// buildings burst into loose bricks that rain down and lie about, and shells
+// scatter small round plates and studs.
 
 import * as THREE from 'three';
 import { PLAYER, TILE } from '../../config.js';
-import { EffectsLayer } from '../effects.js';
+import { EffectsLayer, seeded } from '../effects.js';
 import { teamColors } from '../palette.js';
-import { BRICK, BRICK_COLORS, brick, plastic } from './kit.js';
+import { BRICK, BRICK_COLORS, brick, cyl, merge, part, plastic, rbox, roundBrick, sphere, stud } from './kit.js';
 
 const LOOSE = [
   [2, 2, 3],
@@ -13,10 +14,24 @@ const LOOSE = [
   [2, 3, 1],
 ];
 
-const seeded = (seed) => (i) => {
-  const s = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
-  return s - Math.floor(s);
-};
+/** A toy hatchet: a round bar with a clipped-on blade (haft along Y, bit toward +Z). */
+function hatchetGeometry() {
+  const outline = new THREE.Shape([[-0.03, 0.04], [0.12, 0.11], [0.15, 0], [0.12, -0.11], [-0.03, -0.04]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const blade = new THREE.ExtrudeGeometry(outline, { depth: 0.024, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1 });
+  blade.translate(0, 0, -0.012);
+  return merge([
+    cyl(0.024, 0.024, 0.42, 10, BRICK_COLORS.reddishBrown, { y: -0.08 }),
+    part(blade, BRICK_COLORS.steel, { y: 0.09, ry: -Math.PI / 2 }),
+    rbox(0.06, 0.1, 0.07, BRICK_COLORS.darkGrey, { y: 0.09 }, 0.01),
+  ]);
+}
+
+/** A round black ball piece with a stud on top. */
+function shellGeometry() {
+  return merge([sphere(0.165, BRICK_COLORS.black, {}, 20, 14), stud(BRICK_COLORS.black, 0, 0.155, 0, 12), cyl(0.172, 0.172, 0.02, 20, BRICK_COLORS.darkGrey)]);
+}
+
+const SCRAP_COLORS = [BRICK_COLORS.orange, BRICK_COLORS.yellow, BRICK_COLORS.reddishBrown, BRICK_COLORS.darkTan, BRICK_COLORS.darkGrey, BRICK_COLORS.green];
 
 export class BrickEffectsLayer extends EffectsLayer {
   constructor(ctx) {
@@ -26,9 +41,32 @@ export class BrickEffectsLayer extends EffectsLayer {
     this.looseGeos = LOOSE.map(([w, d, p]) => this.own(brick(w, d, p, '#ffffff').translate(0, (-p * BRICK) / 6, 0)));
   }
 
-  looseBricks(n) {
-    const per = Math.ceil(n / this.looseGeos.length);
-    const meshes = this.looseGeos.map((g) => {
+  shotModel(kind) {
+    this.toyMat ??= this.own(plastic(this.ctx.fog, { key: 'brick-shots' }));
+    if (kind === 'axe') return [hatchetGeometry(), this.toyMat];
+    if (kind === 'shell') return [shellGeometry(), this.toyMat];
+    return super.shotModel(kind);
+  }
+
+  // The diorama's bloom bleaches fire, so start from a deeper orange.
+  blast(wx, wz, size) {
+    super.blast(wx, wz, size, [1, 0.3, 0.03, 0.85], [0.6, 0.05, 0, 0]);
+  }
+
+  blastBits(n, e) {
+    this.scrapGeos ??= [roundBrick(1, '#ffffff'), brick(1, 1, 1, '#ffffff'), brick(1, 1, 3, '#ffffff'), brick(1, 2, 1, '#ffffff')].map(this.own);
+    const rnd = seeded(Math.floor(e.x + e.y * 3));
+    const loose = this.looseBricks(n, this.scrapGeos);
+    for (let i = 0; i < loose.count; i++) {
+      const [mesh, k] = loose.at(i);
+      mesh.setColorAt(k, this._c.set(SCRAP_COLORS[Math.floor(rnd(i + 40) * SCRAP_COLORS.length)]));
+    }
+    return { ...loose, scale: [0.75, 0.25] };
+  }
+
+  looseBricks(n, geos = this.looseGeos) {
+    const per = Math.ceil(n / geos.length);
+    const meshes = geos.map((g) => {
       const m = new THREE.InstancedMesh(g, this.looseMat, per);
       m.castShadow = true;
       m.receiveShadow = true;
@@ -129,54 +167,16 @@ export class BrickEffectsLayer extends EffectsLayer {
     const size = e.size || 2;
     const rnd = seeded(Math.floor(e.x + e.y * 3));
     const loose = this.looseBricks(Math.round(size * 14));
-    const ground = this.ctx.heightAt(wx, wz) + 0.08;
-    const bits = [];
     for (let i = 0; i < loose.count; i++) {
-      const a = rnd(i) * Math.PI * 2;
-      const sp = 1 + rnd(i + 50) * 2.6;
-      bits.push({
-        p: new THREE.Vector3(wx + Math.cos(a) * size * 0.3 * rnd(i + 9), ground + rnd(i + 11) * size * 0.6, wz + Math.sin(a) * size * 0.3 * rnd(i + 9)),
-        v: new THREE.Vector3(Math.cos(a) * sp, 2.4 + rnd(i + 70) * 3.6, Math.sin(a) * sp),
-        r: new THREE.Euler(rnd(i + 1) * 6, rnd(i + 2) * 6, rnd(i + 3) * 6),
-        w: (rnd(i + 4) - 0.5) * 14,
-      });
       const [mesh, k] = loose.at(i);
       mesh.setColorAt(k, this.brickColor(rnd, i + 40, e.owner ?? -1));
     }
-    this.group.add(...loose.meshes);
-    const one = new THREE.Vector3(1, 1, 1);
-    return {
-      update: (fx, dt) => {
-        const shrink = Math.min(1, Math.max(0.01, (fx.life - fx.t) / 0.25));
-        bits.forEach((b, i) => {
-          b.v.y -= 11 * dt;
-          b.p.addScaledVector(b.v, dt);
-          if (b.p.y < ground) {
-            b.p.y = ground;
-            b.v.y *= -0.35;
-            b.v.x *= 0.6;
-            b.v.z *= 0.6;
-            b.w *= 0.4;
-          }
-          b.r.x += b.w * dt;
-          b.r.z += b.w * 0.7 * dt;
-          const [mesh, k] = loose.at(i);
-          mesh.setMatrixAt(k, this._m.compose(b.p, this._q.setFromEuler(b.r), one.setScalar(shrink)));
-        });
-        for (const x of loose.meshes) x.instanceMatrix.needsUpdate = true;
-      },
-      remove: () => {
-        for (const x of loose.meshes) {
-          x.removeFromParent();
-          x.dispose();
-        }
-      },
-    };
+    return this.fling(loose, wx, wz, { radius: size * 0.3, rise: size * 0.6, speed: 2.6, lift: 3.6, life: e.life });
   }
 
   ghost(type) {
     if (!this.ghosts[type]) {
-      const geo = this.ctx.layers.buildings.ghostGeometry(type, PLAYER);
+      const geo = this.ctx.layers.buildings.ghostGeometry(type, this.ctx.game.localPlayer);
       const mesh = new THREE.Mesh(geo, this.ghostMat);
       mesh.renderOrder = 7;
       mesh.visible = false;

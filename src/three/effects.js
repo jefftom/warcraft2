@@ -4,13 +4,14 @@
 // frame once the pools are warm.
 
 import * as THREE from 'three';
-import { TILE, PLAYER, NEUTRAL, BUILDINGS } from '../config.js';
+import { TILE, T, PLAYER, NEUTRAL, BUILDINGS, PROJECTILES } from '../config.js';
 import { createUnitModel } from './units.js';
 import { createBuildingModel } from './buildings.js';
-import { cyl, cone, box, dodeca, merge } from './geo.js';
+import { cyl, cone, box, dodeca, ico, prism, merge, mix } from './geo.js';
 import { SWATCH, teamColors } from './palette.js';
 
 const SEL_COLORS = { own: 0x46ff63, foe: 0xff4a3d, neutral: 0xffe14a };
+const LANDING_COLOR = 0xff5a24;
 const UP = new THREE.Vector3(0, 1, 0);
 const ZERO = new THREE.Vector3();
 
@@ -30,6 +31,36 @@ function boltGeometry() {
     box(0.12, 0.008, 0.12, SWATCH.leather, { z: -0.24 }),
   ]);
 }
+
+// Haft along Y and bit toward +Z, centred where it balances so it can tumble.
+function hatchetGeometry() {
+  const steel = mix(SWATCH.steel, SWATCH.iron, 0.25);
+  return merge([
+    cyl(0.02, 0.026, 0.42, 5, SWATCH.woodLight, { y: -0.08 }),
+    box(0.034, 0.075, 0.06, SWATCH.ironDark, { y: 0.09 }),
+    prism([[0.02, 0.05], [-0.12, 0.115], [-0.155, 0.01], [-0.12, -0.105], [0.02, -0.04], [0.07, 0.005]], 0.03, steel, { y: 0.09, ry: Math.PI / 2 }),
+  ]);
+}
+
+function shellGeometry() {
+  return merge([ico(0.15, 2, '#17181c'), cyl(0.034, 0.034, 0.05, 6, SWATCH.ironDark, { y: 0.15 })]);
+}
+
+// What each projectile looks like in flight: `max` drawn at once, `arc` the
+// height it climbs over a shot of d tiles, `spin` in radians per tile.
+const SHOTS = {
+  arrow: { max: 192, geometry: arrowGeometry, arc: (d) => Math.min(2.4, d * 0.2) },
+  axe: { max: 96, geometry: hatchetGeometry, arc: (d) => Math.min(0.9, d * 0.14), spin: 3.4 },
+  bolt: { max: 48, geometry: boltGeometry, arc: (d) => d * 0.05 },
+  shell: { max: 64, geometry: shellGeometry, arc: (d) => Math.min(3.4, 0.7 + d * 0.3), spin: 1.3 },
+};
+const BARREL = 0.55; // how far a cannon's muzzle sits from its middle
+
+/** A repeatable stream: seeded(n)(i) is in 0..1 and never touches the game's dice. */
+export const seeded = (seed) => (i) => {
+  const s = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
+  return s - Math.floor(s);
+};
 
 // A soft dark blot used for blood stains and scorch marks.
 function blotTexture() {
@@ -106,6 +137,7 @@ export class EffectsLayer {
     this.own = own;
 
     this._m = new THREE.Matrix4();
+    this._spin = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
     this._v = new THREE.Vector3();
     this._d = new THREE.Vector3();
@@ -113,16 +145,19 @@ export class EffectsLayer {
     this._c = new THREE.Color();
 
     // Projectiles.
-    this.arrows = new THREE.InstancedMesh(own(arrowGeometry()), ctx.palette.matte, 192);
-    this.bolts = new THREE.InstancedMesh(own(boltGeometry()), ctx.palette.matte, 48);
-    for (const m of [this.arrows, this.bolts]) {
-      m.count = 0;
-      m.castShadow = true;
-      m.frustumCulled = false;
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      this.group.add(m);
+    this.refilled = [];
+    this.shots = {};
+    for (const [kind, shot] of Object.entries(SHOTS)) {
+      const [geometry, material] = this.shotModel(kind);
+      this.shots[kind] = this.pooled(new THREE.InstancedMesh(own(geometry), material, shot.max));
+      this.shots[kind].castShadow = true;
     }
     this.flights = new WeakMap();
+    // Where shells will land: a ring as wide as the blast that fills up as the shell comes down.
+    this.landRings = this.pooled(new THREE.InstancedMesh(own(new THREE.RingGeometry(0.93, 1, 44).rotateX(-Math.PI / 2)), own(overlayMaterial(LANDING_COLOR, 0.85)), SHOTS.shell.max));
+    this.landFills = this.pooled(new THREE.InstancedMesh(own(new THREE.CircleGeometry(0.93, 36).rotateX(-Math.PI / 2)), own(overlayMaterial(LANDING_COLOR, 0.3)), SHOTS.shell.max));
+    this.landRings.renderOrder = 5;
+    this.landFills.renderOrder = 4;
 
     // Game effects (corpses, rubble...) keyed by the effect object.
     this.live = new Map();
@@ -146,7 +181,7 @@ export class EffectsLayer {
     this.markerPool = [];
 
     // Rally flag and its dotted trail.
-    const tc = teamColors(PLAYER);
+    const tc = teamColors(ctx.game.localPlayer);
     const flag = new THREE.Group();
     const pole = new THREE.Mesh(own(cyl(0.025, 0.03, 0.9, 5, SWATCH.woodDark, { y: 0.45 })), ctx.palette.matte);
     const cloth = new THREE.Mesh(own(box(0.32, 0.2, 0.02, tc.main, { x: 0.17, y: 0.78 })), ctx.palette.matte);
@@ -174,13 +209,23 @@ export class EffectsLayer {
     this.ghostShown = null;
   }
 
+  /** An instanced mesh that is refilled every frame. */
+  pooled(mesh) {
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.group.add(mesh);
+    this.refilled.push(mesh);
+    return mesh;
+  }
+
   visibleAt(wx, wz) {
     return this.ctx.fog.levelAt(Math.floor(wx), Math.floor(wz)) > 0.5;
   }
 
   sync(frame, clock) {
     const dt = Math.min(0.1, frame.dt || 0);
-    this.syncProjectiles();
+    this.syncProjectiles(dt);
     this.syncGameEffects(dt);
     this.syncSelection(frame, clock);
     this.syncMarkers(frame);
@@ -190,52 +235,90 @@ export class EffectsLayer {
 
   // ---- projectiles ---------------------------------------------------------
 
-  launchHeight(p) {
-    const src = this.ctx.game.get(p.src);
-    if (src && src.kind === 'building') return this.ctx.layers.buildings.metrics(src).height * 0.85;
-    return 0.62;
+  /** The [geometry, material] a projectile is drawn with. */
+  shotModel(kind) {
+    return [SHOTS[kind].geometry(), kind === 'shell' ? this.ctx.palette.metal : this.ctx.palette.matte];
   }
 
-  syncProjectiles() {
-    const { game, heightAt } = this.ctx;
-    let na = 0;
-    let nb = 0;
-    const m = this._m;
-    const d = this._d;
-    for (const p of game.projectiles) {
-      const x = p.x / TILE;
-      const z = p.y / TILE;
-      let f = this.flights.get(p);
-      if (!f) {
-        const tx = p.tx / TILE;
-        const tz = p.ty / TILE;
-        const target = game.get(p.target);
-        f = {
-          y0: heightAt(x, z) + this.launchHeight(p),
-          y1: (target && target.kind === 'building' ? 0.9 : 0.5) + heightAt(tx, tz),
-          total: Math.max(0.5, Math.hypot(tx - x, tz - z)),
-        };
-        f.arc = p.kind === 'arrow' ? Math.min(2.4, f.total * 0.2) : f.total * 0.05;
-        this.flights.set(p, f);
+  /** The course of a projectile, worked out when it is first seen. */
+  flight(p, shot) {
+    const { game, heightAt, layers } = this.ctx;
+    const src = game.get(p.src);
+    const target = game.get(p.target);
+    const tx = p.tx / TILE;
+    const tz = p.ty / TILE;
+    const f = { x0: p.sx / TILE, z0: p.sy / TILE, y0: p.kind === 'axe' ? 0.85 : 0.62, y1: target && target.kind === 'building' ? 0.9 : 0.5 };
+    if (src && src.kind === 'building') f.y0 = layers.buildings.metrics(src).height * 0.85;
+    f.total = Math.max(0.5, Math.hypot(tx - f.x0, tz - f.z0));
+    f.arc = shot.arc(f.total);
+    f.splash = PROJECTILES[p.kind]?.splash || 0;
+    if (f.splash) {
+      f.y1 = 0;
+      if (src && src.kind === 'building') {
+        // Out of the end of the barrel, which points at the landing spot.
+        const cx = src.px / TILE;
+        const cz = src.py / TILE;
+        const d = Math.hypot(tx - cx, tz - cz) || 1;
+        f.x0 = cx + ((tx - cx) / d) * BARREL;
+        f.z0 = cz + ((tz - cz) / d) * BARREL;
+        f.y0 = layers.buildings.metrics(src).height;
       }
-      if (!this.visibleAt(x, z)) continue;
-      const remaining = Math.hypot(p.tx / TILE - x, p.ty / TILE - z);
-      const k = Math.min(1, Math.max(0, 1 - remaining / f.total));
-      const y = f.y0 + (f.y1 - f.y0) * k + Math.sin(k * Math.PI) * f.arc;
-      const slope = (f.y1 - f.y0) / f.total + (Math.cos(k * Math.PI) * Math.PI * f.arc) / f.total;
-      d.set(Math.cos(p.angle), slope, Math.sin(p.angle)).normalize();
-      m.lookAt(d, ZERO, UP);
-      m.setPosition(x, y, z);
-      if (p.kind === 'arrow') {
-        if (na < this.arrows.instanceMatrix.count) this.arrows.setMatrixAt(na++, m);
-      } else if (nb < this.bolts.instanceMatrix.count) {
-        this.bolts.setMatrixAt(nb++, m);
+      // Lay the marker clear of the highest ground it covers.
+      f.markY = -Infinity;
+      for (let i = 0; i < 9; i++) {
+        const r = i < 8 ? f.splash : 0;
+        f.markY = Math.max(f.markY, heightAt(tx + Math.cos((i / 8) * Math.PI * 2) * r, tz + Math.sin((i / 8) * Math.PI * 2) * r) + 0.055);
       }
     }
-    this.arrows.count = na;
-    this.bolts.count = nb;
-    this.arrows.instanceMatrix.needsUpdate = true;
-    this.bolts.instanceMatrix.needsUpdate = true;
+    f.y0 += heightAt(f.x0, f.z0);
+    f.y1 += heightAt(tx, tz);
+    return f;
+  }
+
+  syncProjectiles(dt) {
+    const m = this._m;
+    const d = this._d;
+    let marks = 0;
+    for (const mesh of this.refilled) mesh.count = 0;
+    for (const p of this.ctx.game.projectiles) {
+      const kind = SHOTS[p.kind] ? p.kind : 'bolt';
+      const shot = SHOTS[kind];
+      let f = this.flights.get(p);
+      if (!f) this.flights.set(p, (f = this.flight(p, shot)));
+      const tx = p.tx / TILE;
+      const tz = p.ty / TILE;
+      let x = p.x / TILE;
+      let z = p.y / TILE;
+      const left = Math.hypot(tx - x, tz - z);
+      let k = Math.min(1, Math.max(0, 1 - left / f.total));
+      if (f.splash) {
+        k = Math.min(1, Math.max(0, 1 - left / (Math.hypot(p.tx - p.sx, p.ty - p.sy) / TILE || 1)));
+        x = f.x0 + (tx - f.x0) * k;
+        z = f.z0 + (tz - f.z0) * k;
+        if (this.visibleAt(tx, tz) && marks < this.landRings.instanceMatrix.count) {
+          this.landRings.setMatrixAt(marks, m.makeScale(f.splash, 1, f.splash).setPosition(tx, f.markY, tz));
+          this.landFills.setMatrixAt(marks++, m.makeScale(f.splash * k, 1, f.splash * k).setPosition(tx, f.markY, tz));
+        }
+      }
+      if (!this.visibleAt(x, z)) continue;
+      const y = f.y0 + (f.y1 - f.y0) * k + Math.sin(k * Math.PI) * f.arc;
+      const slope = (f.y1 - f.y0) / f.total + (Math.cos(k * Math.PI) * Math.PI * f.arc) / f.total;
+      m.lookAt(d.set(Math.cos(p.angle), slope, Math.sin(p.angle)).normalize(), ZERO, UP);
+      if (shot.spin) m.multiply(this._spin.makeRotationX(k * f.total * shot.spin));
+      m.setPosition(x, y, z);
+      const mesh = this.shots[kind];
+      if (mesh.count < shot.max) mesh.setMatrixAt(mesh.count++, m);
+      if (f.splash && Math.random() < dt * 45) this.fuse(x, y, z);
+    }
+    this.landRings.count = marks;
+    this.landFills.count = marks;
+    for (const mesh of this.refilled) if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** The smoke a shell leaves along its arc. */
+  fuse(x, y, z) {
+    this.ctx.particles.smoke.emit({ x, y, z, vy: 0.15, life: 0.7, size: 0.2, size1: 0.45, color: [0.3, 0.29, 0.28, 0.5], color1: [0.55, 0.54, 0.52, 0], drag: 0.5 });
+    this.ctx.particles.spark.emit({ x, y: y + 0.12, z, vx: (Math.random() - 0.5) * 0.8, vy: 0.5, vz: (Math.random() - 0.5) * 0.8, life: 0.25, size: 0.16, size1: 0.04, color: [1, 0.8, 0.4, 1], color1: [1, 0.4, 0.1, 0] });
   }
 
   // ---- corpses, rubble and bursts -------------------------------------------
@@ -254,6 +337,12 @@ export class EffectsLayer {
     }
     for (const [e, rec] of this.live) {
       if (seen.has(e)) continue;
+      // Debris and scorch marks outlast the effect that made them.
+      if (rec.linger > 0) {
+        rec.linger -= dt;
+        rec.update(e, dt);
+        continue;
+      }
       if (rec.remove) rec.remove();
       this.live.delete(e);
     }
@@ -271,6 +360,8 @@ export class EffectsLayer {
       case 'explosion':
         if (visible) this.burst(wx, wz, e.size || 2);
         return {};
+      case 'blast':
+        return visible ? this.spawnBlast(e, wx, wz) : {};
       case 'dust':
         if (visible) this.dust(wx, wz, e.size || 2);
         return {};
@@ -301,7 +392,8 @@ export class EffectsLayer {
   spawnCorpse(e, wx, wz) {
     const { heightAt, palette } = this.ctx;
     const holder = new THREE.Group();
-    const body = createUnitModel(e.unitType || 'footman', e.owner ?? PLAYER, palette);
+    const owner = e.owner ?? PLAYER;
+    const body = createUnitModel(e.unitType || 'footman', owner, palette, this.ctx.game.players[owner]?.faction);
     const big = e.unitType === 'knight';
     // Lie the model on its side, turned a little at random.
     body.rotation.set(0, 0, (e.facing || 1) > 0 ? -Math.PI / 2 : Math.PI / 2);
@@ -338,11 +430,7 @@ export class EffectsLayer {
     const n = Math.round(size * size * 3);
     const stones = new THREE.InstancedMesh(this.chunkGeo, palette.matte, n);
     const beams = new THREE.InstancedMesh(this.timberGeo, palette.matte, Math.ceil(n / 3));
-    const seed = Math.floor(e.x * 31 + e.y * 17);
-    const rnd = (i) => {
-      const s = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
-      return s - Math.floor(s);
-    };
+    const rnd = seeded(Math.floor(e.x * 31 + e.y * 17));
     const m = this._m;
     const q = this._q;
     const s = this._s;
@@ -465,6 +553,198 @@ export class EffectsLayer {
     }
   }
 
+  /** A shell going off: fire, a shock ring as wide as the damage, flying dirt and a scorch. */
+  spawnBlast(e, wx, wz) {
+    const { game, heightAt } = this.ctx;
+    const size = e.size || 1.4;
+    const ground = heightAt(wx, wz);
+    this.blast(wx, wz, size);
+    const bits = this.fling(this.blastBits(Math.round(Math.min(40, size * 12)), e), wx, wz, { radius: size * 0.22, rise: 0.15, speed: 1.1 + size * 0.5, lift: 3.6, life: 1.15 });
+    const shock = new THREE.Mesh(this.ringGeo, overlayMaterial(0xffd9a0, 0.9));
+    shock.position.set(wx, ground + 0.12, wz);
+    shock.renderOrder = 6;
+    this.group.add(shock);
+    let scorch = null;
+    if (game.map.get(Math.floor(wx), Math.floor(wz)) !== T.WATER) {
+      scorch = this.decal(0x14100c, 0.8);
+      scorch.scale.set(size * 1.7, 1, size * 1.7);
+      scorch.rotation.y = wx * 7 + wz * 3;
+      scorch.position.set(wx, ground + 0.03, wz);
+      this.group.add(scorch);
+    }
+    let t = 0;
+    return {
+      linger: 4.4,
+      update: (fx, dt) => {
+        t += dt;
+        const k = Math.min(1, t / 0.32);
+        const r = size * (0.25 + 0.75 * (1 - (1 - k) ** 2));
+        shock.scale.set(r, 1, r);
+        shock.material.opacity = 0.9 * (1 - k);
+        shock.visible = k < 1;
+        if (t < 1.3) bits.update(fx, dt);
+        if (scorch) scorch.material.opacity = 0.8 * Math.min(1, Math.max(0, (5 - t) / 2.5));
+      },
+      remove: () => {
+        bits.remove();
+        shock.removeFromParent();
+        shock.material.dispose();
+        scorch?.removeFromParent();
+        scorch?.material.dispose();
+      },
+    };
+  }
+
+  /** Clods of earth, as the instanced pieces `fling` throws. */
+  blastBits(n, e) {
+    const rnd = seeded(Math.floor(e.x + e.y * 3));
+    const mesh = new THREE.InstancedMesh(this.chunkGeo, this.ctx.palette.matte, n);
+    for (let i = 0; i < n; i++) mesh.setColorAt(i, this._c.set(rnd(i) < 0.6 ? 0xb98350 : 0x7d6245));
+    return { meshes: [mesh], count: n, at: (i) => [mesh, i], scale: [0.35, 0.65] };
+  }
+
+  /**
+   * Throws instanced pieces out of (wx, wz): they fly, bounce, settle and
+   * shrink away within `life` seconds. Returns { update, remove }.
+   */
+  fling({ meshes, count, at, scale = [1, 0] }, wx, wz, { radius, rise, speed, lift, life }) {
+    const ground = this.ctx.heightAt(wx, wz) + 0.08;
+    const rnd = seeded(Math.floor(wx * 32 + wz * 96));
+    const bits = [];
+    for (let i = 0; i < count; i++) {
+      const a = rnd(i) * Math.PI * 2;
+      const v = speed * (0.4 + rnd(i + 50));
+      const r = radius * rnd(i + 9);
+      bits.push({
+        p: new THREE.Vector3(wx + Math.cos(a) * r, ground + rnd(i + 11) * rise, wz + Math.sin(a) * r),
+        v: new THREE.Vector3(Math.cos(a) * v, lift * (0.65 + rnd(i + 70)), Math.sin(a) * v),
+        r: new THREE.Euler(rnd(i + 1) * 6, rnd(i + 2) * 6, rnd(i + 3) * 6),
+        w: (rnd(i + 4) - 0.5) * 14,
+        s: scale[0] + scale[1] * rnd(i + 21),
+      });
+    }
+    for (const m of meshes) {
+      m.castShadow = true;
+      m.frustumCulled = false;
+      this.group.add(m);
+    }
+    const size = new THREE.Vector3();
+    let t = 0;
+    return {
+      update: (fx, dt) => {
+        t += dt;
+        const shrink = Math.min(1, Math.max(0.001, (life - t) / 0.25));
+        bits.forEach((b, i) => {
+          b.v.y -= 11 * dt;
+          b.p.addScaledVector(b.v, dt);
+          if (b.p.y < ground) {
+            b.p.y = ground;
+            b.v.y *= -0.35;
+            b.v.x *= 0.6;
+            b.v.z *= 0.6;
+            b.w *= 0.4;
+          }
+          b.r.x += b.w * dt;
+          b.r.z += b.w * 0.7 * dt;
+          const [mesh, k] = at(i);
+          mesh.setMatrixAt(k, this._m.compose(b.p, this._q.setFromEuler(b.r), size.setScalar(b.s * shrink)));
+        });
+        for (const m of meshes) m.instanceMatrix.needsUpdate = true;
+      },
+      remove: () => {
+        for (const m of meshes) {
+          m.removeFromParent();
+          m.dispose();
+        }
+      },
+    };
+  }
+
+  /** Fire, smoke and earth; `hot` and `ember` tint the flames as they cool. */
+  blast(wx, wz, size, hot = [1, 0.66, 0.24, 1], ember = [0.85, 0.16, 0.04, 0]) {
+    const { glow, smoke, spark } = this.ctx.particles;
+    const y = this.ctx.heightAt(wx, wz);
+    const many = Math.min(2.5, Math.max(0.6, size / 1.4));
+    const around = (r) => {
+      const a = Math.random() * Math.PI * 2;
+      return [Math.cos(a), Math.sin(a), Math.sqrt(Math.random()) * r];
+    };
+    glow.emit({ x: wx, y: y + 0.35, z: wz, life: 0.16, size: size * 1.9, size1: size, color: [1, 0.85, 0.55, 0.9], color1: [1, 0.5, 0.15, 0] });
+    for (let i = 0; i < 26 * many; i++) {
+      const [cx, cz, r] = around(size * 0.45);
+      const v = 0.8 + Math.random() * 1.8;
+      glow.emit({
+        x: wx + cx * r,
+        y: y + 0.15 + Math.random() * 0.35,
+        z: wz + cz * r,
+        vx: cx * v,
+        vy: 1 + Math.random() * 2.6,
+        vz: cz * v,
+        life: 0.28 + Math.random() * 0.34,
+        size: size * (0.45 + Math.random() * 0.35),
+        size1: 0.12,
+        color: hot,
+        color1: ember,
+        drag: 2.5,
+      });
+    }
+    for (let i = 0; i < 16 * many; i++) {
+      const [cx, cz, r] = around(size * 0.6);
+      smoke.emit({
+        x: wx + cx * r,
+        y: y + 0.25 + Math.random() * 0.5,
+        z: wz + cz * r,
+        vx: cx * 0.7,
+        vy: 0.7 + Math.random() * 1.3,
+        vz: cz * 0.7,
+        life: 0.9 + Math.random() * 0.9,
+        size: size * 0.35,
+        size1: size * 0.95,
+        color: [0.2, 0.17, 0.14, 0.7],
+        color1: [0.46, 0.43, 0.39, 0],
+        drag: 0.9,
+      });
+    }
+    // Earth thrown up in a crown.
+    for (let i = 0; i < 26 * many; i++) {
+      const [cx, cz] = around(1);
+      const v = size * (0.7 + Math.random() * 1.1);
+      const shade = 0.75 + Math.random() * 0.4;
+      smoke.emit({
+        x: wx + cx * 0.2,
+        y: y + 0.1,
+        z: wz + cz * 0.2,
+        vx: cx * v,
+        vy: 2.6 + Math.random() * 3.2,
+        vz: cz * v,
+        life: 0.6 + Math.random() * 0.4,
+        size: 0.12 + Math.random() * 0.14,
+        size1: 0.3,
+        color: [0.36 * shade, 0.24 * shade, 0.13 * shade, 1],
+        color1: [0.42 * shade, 0.3 * shade, 0.18 * shade, 0],
+        gravity: 9,
+      });
+    }
+    for (let i = 0; i < 18 * many; i++) {
+      const [cx, cz] = around(1);
+      const v = 1.6 + Math.random() * 3;
+      spark.emit({
+        x: wx,
+        y: y + 0.3,
+        z: wz,
+        vx: cx * v,
+        vy: 2 + Math.random() * 3.4,
+        vz: cz * v,
+        life: 0.45 + Math.random() * 0.4,
+        size: 0.13,
+        size1: 0.04,
+        color: [1, 0.85, 0.5, 1],
+        color1: [1, 0.4, 0.1, 0],
+        gravity: 9,
+      });
+    }
+  }
+
   dust(wx, wz, size) {
     const y = this.ctx.heightAt(wx, wz);
     for (let i = 0; i < 28; i++) {
@@ -522,7 +802,7 @@ export class EffectsLayer {
     const pulse = 1 + Math.sin(clock * 5) * 0.035;
     const show = (e, hover) => {
       if (!e || e.dead || !this.ctx.visible(e)) return;
-      const kind = e.owner === PLAYER ? 'own' : e.owner === NEUTRAL ? 'neutral' : 'foe';
+      const kind = e.owner === this.ctx.game.localPlayer ? 'own' : e.owner === NEUTRAL ? 'neutral' : 'foe';
       const mat = this.selMats[hover ? `${kind}Hover` : kind];
       if (e.kind === 'building') {
         let mesh = this.framePool[nf];
@@ -597,7 +877,7 @@ export class EffectsLayer {
     let b = null;
     if (frame.selection.size === 1) {
       const e = game.get(frame.selection.values().next().value);
-      if (e && e.kind === 'building' && e.owner === PLAYER && e.rally) b = e;
+      if (e && e.kind === 'building' && e.owner === this.ctx.game.localPlayer && e.rally) b = e;
     }
     if (!b) {
       this.flag.visible = false;
@@ -632,7 +912,7 @@ export class EffectsLayer {
 
   ghost(type) {
     if (!this.ghosts[type]) {
-      const obj = createBuildingModel(type, PLAYER, this.ctx.palette);
+      const obj = createBuildingModel(type, this.ctx.game.localPlayer, this.ctx.palette);
       obj.traverse((o) => {
         if (o.isMesh) {
           o.material = this.ghostMat;
@@ -691,8 +971,7 @@ export class EffectsLayer {
     for (const rec of this.live.values()) if (rec.remove) rec.remove();
     this.live.clear();
     this.group.removeFromParent();
-    this.arrows.dispose();
-    this.bolts.dispose();
+    for (const m of this.refilled) m.dispose();
     this.dots.dispose();
     this.tileQuads.dispose();
     for (const x of this.owned) x.dispose();
