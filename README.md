@@ -187,7 +187,7 @@ Spells cost mana, which comes back slowly.
   a wasteland. Everyone starts on equal terms, with a little or with riches.
 - **Computer opponents** (Easy, Normal, Hard) gather, build, expand, defend, and
   attack in growing waves. They mend their towns and settle at new mines. On islands
-  they build a fleet and land their army.
+  they build a fleet, land their army and, on normal and hard, settle on other islands.
 - **Just watch:** let the computer play every side. Speed the battle up, go back, look
   over anybody's shoulder, and take over whenever you like.
 - **A look back:** after a battle, graphs show how each army and its riches grew.

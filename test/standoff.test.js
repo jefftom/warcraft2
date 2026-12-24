@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
 import { ADRIFT, T } from '../src/config.js';
 import { packBytes } from '../src/pack.js';
+import { checksum, loadGame, saveGame } from '../src/save.js';
 import { checkScenario } from '../src/scenario.js';
 import { checkOccupancy, run, runUntil } from './helpers.js';
 
@@ -177,4 +178,21 @@ test('a fleet whose home is gone fights on as long as its friends hold land', ()
   assert.equal(g.players[0].defeated, false);
   run(g, 20);
   assert.equal(g.winner, 1);
+});
+
+test('when its mine runs low, a computer player settles across the water', () => {
+  const g = land([
+    at('townhall', 0, 4, 20), at('goldmine', -1, 4, 28, { gold: 2000 }), ...Array.from({ length: 9 }, (_, i) => at('peasant', 0, 10, 14 + i)), at('barracks', 0, 2, 12), at('lumbermill', 0, 7, 12), at('farm', 0, 2, 38), at('farm', 0, 5, 38), at('farm', 0, 8, 38),
+    at('transport', 0, 20, 22), at('goldmine', -1, 38, 20, { gold: 20000 }), at('farm', 1, 2, 2),
+  ], { ...LAKE, paint: (set) => (LAKE.paint(set), set(0, 0, 16, 8, T.WATER), set(1, 1, 5, 5, T.GRASS)), players: [{ controller: 'human', gold: 1500, wood: 900 }, { controller: 'idle', faction: 'orc', team: 1 }] });
+  g.addAI(0, 'normal');
+  g.time = 420;
+  const [ai] = g.ai;
+  assert.ok(runUntil(g, () => ai.colony?.phase === 'sail', 90), 'a crew sets sail');
+  const copy = loadGame(saveGame(g));
+  const colony = (h) => h.buildings.find((b) => b.type === 'townhall' && b.x > 30 && !b.constructing);
+  assert.ok(runUntil(g, () => colony(g), 200), 'and builds a town hall');
+  assert.ok(runUntil(g, () => g.units.filter((u) => u.isWorker && (u.tx > 30 || u.hidden)).length >= 4 && g.buildings.find((b) => b.gold > 9000).gold < 20000, 60), 'and digs');
+  while (copy.tick < g.tick) copy.update(1 / 60);
+  assert.equal(checksum(copy), checksum(g));
 });

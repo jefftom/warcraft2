@@ -26,6 +26,8 @@ export class AIController {
     this.needShips = false;
     this.landing = null; // { phase: 'board' | 'sail', ids, ships, since }
     this.nextRaid = 0;
+    this.colony = null; // { phase: 'board' | 'sail' | 'found', mine, ship, ids, since }
+    this.nextColony = 0;
     this.stuckSince = 0; // since when there has been nothing left to live on
     this.home = game.homeTile(owner);
     const c = { x: game.map.w / 2, y: game.map.h / 2 };
@@ -68,8 +70,8 @@ export class AIController {
 
   /** Everything a saved game needs to rebuild this controller. */
   save() {
-    const { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat, home, rally, overseas, noRoom, needShips, landing, nextRaid, stuckSince } = this;
-    return { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat: !!underThreat, home, rally, overseas, noRoom: { ...noRoom }, needShips, landing, nextRaid, stuckSince, waveIds: [...this.waveIds] };
+    const { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat, home, rally, overseas, noRoom, needShips, landing, nextRaid, stuckSince, colony, nextColony } = this;
+    return { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat: !!underThreat, home, rally, overseas, noRoom: { ...noRoom }, needShips, landing, nextRaid, stuckSince, colony, nextColony, waveIds: [...this.waveIds] };
   }
 
   static load(game, data) {
@@ -104,10 +106,12 @@ export class AIController {
     const ctx = { units, workers, army, buildings, halls, middle, mines: [] };
     ctx.mines = this.activeMines(ctx);
     this.overseas = !this.canWalkToEnemy();
-    ctx.spent = !ctx.mines.length && g.time > 600 && workers.every((u) => u.isIdle() && !u.carry);
+    // A mine is of no use without anybody to dig.
+    const idle = !ctx.mines.length || !workers.length;
+    ctx.spent = idle && g.time > 600 && workers.every((u) => u.isIdle() && !u.carry);
     // Nothing left to earn, to sell or to wait for: the last wave is everybody.
-    const { cost } = g.defs(owner).units.footman;
-    ctx.broke = ctx.spent && !g.canAfford(owner, cost) && !this.goods(ctx) && !units.some((u) => u.isTanker && !u.isIdle());
+    ctx.hire = g.defs(owner).units[ctx.mines.length ? 'peasant' : 'footman'].cost;
+    ctx.broke = ctx.spent && !g.canAfford(owner, ctx.hire) && !this.goods(ctx) && !units.some((u) => u.isTanker && !u.isIdle());
     if (ctx.broke) army.push(...workers);
     if (this.givesUp(ctx)) return void g.defeat(owner);
 
@@ -134,7 +138,7 @@ export class AIController {
     const friends = g.players.some((p) => p.id !== this.owner && p.team === team && p.controller === 'human' && !p.defeated);
     if (!g.elimination || friends) return false;
     const busy = (u) => u.carry || u.order?.type === 'harvest' || u.order?.type === 'build';
-    const stuck = !ctx.mines.length && g.time > 600 && !g.canAfford(this.owner, g.defs(this.owner).units.footman.cost) && !this.goods(ctx) && !ctx.units.some((u) => (u.isWorker || u.isTanker) && busy(u));
+    const stuck = (!ctx.mines.length || !ctx.workers.length) && g.time > 600 && !g.canAfford(this.owner, ctx.hire) && !this.goods(ctx) && !ctx.units.some((u) => (u.isWorker || u.isTanker) && busy(u));
     if (!stuck) this.stuckSince = 0;
     else this.stuckSince ||= g.time;
     const fighters = ctx.army.length || ctx.units.some((u) => u.isMilitary);
@@ -219,8 +223,8 @@ export class AIController {
     else if (p.wood < 150) woodShare = 0.5;
     // Shift a lumberjack to the mine when lumber is piling up.
     if (woodShare < 0.2 && (wood > 2 || (wood && !gold))) {
-      const mine = this.pickMine(ctx);
       const jack = ctx.workers.find((u) => !u.hidden && !u.carry && u.order && u.order.type === 'harvest' && u.order.res === 'wood');
+      const mine = jack && this.pickMine(ctx, jack);
       if (mine && jack) {
         g.commandHarvestGold([jack], mine);
         wood--;
@@ -238,16 +242,17 @@ export class AIController {
       }
     }
     this.shareMines(ctx);
-    const far = ctx.mines.length ? null : this.farMine(ctx);
+    const far = ctx.mines.some((m) => g.canReach(this.walker, m.rect())) ? null : this.farMine(ctx);
+    const pioneers = this.colony?.ids || [];
     let bare = false; // no tree left on the whole island
     for (const u of ctx.workers) {
-      if (!u.isIdle()) continue;
+      if (!u.isIdle() || pioneers.includes(u.id)) continue;
       if (u.carry) {
         g.commandReturn([u]);
         continue;
       }
       const wantWood = wood < Math.ceil((gold + wood + 1) * woodShare);
-      const mine = this.pickMine(ctx) || far;
+      const mine = this.pickMine(ctx, u) || (far && g.canReach(u, far.rect()) ? far : null);
       if (!wantWood && mine) {
         g.commandHarvestGold([u], mine);
         gold++;
@@ -280,15 +285,22 @@ export class AIController {
     return [...found].sort((a, b) => a[1] - b[1] || a[0].id - b[0].id).map(([m]) => m);
   }
 
+  /** How many dig next to a town hall. */
+  crewOf(ctx, hall) {
+    const mine = ctx.mines.find((m) => rectRectDist(hall.rect(), m.rect()) < 14);
+    return mine ? this.minersAt(ctx, mine).length : Infinity;
+  }
+
   minersAt(ctx, mine) {
     return ctx.workers.filter((u) => u.order?.type === 'harvest' && u.order.mine === mine.id);
   }
 
-  /** The mine with the fewest hands. */
-  pickMine(ctx) {
+  /** The mine with the fewest hands, among those that `worker` can walk to. */
+  pickMine(ctx, worker = null) {
     let best = null;
     let fewest = Infinity;
     for (const m of ctx.mines) {
+      if (worker && !this.game.canReach(worker, m.rect())) continue;
       const n = this.minersAt(ctx, m).length;
       if (n < fewest) {
         fewest = n;
@@ -302,11 +314,10 @@ export class AIController {
   shareMines(ctx) {
     if (ctx.mines.length < 2) return;
     const crews = ctx.mines.map((m) => ({ m, crew: this.minersAt(ctx, m) })).sort((a, b) => a.crew.length - b.crew.length || a.m.id - b.m.id);
-    const [few] = crews;
     const many = crews.at(-1);
-    if (many.crew.length - few.crew.length < 3) return;
     const mover = many.crew.find((u) => !u.hidden && !u.carry);
-    if (mover) this.game.commandHarvestGold([mover], few.m);
+    const few = mover && crews.find((c) => this.game.canReach(mover, c.m.rect()));
+    if (few && many.crew.length - few.crew.length >= 3) this.game.commandHarvestGold([mover], few.m);
   }
 
   /** With no mine next door, a long way to one beats having no gold at all. */
@@ -338,10 +349,11 @@ export class AIController {
     const p = g.players[this.owner];
     const queuedWorkers = ctx.halls.reduce((n, h) => n + h.queue.filter((q) => q.type === 'peasant').length, 0);
     const settlers = ctx.mines.length > 1 ? this.cfg.settlers : 0;
-    if (ctx.workers.length + queuedWorkers < this.cfg.workers + settlers) {
-      const hall = ctx.halls.find((h) => h.queue.length === 0);
-      if (hall) g.train(hall, 'peasant');
-    }
+    const free = ctx.halls.filter((h) => !h.queue.length);
+    // Nobody can walk to the colonies, so they raise their own.
+    const thin = free.find((h) => !g.canReach(this.walker, h.rect()) && this.crewOf(ctx, h) < 6);
+    if (thin) g.train(thin, 'peasant');
+    else if (free.length && ctx.workers.length + queuedWorkers < this.cfg.workers + settlers) g.train(free[0], 'peasant');
     if (this.saving && !this.underThreat) return;
     // An army that can't get off its island is no use: ships come first then.
     if (this.overseas && !this.underThreat && this.needShips && ctx.army.length >= this.waveSize(ctx)) return;
@@ -394,7 +406,9 @@ export class AIController {
 
   manageConstruction(ctx) {
     const g = this.game;
-    this.saving = false;
+    // The price of the town hall sails with those who are to build it.
+    this.saving = !!this.colony && !this.founded(this.colony);
+    if (this.saving) return;
     const constructing = ctx.buildings.filter((b) => b.constructing).length + this.pendingBuilds(ctx);
     const want = constructing < 2 ? this.nextBuilding(ctx) : null;
     // Farms come before a keep: without them there is nobody to pay for it.
@@ -406,13 +420,14 @@ export class AIController {
       this.saving = want.priority && this.canGather(ctx, def.cost);
       return;
     }
+    if (want.overseas) return this.startColony(ctx, want.mine);
     const spot = want.type === 'shipyard' ? this.findShoreSpot(ctx) : want.mine ? this.findHallSpot(ctx, want.mine) : this.findBuildSpot(ctx, want.type, want.near || this.home);
     if (!spot) {
       // Something else can be built in the meantime, and the woods get thinner.
       this.noRoom[want.type] = g.time + 60;
       return;
     }
-    const builder = this.pickBuilder(ctx, spot);
+    const builder = this.pickBuilder(ctx, { ...spot, w: def.size, h: def.size });
     if (!builder) return;
     g.commandBuild(builder, want.type, spot.x, spot.y);
   }
@@ -471,6 +486,17 @@ export class AIController {
     if (sails && room('shipyard') && n('shipyard') === 0 && g.requirementsMet(this.owner, ['lumbermill'])) {
       return { type: 'shipyard', priority: true };
     }
+    const left = ctx.mines.reduce((sum, m) => sum + m.gold, 0);
+    const halls = n('townhall');
+    const settling = halls - ctx.halls.length;
+    const across = () => {
+      const mine = !settling && halls < 6 && t > 300 && this.findColonyMine(ctx);
+      return mine ? { type: 'townhall', priority: true, mine, overseas: true } : null;
+    };
+    if (left < 5000 && !(left < 3500 && this.findExpansionMine(ctx))) {
+      const colony = across();
+      if (colony) return colony;
+    }
     if (n('blacksmith') === 0 && room('blacksmith') && g.requirementsMet(this.owner, ['barracks']) && ctx.army.length >= 4) {
       return { type: 'blacksmith', priority: false };
     }
@@ -492,15 +518,12 @@ export class AIController {
       if (n('roost') === 0 && room('roost') && t > 600 && p.gold > 450 && g.requirementsMet(this.owner, ['foundry'])) return { type: 'roost', priority: false };
     }
     // Another mine, before the gold runs out; the ambitious don't wait for that.
-    const left = ctx.mines.reduce((sum, m) => sum + m.gold, 0);
-    const halls = n('townhall');
-    const settling = halls - ctx.halls.length;
     const eager = t > this.cfg.expand && ctx.mines.length < 2 && ctx.army.length >= 6;
     if ((left < 3500 || eager) && room('townhall') && !settling && halls < 6 && t > 300) {
       const next = this.findExpansionMine(ctx);
       if (next) return { type: 'townhall', priority: true, mine: next };
     }
-    return null;
+    return t > this.cfg.expand + 240 && ctx.mines.length < 3 && ctx.army.length >= 8 ? across() : null;
   }
 
   findExpansionMine(ctx) {
@@ -519,9 +542,13 @@ export class AIController {
     return best;
   }
 
-  /** Where a town hall has the shortest way to `mine`, on foot: there may be woods in between. */
-  findHallSpot(ctx, mine) {
+  /**
+   * Where a town hall has the shortest way to `mine`, on foot: there may be woods in between.
+   * On another island, `from` is a tile there.
+   */
+  findHallSpot(ctx, mine, from = null) {
     const g = this.game;
+    const walk = from ? { ground: g.onFoot(from.x, from.y) } : ctx;
     const { w } = g.map;
     const { size } = g.defs(this.owner).buildings.townhall;
     const REACH = 12;
@@ -558,7 +585,9 @@ export class AIController {
         const n = ring(rect).reduce((min, [i, j]) => Math.min(min, steps.get(j * w + i) ?? Infinity), Infinity);
         if (n >= fewest) continue;
         const check = g.canPlace('townhall', this.owner, x, y);
-        if ((!check.ok && check.reason !== 'units') || !this.hasMargin(rect) || !this.onFoot(ctx, rect)) continue;
+        if ((!check.ok && check.reason !== 'units') || !this.onFoot(walk, rect)) continue;
+        // On a small island there may be less room than one would like.
+        if (!this.hasMargin(rect) && !(from && this.staysOpen(rect))) continue;
         fewest = n;
         best = { x, y };
       }
@@ -642,6 +671,7 @@ export class AIController {
     for (const u of ctx.workers) {
       if (u.hidden || u.dead) continue;
       if (u.order && (u.order.type === 'build' || u.order.type === 'construct')) continue;
+      if (!this.game.canReach(u, spot) || this.colony?.ids.includes(u.id)) continue;
       const d = length2(u.tx - spot.x, u.ty - spot.y) + (u.carry ? 6 : 0);
       if (d < bestD) {
         bestD = d;
@@ -854,8 +884,127 @@ export class AIController {
       this.manageShipyard(ctx, yards[0], tankers, transports, warships);
     }
     this.manageNavy(ctx, yards[0], warships);
+    if (this.colony) this.runColony(ctx);
     if (this.landing) this.runLanding(ctx, yards[0], warships);
     else this.fetchStrays(ctx);
+  }
+
+  // ---- colonies -------------------------------------------------------------
+
+  /** A ferry with nothing to do. */
+  freeFerry(ctx) {
+    return ctx.units.find((u) => u.isTransport && u.isIdle() && !u.hidden && !u.cargo.length && u.id !== this.colony?.ship && !this.landing?.ships.includes(u.id));
+  }
+
+  /** The nearest mine on another island that nobody lives off, if somebody could be sent there now. */
+  findColonyMine(ctx) {
+    const g = this.game;
+    if (this.cfg.label === 'Easy' || this.colony || this.underThreat || g.time < this.nextColony || ctx.workers.length < 7) return null;
+    const ferry = this.freeFerry(ctx);
+    if (!ferry) return null;
+    let best = null;
+    let bestD = Infinity;
+    for (const b of g.buildings) {
+      if (b.dead || b.type !== 'goldmine' || b.gold < 5000 || this.noRoom[b.id] > g.time || g.canReach(this.walker, b.rect()) || this.isTaken(b) || this.isUnsafe(b)) continue;
+      const d = rectDist(this.home.x, this.home.y, b.rect());
+      const c = g.centerTile(b);
+      if (d >= bestD || !g.berth(ferry, c.x, c.y)) continue;
+      bestD = d;
+      best = b;
+    }
+    return best;
+  }
+
+  /** Whether enemy soldiers stand near a place. */
+  isUnsafe(place) {
+    const g = this.game;
+    return g.units.some((u) => !u.dead && !u.hidden && u.isMilitary && g.isHostile(this, u) && g.makesOut(this.owner, u) && rectDist(u.tx, u.ty, place.rect()) < 9);
+  }
+
+  startColony(ctx, mine) {
+    const g = this.game;
+    const ship = this.freeFerry(ctx);
+    const hands = ctx.workers.filter((u) => !u.hidden && !u.carry && (!u.order || u.order.type === 'harvest') && g.canReach(this.walker, u.rect()));
+    hands.sort((u, v) => length2(u.tx - ship.tx, u.ty - ship.ty) - length2(v.tx - ship.tx, v.ty - ship.ty) || u.id - v.id);
+    const crew = hands.slice(0, Math.min(4, ship.def.cargo));
+    if (crew.length < 2) return;
+    const c = g.centerTile(mine);
+    if (!this.findHallSpot(ctx, mine, g.footing(c.x, c.y))) {
+      this.noRoom[mine.id] = g.time + 300;
+      return;
+    }
+    this.colony = { phase: 'board', mine: mine.id, ship: ship.id, ids: crew.map((u) => u.id), since: g.time };
+    this.saving = true;
+    g.commandBoard(crew, ship);
+  }
+
+  /** The town hall of a colony, even if it is still being built. */
+  founded({ mine }) {
+    const g = this.game;
+    const at = g.get(mine);
+    return at && g.buildings.find((b) => !b.dead && b.type === 'townhall' && b.owner === this.owner && rectRectDist(b.rect(), at.rect()) < 14);
+  }
+
+  runColony(ctx) {
+    const g = this.game;
+    const { colony } = this;
+    const alive = (id) => {
+      const u = g.get(id);
+      return u && !u.dead ? u : null;
+    };
+    const ship = alive(colony.ship);
+    const mine = alive(colony.mine);
+    const crew = colony.ids.map(alive).filter(Boolean);
+    const waited = g.time - colony.since;
+    const next = (phase) => Object.assign(colony, { phase, since: g.time });
+    // Whoever is still aboard is brought home by fetchStrays, and so is whoever got stuck out there.
+    const giveUp = () => {
+      this.colony = null;
+      this.nextColony = g.time + 120;
+    };
+    if (!crew.length || !mine || mine.gold <= 0 || this.isTaken(mine)) return giveUp();
+    const hall = this.founded(colony);
+    if (hall && !hall.constructing) {
+      this.colony = null;
+      return;
+    }
+    const aboard = crew.filter((u) => ship?.cargo.includes(u.id));
+    const at = g.centerTile(mine);
+    if (colony.phase === 'board') {
+      if (!ship) return giveUp();
+      const late = crew.filter((u) => !aboard.includes(u));
+      if (late.length && waited < 60) {
+        const stray = late.filter((u) => u.order?.type !== 'board' && !u.hidden);
+        if (stray.length) g.commandBoard(stray, ship);
+        return;
+      }
+      if (aboard.length < 2) return giveUp();
+      colony.ids = aboard.map((u) => u.id);
+      next('sail');
+      g.commandUnload([ship], at.x, at.y);
+      return;
+    }
+    const ashore = crew.filter((u) => !u.hidden && g.canReach(u, mine.rect()));
+    if (colony.phase === 'sail') {
+      if (ashore.length && !aboard.length) {
+        next('found');
+        if (ship) g.commandMove([ship], this.shipHome(ctx).x, this.shipHome(ctx).y);
+      } else if (!ship || waited > 180) return giveUp();
+      else if (ship.isIdle()) g.commandUnload([ship], at.x, at.y);
+      return;
+    }
+    if (hall || crew.some((u) => u.order?.type === 'build')) return;
+    if (waited > 240 || !ashore.length || this.isUnsafe(mine)) return giveUp();
+    if (!g.canAfford(this.owner, g.defs(this.owner).buildings.townhall.cost)) return;
+    const spot = this.findHallSpot(ctx, mine, { x: ashore[0].tx, y: ashore[0].ty });
+    if (!spot) return giveUp();
+    g.commandBuild(ashore[0], 'townhall', spot.x, spot.y);
+  }
+
+  /** Where ships wait. */
+  shipHome(ctx) {
+    const yard = ctx.buildings.find((b) => b.type === 'shipyard' && !b.constructing);
+    return yard ? this.game.centerTile(yard) : this.home;
   }
 
   manageOil(ctx, yard, tankers) {
@@ -903,7 +1052,9 @@ export class AIController {
 
   manageShipyard(ctx, yard, tankers, transports, warships) {
     const g = this.game;
+    const settling = this.colony && !this.founded(this.colony);
     const wants = (type) => {
+      if (settling) return;
       this.needShips = !g.canAfford(this.owner, g.defs(this.owner).units[type].cost);
       if (!yard.queue.length && !this.needShips) g.train(yard, type);
     };
@@ -998,22 +1149,26 @@ export class AIController {
   // Fetches soldiers left behind on some other island.
   fetchStrays(ctx) {
     const g = this.game;
-    const ships = ctx.units.filter((u) => u.isTransport && u.isIdle());
+    const ships = ctx.units.filter((u) => u.isTransport && u.isIdle() && u.id !== this.colony?.ship);
     const full = ships.filter((s) => s.cargo.length);
     if (full.length) g.commandUnload(full, this.home.x, this.home.y);
     const ship = ships.find((s) => !s.cargo.length);
     if (!ship) return;
     const island = g.map.region(this.home.x, this.home.y);
-    const stray = ctx.army.find((u) => u.moves === 'land' && u.isIdle() && !this.waveIds.has(u.id) && g.map.region(u.tx, u.ty) !== island);
+    // Workers who have a town hall where they are belong there.
+    const lives = new Set(ctx.buildings.filter((b) => b.type === 'townhall').map((b) => g.map.region(b.x, b.y)));
+    const lost = ctx.workers.filter((u) => !u.hidden && !this.colony?.ids.includes(u.id) && !lives.has(g.map.region(u.tx, u.ty)));
+    const away = [...ctx.army, ...lost];
+    const stray = away.find((u) => u.moves === 'land' && u.isIdle() && !this.waveIds.has(u.id) && g.map.region(u.tx, u.ty) !== island);
     if (!stray) return;
-    const near = ctx.army.filter((u) => u.moves === 'land' && u.isIdle() && length2(u.tx - stray.tx, u.ty - stray.ty) < 12 && g.map.region(u.tx, u.ty) === g.map.region(stray.tx, stray.ty));
+    const near = away.filter((u) => u.moves === 'land' && u.isIdle() && length2(u.tx - stray.tx, u.ty - stray.ty) < 12 && g.map.region(u.tx, u.ty) === g.map.region(stray.tx, stray.ty));
     g.commandBoard(near, ship);
   }
 
   startLanding(ctx, home) {
     const g = this.game;
     if (!this.pickBeachhead()) return;
-    const ships = ctx.units.filter((u) => u.isTransport && !u.hidden && !u.cargo.length);
+    const ships = ctx.units.filter((u) => u.isTransport && !u.hidden && !u.cargo.length && u.id !== this.colony?.ship);
     const flyers = home.filter((u) => u.moves === 'air');
     if (!ships.length) {
       // No transport yet, but whoever has wings needs none.
