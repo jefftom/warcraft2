@@ -1,7 +1,8 @@
 // Entry point: owns the game loop, the screens and the session lifecycle.
 
 import { Game } from './game.js';
-import { STEP, T, TILE, DIFFICULTY, FACTIONS, HISTORY_EVERY, TALE_LEVELS, TEAM_COLORS } from './config.js';
+import { STEP, T, TILE, DIFFICULTY, FACTIONS, HISTORY_EVERY, SEASONS, TALE_LEVELS, TEAM_COLORS } from './config.js';
+import { LANDS } from './lands.js';
 import { Renderer, Minimap } from './renderer.js';
 import { Controller, GRID } from './controller.js';
 import { useClearColors } from './colors.js';
@@ -13,7 +14,7 @@ import { Audio } from './audio.js';
 import { formatTime, length2 } from './util.js';
 import { NetGame } from './net.js';
 import { SLOTS, listSaves, readSave, removeSave, writeSave } from './saves.js';
-import { Recorder, Replay } from './replay.js';
+import { Live, Recorder, Replay } from './replay.js';
 import { ReplayBar } from './replay-bar.js';
 import { DEEDS, DeedBook, factsOf } from './deeds.js';
 import { startOffline } from './offline.js';
@@ -124,18 +125,19 @@ let Renderer3D = null;
 let renderer3dError = null;
 
 function loadSettings() {
-  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', opponents: 1, map: 'mainland', mapSize: 'medium', stock: 'low', quality: 'high', size: 1, scroll: 1, edges: true, keys: 'names', colors: 'usual' };
+  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', opponents: 1, map: 'mainland', season: 'summer', mapSize: 'medium', stock: 'low', quality: 'high', size: 1, scroll: 1, edges: true, keys: 'names', colors: 'usual' };
   try {
     const s = JSON.parse(localStorage.getItem('ironvale.settings') || '{}');
     return {
       difficulty: DIFFICULTY[s.difficulty] ? s.difficulty : fallback.difficulty,
       speed: [0.75, 1, 1.5].includes(s.speed) ? s.speed : fallback.speed,
       view: ['brick', 'bedroom', '3d', '2d'].includes(s.view) ? s.view : fallback.view,
-      faction: FACTIONS[s.faction] ? s.faction : fallback.faction,
+      faction: Object.hasOwn(FACTIONS, s.faction) || s.faction === 'watch' ? s.faction : fallback.faction,
       opponents: OPPONENTS.includes(s.opponents) ? s.opponents : fallback.opponents,
       mapSize: Object.hasOwn(SIZES, s.mapSize) ? s.mapSize : fallback.mapSize,
       stock: Object.hasOwn(STOCKS, s.stock) ? s.stock : fallback.stock,
-      map: ['mainland', 'islands'].includes(s.map) ? s.map : fallback.map,
+      map: Object.hasOwn(LANDS, s.map) ? s.map : fallback.map,
+      season: Object.hasOwn(SEASONS, s.season) ? s.season : fallback.season,
       quality: ['low', 'medium', 'high'].includes(s.quality) ? s.quality : fallback.quality,
       size: [0.9, 1, 1.15, 1.3].includes(s.size) ? s.size : fallback.size,
       scroll: [0.6, 1, 1.6].includes(s.scroll) ? s.scroll : fallback.scroll,
@@ -180,6 +182,19 @@ function saveSettings() {
   }
 }
 
+// The choices that are listed with the rules rather than on the page.
+function fillChoices(key, choices) {
+  document.querySelector(`.seg[data-setting="${key}"]`).replaceChildren(
+    ...choices.map(([v, textContent, title = '']) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent, title });
+      b.dataset.v = v;
+      return b;
+    }),
+  );
+}
+fillChoices('map', Object.entries(LANDS).map(([v, { label, about }]) => [v, label, about]));
+fillChoices('season', Object.entries(SEASONS));
+
 function syncSettingButtons() {
   document.querySelectorAll('.seg[data-setting]').forEach((seg) => {
     const key = seg.dataset.setting;
@@ -188,6 +203,11 @@ function syncSettingButtons() {
       b.setAttribute('aria-checked', String(String(settings[key]) === b.dataset.v));
     });
   });
+  // Whoever only watches has no opponents, but one army more to look at.
+  const watch = settings.faction === 'watch';
+  $('lbl-opponents').textContent = watch ? 'Armies' : 'Opponents';
+  const counts = document.querySelectorAll('.seg[data-setting="opponents"] button');
+  (watch ? ['Two', 'Three', 'Four'] : ['One', 'Two', 'Three']).forEach((word, i) => (counts[i].textContent = word));
 }
 
 document.querySelectorAll('.seg[data-setting]').forEach((seg) => {
@@ -375,6 +395,7 @@ function lookAround() {
 function startGame() {
   const { label, ...opts } = skirmish(settings);
   const game = new Game(opts);
+  if (settings.faction === 'watch') return watchBattle(game, label);
   play(game, { again: startGame, label });
   lookAround();
   const { units, buildings } = game.defs(0);
@@ -460,9 +481,10 @@ const replayBar = new ReplayBar($('replay'), {
     if (at) session.renderer.centerOn(at.x, at.y);
     session.ui.message(`You are now playing for ${session.game.players[session.me].name}.`);
   },
-  leave: () => {
+  leave() {
+    const { live } = session.replay;
     startDemo();
-    showReplays();
+    if (!live) showReplays();
   },
 });
 
@@ -471,6 +493,15 @@ function watchReplay(data) {
   play(replay.game, { replay, label: replay.label || 'Replay', mission: replay.mission });
   replayBar.open(replay);
   watchAs('all');
+}
+
+function watchBattle(game, label) {
+  const live = new Live(game, label);
+  play(live.game, { replay: live, label, again: startGame });
+  replayBar.open(live);
+  watchAs('all');
+  lookAround();
+  session.ui.message('The computer plays every side. Speed it up below, look over a shoulder, or take over.');
 }
 
 /** A jump back in a replay needs a new game object: the screen moves over to it. */
@@ -666,10 +697,10 @@ function togglePause() {
   else if (state === 'playing') {
     state = 'paused';
     const { net, replay } = session;
-    $('pause-title').textContent = net ? 'Menu' : replay ? 'Replay' : 'Paused';
-    for (const id of ['btn-restart', 'btn-save', 'btn-pause-load']) $(id).hidden = !!net || !!replay;
+    $('pause-title').textContent = net ? 'Menu' : replay && !replay.live ? 'Replay' : 'Paused';
+    for (const id of ['btn-restart', 'btn-save', 'btn-pause-load']) $(id).hidden = !!net || (!!replay && !(replay.live && id === 'btn-restart'));
     $('btn-restart').textContent = session.again === startGame ? 'Restart on a new map' : 'Start again';
-    $('btn-quit').textContent = net ? 'Leave the game' : replay ? 'Leave the replay' : session.testing ? 'Back to the editor' : session.mission ? 'Leave the mission' : 'Quit to title';
+    $('btn-quit').textContent = net ? 'Leave the game' : replay ? (replay.live ? 'Leave the battle' : 'Leave the replay') : session.testing ? 'Back to the editor' : session.mission ? 'Leave the mission' : 'Quit to title';
     const goals = session.mission && !replay ? findMission(session.mission).mission.goals : [];
     $('pause-goals').hidden = !goals.length;
     $('pause-goals').replaceChildren(...goals.map((textContent) => Object.assign(document.createElement('li'), { textContent })));
@@ -1020,8 +1051,9 @@ on('btn-again', () => (session.again || startGame)());
 function leaveGame() {
   if (session.testing) return openEditor();
   if (session.replay) {
+    const { live } = session.replay;
     startDemo();
-    return showReplays();
+    return live ? undefined : showReplays();
   }
   autosave();
   if (session.mission) return openCampaign();

@@ -62,6 +62,7 @@
             <div class="seg" role="radiogroup" aria-labelledby="lbl-faction" data-setting="faction">
               <button type="button" data-v="human">Humans</button>
               <button type="button" data-v="orc">Orcs</button>
+              <button type="button" data-v="watch" title="Let the computer play every side">Just watch</button>
             </div>
           </div>
           <div class="opt">
@@ -75,10 +76,11 @@
           </div>
           <div class="opt">
             <span class="opt-label" id="lbl-map">Map</span>
-            <div class="seg" role="radiogroup" aria-labelledby="lbl-map" data-setting="map">
-              <button type="button" data-v="mainland">Mainland</button>
-              <button type="button" data-v="islands">Islands</button>
-            </div>
+            <div class="seg three" role="radiogroup" aria-labelledby="lbl-map" data-setting="map"></div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="lbl-season">Season</span>
+            <div class="seg" role="radiogroup" aria-labelledby="lbl-season" data-setting="season"></div>
           </div>
           <div class="opt">
             <span class="opt-label" id="lbl-mapsize">Map size</span>
@@ -111,14 +113,6 @@
               <button type="button" data-v="bedroom">Bedroom</button>
               <button type="button" data-v="3d">3D</button>
               <button type="button" data-v="2d">Classic</button>
-            </div>
-          </div>
-          <div class="opt">
-            <span class="opt-label" id="lbl-speed">Speed</span>
-            <div class="seg" role="radiogroup" aria-labelledby="lbl-speed" data-setting="speed">
-              <button type="button" data-v="0.75">Slow</button>
-              <button type="button" data-v="1">Normal</button>
-              <button type="button" data-v="1.5">Fast</button>
             </div>
           </div>
         </div>

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
 import { HISTORY_EVERY, PLAYER } from '../src/config.js';
+import { LANDS } from '../src/lands.js';
 import { OPPONENTS, SIZES, STOCKS, skirmish } from '../src/skirmish.js';
 import { niceStep, short } from '../src/chart.js';
 import { loadGame, saveGame } from '../src/save.js';
@@ -13,7 +14,7 @@ const usual = { faction: 'human', opponents: 1, map: 'mainland', mapSize: 'mediu
 test('every choice on the title screen gives a game that starts', () => {
   for (const opponents of OPPONENTS) {
     for (const mapSize of Object.keys(SIZES)) {
-      for (const map of ['mainland', 'islands']) {
+      for (const map of Object.keys(LANDS)) {
         const { label, ...opts } = skirmish({ ...usual, opponents, mapSize, map });
         const g = new Game({ seed: 3, ...opts });
         const n = opponents === 'team' ? 4 : opponents + 1;
@@ -23,6 +24,18 @@ test('every choice on the title screen gives a game that starts', () => {
         assert.equal(g.winner, null);
       }
     }
+  }
+});
+
+test('the computer can play every side', () => {
+  for (const opponents of OPPONENTS) {
+    const { label, ...opts } = skirmish({ ...usual, faction: 'watch', opponents, map: 'lake', season: 'winter' });
+    assert.match(label, /^Lake, (Two|Three|Four) (armies|against two), normal$/);
+    const g = new Game({ seed: 3, ...opts });
+    assert.equal(g.map.season, 'winter');
+    assert.equal(g.ai.length, g.players.length);
+    assert.equal(new Set(g.players.map((p) => p.name)).size, g.players.length, 'everyone has a name of their own');
+    if (opponents === 'team') assert.deepEqual(g.players.map((p) => p.team), [0, 1, 0, 1]);
   }
 });
 

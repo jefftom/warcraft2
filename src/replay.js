@@ -151,3 +151,24 @@ export class Replay {
     return game;
   }
 }
+
+/**
+ * A battle that only the computer plays, to be watched like a replay: one can go
+ * back, look over shoulders and take over. Only nobody knows yet how it ends.
+ */
+export class Live extends Replay {
+  constructor(game, label) {
+    super({ format: REPLAY_FORMAT, protocol: PROTOCOL, rules: RULES, ticks: game.tick, sums: [], log: [], start: saveGame(game), label });
+    this.live = true;
+  }
+
+  get done() {
+    return this.game.winner !== null;
+  }
+
+  step() {
+    const more = super.step();
+    this.ticks = Math.max(this.ticks, this.game.tick);
+    return more;
+  }
+}

@@ -4,7 +4,7 @@ import { STEP } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { checkScenario } from '../src/scenario.js';
 import { missionMap } from '../src/campaign/screens.js';
-import { Recorder, Replay, checkReplay } from '../src/replay.js';
+import { Live, Recorder, Replay, checkReplay } from '../src/replay.js';
 import { checksum, loadGame, saveGame } from '../src/save.js';
 
 const run = (g, seconds) => {
@@ -154,4 +154,31 @@ test('a replay shows who left, and who gave up in the last moment', () => {
   assert.equal(g.players[2].controller, 'ai');
   assert.equal(r.game.players[0].defeated, true);
   assert.equal(checksum(r.game), checksum(g));
+});
+
+test('a battle between computers can be watched, rewound and taken over', () => {
+  const start = () => new Game({ seed: 8, season: 'wastes', players: ['human', 'orc'].map((faction) => ({ faction, controller: 'ai', difficulty: 'hard' })) });
+  const plain = start();
+  const live = new Live(start(), 'Two armies');
+  run(plain, 100);
+  while (live.game.tick < plain.tick) assert.equal(live.step(), true);
+  assert.equal(checksum(live.game), checksum(plain), 'watching changes nothing');
+  assert.equal(live.ticks, plain.tick);
+
+  assert.equal(live.seek(40 / STEP), true, 'back');
+  assert.equal(live.game.tick, 40 / STEP);
+  assert.equal(live.ticks, plain.tick, 'the way ahead is known already');
+  live.seek(1e9);
+  assert.equal(live.game.tick, plain.tick, 'but no further');
+  assert.equal(checksum(live.game), checksum(plain));
+
+  const mine = live.takeOver(1);
+  assert.equal(mine.players[1].controller, 'human');
+  assert.equal(mine.map.season, 'wastes');
+  assert.equal(mine.ai.length, 1);
+
+  live.game.defeat(0);
+  for (let i = 0; i < 120 && live.step(); i++);
+  assert.equal(live.done, true, 'over once somebody has won');
+  assert.equal(live.step(), false);
 });

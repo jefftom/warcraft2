@@ -3,6 +3,7 @@
 // continues exactly as the original would have. Network games use the same
 // snapshot to bring a player back in step.
 
+import { SEASONS } from './config.js';
 import { Game, Player } from './game.js';
 import { GameMap } from './map.js';
 import { Unit } from './unit.js';
@@ -48,7 +49,7 @@ export function saveGame(game) {
     revealMap: game.revealMap,
     localPlayer: game.localPlayer,
     needsCleanup: game.needsCleanup,
-    map: { w: map.w, h: map.h, tiles: packBytes(map.tiles), wood: packBytes(map.wood), variant: packBytes(map.variant) },
+    map: { w: map.w, h: map.h, season: map.season, tiles: packBytes(map.tiles), wood: packBytes(map.wood), variant: packBytes(map.variant) },
     players: game.players.map((p) => ({ ...p })),
     units: game.units.map(strip),
     buildings: game.buildings.map(strip),
@@ -81,6 +82,7 @@ export function loadGame(data) {
 
   const { w, h } = s.map;
   const map = new GameMap(w, h);
+  if (Object.hasOwn(SEASONS, s.map.season)) map.season = s.map.season;
   map.tiles = unpackBytes(s.map.tiles, w * h);
   map.wood = unpackBytes(s.map.wood, w * h);
   map.variant = unpackBytes(s.map.variant, w * h);

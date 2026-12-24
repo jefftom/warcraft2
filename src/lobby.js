@@ -1,8 +1,9 @@
 // The screens for setting up a network game: connecting, the room with its
 // seats, and the chat.
 
-import { DIFFICULTY, FACTIONS, TEAM_COLORS } from './config.js';
-import { LANDS, sizesOf } from './protocol.js';
+import { DIFFICULTY, FACTIONS, SEASONS, TEAM_COLORS } from './config.js';
+import { LANDS } from './lands.js';
+import { sizesOf } from './protocol.js';
 import { Link } from './net.js';
 import { allMaps } from './maps.js';
 import { checkScenario } from './scenario.js';
@@ -151,15 +152,15 @@ export class Lobby {
 
     const maps = allMaps();
     const current = setup.map ? maps.find((x) => x.name === setup.map.name)?.id || 'other' : setup.land;
-    const mapOptions = [['mainland', 'Random mainland'], ['islands', 'Random islands'], ...maps.map((x) => [x.id, x.name])];
+    const mapOptions = [...Object.entries(LANDS).map(([k, l]) => [k, `Random: ${l.label}`]), ...maps.map((x) => [x.id, x.name])];
     if (current === 'other') mapOptions.push(['other', setup.map.name]);
     const field = (label, control) => el('label', {}, label, control);
     $('room-setup').replaceChildren(
       field('Map', select('Map', current, mapOptions, (v) => this.pickMap(v, maps), !host)),
-      ...(setup.map ? [] : [field('Size', select('Map size', setup.size, sizesOf(setup.land).map((s) => [s, `${s} × ${s}`]), (v) => send({ t: 'setup', size: Number(v) }), !host))]),
+      ...(setup.map ? [] : [field('Season', select('Season', setup.season, Object.entries(SEASONS), (v) => send({ t: 'setup', season: v }), !host)), field('Size', select('Map size', setup.size, sizesOf(setup.land).map((s) => [s, `${s} × ${s}`]), (v) => send({ t: 'setup', size: Number(v) }), !host))]),
       field('Speed', select('Speed', setup.speed, [[0.75, 'Slow'], [1, 'Normal'], [1.5, 'Fast']], (v) => send({ t: 'setup', speed: Number(v) }), !host)),
     );
-    $('room-map').textContent = setup.map ? setup.map.description : 'Everyone starts with a town hall and three workers.';
+    $('room-map').textContent = setup.map ? setup.map.description : `${LANDS[setup.land].about} Everyone starts with a town hall and three workers.`;
 
     const factions = [...Object.entries(FACTIONS).map(([k, f]) => [k, f.name]), ['random', 'Surprise me']];
     $('room-seats').replaceChildren(
@@ -192,7 +193,7 @@ export class Lobby {
   pickMap(id, maps) {
     if (id === 'other') return;
     let scenario = null;
-    if (!LANDS.includes(id)) {
+    if (!Object.hasOwn(LANDS, id)) {
       try {
         ({ scenario } = checkScenario(maps.find((m) => m.id === id).make()));
       } catch (err) {

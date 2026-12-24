@@ -7,8 +7,9 @@ import { createServer } from 'node:http';
 import { randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { MAX_PLAYERS } from '../src/config.js';
-import { PROTOCOL, DELAY, MAX_SEATS, SPEEDS, LANDS, sizesOf } from '../src/protocol.js';
+import { MAX_PLAYERS, SEASONS } from '../src/config.js';
+import { LANDS } from '../src/lands.js';
+import { PROTOCOL, DELAY, MAX_SEATS, SPEEDS, sizesOf } from '../src/protocol.js';
 
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
 const MAX_ROOMS = 500;
@@ -34,7 +35,7 @@ class Room {
     this.code = code;
     this.rules = rules;
     this.host = null;
-    this.setup = { size: 80, land: 'mainland', speed: 1, scenario: null };
+    this.setup = { size: 80, land: 'mainland', season: 'summer', speed: 1, scenario: null };
     this.seats = Array.from({ length: MAX_SEATS }, (_, i) => this.emptySeat(i));
     this.playing = false;
   }
@@ -79,7 +80,8 @@ class Room {
   }
 
   changeSetup(m) {
-    if ('land' in m) this.setup.land = oneOf(m.land, LANDS, 'mainland');
+    if ('land' in m) this.setup.land = oneOf(m.land, Object.keys(LANDS), 'mainland');
+    if ('season' in m) this.setup.season = oneOf(m.season, Object.keys(SEASONS), 'summer');
     if ('size' in m || 'land' in m) {
       const sizes = sizesOf(this.setup.land);
       this.setup.size = oneOf(m.size ?? this.setup.size, sizes, sizes.includes(80) ? 80 : sizes[0]);
@@ -123,7 +125,7 @@ class Room {
   }
 
   start(client) {
-    const { scenario, size, land, speed } = this.setup;
+    const { scenario, size, land, season, speed } = this.setup;
     const factionOf = (s) => (s.faction === 'random' ? ['human', 'orc'][randomInt(2)] : s.faction);
     let players;
     if (scenario) {
@@ -161,7 +163,7 @@ class Room {
       if (p.seat !== undefined) this.playerOf.set(this.seats[p.seat].client, i);
       delete p.seat;
     });
-    const game = { seed: randomInt(2 ** 31), map: land, mapSize: size, scenario, players };
+    const game = { seed: randomInt(2 ** 31), map: land, season, mapSize: size, scenario, players };
     for (const [c, you] of this.playerOf) c.send({ t: 'start', game: { ...game, localPlayer: you }, speed, host: c === this.host });
   }
 

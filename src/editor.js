@@ -2,8 +2,9 @@
 // players, regions and triggers on the right. The map itself is an EditorDoc;
 // it is shown through the classic view, on a game that never runs.
 
-import { BUILDINGS, DIFFICULTY, FACTIONS, NEUTRAL, T, TEAM_COLORS, TILE, UNITS, MAX_PLAYERS, defsOf } from './config.js';
+import { BUILDINGS, DIFFICULTY, FACTIONS, NEUTRAL, SEASONS, T, TEAM_COLORS, TILE, UNITS, MAX_PLAYERS, defsOf } from './config.js';
 import { Game } from './game.js';
+import { LANDS } from './lands.js';
 import { Minimap, Renderer } from './renderer.js';
 import { drawBuildingIcon, drawUnitIcon } from './sprites.js';
 import { EditorDoc, newPart } from './editor-doc.js';
@@ -382,6 +383,7 @@ export class Editor {
     return [
       this.textField('Name', doc, 'name'),
       this.textField('Description', doc, 'description', { max: 400, area: true }),
+      this.choiceField('Season', doc, 'season', Object.entries(SEASONS)),
       this.flagField('Whoever has nothing left has lost', doc, 'elimination'),
       this.flagField('No fog of war', doc, 'reveal'),
       el('p.ed-note', { textContent: `${doc.size} × ${doc.size} tiles, ${doc.entities.length} units and buildings, ${doc.regions.length} regions, ${doc.triggers.length} triggers.` }),
@@ -397,9 +399,9 @@ export class Editor {
   }
 
   newPanel() {
-    const want = { size: 64, players: 2, ground: T.GRASS };
+    const want = { size: 64, players: 2, ground: T.GRASS, season: 'summer', land: 'mainland' };
     const start = (s) => {
-      this.doc.replace(s);
+      this.doc.replace({ ...s, season: want.season });
       this.picked = null;
       this.region = null;
       this.tab = 'map';
@@ -408,16 +410,17 @@ export class Editor {
       this.view.centerOn((s.size * TILE) / 2, (s.size * TILE) / 2);
       this.say('Started a new map. Undo brings the old one back.');
     };
-    const pick = (label, key, options) => el('label', {}, el('span', { textContent: label }), dropdown(want[key], options, (v) => (want[key] = Number(v)), label));
+    const pick = (label, key, options) => el('label', {}, el('span', { textContent: label }), dropdown(want[key], options, (v) => (want[key] = Number.isNaN(Number(v)) ? v : Number(v)), label));
     return [
       el('h3', { textContent: 'A new map' }),
       pick('Size', 'size', SIZES.map((s) => [s, `${s} × ${s}`])),
+      pick('Season', 'season', Object.entries(SEASONS)),
       pick('Covered in', 'ground', GROUNDS),
       button('Empty map', () => start(EditorDoc.blank(want.size, want.ground))),
       el('p.ed-note', { textContent: 'Or begin with a finished battlefield, with a town hall, workers and gold for everyone. It needs at least 64 × 64 tiles.' }),
       pick('Players', 'players', [[2, 'Two'], [3, 'Three'], [4, 'Four']]),
-      button('Random battlefield', () => start(EditorDoc.random(Math.max(64, want.size), want.players))),
-      button('Random islands', () => start(EditorDoc.random(Math.max(96, want.size), want.players, 'islands'))),
+      pick('Kind', 'land', Object.entries(LANDS).map(([k, l]) => [k, l.label])),
+      button('Random battlefield', () => start(EditorDoc.random(Math.max(want.land === 'islands' ? 96 : 64, want.size), want.players, want.land))),
     ];
   }
 
@@ -623,7 +626,7 @@ export class Editor {
   // Brings the stand-in game that the view draws up to date with the map.
   syncGame() {
     const { doc } = this;
-    if (this.game?.map.w !== doc.size) this.newGame();
+    if (this.game?.map.w !== doc.size || this.game.map.season !== doc.season) this.newGame();
     const { game } = this;
     const { map } = game;
     doc.tiles.forEach((t, i) => map.tiles[i] !== t && map.set(i % map.w, Math.floor(i / map.w), t));
@@ -644,7 +647,7 @@ export class Editor {
   newGame() {
     const { doc } = this;
     const players = Array.from({ length: MAX_PLAYERS }, () => ({ controller: 'idle' }));
-    const scenario = { ...EditorDoc.blank(doc.size), tiles: doc.toScenario().tiles, players, reveal: true };
+    const scenario = { ...EditorDoc.blank(doc.size), season: doc.season, tiles: doc.toScenario().tiles, players, reveal: true };
     this.game = new Game({ scenario, seed: 1, revealMap: true });
     const { camX, camY } = this.view || {};
     this.view = new Renderer(this.canvas, this.game);

@@ -2,6 +2,7 @@
 // the map is and what everybody starts with. (The rules never read this file.)
 
 import { DIFFICULTY, FACTIONS } from './config.js';
+import { LANDS } from './lands.js';
 
 export const STOCKS = {
   low: {}, // the usual, see START_RESOURCES
@@ -15,8 +16,16 @@ export const SIZES = { small: -16, medium: 0, large: 32 };
 /** 1 to 3 enemies, each for themselves, or 'team': an ally and you against two. */
 export const OPPONENTS = [1, 2, 3, 'team'];
 
-/** @returns {object} options for `new Game()`, and `label`, a name for the battle */
-export function skirmish({ faction, opponents, map, mapSize, stock, difficulty }) {
+// Who leads the armies when the computer plays them all.
+const LEADERS = { human: ['Duchess Orla', 'Baron Wick'], orc: ['Chief Grumbold', 'Old Snagga'] };
+
+/**
+ * What the choices come to. With 'watch' in place of a side, the computer plays everybody.
+ * @returns {object} options for `new Game()`, and `label`, a name for the battle
+ */
+export function skirmish({ faction, opponents, map, mapSize, stock, difficulty, season }) {
+  const watch = faction === 'watch';
+  if (watch) faction = 'human';
   const other = faction === 'human' ? 'orc' : 'human';
   const start = STOCKS[stock];
   const ai = (side, more) => ({ faction: side, controller: 'ai', difficulty, ...start, ...more });
@@ -28,14 +37,21 @@ export function skirmish({ faction, opponents, map, mapSize, stock, difficulty }
   } else {
     for (let i = 0; i < opponents; i++) players.push(ai(i % 2 ? faction : other, opponents === 1 ? { name: 'Enemy' } : {}));
   }
+  if (watch) {
+    players[0] = ai(faction, players[0].team === undefined ? {} : { team: players[0].team });
+    const names = { human: [...LEADERS.human], orc: [...LEADERS.orc] };
+    for (const p of players) p.name = names[p.faction].shift();
+  }
   const islands = map === 'islands';
   const usual = islands || players.length > 2 ? 96 : 80;
   const against = { 1: 'against one enemy', 2: 'against two enemies', 3: 'against three enemies', team: 'and an ally against two' }[opponents];
+  const who = watch ? `${opponents === 'team' ? 'Two against two' : ['', 'Two', 'Three', 'Four'][opponents] + ' armies'}` : `${FACTIONS[faction].name} ${against}`;
   return {
     difficulty,
     players,
     map,
+    season,
     mapSize: usual + SIZES[mapSize],
-    label: `${islands ? 'Islands, ' : ''}${FACTIONS[faction].name} ${against}, ${DIFFICULTY[difficulty].label.toLowerCase()}`,
+    label: `${map === 'mainland' ? '' : `${LANDS[map].label}, `}${who}, ${DIFFICULTY[difficulty].label.toLowerCase()}`,
   };
 }

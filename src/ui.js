@@ -635,7 +635,7 @@ export class UI {
     this.dyn = [];
     const el = this.els.info;
     if (!sel.length) {
-      el.innerHTML = `<div class="info-empty">Select a unit or building.<br><span>${this.ctl.watching ? 'In a replay you can look at everyone, but give no orders.' : this.ctl.touch.seen ? 'Hold a finger still, then draw a box around a group. Tap to command.' : 'Drag to select a group. Right-click to command.'}</span></div>`;
+      el.innerHTML = `<div class="info-empty">Select a unit or building.<br><span>${this.ctl.watching ? 'While you watch, you can look at everyone but give no orders.' : this.ctl.touch.seen ? 'Hold a finger still, then draw a box around a group. Tap to command.' : 'Drag to select a group. Right-click to command.'}</span></div>`;
       return;
     }
     if (sel.length > 1) {

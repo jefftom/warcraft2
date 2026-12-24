@@ -61,6 +61,7 @@ export class ReplayBar {
     this.eyes = 'all';
     this.setSpeed(1);
     Object.assign(this.line, { min: replay.first, max: replay.ticks });
+    this.root.setAttribute('aria-label', replay.live ? 'Battle' : 'Replay');
     const people = replay.game.players.filter((p) => p.controller === 'human' || p.controller === 'ai');
     this.who.replaceChildren(el('option', { value: 'all', textContent: 'See everything' }), ...people.map((p) => el('option', { value: p.id, textContent: `As ${p.name} (${TEAM_COLORS[p.id].name.toLowerCase()})` })));
     this.root.hidden = false;
@@ -84,7 +85,8 @@ export class ReplayBar {
   }
 
   showTime(tick) {
-    this.time.textContent = `${formatTime(tick * STEP)} / ${formatTime(this.replay.ticks * STEP)}`;
+    const { ticks, live } = this.replay;
+    this.time.textContent = live && tick >= ticks ? formatTime(tick * STEP) : `${formatTime(tick * STEP)} / ${formatTime(ticks * STEP)}`;
   }
 
   /** Once per frame. */
@@ -94,6 +96,7 @@ export class ReplayBar {
     const sig = `${done}|${this.playing}|${Math.floor(game.tick / 30)}|${this.eyes}`;
     if (sig === this.sig || this.dragging) return;
     this.sig = sig;
+    this.line.max = replay.ticks; // still growing, if the battle is being fought right now
     this.line.value = game.tick;
     this.showTime(game.tick);
     const goes = this.playing && !done;

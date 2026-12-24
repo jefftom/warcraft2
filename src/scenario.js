@@ -1,6 +1,7 @@
 // Hand-made maps. A scenario is one JSON object:
 //   format, name, description
 //   size         tiles along each side (maps are square)
+//   season       what it looks like: summer (if left out), winter or wastes
 //   tiles        terrain, packed by pack.js
 //   players      1 to 5, people in the first four places, of { name, faction, team, controller, difficulty, gold, wood, oil, optional, locked, calm }
 //                controller: human, ai, or idle (nobody plays it, but its towers shoot)
@@ -11,7 +12,7 @@
 //   elimination  whether a player with nothing left has lost
 //   reveal       no fog of war
 
-import { T, NEUTRAL, MAX_PEOPLE, MAX_PLAYERS, MINE_GOLD, PATCH_OIL, FACTIONS, DIFFICULTY, UNITS, BUILDINGS, TREE_WOOD } from './config.js';
+import { T, NEUTRAL, MAX_PEOPLE, MAX_PLAYERS, MINE_GOLD, PATCH_OIL, FACTIONS, DIFFICULTY, UNITS, BUILDINGS, SEASONS, TREE_WOOD } from './config.js';
 import { GameMap } from './map.js';
 import { ACTIONS, CONDITIONS, OPS, SPEAKERS, Triggers } from './triggers.js';
 import { packBytes, unpackBytes } from './pack.js';
@@ -23,6 +24,7 @@ const MAX = { entities: 1500, regions: 200, triggers: 300, parts: 40 };
 /** Fills a fresh Game (players already made) from a checked scenario. */
 export function buildScenario(game, s) {
   const map = new GameMap(s.size, s.size);
+  map.season = s.season;
   map.tiles = unpackBytes(s.tiles, s.size * s.size);
   for (let i = 0; i < map.tiles.length; i++) {
     map.wood[i] = map.tiles[i] === T.TREE ? TREE_WOOD : 0;
@@ -163,6 +165,7 @@ export function checkScenario(raw, { unfinished = false } = {}) {
     name: text(raw.name, 60, 'Untitled map') || 'Untitled map',
     description: text(raw.description, 400),
     size: raw.size,
+    season: Object.hasOwn(SEASONS, raw.season) ? raw.season : 'summer',
     tiles: packBytes(tiles),
     players,
     entities,

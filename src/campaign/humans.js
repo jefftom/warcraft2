@@ -378,6 +378,7 @@ function h3() {
   const early = ['foundry', 'roost', 'sanctum', 'catapult', 'battleship', 'flyer'];
   return s.scenario({
     name: 'Black Water',
+    season: 'wastes',
     elimination: false,
     players: [
       { name: 'Shore Guard', faction: 'human', team: 0, controller: 'human', gold: 900, wood: 500, locked: early },

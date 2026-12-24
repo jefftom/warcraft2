@@ -3,23 +3,12 @@
 
 import { TILE, T } from './config.js';
 import { hash, makeCanvas } from './sprite-kit.js';
+import { lookOf } from './sprites-land.js';
 
 const SUB = 4; // depth samples per tile
 export const REACH = 5; // tiles from the coast until the sea stops getting darker
 const CHUNK = 12; // surf is kept in squares of this many tiles
 const SURF = [13, 11, 9, 7.2]; // how far from the waterline each wave line is
-
-// Colour by distance from land, in pixels.
-const DEPTHS = [
-  [0, 104, 186, 184],
-  [14, 74, 157, 176],
-  [36, 53, 124, 160],
-  [72, 42, 101, 146],
-  [116, 35, 85, 130],
-  [REACH * TILE, 30, 73, 116],
-];
-
-const SHALLOW = DEPTHS[0].slice(1);
 
 // Smooth noise from -1 to 1 that repeats every 256 pixels.
 const NOISE = 256;
@@ -82,6 +71,7 @@ function swellPattern(seed, marks) {
 export class Sea {
   constructor(map) {
     this.map = map;
+    this.look = lookOf(map).sea;
     this.wet = new Uint8Array(map.w * map.h);
     this.depth = makeCanvas(map.w * SUB, map.h * SUB);
     this.dctx = this.depth.getContext('2d');
@@ -143,6 +133,7 @@ export class Sea {
         if (d < col[y * W + x]) col[y * W + x] = d;
       }
     }
+    const { depths } = this.look;
     const image = this.dctx.createImageData(W, H);
     const px = TILE / SUB;
     for (let y = 0; y < H; y++) {
@@ -160,9 +151,9 @@ export class Sea {
         const wobble = noise(x * 2, y * 2);
         const d = Math.max(0, (Math.sqrt(best) - 0.5) * px * (1 + wobble * 0.3) + noise(x * 5 + 90, y * 5) * 5);
         let s = 0;
-        while (s < DEPTHS.length - 2 && d > DEPTHS[s + 1][0]) s++;
-        const [d0, r0, g0, b0] = DEPTHS[s];
-        const [d1, r1, g1, b1] = DEPTHS[s + 1];
+        while (s < depths.length - 2 && d > depths[s + 1][0]) s++;
+        const [d0, r0, g0, b0] = depths[s];
+        const [d1, r1, g1, b1] = depths[s + 1];
         const k = Math.min(1, (d - d0) / (d1 - d0));
         // Far out, wide patches of lighter and darker water.
         const patch = 1 + noise(x * 0.7 + 40, y * 0.7) * 0.13 * Math.min(1, d / 90);
@@ -234,6 +225,7 @@ export class Sea {
     const sctx = this.strip.getContext('2d');
     const image = sctx.createImageData(width, TILE);
     const { data } = image;
+    const { beach, sand, wet, foam: white, depths: [[, ...shallow]] } = this.look;
     for (let x = from; x <= to; x++) {
       if (!this.isCoast(x, y)) continue;
       const water = this.isWater(x, y);
@@ -250,22 +242,20 @@ export class Sea {
           if (s < -6.5 && !water) {
             // Sand scattered into the grass.
             if (s < -10 || grain * 3.5 > s + 10) continue;
-            [r, g, b, a] = [205, 184, 126, 190];
+            [r, g, b, a] = [...beach, 190];
           } else if (s < 1.6) {
             const k = grain < 0.12 ? -16 : grain > 0.9 ? 12 : 0;
-            [r, g, b] = [214 + k, 195 + k, 138 + k];
+            [r, g, b] = [sand[0] + k, sand[1] + k, sand[2] + k];
           } else if (s < 3.6) {
-            [r, g, b] = [181, 160, 108];
+            [r, g, b] = wet;
           } else {
             // Thin foam over the shallows.
             const foam = s < 5.4 ? 0.8 : s < 9 ? 0.32 * (9 - s) / 3.6 : 0;
             if (water) {
               if (!foam) continue;
-              [r, g, b, a] = [232, 244, 242, foam * 255];
+              [r, g, b, a] = [...white, foam * 255];
             } else {
-              r = SHALLOW[0] + (232 - SHALLOW[0]) * foam;
-              g = SHALLOW[1] + (244 - SHALLOW[1]) * foam;
-              b = SHALLOW[2] + (242 - SHALLOW[2]) * foam;
+              [r, g, b] = shallow.map((c, n) => c + (white[n] - c) * foam);
             }
           }
           const o = (j * width + (x - from) * TILE + i) * 4;

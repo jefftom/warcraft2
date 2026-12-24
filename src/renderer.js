@@ -2,9 +2,6 @@
 
 import { TILE, T, NEUTRAL, TEAM_COLORS, BUILDINGS, PROJECTILES, PATCH_OIL, LORE_MANA } from './config.js';
 import {
-  drawTileBase,
-  drawTileProp,
-  drawTree,
   getBuildingSprite,
   drawConstruction,
   drawUnit,
@@ -22,6 +19,7 @@ import {
   topOf,
   turns,
 } from './sprites.js';
+import { drawTileBase, drawTileProp, drawTree, lookOf } from './sprites-land.js';
 import { LIFT, drawFlyerShadow } from './sprites-special.js';
 import { drawBubbles } from './sprites-works.js';
 import { drawAim, drawBuff, drawBuffMotes, drawEffect, drawFalling, drawGroundEffect, drawProjectile, drawStar } from './sprites-effects.js';
@@ -678,16 +676,6 @@ function sortY(e) {
   return e.kind === 'building' ? (e.y + e.size) * TILE - 6 : e.y + 10;
 }
 
-const MINI_COLORS = {
-  [T.GRASS]: [78, 125, 47],
-  [T.TREE]: [32, 74, 30],
-  [T.WATER]: [36, 82, 126],
-  [T.ROCK]: [120, 116, 108],
-  [T.STUMP]: [96, 120, 60],
-  [T.DIRT]: [135, 104, 63],
-};
-const MINI_SHALLOW = [72, 138, 168];
-
 export class Minimap {
   constructor(canvas, game) {
     this.canvas = canvas;
@@ -720,11 +708,12 @@ export class Minimap {
   setPixel(x, y) {
     const { map } = this.game;
     const i = y * map.w + x;
-    let c = MINI_COLORS[map.tiles[i]];
+    const { mini } = lookOf(map);
+    let c = mini[map.tiles[i]];
     if (map.tiles[i] === T.WATER) {
       // Shallows show where the coast is.
       const land = (dx, dy) => map.inBounds(x + dx, y + dy) && map.tiles[i + dy * map.w + dx] !== T.WATER;
-      if (land(-1, 0) || land(1, 0) || land(0, -1) || land(0, 1)) c = MINI_SHALLOW;
+      if (land(-1, 0) || land(1, 0) || land(0, -1) || land(0, 1)) c = mini.shallow;
     }
     const d = this.image.data;
     d[i * 4] = c[0];

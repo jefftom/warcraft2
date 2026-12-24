@@ -823,5 +823,8 @@ export const TALE_LEVELS = {
   hard: { shift: 1, might: 130 },
 };
 
+/** What a map looks like: colors and trees. The rules are the same in all of them. */
+export const SEASONS = { summer: 'Summer', winter: 'Winter', wastes: 'Wasteland' };
+
 export const HISTORY_EVERY = 15; // seconds between two points of the graphs on the end screen
 export const START_RESOURCES = { gold: 500, wood: 250, oil: 0 };

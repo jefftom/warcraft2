@@ -37,7 +37,7 @@ input, views or the controller; screenshots after visual changes.
 ## Ground rules
 
 - The simulation (`src/game.js`, `unit.js`, `building.js`, `ai.js`, `map.js`,
-  `islands.js`, `pathfinding.js`, `fog.js`, `scenario.js`, `triggers.js`,
+  `islands.js`, `lands.js`, `pathfinding.js`, `fog.js`, `scenario.js`, `triggers.js`,
   `commands.js`) is deterministic, runs at a fixed 60 ticks per second and never
   touches the DOM. Network games (lockstep) and saves depend on it. So no
   `Math.random`, no clock, no locale, and no `Math.hypot`, `sin`, `cos` or `pow`,
@@ -101,6 +101,15 @@ is built in code.
   (`#ff00ff`) vertices are swapped for the owner's team colour per team.
 - Clips must be named `Idle`, `Walk` and `Attack`. Attack is played once per
   swing and stretched to 0.42 s; Walk speed follows the unit's speed.
+
+## Lands and seasons
+
+- `src/lands.js` lists the kinds of random map. All but the islands go through
+  `generateMap` in `map.js` with a `plan`; only the first player's part is painted, the
+  rest is copied. `test/lands.test.js` checks that a map is fair and can be walked.
+- `map.season` (`SEASONS` in `config.js`) is only a matter of looks and never changes
+  during a game. The classic view keeps its colors for it in `src/sprites-land.js`, the
+  small map too; the 3D views in `src/three/seasons.js`.
 
 ## The sea
 

@@ -11,6 +11,7 @@ export class GameMap {
     this.tiles = new Uint8Array(w * h);
     this.wood = new Uint8Array(w * h);
     this.variant = new Uint8Array(w * h);
+    this.season = 'summer'; // one of SEASONS, for the views
     // Indices of tiles whose terrain changed; the renderer drains this.
     this.dirty = [];
     this.regions = null; // see region()
@@ -91,13 +92,28 @@ export class GameMap {
 // 0: nothing gets through, 1: land, 2: sea.
 const kindOf = (t) => (t === T.ROCK ? 0 : t === T.WATER ? 2 : 1);
 
-function stamp(map, rng, cx, cy, r, type) {
+export function stamp(map, rng, cx, cy, r, type) {
   const R = Math.ceil(r + 1);
   for (let y = Math.floor(cy) - R; y <= Math.ceil(cy) + R; y++) {
     for (let x = Math.floor(cx) - R; x <= Math.ceil(cx) + R; x++) {
       if (!map.inBounds(x, y)) continue;
       const d = length2(x - cx, y - cy);
       if (d <= r + (rng() - 0.5) * 1.4) map.tiles[y * map.w + x] = type;
+    }
+  }
+}
+
+/** Rounds off single-tile spikes of a coast, and channels nobody could sail through. */
+export function smooth(map) {
+  for (let pass = 0; pass < 3; pass++) {
+    const old = map.tiles.slice();
+    for (let y = 1; y < map.h - 1; y++) {
+      for (let x = 1; x < map.w - 1; x++) {
+        let sea = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (old[(y + dy) * map.w + x + dx] === T.WATER) sea++;
+        const i = y * map.w + x;
+        if (old[i] === T.WATER ? sea < 4 : sea > 5) map.tiles[i] = old[i] === T.WATER ? T.GRASS : T.WATER;
+      }
     }
   }
 }
@@ -154,7 +170,7 @@ function touchesReachable(map, seen, r) {
   return false;
 }
 
-function carve(map, ax, ay, bx, by) {
+export function carve(map, ax, ay, bx, by) {
   const steps = Math.ceil(length2(bx - ax, by - ay));
   for (let s = 0; s <= steps; s++) {
     const x = Math.round(ax + ((bx - ax) * s) / steps);
@@ -167,8 +183,18 @@ function carve(map, ax, ay, bx, by) {
   }
 }
 
-/** A random map with two starts in opposite corners, or four, one per corner. */
-export function generateMap(rng, size = MAP_SIZE, players = 2) {
+/** Open land with woods, ponds and rocks here and there. See lands.js for the others. */
+const MAINLAND = { woods: 1, ponds: 1, rocks: 1 };
+
+/**
+ * A random map with two starts in opposite corners, or four, one per corner.
+ * `plan` says what kind of land it is: how many `woods`, `ponds` and `rocks` to
+ * scatter, `expansions(w, h, rng, four)` for other places for the gold mines, and
+ * `shape(map, rng, info)` to paint what gives the land its name. `shape` only has to
+ * care about the first player's part, which is copied for the others. It may
+ * return more `mines`, which nobody has to reach on foot, and oil `patches`.
+ */
+export function generateMap(rng, size = MAP_SIZE, players = 2, plan = MAINLAND) {
   const four = players > 2;
   const w = size;
   const h = size;
@@ -184,9 +210,9 @@ export function generateMap(rng, size = MAP_SIZE, players = 2) {
   }
   // Scattered woods, lakes, rocky outcrops and dirt patches.
   const area = w * h;
-  for (let i = 0; i < area / 170; i++) stamp(map, rng, rng() * w, rng() * h, 1.5 + rng() * 4, T.TREE);
-  for (let i = 0; i < area / 1600; i++) stamp(map, rng, 10 + rng() * (w - 20), 10 + rng() * (h - 20), 2.2 + rng() * 2.5, T.WATER);
-  for (let i = 0; i < area / 1300; i++) stamp(map, rng, rng() * w, rng() * h, 0.8 + rng() * 1.3, T.ROCK);
+  for (let i = 0; i < (area / 170) * plan.woods; i++) stamp(map, rng, rng() * w, rng() * h, 1.5 + rng() * 4, T.TREE);
+  for (let i = 0; i < (area / 1600) * plan.ponds; i++) stamp(map, rng, 10 + rng() * (w - 20), 10 + rng() * (h - 20), 2.2 + rng() * 2.5, T.WATER);
+  for (let i = 0; i < (area / 1300) * plan.rocks; i++) stamp(map, rng, rng() * w, rng() * h, 0.8 + rng() * 1.3, T.ROCK);
   for (let i = 0; i < area / 260; i++) stamp(map, rng, rng() * w, rng() * h, 0.6 + rng() * 1.8, T.DIRT);
 
   // First base in the top-left; everything gets mirrored for the others.
@@ -198,7 +224,7 @@ export function generateMap(rng, size = MAP_SIZE, players = 2) {
     ? { x: base.x + th + 4, y: base.y + rng.int(0, 1), w: ms, h: ms }
     : { x: base.x + rng.int(0, 1), y: base.y + th + 4, w: ms, h: ms };
   const toCentre = { x: Math.floor(w / 2) - 13 + rng.int(-2, 2), y: Math.floor(h / 2) - 11 + rng.int(-2, 2), w: ms, h: ms };
-  let expansions = four ? [toCentre] : [
+  let expansions = plan.expansions ? plan.expansions(w, h, rng, four) : four ? [toCentre] : [
     { x: w - 15 + rng.int(-1, 1), y: 7 + rng.int(-1, 2), w: ms, h: ms },
     { x: Math.floor(w / 2) - 13 + rng.int(-2, 2), y: Math.floor(h / 2) - 8 + rng.int(-1, 1), w: ms, h: ms },
   ];
@@ -230,15 +256,17 @@ export function generateMap(rng, size = MAP_SIZE, players = 2) {
   const woodY = mineRight ? bc.y + 9.5 : bc.y - 1;
   stamp(map, rng, woodX, woodY, 2.6, T.TREE);
 
-  // Four starts: copy the left half onto the right half first.
   const N = w * h;
-  if (four) {
-    for (let y = 0; y < h; y++) for (let x = 0; x < w / 2; x++) map.tiles[y * w + w - 1 - x] = map.tiles[y * w + x];
-  }
-  // Point symmetry: copy the first half of the map onto the second half.
-  for (let i = 0; i < N / 2; i++) {
-    map.tiles[N - 1 - i] = map.tiles[i];
-  }
+  const mirror = () => {
+    // Four starts: copy the left half onto the right half first.
+    if (four) {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w / 2; x++) map.tiles[y * w + w - 1 - x] = map.tiles[y * w + x];
+    }
+    // Point symmetry: copy the first half of the map onto the second half.
+    for (let i = 0; i < N / 2; i++) map.tiles[N - 1 - i] = map.tiles[i];
+  };
+  const more = plan.shape?.(map, rng, { four, base: bc, homeMine: mc, expansions: expansions.map(center), taken, copies, mirror });
+  mirror();
 
   const starts = copies(base);
   const mines = [homeMine, ...expansions];
@@ -253,17 +281,25 @@ export function generateMap(rng, size = MAP_SIZE, players = 2) {
     const targets = [...starts.slice(1), ...mines].filter((r) => !touchesReachable(map, seen, r));
     if (targets.length === 0) break;
     for (const t of targets) {
-      const tc = center(t);
-      carve(map, bc.x, bc.y, tc.x, tc.y);
+      // The same way for everyone, or the map would favour somebody.
+      const from = copies(base);
+      copies(t).forEach((c, i) => {
+        const a = center(from[i]);
+        const b = center(c);
+        carve(map, a.x, a.y, b.x, b.y);
+      });
+    }
+    // Rounding may still have opened a tile for one side only.
+    for (let i = 0; i < N / 2; i++) {
+      const j = N - 1 - i;
+      const open = (k) => map.isWalkable(k % w, (k / w) | 0);
+      if (open(i) !== open(j)) map.tiles[i] = map.tiles[j] = T.GRASS;
     }
   }
 
   // Tree tiles need their lumber value.
   for (let i = 0; i < N; i++) map.wood[i] = map.tiles[i] === T.TREE ? TREE_WOOD : 0;
 
-  return {
-    map,
-    starts,
-    mines,
-  };
+  map.regions = null;
+  return { map, starts, mines: [...mines, ...(more?.mines || [])], patches: more?.patches || [] };
 }

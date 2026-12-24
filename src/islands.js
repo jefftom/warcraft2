@@ -2,7 +2,7 @@
 // gold on the islands between them and oil under the water around.
 
 import { T, BUILDINGS, MINE_GOLD } from './config.js';
-import { GameMap, clearCircle, mirrorRect } from './map.js';
+import { GameMap, clearCircle, mirrorRect, smooth } from './map.js';
 import { length2, rectRectDist } from './util.js';
 
 // Room is short out here, so there is more in every tree and mine.
@@ -41,21 +41,6 @@ function patch(map, rng, cx, cy, r, type) {
     for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) {
       if (!map.inBounds(x, y) || map.isSea(x, y)) continue;
       if (length2(x - cx, y - cy) <= r + (rng() - 0.5) * 1.4) map.tiles[y * map.w + x] = type;
-    }
-  }
-}
-
-// Rounds off single-tile spikes and channels nobody could sail through.
-function smooth(map) {
-  for (let pass = 0; pass < 3; pass++) {
-    const old = map.tiles.slice();
-    for (let y = 1; y < map.h - 1; y++) {
-      for (let x = 1; x < map.w - 1; x++) {
-        let sea = 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (old[(y + dy) * map.w + x + dx] === T.WATER) sea++;
-        const i = y * map.w + x;
-        if (old[i] === T.WATER ? sea < 4 : sea > 5) map.tiles[i] = old[i] === T.WATER ? T.GRASS : T.WATER;
-      }
     }
   }
 }

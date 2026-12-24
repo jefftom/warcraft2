@@ -710,6 +710,7 @@ button.cmd kbd {
 
 .opt {
   display: grid;
+  align-content: start;
   gap: 5px;
 }
 
@@ -717,6 +718,19 @@ button.cmd kbd {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(max-content, 1fr);
+}
+
+/* Six choices in two rows. */
+.opt .seg.three {
+  grid: auto-flow / repeat(3, minmax(max-content, 1fr));
+}
+
+.seg.three button:nth-child(3n + 1) {
+  border-left: 0;
+}
+
+.seg.three button:nth-child(n + 4) {
+  border-top: 1px solid var(--brass-dim);
 }
 
 /* The columns are wider than the words, unless room is short. */

@@ -405,7 +405,9 @@ export class AIController {
     }
     if (barracksCount === 0 && ctx.workers.length >= 5 && room('barracks')) return { type: 'barracks', priority: true };
     if (n('lumbermill') === 0 && this.count(ctx, 'barracks') > 0 && room('lumbermill')) return { type: 'lumbermill', priority: true };
-    if (this.overseas && room('shipyard') && n('shipyard') === 0 && g.requirementsMet(this.owner, ['lumbermill'])) {
+    // By a lake with oil in it, a fleet is worth having once there is an army.
+    const sails = this.overseas || (this.cfg.label !== 'Easy' && t > 240 && ctx.army.length >= 6 && this.oilNearby());
+    if (sails && room('shipyard') && n('shipyard') === 0 && g.requirementsMet(this.owner, ['lumbermill'])) {
       return { type: 'shipyard', priority: true };
     }
     if (n('blacksmith') === 0 && room('blacksmith') && g.requirementsMet(this.owner, ['barracks']) && ctx.army.length >= 4) {
@@ -724,6 +726,11 @@ export class AIController {
 
   // ---- at sea -------------------------------------------------------------
 
+  oilNearby() {
+    const { x, y } = this.home;
+    return this.game.buildings.some((b) => !b.dead && b.type === 'oilpatch' && length2(b.x - x, b.y - y) < 45);
+  }
+
   // A spot on the home coast with room for ships to leave.
   findShoreSpot(ctx) {
     const g = this.game;
@@ -813,7 +820,8 @@ export class AIController {
     const waveSize = this.waveSize(ctx);
     // A big army waiting at home calls for more ferries.
     const crowd = ctx.army.filter((u) => u.moves === 'land' && !u.hidden).length;
-    const wantTransports = this.overseas ? Math.min(5, Math.max(Math.min(3, Math.ceil(waveSize / 6)), Math.floor(crowd / 8))) : 0;
+    // Against what is left at sea, ferries are of no use.
+    const wantTransports = this.overseas && this.pickBeachhead() ? Math.min(5, Math.max(Math.min(3, Math.ceil(waveSize / 6)), Math.floor(crowd / 8))) : 0;
     if (transports.length < wantTransports && ctx.army.length >= waveSize * 0.5) {
       return wants('transport');
     }
@@ -910,6 +918,7 @@ export class AIController {
 
   startLanding(ctx, home) {
     const g = this.game;
+    if (!this.pickBeachhead()) return;
     const ships = ctx.units.filter((u) => u.isTransport && !u.hidden && !u.cargo.length);
     const flyers = home.filter((u) => u.moves === 'air');
     if (!ships.length) {

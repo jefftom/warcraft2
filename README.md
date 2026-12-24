@@ -24,7 +24,7 @@ npm start          # serves the game at http://localhost:8080
 Or build a single self-contained file you can open straight from disk:
 
 ```sh
-npm run build      # writes dist/ironvale.html (about 27 MB, sound included)
+npm run build      # writes dist/ironvale.html (about 30 MB, sound included)
 ```
 
 The same command writes `dist/web/`, a folder to put on any web server. Its sounds
@@ -61,7 +61,7 @@ order to read what it does. Phones have to be held sideways.
 
 ### Deeds
 
-Twenty-three small feats, from winning a first battle to coming back from half the enemy's
+Two dozen small feats, from winning a first battle to coming back from half the enemy's
 strength, are listed under **Deeds** on the title screen. They are kept in the browser.
 
 ### Settings
@@ -151,11 +151,15 @@ Spells cost mana, which comes back slowly.
   tree and two levels each of weapon, armor and magic research. Workers repair
   buildings, ships and siege engines for less than half the price of new ones, and a
   town hall buys spare lumber and oil.
-- **Maps:** a new map every game, on a mainland or on islands, in three sizes, for
-  two to four players. Everyone starts on equal terms, with a little or with riches.
+- **Maps:** a new map every game, in three sizes, for two to four players: open
+  mainland, a river with a few fords, a lake to sail on, deep forest, mountains with
+  two passes (powder opens a third), or islands. Each comes in summer, in winter and as
+  a wasteland. Everyone starts on equal terms, with a little or with riches.
 - **Computer opponents** (Easy, Normal, Hard) gather, build, expand, defend, and
   attack in growing waves. They mend their towns and settle at new mines. On islands
   they build a fleet and land their army.
+- **Just watch:** let the computer play every side. Speed the battle up, go back, look
+  over anybody's shoulder, and take over whenever you like.
 - **A look back:** after a battle, graphs show how each army and its riches grew.
 - Fog of war, control groups, rally points, training queues, attack-move, hold
   position, patrols, orders that wait for their turn, and spoken replies from your
@@ -236,7 +240,7 @@ src/
   unit.js, building.js   unit and building behaviour
   commands.js            every order a player can give, checked in one place
   pathfinding.js         grid A* toward rectangles within a given range
-  map.js, islands.js     seeded map generators
+  map.js, islands.js, lands.js   seeded map generators
   ai.js                  computer opponent
   fog.js, visibility.js  fog of war, and what the player may see
   scenario.js, triggers.js   maps with their own rules

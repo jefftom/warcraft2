@@ -2,7 +2,7 @@
 // primitives, so the game needs no image assets. Buildings are cached per
 // type/tier/team/faction; units are cheap enough to draw live (they animate).
 
-import { TILE, T, BUILDINGS } from './config.js';
+import { TILE, BUILDINGS } from './config.js';
 import { clamp } from './util.js';
 import {
   ORC_SKIN,
@@ -46,110 +46,6 @@ import { TOPS, WORKS, ORC_WORKS, drawPier, oilPatch } from './sprites-works.js';
 import { drawFlotsam, drawHeroRing, drawWreck } from './sprites-effects.js';
 import { POWDER_UNITS } from './sprites-deep.js';
 import { KEEPS, MAGIC_UNITS, SANCTUMS, drawBoneHeap, drawDuck, drawFallenCaster } from './sprites-magic.js';
-
-// ---------------------------------------------------------------------------
-// Terrain
-
-const GRASS = ['#4f7d2f', '#4b792c', '#537f31', '#4d7a2e'];
-
-/** The ground of one tile. Water is painted beforehand (see water2d.js). */
-export function drawTileBase(ctx, map, x, y) {
-  const i = y * map.w + x;
-  const t = map.tiles[i];
-  if (t === T.WATER) return;
-  const v = map.variant[i];
-  const px = x * TILE;
-  const py = y * TILE;
-  const dirt = t === T.DIRT;
-  rect(ctx, px, py, TILE, TILE, dirt ? (v & 1 ? '#8b6c43' : '#87683f') : GRASS[v & 3]);
-  // Speckles and grass blades.
-  for (let k = 0; k < 5; k++) {
-    const r = hash(i * 7 + k);
-    const sx = px + Math.floor(hash(i * 13 + k * 3) * 30);
-    const sy = py + Math.floor(r * 30);
-    if (dirt) rect(ctx, sx, sy, 2, 2, r > 0.5 ? '#7a5c36' : '#9c7c50');
-    else {
-      ctx.fillStyle = r > 0.5 ? '#5f8f39' : '#43702a';
-      ctx.fillRect(sx, sy, 1, 3);
-    }
-  }
-  if (!dirt) {
-    // Soften the border with neighbouring dirt.
-    blendEdges(ctx, map, x, y, px, py, i);
-    if ((v & 31) === 3) {
-      // Occasional flowers.
-      rect(ctx, px + 8 + (v & 7), py + 10, 2, 2, '#e9e37a');
-      rect(ctx, px + 20, py + 18 - (v & 3), 2, 2, '#f2f2f2');
-    }
-  }
-}
-
-/** What stands on a tile: stumps and rocks. */
-export function drawTileProp(ctx, map, x, y) {
-  const i = y * map.w + x;
-  const t = map.tiles[i];
-  const px = x * TILE;
-  const py = y * TILE;
-  if (t === T.STUMP) {
-    ellipse(ctx, px + 16, py + 20, 7, 4, 'rgba(0,0,0,0.25)');
-    ellipse(ctx, px + 16, py + 17, 6, 4, '#6b4a2a');
-    ellipse(ctx, px + 16, py + 16, 5, 3, '#c49a62');
-    ctx.strokeStyle = '#8f6a3e';
-    ctx.beginPath();
-    ctx.ellipse(px + 16, py + 16, 2.5, 1.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (t === T.ROCK) {
-    drawRock(ctx, px, py, i);
-  }
-}
-
-function blendEdges(ctx, map, x, y, px, py, i) {
-  const nb = [
-    [0, -1, px, py, TILE, 4],
-    [0, 1, px, py + TILE - 4, TILE, 4],
-    [-1, 0, px, py, 4, TILE],
-    [1, 0, px + TILE - 4, py, 4, TILE],
-  ];
-  for (const [dx, dy, rx, ry, rw, rh] of nb) {
-    if (map.get(x + dx, y + dy) !== T.DIRT) continue;
-    for (let k = 0; k < 6; k++) {
-      const a = hash(i * 31 + k * 5 + dx * 3 + dy * 11);
-      const b = hash(i * 17 + k * 7 + dx * 5 + dy * 13);
-      rect(ctx, rx + a * (rw - 3), ry + b * (rh - 2), 3, 3, '#87683f');
-    }
-  }
-}
-
-function drawRock(ctx, px, py, i) {
-  const r = hash(i);
-  ellipse(ctx, px + 16, py + 24, 14, 6, 'rgba(0,0,0,0.3)');
-  poly(ctx, [px + 3, py + 25, px + 6, py + 10, px + 14, py + 4, px + 25, py + 7, px + 30, py + 18, px + 27, py + 26], '#7d7a73');
-  poly(ctx, [px + 6, py + 10, px + 14, py + 4, px + 25, py + 7, px + 18, py + 13], '#9e9a91');
-  poly(ctx, [px + 18, py + 13, px + 25, py + 7, px + 30, py + 18, px + 22, py + 20], '#6a675f');
-  if (r > 0.5) poly(ctx, [px + 1, py + 30, px + 4, py + 22, px + 11, py + 22, px + 12, py + 30], '#86827a');
-}
-
-// Trees are drawn in a second pass so their canopies may overlap neighbours.
-export function drawTree(ctx, map, x, y) {
-  const i = y * map.w + x;
-  const px = x * TILE + 16 + (hash(i * 3) - 0.5) * 6;
-  const py = y * TILE + 16 + (hash(i * 5) - 0.5) * 4;
-  const pine = hash(i * 11) > 0.55;
-  ellipse(ctx, px + 3, py + 12, 12, 5, 'rgba(0,0,0,0.28)');
-  rect(ctx, px - 2, py + 4, 4, 9, '#5a3d22');
-  if (pine) {
-    poly(ctx, [px, py - 16, px + 12, py + 6, px - 12, py + 6], '#24502a');
-    poly(ctx, [px, py - 16, px + 12, py + 6, px, py + 6], '#1c4122');
-    poly(ctx, [px, py - 10, px + 9, py - 1, px - 9, py - 1], '#2f6634');
-    poly(ctx, [px, py - 10, px - 9, py - 1, px - 2, py - 1], '#3b7a3e');
-  } else {
-    ellipse(ctx, px, py + 1, 13, 11, '#2b5a1f');
-    ellipse(ctx, px - 4, py - 3, 9, 8, '#3a7228');
-    ellipse(ctx, px + 5, py - 4, 8, 7, '#356a25');
-    ellipse(ctx, px - 2, py - 8, 7, 6, '#4a8a32');
-    ellipse(ctx, px - 4, py - 9, 3, 2, '#62a544');
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Buildings

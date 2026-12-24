@@ -128,6 +128,7 @@ function l1() {
 
   return s.scenario({
     name: 'A Small Amount of Powder',
+    season: 'wastes',
     elimination: false,
     players: [
       { name: 'Shore Guard', faction: 'human', team: 0, controller: 'human', gold: 0, wood: 0, locked: ['farm', 'barracks', 'townhall', 'tower', 'lumbermill', 'blacksmith', 'shipyard', 'foundry', 'roost', 'sanctum', 'oilplatform'] },
@@ -410,6 +411,7 @@ function l3() {
 
   return s.scenario({
     name: 'The Lid',
+    season: 'winter',
     elimination: false,
     players: [
       { name: 'Shore Guard', faction: 'human', team: 0, controller: 'human', gold: 1200, wood: 900, oil: 300 },

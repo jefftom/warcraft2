@@ -528,6 +528,7 @@ function o3() {
 
   return s.scenario({
     name: 'The Storm-Caller',
+    season: 'winter',
     description: 'Build a fleet, land on the prison island and free Old Mog.',
     elimination: false,
     players: [

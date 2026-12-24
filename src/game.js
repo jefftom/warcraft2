@@ -17,14 +17,14 @@ import {
   ENEMY,
   NEUTRAL,
   SPELLS,
+  SEASONS,
   START_RESOURCES,
   TILE,
   TRADE,
   defsOf,
 } from './config.js';
 import { length2, mulberry32, rectDist, rectRectDist, sq } from './util.js';
-import { generateMap } from './map.js';
-import { generateIslands } from './islands.js';
+import { generateLand } from './lands.js';
 import { PathFinder } from './pathfinding.js';
 import { Unit } from './unit.js';
 import { Building } from './building.js';
@@ -89,6 +89,7 @@ export class Game {
    * @param {object} opts seed, difficulty, mapSize, revealMap, localPlayer, and
    *   either `players` (a list of { name, faction, team, controller, difficulty })
    *   or the short form for two sides: factions, ai (false for none), playerAI.
+   *   `map` is the kind of random map, `season` what it looks like (config.js).
    *   `scenario` starts a hand-made map instead of a random one (scenario.js).
    */
   constructor(opts = {}) {
@@ -124,8 +125,8 @@ export class Game {
     if (opts.scenario) {
       buildScenario(this, opts.scenario);
     } else {
-      const make = opts.map === 'islands' ? generateIslands : generateMap;
-      const gen = make(this.rng, opts.mapSize || MAP_SIZE, slots.length);
+      const gen = generateLand(opts.map, this.rng, opts.mapSize || MAP_SIZE, slots.length);
+      if (Object.hasOwn(SEASONS, opts.season)) gen.map.season = opts.season;
       this.setMap(gen.map);
       this.placeStarts(gen);
     }
