@@ -1365,8 +1365,11 @@ export class UnitLayer {
       b.ensure(n);
       b.begin?.();
       for (let i = 0; i < n; i++) this.drawUnit(b, i, b.list[i], dt, clock);
-      b.commit(n);
     }
+    // How many painted figures are in the picture decides how detailed they are.
+    this.crowd = 0;
+    for (const b of this.batches.values()) if (b.model) this.crowd += b.used;
+    for (const b of this.batches.values()) b.commit(b.list.length);
     this.foam?.commit();
     this.auras.commit();
     for (const [id, st] of this.states) {

@@ -99,8 +99,8 @@ All of them draw both factions and every unit and building. A new type needs a l
 in each of them, a portrait (`src/portraits.js`) and an icon in the command card,
 which is drawn from the 2D sprites. In the brick style each side's worker, foot
 soldier, ranged soldier and rider are glTF models from Blender. In the standard 3D
-style both sides' footmen are painted figures from Tripo (see below). Everything else is
-built in code.
+style both sides' workers, foot soldiers and ranged soldiers are painted figures from Tripo
+(see below). Everything else is built in code.
 
 ### Figure models (`src/three/brick/figures.js`)
 
@@ -121,10 +121,16 @@ with big armies (the goal is Steam).
   loads, or if it can't be, the figure built in code is drawn.
 - A file has one skeleton, one texture, the clips `Idle`, `Walk` and `Attack`, and two
   meshes: `Full` (about 8,000 triangles) and `Light` (about 2,300) for shadows, crowds and
-  high up. `test/painted.test.js` holds the limits.
+  high up. `test/painted.test.js` holds the limits. What counts as a crowd is all painted
+  figures in the picture together (`layer.crowd`).
+- Workers also have `Work` (one swing of 0.55 s), `Haul` and `Load` (walking and standing with a
+  load), and four bones, `weapon` (the axe), `pick`, `sack` and `logs`, of which the game shows
+  one at most (`toolOf`, `show`).
 - Whatever is strongly red in the texture is cloth and gets the team's color. So keep red
   for the cloth, and off the skin, the leather and the metal.
-- The first 36% of `Attack` is shown while a blow comes due, the rest once it is struck.
+- The first 36% of `Attack` is shown while a blow or a shot comes due (the last `lead` seconds of
+  the cooldown), the rest once it is struck (over `after` seconds). An arrow or a throwing axe
+  leaves the hand right after the 36%, when the game sends its own on the way.
 
 ## Lands and seasons
 
@@ -256,10 +262,11 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
   texture and keeps the result in `assets/source/tripo/painted/`; `rig` adds the light
   mesh, skeleton, soft weights and clips. Then `node tools/blender/pack.mjs <file>`
   shrinks the numbers in the file. Another figure needs an entry in `FIGURES` (where its
-  joints are) and, unless it swings an axe or carries a sword and a shield, clips of its
-  own. Figures are right-handed (−X in Blender). What they carry is one model with its parts
-  side by side, split by `gear`. Where Blender's automatic weights fail on a mesh, they are
-  taken from a sealed copy of it.
+  joints are, measured on front and side views of the model); `clips` there names one of the sets
+  in `painted_moves.py`: axe, sword, bow, throw or work. Look at the poses with `--sheet`.
+  Figures are right-handed (−X in Blender). What they carry is one model with its parts
+  side by side, told apart by `gear`; both workers share theirs. A bow gets its string there.
+  Where Blender's automatic weights fail on a mesh, they are taken from a sealed copy of it.
 - Conventions: Blender is Z-up and figures face −Y; the glTF export turns that
   into Y-up facing +Z, which the game expects. `import bpy` must come before
   `bmesh` and `mathutils`. Budget is about 7–9k triangles and under 500 KB
@@ -267,7 +274,8 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
 
 ## Next steps
 
-1. **Painted figures for the rest of the standard 3D style.** Both sides' footmen are done.
+1. **Painted figures for the rest of the standard 3D style.** Workers, foot soldiers and
+   ranged soldiers of both sides are done; next would be the riders, then the heroes and the rest.
    What worked: a concept picture of the figure from the front, empty-handed, arms a little
    away from the body (`assets/source/concept/`); Tripo's other three views of
    it; a model from the four views; the weapon (and the shield beside it) as a model of its own. Tripo copies what it

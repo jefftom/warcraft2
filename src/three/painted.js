@@ -17,19 +17,31 @@ import { InstanceBatch } from './batch.js';
 import { teamColors } from './palette.js';
 import { approach, clamp01, inCombat, lerp, readiness, smooth } from './unit-kit.js';
 
-/** `stride`: tiles covered by one round of the Walk clip. `lift`: how much brighter than its texture. */
+/**
+ * `stride`: tiles covered by one round of the Walk clip. `lift`: how much brighter than its texture.
+ * `lead`: seconds before a blow or a shot in which it is made ready, `after`: seconds from then on
+ * until the fighter stands as before; both together must be less than the cooldown.
+ * `works`: has tools and loads, of which one at most is seen, and the clips Work, Haul and Load.
+ */
 const MODELS = {
-  'orc:footman': { path: 'assets/models/painted/orc_grunt.glb', stride: 0.67, lift: 1.4 },
+  'human:peasant': { path: 'assets/models/painted/human_peasant.glb', stride: 0.61, lift: 1.4, works: true },
   'human:footman': { path: 'assets/models/painted/human_footman.glb', stride: 0.63, lift: 1.4 },
+  'human:archer': { path: 'assets/models/painted/human_archer.glb', stride: 0.62, lift: 1.4, lead: 0.45, after: 0.62 },
+  'orc:peasant': { path: 'assets/models/painted/orc_peon.glb', stride: 0.59, lift: 1.4, works: true },
+  'orc:footman': { path: 'assets/models/painted/orc_grunt.glb', stride: 0.67, lift: 1.4 },
+  'orc:archer': { path: 'assets/models/painted/orc_axe_thrower.glb', stride: 0.68, lift: 1.4, lead: 0.5, after: 0.65 },
 };
+const LEAD = 0.38;
+const AFTER = 0.4;
+const TOOLS = ['weapon', 'pick', 'sack', 'logs']; // the bones of a worker's axe, pick, gold and wood
+const CHOP = 0.55; // seconds from one stroke of the axe to the next
 
 const RATE = 30; // poses kept for each second of a clip
 const STRUCK = 0.36; // where in the Attack clip the arm is highest: the blow is due
 const LANDED = 0.55; // where it has come down
 const STRIKE_TIME = 0.12; // seconds from the one to the other, once the game says so
-const RECOVER_TIME = 0.4;
 const HIGH_UP = 34; // from this far away the light mesh will do
-const CROWD = 110; // and for more figures than this in the picture
+const CROWD = 110; // and for more painted figures than this in the picture, of all kinds together
 const FILL = 0.3; // light that a figure gets on its shady side too, so that it can be told from afar
 const VIVID = 1.22; // stronger colors than the texture's
 const MARGIN = 1.6; // tiles around a figure that its shadow and its axe may reach
@@ -102,6 +114,8 @@ class PaintedModel {
     const full = scene.getObjectByName('Full');
     const light = scene.getObjectByName('Light');
     this.bones = full.skeleton.bones.length;
+    this.tools = spec.works ? TOOLS.map((name) => full.skeleton.bones.findIndex((b) => b.name === name)) : [];
+    if (this.tools.includes(-1)) throw new Error('a tool or a load is missing');
     // Both meshes are on one skeleton, and their bones have to come in the same order.
     if (light.skeleton.bones.some((b, i) => b !== full.skeleton.bones[i])) throw new Error('its two meshes differ in their bones');
     this.full = geometryOf(full);
@@ -130,11 +144,19 @@ class PaintedModel {
     for (let i = 0, p = from * size, q = p + size; i < size; i++) out[o + i] += data[p + i] * a + data[q + i] * b;
   }
 
+  /** Leaves only one tool or load in view, or none. */
+  show(out, o, seen) {
+    this.tools.forEach((bone, i) => {
+      if (TOOLS[i] !== seen) out.fill(0, o + bone * 12, o + bone * 12 + 12);
+    });
+  }
+
   /** The light mesh as it stands idle, for bodies on the ground. */
   still() {
     if (this.lying) return this.lying;
     const rows = new Float32Array(this.bones * 12);
     this.add(rows, 0, 'Idle', 0, 1);
+    this.show(rows, 0, 'pick');
     const geo = this.light.clone();
     const { position, normal, aBones, aWeights } = this.light.attributes;
     const place = new Float32Array(position.count * 3);
@@ -276,25 +298,51 @@ export class PaintedBatch extends InstanceBatch {
 
   /** Keeps up with what a unit does, seen or not. */
   follow(u, st, dt) {
+    const { after = AFTER, works } = this.model;
     st.guard = approach(st.guard, inCombat(u) ? 1 : 0, dt * 7);
     if (st.fired) st.swing = 0;
     else if (st.swing !== undefined) st.swing += dt;
-    if (st.swing > STRIKE_TIME + RECOVER_TIME) st.swing = undefined;
+    if (st.swing > STRIKE_TIME + after) st.swing = undefined;
+    if (!works) return;
+    const chopping = !!u.isHammering;
+    st.chop = approach(st.chop, chopping ? 1 : 0, dt * 8);
+    st.load = approach(st.load ?? 0, u.carry ? 1 : 0, dt * 8);
+    const beat = chopping ? Math.floor(u.workAnim / CHOP) : -1;
+    if (st.beat >= 0 && beat > st.beat) this.layer.chips(st);
+    st.beat = beat;
+  }
+
+  /** The tool or the load a worker is seen with. */
+  toolOf(u) {
+    if (u.carry) return u.carry.type === 'gold' ? 'sack' : 'logs';
+    const job = u.order?.type === 'harvest' ? u.order : u.lastHarvest;
+    return job?.res === 'wood' ? 'weapon' : 'pick';
   }
 
   /** Writes a figure's bones. */
   pose(i, u, st, clock) {
-    const { model } = this;
+    const { model, boneData: out } = this;
+    const { clips, lead = LEAD, after = AFTER } = model;
     const o = i * this.bones * 12;
-    this.boneData.fill(0, o, o + this.bones * 12);
+    out.fill(0, o, o + this.bones * 12);
     // A blow that has begun is finished, even if the fighter turns to go.
     const fight = Math.max(smooth(st.guard), st.swing === undefined ? 0 : 1 - st.walk);
-    let at = STRUCK * readiness(u, 0.38);
-    if (st.swing !== undefined) at = st.swing < STRIKE_TIME ? lerp(STRUCK, LANDED, st.swing / STRIKE_TIME) : lerp(LANDED, 1, (st.swing - STRIKE_TIME) / RECOVER_TIME);
-    const idle = (clock / model.clips.Idle.seconds + st.seed) % 1;
-    model.add(this.boneData, o, 'Attack', at, fight);
-    model.add(this.boneData, o, 'Walk', (u.walkAnim / model.stride + st.seed) % 1, st.walk * (1 - fight));
-    model.add(this.boneData, o, 'Idle', idle, (1 - st.walk) * (1 - fight));
+    let at = STRUCK * readiness(u, lead);
+    if (st.swing !== undefined) at = st.swing < STRIKE_TIME ? lerp(STRUCK, LANDED, st.swing / STRIKE_TIME) : lerp(LANDED, 1, (st.swing - STRIKE_TIME) / after);
+    model.add(out, o, 'Attack', at, fight);
+    const chop = model.works ? smooth(st.chop) * (1 - fight) : 0;
+    if (chop) model.add(out, o, 'Work', (u.workAnim / CHOP) % 1, chop);
+    const rest = (1 - fight) * (1 - chop);
+    const load = model.works ? smooth(st.load) : 0;
+    const round = (u.walkAnim / model.stride + st.seed) % 1;
+    const breath = (clock / clips.Idle.seconds + st.seed) % 1;
+    model.add(out, o, 'Walk', round, st.walk * rest * (1 - load));
+    model.add(out, o, 'Idle', breath, (1 - st.walk) * rest * (1 - load));
+    if (load) {
+      model.add(out, o, 'Haul', round, st.walk * rest * load);
+      model.add(out, o, 'Load', breath, (1 - st.walk) * rest * load);
+    }
+    if (model.works) model.show(out, o, this.toolOf(u));
   }
 
   commit() {
@@ -302,7 +350,7 @@ export class PaintedBatch extends InstanceBatch {
     const [full, light] = this.meshes;
     // Not back and forth at the edge.
     const ease = this.far ? 0.9 : 1;
-    this.far = this.layer.ctx.away() > HIGH_UP * ease || this.used > CROWD * ease;
+    this.far = this.layer.ctx.away() > HIGH_UP * ease || this.layer.crowd > CROWD * ease;
     full.visible = this.used > 0 && !this.far;
     light.visible = this.used > 0;
   }

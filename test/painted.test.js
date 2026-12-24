@@ -16,8 +16,11 @@ for (const name of listed) {
     const file = readFileSync(new URL(name, DIR));
     assert.ok(file.length < 850 * 1024, `${Math.round(file.length / 1024)} KB`);
     const gltf = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
-    assert.deepEqual(gltf.animations.map((a) => a.name).sort(), ['Attack', 'Idle', 'Walk']);
     const node = (n) => gltf.nodes.find((x) => x.name === n);
+    // Workers carry tools and loads, and have clips for both.
+    const works = new RegExp(`${name.replace('.', '\\.')}'[^}]*works: true`).test(code);
+    assert.deepEqual(gltf.animations.map((a) => a.name).sort(), works ? ['Attack', 'Haul', 'Idle', 'Load', 'Walk', 'Work'] : ['Attack', 'Idle', 'Walk']);
+    for (const tool of ['pick', 'sack', 'logs']) assert.equal(!!node(tool), works, tool);
     const triangles = (n) => gltf.accessors[gltf.meshes[node(n).mesh].primitives[0].indices].count / 3;
     for (const n of ['Full', 'Light']) assert.equal(gltf.meshes[node(n).mesh].primitives.length, 1, `${n}: one material, so one draw call`);
     assert.deepEqual(gltf.skins[node('Full').skin].joints, gltf.skins[node('Light').skin].joints);
