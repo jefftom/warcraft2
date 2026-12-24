@@ -1,4 +1,4 @@
-// Takes the pictures in the README again: node tools/pictures.mjs [scene,...]
+// Takes the pictures in the README again: node tools/pictures.mjs [scene,... [look,...]]
 //
 // Each scene is played in Node, kept as a saved game and opened in the browser,
 // so that every look shows the very same moment. Writes JPEGs to docs/.
@@ -135,7 +135,7 @@ for (const name of wanted) {
   const { looks, make } = SCENES[name];
   const { game, at, zoom = 0, seconds = 1.5 } = make();
   const save = JSON.stringify({ label: name, saved: 1, data: saveGame(game) });
-  for (const view of looks) {
+  for (const view of looks.filter((l) => !process.argv[3] || process.argv[3].split(',').includes(l))) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
     page.on('pageerror', (e) => console.log(`${name} ${view}: ${e.message}`));
     await page.addInitScript(([v]) => {

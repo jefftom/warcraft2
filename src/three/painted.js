@@ -20,6 +20,7 @@ import { approach, clamp01, inCombat, lerp, readiness, smooth } from './unit-kit
 /** `stride`: tiles covered by one round of the Walk clip. `lift`: how much brighter than its texture. */
 const MODELS = {
   'orc:footman': { path: 'assets/models/painted/orc_grunt.glb', stride: 0.67, lift: 1.4 },
+  'human:footman': { path: 'assets/models/painted/human_footman.glb', stride: 0.63, lift: 1.4 },
 };
 
 const RATE = 30; // poses kept for each second of a clip

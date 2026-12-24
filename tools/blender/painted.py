@@ -1,10 +1,10 @@
 """Painted figures: models from Tripo that keep their texture, for the standard 3D look.
 
-    python tools/blender/painted.py lower orc_grunt body.glb axe.glb   # raw models -> assets/source/tripo/painted/
+    python tools/blender/painted.py lower orc_grunt body.glb gear.glb  # raw models -> assets/source/tripo/painted/
     python tools/blender/painted.py rig orc_grunt [--sheet out.png]    # -> assets/models/painted/
 
 `lower` takes the raw downloads (about two million triangles; see unpack.mjs) down to
-game size, puts the figure and what it carries on one texture and bakes the colors and
+game size, puts the figure and what it carries (a second model) on one texture and bakes the colors and
 the shade in the creases into it. Its result is kept in the repository, so that `rig`
 can be run again without the downloads. `rig` adds a second, light mesh for crowds, a
 skeleton with elbows and knees, soft weights and the clips, and writes a file for
@@ -18,15 +18,17 @@ import bpy  # isort: skip
 import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.kdtree import KDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import Poser, bind, skeleton, tween, wave  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TEXTURE = 1024
+RIGHT = -1  # a figure that faces -Y has its right hand at -X
 ASIDE = 2.0  # how far to the side the weapon is kept until it is put into the hand
 
-# Joints of a figure one unit high that stands on the ground and faces -Y, for the side at +X.
+# Joints of a figure one unit high that stands on the ground and faces -Y, for one side.
 FIGURES = {
     'orc_grunt': dict(
         height=0.99, faces=7400, weapon_faces=560, light=2300, yellow=True,
@@ -35,7 +37,17 @@ FIGURES = {
         plate=(0.15, 0.69, 0.92),  # shoulder plates: further out than, higher than, lower than
         helmet=(0.125, 0.84),  # nothing closer in and higher than this may bend
         cloth=(0.085, 0.43),  # the flap between the legs: half its width, and where it hangs from
-        weapon=0.80, grip=0.17,  # its length, and how far below its middle it is held
+        # What it carries. `at`: which part of the second model (left to right, 0 to 1), `size`: its
+        # height in the end, `grip`: how far above or below its middle it is held, in its own height,
+        # `back`: what sticks out further than this share of its depth is pressed flat (straps).
+        gear=dict(weapon=dict(at=(0, 1), size=0.80, grip=-0.17)), clips='axe',
+    ),
+    'human_footman': dict(
+        height=0.97, faces=7200, weapon_faces=900, light=2300,
+        hips=0.49, neck=0.77, face=-0.05, shoulder=(0.16, 0.01, 0.70), elbow=(0.21, 0.02, 0.595), wrist=(0.255, -0.005, 0.455), fist=(0.268, -0.015, 0.41),
+        hip=(0.08, 0.0, 0.44), knee=(0.125, -0.01, 0.275), ankle=(0.155, 0.02, 0.09), toe=(0.165, -0.10, 0.02),
+        plate=(0.115, 0.625, 0.86), helmet=(0.12, 0.765), cloth=(0.085, 0.48),
+        gear=dict(weapon=dict(at=(0, 0.45), size=0.66, grip=-0.38), shield=dict(at=(0.45, 1), size=0.50, grip=0, back=0.6)), clips='sword',
     ),
 }
 
@@ -196,7 +208,7 @@ def bones_of(spec):
         ('torso', (0, 0, (spec['hips'] + 0.05) * H), (0, 0.02, spec['neck'] * H), 'hips'),
         ('head', (0, spec['face'] * 0.4 * H, spec['neck'] * H), (0, spec['face'] * H, 0.95 * H), 'torso'),
     ]
-    for s, n in ((-1, 'L'), (1, 'R')):
+    for s, n in ((-RIGHT, 'L'), (RIGHT, 'R')):
         at = {k: up(side(spec[k], s)) for k in ('shoulder', 'elbow', 'fist', 'hip', 'knee', 'ankle', 'toe')}
         bones += [
             (f'arm.{n}', at['shoulder'], at['elbow'], 'torso'),
@@ -205,47 +217,73 @@ def bones_of(spec):
             (f'shin.{n}', at['knee'], at['ankle'], f'leg.{n}'),
             (f'foot.{n}', at['ankle'], at['toe'], f'shin.{n}'),
         ]
-    f = up(spec['fist'])
-    bones.append(('weapon', f, (f[0], f[1] - 0.15, f[2]), 'fore.R'))
+    x, y, z = up(side(spec['fist'], RIGHT))
+    bones.append(('weapon', (x, y, z), (x, y - 0.15, z), 'fore.R'))
+    if 'shield' in spec['gear']:
+        bones.append(('shield', (-x, y, z), (-x, y - 0.15, z), 'fore.L'))
     return bones
 
 
-def heat(body, arm, weapon, order):
-    """Blender's own soft weights for the figure without its weapon: an array [point][bone]."""
+def soft_weights(obj, arm, order):
+    """Blender's automatic weights for a mesh, as an array [point][bone]; zeros where it finds none."""
+    only(obj, arm)
+    bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+    names = [g.name for g in obj.vertex_groups]
+    w = np.zeros((len(obj.data.vertices), len(order)))
+    for v in obj.data.vertices:
+        for g in v.groups:
+            if names[g.group] in order:
+                w[v.index, order.index(names[g.group])] = g.weight
+    return w
+
+
+def heat(body, arm, carried, order):
+    """Soft weights for the figure without what it carries: an array [point][bone]."""
     for b in arm.data.bones:
-        b.use_deform = b.name not in ('root', 'weapon')
+        b.use_deform = b.name not in ('root', 'weapon', 'shield')
     work = body.copy()
     work.data = body.data.copy()
     bpy.context.scene.collection.objects.link(work)
     bm = bmesh.new()
     bm.from_mesh(work.data)
-    index = bm.verts.layers.int.new('was')
-    bm.verts.ensure_lookup_table()
-    for v in bm.verts:
-        v[index] = v.index
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if weapon[v.index]], context='VERTS')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if carried[v.index]], context='VERTS')
     bm.to_mesh(work.data)
     bm.free()
-    only(work, arm)
-    bpy.ops.object.parent_set(type='ARMATURE_AUTO')
-    was = np.empty(len(work.data.vertices), dtype=np.int32)
-    work.data.attributes['was'].data.foreach_get('value', was)
-    names = [g.name for g in work.vertex_groups]
+    own = np.nonzero(~carried)[0]  # points keep their order when others are deleted
     w = np.zeros((len(body.data.vertices), len(order)))
-    for v in work.data.vertices:
-        for g in v.groups:
-            if names[g.group] in order:
-                w[was[v.index], order.index(names[g.group])] = g.weight
+    w[own] = soft_weights(work, arm, order)
+    if (w[own].sum(1) < 1e-4).any():
+        # One bad spot in a mesh and Blender gives up. A sealed copy made of small
+        # cubes has none; each point takes the weights of that one's surface nearby.
+        say('weights by way of a sealed copy')
+        spots = [v.co.copy() for v in work.data.vertices]
+        work.vertex_groups.clear()
+        work.modifiers.clear()
+        work.parent = None
+        work.data.remesh_voxel_size = 0.011
+        only(work)
+        bpy.ops.object.voxel_remesh()
+        sealed = soft_weights(work, arm, order)
+        tree = KDTree(len(sealed))
+        for v in work.data.vertices:
+            if sealed[v.index].sum() > 1e-4:
+                tree.insert(v.co, v.index)
+        tree.balance()
+        for i, spot in zip(own, spots):
+            near = tree.find_n(spot, 5)
+            share = np.array([1 / (d + 1e-3) for _, _, d in near])
+            w[i] = (sealed[[k for _, k, _ in near]] * share[:, None]).sum(0) / share.sum()
     bpy.data.objects.remove(work)
     for b in arm.data.bones:
         b.use_deform = b.name != 'root'
-    lost = int(((w.sum(1) < 1e-4) & ~weapon).sum())
+    lost = int((w[own].sum(1) < 1e-4).sum())
     if lost:
         raise SystemExit(f'{lost} points got no weights: is the mesh broken?')
     return w
 
 
-def weigh(body, arm, spec, weapon, order):
+def weigh(body, arm, spec, gear, order):
+    weapon = np.any(list(gear.values()), axis=0)  # everything that is carried
     w = heat(body, arm, weapon, order)
     co = np.empty(len(body.data.vertices) * 3)
     body.data.vertices.foreach_get('co', co)
@@ -259,7 +297,7 @@ def weigh(body, arm, spec, weapon, order):
 
     # Shoulder plates move with both the arm and the chest, in one piece.
     out, low, high = spec['plate']
-    for s, n in ((-1, 'L'), (1, 'R')):
+    for s, n in ((-RIGHT, 'L'), (RIGHT, 'R')):
         upper = w[:, of(f'arm.{n}')] + w[:, of('torso')] + w[:, of('head')] > 0.5
         stiff((x * s > out) & (z > low) & ((z < high) | (x * s > 0.2)) & (z > low + 0.06 * (x * s > 0.3)) & upper & ~weapon, **{f'arm_{n}': 0.6, 'torso': 0.4})
     wide, above = spec['helmet']
@@ -267,13 +305,14 @@ def weigh(body, arm, spec, weapon, order):
     # The flap hangs from the belt and gives way to both legs a little.
     half, top = spec['cloth']
     flap = (np.abs(x) < half) & (z < top) & (z > 0.1) & ~weapon
-    right = np.clip(x / half * 0.5 + 0.5, 0, 1)
+    right = np.clip(x * RIGHT / half * 0.5 + 0.5, 0, 1)
     give = np.clip((top - z) / 0.15, 0, 1) * 0.45
     w[flap] = 0
     w[flap, of('leg.R')] = (give * right)[flap]
     w[flap, of('leg.L')] = (give * (1 - right))[flap]
     w[flap, of('hips')] = (1 - give)[flap]
-    stiff(weapon, weapon=1)
+    for name, where in gear.items():
+        stiff(where, **{name: 1})
     # Four bones a point at most, and no crumbs.
     w[w < np.sort(w, 1)[:, -4][:, None]] = 0
     w /= w.sum(1, keepdims=True)
@@ -289,45 +328,63 @@ def weigh(body, arm, spec, weapon, order):
 # ---- clips -------------------------------------------------------------------------------
 
 
-def axe_clips(arm, spec):
-    """Idle, Walk and Attack for a stocky fighter with an axe in one hand. The game shows
-    the first 36% of Attack while a blow comes due and the rest once it has been struck."""
+def fighter_clips(arm, spec):
+    """Idle, Walk and Attack for a stocky fighter with a weapon in one hand, and maybe a
+    shield on the other. The game shows the first 36% of Attack while a blow comes due and
+    the rest once it has been struck."""
+    shield = 'shield' in spec['gear']
+    held = {'axe': (8, -10, 80), 'sword': (12, -14, 72)}[spec['clips']]  # how the weapon is carried
     H = spec['height']
     pose = Poser(arm)
     P = {k: Vector(spec[k]) * H for k in ('shoulder', 'elbow', 'fist', 'ankle')}
-    Z = spec['neck'] * H
-    U = Z - spec['hips'] * H  # the trunk
     k = H / 1.1  # the clips were drawn at this height
     reach = (P['shoulder'] - P['elbow']).length + (P['elbow'] - P['fist']).length
-    lifted = tuple(P['shoulder'] + Vector((0.10 * k, 0.07 * k, 0.88 * reach)))
     rest = (90, 0, 0)  # the weapon points forward in the rest pose
-    ready = (0.41 * k, -0.15 * k, Z - U * 0.72)
-    loose = (0.37 * k, -0.06 * k, Z - U * 0.92)
+
+    def out(x, y, z):
+        """A spot for a hand: from the shoulder, in lengths of the arm."""
+        return tuple(P['shoulder'] + Vector((x, y, z)) * reach)
+
+    ready = out(0.43, -0.40, -0.36)
+    loose = out(0.15, -0.52, -0.38) if shield else out(0.34, -0.19, -0.52)
+    guard = out(-0.22, -0.82, -0.14)  # the shield arm in a fight
+
+    # Drawn for a right hand at +X, so what leans or turns to a side is mirrored here.
+    def turn(bone, rx, ry, rz, move=(0, 0, 0)):
+        pose.turn(bone, rx, ry * RIGHT, rz * RIGHT, move=side(move, RIGHT))
+
+    def aim(bone, to, rest=(0, 0, 0)):
+        pose.aim(bone, (to[0], to[1] * RIGHT, to[2] * RIGHT), rest)
 
     def leg(n, dy=0.0, dz=0.0, pitch=0.0):
-        s = 1 if n == 'R' else -1
+        s = RIGHT if n == 'R' else -RIGHT
         ankle = Vector(side(P['ankle'], s)) + Vector((0, dy * k, dz * k))
         pose.limb(f'leg.{n}', f'shin.{n}', ankle, pole=(s * 0.25, -1, 0), rest_pole=(0, -1, 0))
-        pose.aim(f'foot.{n}', (pitch, 0, 0))
+        aim(f'foot.{n}', (pitch, 0, 0))
 
     def hand(n, x, y, z):
-        s = 1 if n == 'R' else -1
+        s = RIGHT if n == 'R' else -RIGHT
         pose.limb(f'arm.{n}', f'fore.{n}', pose.at('torso', (x * s, y, z)), pole=(0.6 * s, 0.8, -0.2))
+
+    def cover(rx, ry, rz):
+        if shield:
+            aim('shield', (rx, ry, rz))
 
     def idle(_, u):
         s, b = wave(u), wave(u, 0.25)
-        pose.turn('hips', 0, 0, 3 * s, move=(0.008 * s, 0, (-0.022 + 0.006 * b) * k))
+        turn('hips', 0, 0, 3 * s, move=(0.008 * s, 0, (-0.022 + 0.006 * b) * k))
         leg('L', -0.02)
         leg('R', 0.02)
-        pose.turn('torso', 7 + 1.5 * b, 0, 3 * s)
-        pose.turn('head', -5 - b, 0, -6 * s + 7 * wave(u, 0.6))
+        turn('torso', 7 + 1.5 * b, 0, 3 * s)
+        turn('head', -5 - b, 0, -6 * s + 7 * wave(u, 0.6))
         hand('R', ready[0], ready[1] + 0.006 * s, ready[2] + 0.012 * b)
-        pose.aim('weapon', (8 + 2 * s, -10 - 3 * b, 80), rest)
+        aim('weapon', (held[0] + 2 * s, held[1] - 3 * b, held[2]), rest)
         hand('L', loose[0], loose[1] + 0.01 * s, loose[2] + 0.01 * b)
+        cover(-4 + b, 0, -22 + 3 * s)
 
     def walk(_, u):
         c, s = math.cos(2 * math.pi * u), math.sin(2 * math.pi * u)
-        pose.turn('hips', 0, 3 * s, -9 * c, move=(0.018 * s * k, 0, (-0.035 + 0.014 * math.cos(4 * math.pi * u + math.pi)) * k))
+        turn('hips', 0, 3 * s, -9 * c, move=(0.018 * s * k, 0, (-0.035 + 0.014 * math.cos(4 * math.pi * u + math.pi)) * k))
         step = 0.187
         for n, q in (('L', u), ('R', (u + 0.5) % 1)):
             # First half: the foot stands and slides back; second half: it swings forward.
@@ -337,30 +394,37 @@ def axe_clips(arm, spec):
             else:
                 t = q * 2 - 1
                 leg(n, step - 2 * step * t, 0.035 * (1 - t) + 0.075 * math.sin(math.pi * t), tween(t, (0, 32), (0.45, 18), (1, -16)))
-        pose.turn('torso', 10, -2 * s, 14 * c)
-        pose.turn('head', -8, 0, -6 * c)
+        turn('torso', 10, -2 * s, 14 * c)
+        turn('head', -8, 0, -6 * c)
         hand('R', ready[0], ready[1] + (0.02 + 0.06 * c) * k, ready[2] + 0.02 * abs(s) * k)
-        pose.aim('weapon', (10, -16 + 7 * c, 80), rest)
-        hand('L', 0.36 * k, (-0.07 - 0.15 * c) * k, Z - U * 0.85 + 0.04 * abs(c) * k)
+        aim('weapon', (held[0] + 2, held[1] - 6 + 7 * c, held[2]), rest)
+        if shield:
+            hand('L', loose[0], loose[1] - 0.05 * c * k, loose[2] + 0.02 * abs(c) * k)
+        else:
+            hand('L', *out(0.31, -0.215 - 0.35 * c, -0.47 + 0.09 * abs(c)))
+        cover(-2, 0, -24 + 5 * c)
 
     def attack(_, u):
         lean = tween(u, (0, 7), (0.34, -12, 'out'), (0.52, 27, 'in'), (0.68, 24), (1, 7))
         yaw = tween(u, (0, 0), (0.34, -26, 'out'), (0.52, 24, 'in'), (0.68, 24), (1, 0))
         drop = tween(u, (0, -0.022), (0.34, -0.01), (0.52, -0.06, 'in'), (0.68, -0.055), (1, -0.022))
-        pose.turn('hips', 0, 0, yaw * 0.35, move=(0, tween(u, (0, 0), (0.34, 0.04), (0.52, -0.06, 'in'), (0.68, -0.06), (1, 0)) * k, drop * k))
+        turn('hips', 0, 0, yaw * 0.35, move=(0, tween(u, (0, 0), (0.34, 0.04), (0.52, -0.06, 'in'), (0.68, -0.06), (1, 0)) * k, drop * k))
         leg('L', tween(u, (0, -0.02), (0.34, -0.05), (0.5, -0.13), (0.72, -0.13), (1, -0.02)), tween(u, (0.34, 0), (0.42, 0.04), (0.5, 0)))
         leg('R', tween(u, (0, 0.02), (0.34, 0.07), (0.8, 0.07), (1, 0.02)))
-        pose.turn('torso', lean, 0, yaw)
-        pose.turn('head', -lean * 0.75, 0, -yaw * 0.8)
+        turn('torso', lean, 0, yaw)
+        turn('head', -lean * 0.75, 0, -yaw * 0.8)
         hand('R', *tween(
-            u, (0, ready), (0.2, (0.38 * k, -0.12 * k, Z + 0.05 * k)), (0.36, lifted, 'out'), (0.45, (0.27 * k, -0.22 * k, Z + 0.16 * k), 'in'),
-            (0.54, (0.17 * k, -0.36 * k, Z - U * 0.75), 'line'), (0.68, (0.16 * k, -0.34 * k, Z - U * 0.82)), (1, ready)))
-        pose.aim('weapon', tween(
-            u, (0, (8, -10, 80)), (0.2, (-20, 0, 25)), (0.36, (-48, 0, 0), 'out'), (0.45, (25, 0, 0), 'in'),
-            (0.54, (112, 0, 0), 'line'), (0.68, (116, 0, 0)), (1, (8, -10, 80))), rest)
+            u, (0, ready), (0.2, out(0.36, -0.33, 0.35)), (0.36, out(0.26, 0.18, 0.88), 'out'), (0.45, out(0.10, -0.56, 0.60), 'in'),
+            (0.54, out(-0.13, -0.89, -0.39), 'line'), (0.68, out(-0.155, -0.845, -0.44)), (1, ready)))
+        aim('weapon', tween(
+            u, (0, held), (0.2, (-20, 0, 25)), (0.36, (-48, 0, 0), 'out'), (0.45, (25, 0, 0), 'in'),
+            (0.54, (112, 0, 0), 'line'), (0.68, (116, 0, 0)), (1, held)), rest)
+        if shield:
+            hand('L', *tween(u, (0, loose), (0.2, guard), (0.36, guard), (0.54, out(0.31, -0.52, -0.18)), (0.7, out(0.31, -0.52, -0.22)), (1, loose)))
+            return cover(*tween(u, (0, (-4, 0, -22)), (0.2, (-6, 0, -6)), (0.36, (-8, 0, -4)), (0.54, (0, 0, -40)), (0.7, (0, 0, -42)), (1, (-4, 0, -22))))
         hand('L', *tween(
-            u, (0, loose), (0.36, (0.36 * k, -0.24 * k, Z - U * 0.35)), (0.54, (0.42 * k, 0.06 * k, Z - U * 0.7)),
-            (0.7, (0.42 * k, 0.05 * k, Z - U * 0.72)), (1, loose)))
+            u, (0, loose), (0.36, out(0.31, -0.61, -0.06)), (0.54, out(0.45, 0.09, -0.34)),
+            (0.7, out(0.45, 0.06, -0.36)), (1, loose)))
 
     clips = [pose.clip('Idle', 2.4, idle), pose.clip('Walk', 0.95, walk), pose.clip('Attack', 0.8, attack)]
     pose.relax()
@@ -384,27 +448,38 @@ def rig(name, sheet=None):
     co = np.empty(len(me.vertices) * 3)
     me.vertices.foreach_get('co', co)
     co = co.reshape(-1, 3)
-    weapon = co[:, 0] > ASIDE * 0.6
-    co[~weapon] *= H
-    # Through the fist, head forward, one blade up.
-    f = Vector(spec['fist']) * H
-    a = co[weapon] - np.array([ASIDE, 0, 0])
-    long = spec['weapon'] * H
-    co[weapon] = np.stack([a[:, 1] * long + f.x, -(a[:, 2] + spec['grip']) * long + f.y, a[:, 0] * long + f.z], 1)
+    carried = co[:, 0] > ASIDE * 0.6
+    co[~carried] *= H
+    fist = np.array(side(spec['fist'], RIGHT)) * H
+    gear = {}
+    across = co[carried, 0]
+    across = (co[:, 0] - across.min()) / (across.max() - across.min())
+    for part, how in spec['gear'].items():
+        where = carried & (across >= how['at'][0]) & (across <= how['at'][1])
+        gear[part] = where
+        a = co[where]
+        low, high = a.min(0), a.max(0)
+        a = (a - (low + high) / 2) * (how['size'] * H / (high[2] - low[2]))
+        off = how['grip'] * how['size'] * H
+        a[:, 1] = np.minimum(a[:, 1], a[:, 1].min() + how.get('back', 1) * np.ptp(a[:, 1]))
+        if part == 'shield':  # upright before the left fist
+            co[where] = a + fist * [-1, 1, 1] + [0, -0.05 * H, off]
+        else:  # through the right fist, head forward, one blade up
+            co[where] = np.stack([a[:, 1] + fist[0], -(a[:, 2] - off) + fist[1], a[:, 0] + fist[2]], 1)
     me.vertices.foreach_set('co', co.ravel())
     me.update()
     me.normals_split_custom_set_from_vertices([(0, 0, 0)] * len(me.vertices))
     me.set_sharp_from_angle(angle=math.radians(50))
     bones = bones_of(spec)
     arm = skeleton(bones)
-    weigh(body, arm, spec, weapon, [b[0] for b in bones])
+    weigh(body, arm, spec, gear, [b[0] for b in bones])
     body.name = me.name = 'Full'
     light = body.copy()
     light.data = me.copy()
     bpy.context.scene.collection.objects.link(light)
     fewer(light, spec['light'])
     light.name = light.data.name = 'Light'
-    clips = axe_clips(arm, spec)
+    clips = fighter_clips(arm, spec)
     for obj in (body, light):
         bind(obj, arm)
     out = os.path.join(ROOT, 'assets/models/painted', f'{name}.glb')
