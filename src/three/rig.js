@@ -5,6 +5,9 @@
 import * as THREE from 'three';
 
 const PITCH = THREE.MathUtils.degToRad(56);
+// The first look of an opening shot: from farther off and lower down.
+const FAR = 54;
+const FAR_PITCH = THREE.MathUtils.degToRad(27);
 
 export class CameraRig {
   constructor(mapW, mapH) {
@@ -20,6 +23,11 @@ export class CameraRig {
     this.width = 1;
     this.height = 1;
     this.raycaster = new THREE.Raycaster();
+    // 1 at the start of an opening shot, 0 in the usual place.
+    this.away = 0;
+    this.arrival = null;
+    this.focus = new THREE.Vector3(); // what the camera looks at, and from how far
+    this.reach = 25;
     this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this._v = new THREE.Vector3();
     this._ndc = new THREE.Vector2();
@@ -38,15 +46,39 @@ export class CameraRig {
   update(dt) {
     const k = Math.min(1, dt * 10);
     this.distance += (this.goalDistance - this.distance) * k;
+    if (this.arrival) {
+      const a = this.arrival;
+      a.time += dt;
+      this.away = 1 - THREE.MathUtils.smootherstep(a.time, 0, a.seconds);
+      if (a.time >= a.seconds) this.arrival = null;
+    } else if (this.away) this.away = this.away < 0.002 ? 0 : this.away * (1 - k);
     this.clamp();
     this.apply();
   }
 
   apply() {
-    const d = this.distance;
-    this.camera.position.set(this.target.x, this.target.y + Math.sin(PITCH) * d, this.target.z + Math.cos(PITCH) * d);
-    this.camera.lookAt(this.target);
+    let d = this.distance;
+    let pitch = PITCH;
+    this.focus.copy(this.target);
+    if (this.away) {
+      const k = this.away;
+      this.focus.x += (this.mapW / 2 - this.focus.x) * 0.3 * k;
+      this.focus.z *= 1 - 0.45 * k;
+      d += (FAR - d) * k;
+      pitch += (FAR_PITCH - PITCH) * k;
+    }
+    this.reach = d;
+    const t = this.focus;
+    this.camera.position.set(t.x, t.y + Math.sin(pitch) * d, t.z + Math.cos(pitch) * d);
+    this.camera.lookAt(t);
     this.camera.updateMatrixWorld();
+  }
+
+  /** Starts far away, looking across the map, and glides to where the view belongs. */
+  arrive(seconds) {
+    this.arrival = { time: 0, seconds };
+    this.away = 1;
+    this.apply();
   }
 
   // Keep the view over the map, allowing a small margin past each edge.
@@ -77,6 +109,7 @@ export class CameraRig {
   }
 
   centerOn(x, z) {
+    this.arrival = null;
     this.target.x = x;
     this.target.z = z;
     this.clamp();
@@ -84,6 +117,7 @@ export class CameraRig {
   }
 
   panBy(dxPx, dyPx) {
+    this.arrival = null;
     const k = this.unitsPerPixel();
     this.target.x += dxPx * k;
     this.target.z += (dyPx * k) / Math.sin(PITCH);
@@ -92,6 +126,7 @@ export class CameraRig {
   }
 
   zoomBy(delta) {
+    this.arrival = null;
     this.goalDistance = THREE.MathUtils.clamp(this.goalDistance * Math.exp(delta * 0.0012), this.minDistance, this.maxDistance);
   }
 

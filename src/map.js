@@ -2,7 +2,7 @@
 // equally fair start.
 
 import { T, TREE_WOOD, MAP_SIZE, BUILDINGS } from './config.js';
-import { length2 } from './util.js';
+import { length2, rectRectDist } from './util.js';
 
 export class GameMap {
   constructor(w, h) {
@@ -198,10 +198,21 @@ export function generateMap(rng, size = MAP_SIZE, players = 2) {
     ? { x: base.x + th + 4, y: base.y + rng.int(0, 1), w: ms, h: ms }
     : { x: base.x + rng.int(0, 1), y: base.y + th + 4, w: ms, h: ms };
   const toCentre = { x: Math.floor(w / 2) - 13 + rng.int(-2, 2), y: Math.floor(h / 2) - 11 + rng.int(-2, 2), w: ms, h: ms };
-  const expansions = four ? [toCentre] : [
+  let expansions = four ? [toCentre] : [
     { x: w - 15 + rng.int(-1, 1), y: 7 + rng.int(-1, 2), w: ms, h: ms },
     { x: Math.floor(w / 2) - 13 + rng.int(-2, 2), y: Math.floor(h / 2) - 8 + rng.int(-1, 1), w: ms, h: ms },
   ];
+
+  const across = (r) => ({ ...r, x: w - r.w - r.x });
+  const copies = (r) => (four ? [r, mirrorRect(map, r), across(r), mirrorRect(map, across(r))] : [r, mirrorRect(map, r)]);
+  // On a tiny map there may be no room for more mines than the first ones.
+  const taken = [...copies(base), ...copies(homeMine)];
+  expansions = expansions.filter((e) => {
+    const all = copies(e);
+    if (all.some((a, i) => [...taken, ...all.slice(0, i)].some((b) => rectRectDist(a, b) < 2))) return false;
+    taken.push(...all);
+    return true;
+  });
 
   const center = (r) => ({ x: r.x + r.w / 2 - 0.5, y: r.y + r.h / 2 - 0.5 });
   const bc = center(base);
@@ -229,8 +240,6 @@ export function generateMap(rng, size = MAP_SIZE, players = 2) {
     map.tiles[N - 1 - i] = map.tiles[i];
   }
 
-  const across = (r) => ({ ...r, x: w - r.w - r.x });
-  const copies = (r) => (four ? [r, mirrorRect(map, r), across(r), mirrorRect(map, across(r))] : [r, mirrorRect(map, r)]);
   const starts = copies(base);
   const mines = [homeMine, ...expansions];
   for (const m of [homeMine, ...expansions]) mines.push(...copies(m).slice(1));

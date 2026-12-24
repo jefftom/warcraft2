@@ -10,6 +10,7 @@ import { Site, hut, mixed, palisade, skull } from './site.js';
 import { horn } from './shipkit.js';
 import * as harbour from './harbour.js';
 import * as sanctum from './sanctum.js';
+import { piggyBank } from './bedroom-mine.js';
 
 // ---- humans -----------------------------------------------------------------
 
@@ -564,7 +565,7 @@ const DESIGNS = {
   orc: { townhall: orcTownhall, farm: orcFarm, barracks: orcBarracks, lumbermill: orcLumbermill, blacksmith: orcBlacksmith, tower: orcTower, ...harbour.orc, ...sanctum.orc },
 };
 // The same whoever owns them.
-const COMMON = { goldmine, cannon, belltower: harbour.belltower, oilpatch: harbour.oilpatch };
+const COMMON = { goldmine, piggybank: piggyBank, cannon, belltower: harbour.belltower, oilpatch: harbour.oilpatch };
 
 /**
  * Builds a design, or returns null if there isn't one for this building.

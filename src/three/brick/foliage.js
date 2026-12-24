@@ -1,11 +1,13 @@
 // Brick-built trees and rocks. Pines are stacked cone pieces on a round-brick
 // trunk; broadleaf trees are stacked round plates. Turns are quarter turns
 // only, like bricks on a baseplate. Felled trees pop off, leaving a stump;
-// flooded ones leave nothing.
+// flooded ones leave nothing. In the bedroom (ctx.room) the same layer plants
+// the shapes of bedroom-foliage.js instead.
 
 import * as THREE from 'three';
 import { T } from '../../config.js';
 import { hash } from '../geo.js';
+import { roomShapes, roomSpot } from './bedroom-foliage.js';
 import { BRICK, BRICK_COLORS, PLATE, PITCH, brick, conePiece, merge, plastic, roundBrick, cyl, stud } from './kit.js';
 
 function pine() {
@@ -49,6 +51,13 @@ function rock() {
   ]);
 }
 
+/** Where the thing on tile k stands: [x, z, turn, width, height]. Snaps to the stud grid. */
+function brickSpot(k, x, y, kind) {
+  const off = (n) => 0.5 + Math.round((hash(k * n) - 0.5) * 2) * PITCH * 0.5;
+  const sc = kind === 'rock' ? 1 : 1 + Math.floor(hash(k * 13) * 3) * 0.12;
+  return [x + off(5), y + off(7), Math.floor(hash(k * 11) * 4) * (Math.PI / 2), sc, sc];
+}
+
 export class BrickFoliage {
   constructor(ctx) {
     this.ctx = ctx;
@@ -57,8 +66,8 @@ export class BrickFoliage {
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
     this.mat = plastic(ctx.fog, { key: 'brick-foliage', roughness: 0.5, clearcoat: 0.3 });
-    this.geos = [pine(), broadleaf(), stump(), rock()];
-    const [pineGeo, leafGeo, stumpGeo, rockGeo] = this.geos;
+    const shapes = ctx.room ? roomShapes() : { trees: [pine(), broadleaf()], stump: stump(), rocks: [rock()] };
+    this.geos = [...shapes.trees, shapes.stump, ...shapes.rocks];
 
     const pines = [];
     const leaves = [];
@@ -99,11 +108,10 @@ export class BrickFoliage {
       list.forEach((k, i) => {
         const x = k % map.w;
         const y = (k / map.w) | 0;
-        // Snap to the stud grid: quarter turns and whole-stud offsets.
-        p.set(x + 0.5 + Math.round((hash(k * 5) - 0.5) * 2) * PITCH * 0.5, 0, y + 0.5 + Math.round((hash(k * 7) - 0.5) * 2) * PITCH * 0.5);
-        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.floor(hash(k * 11) * 4) * (Math.PI / 2));
-        const sc = kind === 'rock' ? 1 : 1 + Math.floor(hash(k * 13) * 3) * 0.12;
-        s.set(sc, sc, sc);
+        const [px, pz, turn, sc, tall] = ctx.room ? roomSpot(k, x, y, kind) : brickSpot(k, x, y, kind);
+        p.set(px, 0, pz);
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn);
+        s.set(sc, tall, sc);
         m.compose(p, q, s);
         mesh.setMatrixAt(i, m);
         const tint = kind === 'rock' ? 1 : 0.88 + hash(k * 23) * 0.22;
@@ -115,10 +123,10 @@ export class BrickFoliage {
       mesh.computeBoundingSphere();
       this.group.add(mesh);
     };
-    make(pines, pineGeo, 'tree');
-    make(leaves, leafGeo, 'tree');
-    make(rocks, rockGeo, 'rock');
-    this.stumps = new THREE.InstancedMesh(stumpGeo, this.mat, Math.max(1, trees));
+    make(pines, shapes.trees[0], 'tree');
+    make(leaves, shapes.trees[1], 'tree');
+    shapes.rocks.forEach((geo, i, all) => make(rocks.filter((k) => Math.floor(hash(k * 41) * all.length) === i), geo, 'rock'));
+    this.stumps = new THREE.InstancedMesh(shapes.stump, this.mat, Math.max(1, trees));
     this.stumps.count = 0;
     this.stumps.castShadow = true;
     this.group.add(this.stumps);
@@ -132,7 +140,8 @@ export class BrickFoliage {
     const x = t ? t.x : (k % this.map.w) + 0.5;
     const z = t ? t.z : ((k / this.map.w) | 0) + 0.5;
     this.stumpAt.set(k, this.stumps.count);
-    this.stumps.setMatrixAt(this.stumps.count++, new THREE.Matrix4().makeTranslation(x, 0, z));
+    const m = new THREE.Matrix4().makeRotationY(this.ctx.room ? hash(k * 11) * 6.28 : 0).setPosition(x, 0, z);
+    this.stumps.setMatrixAt(this.stumps.count++, m);
     this.stumps.instanceMatrix.needsUpdate = true;
     this.stumps.computeBoundingSphere();
   }

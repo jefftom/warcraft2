@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { PLAYER, T, TILE, UNITS } from '../../config.js';
 import { EffectsLayer, seeded } from '../effects.js';
 import { teamColors } from '../palette.js';
+import { SHARDS } from './bedroom-mine.js';
 import { BRICK, BRICK_COLORS, brick, cyl, merge, part, plastic, rbox, roundBrick, sphere, stud, torus } from './kit.js';
 import { boneHeap } from './magic.js';
 import { boulder, scrapTint, scraps } from './siege.js';
@@ -606,6 +607,8 @@ export class BrickEffectsLayer extends EffectsLayer {
     // Over the sea only some of it floats.
     const afloat = this.ctx.game.map.get(Math.floor(wx), Math.floor(wz)) === T.WATER;
     const loose = this.looseBricks(Math.round(size * size * (afloat ? 2 : 4)));
+    // Only a mine leaves some that was nobody's; in the bedroom it was a piggy bank.
+    const china = this.ctx.room && e.owner === undefined;
     const holder = new THREE.Group();
     const ground = heightAt(wx, wz);
     const m = this._m;
@@ -624,7 +627,7 @@ export class BrickEffectsLayer extends EffectsLayer {
       const heap = afloat ? -0.05 : Math.max(0, 1 - r / (size * 0.4)) * 0.3 * rnd(i + 17);
       m.compose(p.set(px, heightAt(wx + px, wz + pz) - ground + 0.09 + heap, pz), q, one);
       mesh.setMatrixAt(k, m);
-      mesh.setColorAt(k, this.brickColor(rnd, i + 40, e.owner ?? -1));
+      mesh.setColorAt(k, china ? this._c.set(SHARDS[Math.floor(rnd(i + 40) * SHARDS.length)]) : this.brickColor(rnd, i + 40, e.owner ?? -1));
     }
     for (const x of loose.meshes) {
       x.computeBoundingSphere();

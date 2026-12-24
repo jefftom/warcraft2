@@ -18,9 +18,9 @@ npm test             # node:test suites in test/ (headless AI-vs-AI games includ
 npm run lint         # eslint: undefined names, unused code
 npm run build        # dist/ironvale.html, one self-contained file (dist/ is gitignored)
 node tools/check3d.mjs                       # scripted 3D interaction checks; exits 1 on failure
-node tools/check3d.mjs --view brick --part interact   # one style, one half (interact or switch)
+node tools/check3d.mjs --view brick --part interact   # one style (3d, brick, bedroom), one half (interact or switch)
 node tools/shot.mjs --page game --view 3d    # headless screenshots into .shots/
-node tools/shot.mjs --focus brickarmies --style brick
+node tools/shot.mjs --focus brickarmies --style brick  # or --style bedroom
 node tools/shot.mjs --focus island,fleet,heroes      # scenes from tools/showcase-sea.js
 node tools/shot.mjs --focus casters,keeps,spells     # scenes from tools/showcase-magic.js
 ```
@@ -83,9 +83,10 @@ input, views or the controller; screenshots after visual changes.
 | --- | --- | --- |
 | Standard 3D | `src/three/` | Default in the game |
 | Bricks (toy plastic) | `src/three/brick/` | In the View menu: `Renderer3D(canvas, game, stage, { style: 'brick', assetBase })` |
+| Bedroom | `src/three/brick/bedroom*.js` | In the View menu: the brick style plus `room: true`. Same figures and buildings; ground, woods, rocks, mines and surroundings differ |
 | Classic 2D | `src/renderer.js`, `src/sprites*.js`, `src/water2d.js` | View option and WebGL fallback |
 
-All three draw both factions and every unit and building. A new type needs a look
+All of them draw both factions and every unit and building. A new type needs a look
 in each of them, a portrait (`src/portraits.js`) and an icon in the command card,
 which is drawn from the 2D sprites. In the brick style each side's worker, foot
 soldier, ranged soldier and rider are glTF models from Blender; everything else
@@ -159,7 +160,7 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
    reference sheets it returned our own grunt, a little softer, so the game keeps
    the one built by hand. A step up needs new concept art as the input, in the
    rest pose of the figure it replaces.
-2. Ideas the owner has raised: a kid's-bedroom battlefield, and a Steam release
+2. An idea the owner has raised: a Steam release
    (desktop wrapper, controller support, achievements).
 
 ## Gotchas

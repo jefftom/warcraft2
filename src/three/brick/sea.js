@@ -67,6 +67,7 @@ export class Sea {
     this.glass = ride(ctx.fog.patch(new THREE.MeshPhysicalMaterial({ ...look, transparent: true, opacity: 0.7, roughness: 0.34 }), { key: 'brick-shallows', beginVertex: SWELL }), '0.14');
     this.blocks = [];
     for (let y = 0; y < map.h; y += BLOCK) for (let x = 0; x < map.w; x += BLOCK) this.blocks.push({ x, y, deep: null, glass: null, print: '' });
+    this.sand = ctx.room ? [222, 208, 176] : [214, 196, 146];
     this.buildBed(ctx);
     this.far = this.distances();
     for (const b of this.blocks) this.lay(b);
@@ -119,7 +120,7 @@ export class Sea {
       ring = next;
     }
     const bed = this.bedTex.image.data;
-    const sand = [214, 196, 146];
+    const sand = this.sand;
     const mud = [18, 66, 112];
     for (let i = 0; i < far.length; i++) {
       const k = Math.min(1, Math.max(0, (far[i] - 1) / 2));

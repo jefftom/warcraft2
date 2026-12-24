@@ -31,6 +31,8 @@ import { Overlay } from './overlay.js';
 import { AimCircle } from './aim.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { BrickTerrain } from './brick/terrain.js';
+import { RoomTerrain } from './brick/bedroom-ground.js';
+import { Bedroom } from './brick/bedroom.js';
 import { BrickFoliage } from './brick/foliage.js';
 import { BrickBuildingLayer } from './brick/buildings.js';
 import { BrickUnitLayer } from './brick/units.js';
@@ -160,7 +162,14 @@ export class Renderer3D {
       renderer.toneMappingExposure = 0.92;
       scene.background = new THREE.Color(0x1a120c);
     }
-    const terrain = brick ? new BrickTerrain(ctx) : new Terrain(ctx);
+    if (ctx.room) {
+      // Late sun through the window.
+      sun.color.set(0xffe3bd);
+      sun.intensity = 2.35;
+      hemi.color.set(0xf3ead8);
+      hemi.groundColor.set(0x7a5a3c);
+    }
+    const terrain = ctx.room ? new RoomTerrain(ctx) : brick ? new BrickTerrain(ctx) : new Terrain(ctx);
     ctx.heightAt = (x, z) => terrain.heightAt(x, z);
     ctx.surfaceAt = (x, z) => (terrain.surfaceAt ? terrain.surfaceAt(x, z) : terrain.heightAt(x, z));
     ctx.layers.terrain = terrain;
@@ -168,6 +177,7 @@ export class Renderer3D {
     ctx.layers.buildings = brick ? new BrickBuildingLayer(ctx) : new BuildingLayer(ctx);
     ctx.layers.units = brick ? new BrickUnitLayer(ctx) : new UnitLayer(ctx);
     ctx.layers.effects = brick ? new BrickEffectsLayer(ctx) : new EffectsLayer(ctx);
+    if (ctx.room) ctx.layers.room = new Bedroom(ctx);
     this.layers = ctx.layers;
 
     this.aim = new AimCircle(ctx);
@@ -223,6 +233,7 @@ export class Renderer3D {
     const dt = Math.min(0.1, frame.dt || 0);
     this.clock += dt;
     const clock = this.clock;
+    this.layers.room?.update(clock);
     this.rig.update(dt);
     this.fog.update(dt, clock);
     this.layers.terrain.update(clock);
@@ -236,8 +247,8 @@ export class Renderer3D {
     for (const p of Object.values(this.particles)) p.update(dt, bufferHeight, this.rig.camera);
 
     // The sun's shadow camera follows the view.
-    const t = this.rig.target;
-    const r = this.rig.distance * 1.05 + 8;
+    const t = this.rig.focus;
+    const r = this.rig.reach * 1.05 + 8;
     this.sun.position.copy(t).add(this.sunOffset);
     this.sun.target.position.copy(t);
     const sc = this.sun.shadow.camera;
@@ -306,6 +317,11 @@ export class Renderer3D {
 
   panBy(dx, dy) {
     this.rig.panBy(dx, dy);
+  }
+
+  /** An opening shot: from a look across the map down to where the view is now. Any move ends it. */
+  arrive(seconds = 5) {
+    this.rig.arrive(seconds);
   }
 
   wheel(dx, dy) {

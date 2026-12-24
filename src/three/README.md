@@ -72,6 +72,29 @@ Every layer must:
 - cast and receive shadows where it makes sense (`castShadow`, `receiveShadow`);
 - clean up GPU resources in `dispose()`.
 
+## The brick style and the bedroom
+
+`{ style: 'brick' }` swaps every layer for its namesake in `brick/`. `room: true` with
+it (the View menu's Bedroom) keeps the bricks but plays on a bedroom floor:
+
+| File in `brick/` | Holds |
+| --- | --- |
+| `bedroom.js` | the room around the map: floor, walls, window, train; laid out from the map's size |
+| `bedroom-furniture.js` | bed, toy chest, teddy, blocks, books, lamp and the rest |
+| `bedroom-ground.js` | `RoomTerrain`: puzzle mats, crayon dirt, paper shores |
+| `bedroom-foliage.js`, `bedroom-mine.js` | pencils and dice for trees and rocks, the piggy bank |
+| `bedroom-kit.js` | textures and shapes they share |
+
+- The other layers ask `ctx.room` where something differs; `ctx.layers.room` is the
+  surroundings.
+- Materials of the room go through `windowed(fog.patch(...), true)`: that adds the light
+  from the window, and cuts away whatever would lie over the map.
+- Tall things belong on the north, west and east sides only, where they can't hide the
+  map. Nothing on the wall casts a shadow.
+- `renderer.arrive(seconds)` is the opening shot, from a look across the room down to the
+  town. Any move of the camera ends it. `main.js` skips it for people who asked their
+  system for less motion.
+
 ## Water, ships and flyers
 
 - **Sea.** One quad covers the map and 16 tiles beyond it. Its shader reads a small

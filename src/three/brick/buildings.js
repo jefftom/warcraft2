@@ -173,7 +173,9 @@ export class BrickBuildingLayer {
   }
 
   modelOf(b) {
-    return model(b.type, factionOf(this.ctx.game, b.owner), b.owner, b.tier === 2);
+    // In the bedroom gold comes out of a piggy bank.
+    const type = this.ctx.room && b.type === 'goldmine' ? 'piggybank' : b.type;
+    return model(type, factionOf(this.ctx.game, b.owner), b.owner, b.tier === 2);
   }
 
   /** How tall the building was that has just gone from (x, z), if it was seen. */

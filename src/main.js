@@ -356,10 +356,16 @@ function play(game, opts) {
   els.canvas.focus?.();
 }
 
+/** In the bedroom a battle opens with a look across the room. */
+function lookAround() {
+  if (settings.view === 'bedroom' && !matchMedia('(prefers-reduced-motion: reduce)').matches) session.renderer.arrive?.();
+}
+
 function startGame() {
   const { label, ...opts } = skirmish(settings);
   const game = new Game(opts);
   play(game, { again: startGame, label });
+  lookAround();
   const { units, buildings } = game.defs(0);
   const first = settings.map === 'islands' ? `a ${buildings.barracks.name} and a ${buildings.shipyard.name} on the coast` : `a ${buildings.barracks.name}`;
   session.ui.message(`Put your ${units.peasant.name}s to work, then build ${buildings.farm.name}s, ${first}.`);
@@ -386,6 +392,7 @@ function startMission(id) {
     };
   });
   play(new Game({ scenario, players, localPlayer: me, difficulty: settings.difficulty }), { again: () => startMission(id), label: missionLabel(id), mission: id });
+  lookAround();
 }
 
 function resumeSave(slot) {

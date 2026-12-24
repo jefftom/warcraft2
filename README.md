@@ -8,9 +8,10 @@ Play a story campaign for either side, a skirmish on a fresh map against up to
 three computer opponents or with an ally against two, special maps, maps you made yourself, or a game with
 friends over the network. Every game is kept as a replay.
 
-The battlefield can be drawn in three ways, chosen on the title screen or in the
+The battlefield can be drawn in four ways, chosen on the title screen or in the
 settings, even in the middle of a game: a
-stylised low-poly 3D view, the same in toy bricks, and a classic top-down 2D
+stylised low-poly 3D view, the same in toy bricks, the bricks on the floor of a
+child's bedroom, and a classic top-down 2D
 view, which is also used when WebGL isn't available.
 
 ## Play
@@ -259,6 +260,5 @@ GitHub runs both, and the build, on every pull request.
 
 ## Ideas for later
 
-- A battlefield in a child's bedroom, for the brick style
 - Camera rotation in the 3D views
 - A desktop version with controller support and achievements

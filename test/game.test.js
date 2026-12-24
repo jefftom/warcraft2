@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
 import { generateMap } from '../src/map.js';
-import { mulberry32 } from '../src/util.js';
+import { mulberry32, rectRectDist } from '../src/util.js';
 import { PLAYER, ENEMY, BUILDINGS, UNITS, T } from '../src/config.js';
 import { run, runUntil, checkOccupancy } from './helpers.js';
 
@@ -24,6 +24,20 @@ test('generated maps are fair and connected', () => {
       for (let y = r.y; y < r.y + r.h; y++) {
         for (let x = r.x; x < r.x + r.w; x++) assert.ok(map.isWalkable(x, y), `seed ${seed}: footprint at ${x},${y} is clear`);
       }
+    }
+  }
+});
+
+test('mines never crowd each other or a town, however small the map', () => {
+  for (const [size, players] of [[32, 2], [40, 2], [48, 2], [64, 2], [48, 4], [64, 4], [96, 4]]) {
+    for (let seed = 1; seed <= 25; seed++) {
+      const { starts, mines } = generateMap(mulberry32(seed), size, players);
+      const all = [...starts, ...mines];
+      for (const [i, a] of all.entries()) {
+        assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= size && a.y + a.h <= size, `${size}/${players}, seed ${seed}`);
+        for (const b of all.slice(0, i)) assert.ok(rectRectDist(a, b) >= 2, `${size}/${players}, seed ${seed}: ${JSON.stringify([a, b])}`);
+      }
+      assert.ok(mines.length >= starts.length);
     }
   }
 });

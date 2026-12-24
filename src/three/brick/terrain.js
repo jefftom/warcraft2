@@ -66,6 +66,30 @@ export class BrickTerrain {
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
 
+    // One texel per tile: is there ground here?
+    this.land = new THREE.DataTexture(new Uint8Array(map.w * map.h), map.w, map.h, THREE.RedFormat);
+    this.land.unpackAlignment = 1;
+    this.tiles = map.tiles.slice();
+    this.maskLand();
+    this.ground = this.makeGround();
+    this.ground.receiveShadow = true;
+    this.group.add(this.ground);
+
+    this.studTex = studNormalMap();
+    this.studTex.anisotropy = Math.min(4, ctx.renderer.capabilities.getMaxAnisotropy());
+    this.sea = new Sea(ctx, map, this.studTex);
+    this.group.add(this.sea.group);
+    this.edges = new THREE.Mesh(new THREE.BufferGeometry(), ctx.fog.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), { key: 'brick-edges' }));
+    this.edges.receiveShadow = true;
+    this.group.add(this.edges);
+    this.buildEdges();
+
+    this.makeTable();
+  }
+
+  /** The painted baseplate. */
+  makeGround() {
+    const { ctx, map } = this;
     this.canvas = makeCanvas(map.w * S, map.h * S);
     this.g2d = this.canvas.getContext('2d');
     for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) this.paintTile(x, y);
@@ -77,18 +101,7 @@ export class BrickTerrain {
     this.normalTex.repeat.set(map.w * STUDS_PER_TILE, map.h * STUDS_PER_TILE);
     this.normalTex.anisotropy = colorTex.anisotropy;
 
-    // One texel per tile: is there ground here?
-    this.land = new THREE.DataTexture(new Uint8Array(map.w * map.h), map.w, map.h, THREE.RedFormat);
-    this.land.unpackAlignment = 1;
-    this.tiles = map.tiles.slice();
-    this.maskLand();
-
-    const geo = new THREE.PlaneGeometry(map.w, map.h);
-    geo.rotateX(-Math.PI / 2);
-    geo.translate(map.w / 2, 0, map.h / 2);
-    // PlaneGeometry's v runs bottom-up after the rotation; flip to match rows.
-    const uv = geo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+    const geo = this.plane();
     colorTex.flipY = false;
     const mat = ctx.fog.patch(
       new THREE.MeshPhysicalMaterial({
@@ -101,6 +114,24 @@ export class BrickTerrain {
       }),
       { key: 'baseplate' },
     );
+    this.cutWater(mat);
+    return new THREE.Mesh(geo, mat);
+  }
+
+  /** A quad as big as the map, its texture coordinates running along the rows of tiles. */
+  plane() {
+    const { map } = this;
+    const geo = new THREE.PlaneGeometry(map.w, map.h);
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(map.w / 2, 0, map.h / 2);
+    // PlaneGeometry's v runs bottom-up after the rotation; flip to match rows.
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+    return geo;
+  }
+
+  /** Leaves out the ground wherever there is water; for materials with the fog patch. */
+  cutWater(mat) {
     const patched = mat.onBeforeCompile;
     mat.onBeforeCompile = (shader) => {
       patched(shader);
@@ -109,20 +140,11 @@ export class BrickTerrain {
         .replace('#include <common>', '#include <common>\nuniform sampler2D uLand;')
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif ( texture2D( uLand, vFogXZ / uFogSize ).r < 0.5 ) discard;');
     };
-    this.ground = new THREE.Mesh(geo, mat);
-    this.ground.receiveShadow = true;
-    this.group.add(this.ground);
+  }
 
-    this.studTex = studNormalMap();
-    this.studTex.anisotropy = Math.min(4, colorTex.anisotropy);
-    this.sea = new Sea(ctx, map, this.studTex);
-    this.group.add(this.sea.group);
-    this.edges = new THREE.Mesh(new THREE.BufferGeometry(), ctx.fog.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), { key: 'brick-edges' }));
-    this.edges.receiveShadow = true;
-    this.group.add(this.edges);
-    this.buildEdges();
-
-    // The table beyond the baseplate.
+  // What lies around the baseplate: the bare table.
+  makeTable() {
+    const { map } = this;
     const skirt = new THREE.Mesh(new THREE.PlaneGeometry(map.w + 160, map.h + 160).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1a120c }));
     skirt.position.set(map.w / 2, -0.4, map.h / 2);
     this.group.add(skirt);
@@ -178,18 +200,23 @@ export class BrickTerrain {
     this.land.needsUpdate = true;
   }
 
+  /** What the cut through the ground shows at (x, z), facing (nx, nz): [top, bottom, colour] from the top down. */
+  sides() {
+    return (this.strata ??= [
+      [0, -PLATE, new THREE.Color(BRICK_COLORS.sand)],
+      [-PLATE, -2 * PLATE, new THREE.Color(BRICK_COLORS.tan)],
+      [-2 * PLATE, -0.4, new THREE.Color(BRICK_COLORS.darkTan)],
+    ]);
+  }
+
   /** The cut sides of the baseplate, where it meets the water and the table. */
   buildEdges() {
     const { map } = this;
     const pos = [];
     const nor = [];
     const col = [];
-    const layers = [
-      [0, -PLATE, new THREE.Color(BRICK_COLORS.sand)],
-      [-PLATE, -2 * PLATE, new THREE.Color(BRICK_COLORS.tan)],
-      [-2 * PLATE, -0.4, new THREE.Color(BRICK_COLORS.darkTan)],
-    ];
     const wall = (x0, z0, x1, z1, nx, nz) => {
+      const layers = this.sides(x0, z0, nx, nz);
       for (const [top, low, c] of layers) {
         pos.push(x0, top, z0, x0, low, z0, x1, low, z1, x0, top, z0, x1, low, z1, x1, top, z1);
         for (let i = 0; i < 6; i++) {
@@ -233,12 +260,16 @@ export class BrickTerrain {
     }
     for (const i of indices) this.tiles[i] = map.tiles[i];
     if (!repaint.size) return false;
-    for (const i of repaint) this.paintTile(i % map.w, (i / map.w) | 0);
-    this.colorTex.needsUpdate = true;
+    this.repaint(repaint);
     this.maskLand();
     this.buildEdges();
     this.sea.refresh();
     return true;
+  }
+
+  repaint(indices) {
+    for (const i of indices) this.paintTile(i % this.w, (i / this.w) | 0);
+    this.colorTex.needsUpdate = true;
   }
 
   heightAt(x, z) {
@@ -254,6 +285,6 @@ export class BrickTerrain {
       if (o.geometry) o.geometry.dispose();
       if (o.material) o.material.dispose();
     });
-    for (const t of [this.colorTex, this.normalTex, this.studTex, this.land]) t.dispose();
+    for (const t of [this.colorTex, this.normalTex, this.studTex, this.land]) t?.dispose();
   }
 }
