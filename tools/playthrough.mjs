@@ -460,10 +460,10 @@ const SCRIPTS = {
   },
 };
 
-/** Where the enemy is at war with a town, the computer player knows what to do. */
+/** Where the enemy is at war with a town, the computer player knows what to do; but not to spare the heroes. */
 function war(p) {
   p.town();
-  p.until(() => p.over, 2400);
+  p.until(() => p.over, 2400, () => p.careful(p.game.homeTile(YOU)));
 }
 
 const list = (arg, all) => (arg ? arg.split(',') : all);

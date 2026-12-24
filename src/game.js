@@ -27,7 +27,7 @@ import {
 import { length2, mulberry32, rectDist, rectRectDist, sq } from './util.js';
 import { generateLand } from './lands.js';
 import { PathFinder } from './pathfinding.js';
-import { Unit } from './unit.js';
+import { SIDESTEP, Unit } from './unit.js';
 import { Building } from './building.js';
 import { Fog } from './fog.js';
 import { AIController } from './ai.js';
@@ -144,6 +144,7 @@ export class Game {
     this.airGrid = new Int32Array(map.w * map.h); // flyers pass over everyone else
     this.buildingGrid = new Int32Array(map.w * map.h);
     this.pathfinder = new PathFinder(map.w, map.h);
+    this.deadEnd = null;
     this.fogs = this.players.map(() => new Fog(map.w, map.h));
   }
 
@@ -441,7 +442,8 @@ export class Game {
 
   // ---- queries ------------------------------------------------------------
 
-  findPath(unit, rect, range, avoidUnits) {
+  /** With `longest`, only ways of at most so many tiles are looked for. */
+  findPath(unit, rect, range, avoidUnits, longest) {
     const w = this.map.w;
     const { moves } = unit;
     const grid = this.gridFor(moves);
@@ -452,7 +454,7 @@ export class Game {
         const id = grid[y * w + x];
         if (id && id !== unit.id) {
           const d = Math.max(Math.abs(x - unit.tx), Math.abs(y - unit.ty));
-          if (d <= 5) {
+          if (d <= SIDESTEP) {
             const o = this.entities.get(id);
             if (o && (!o.moving || d <= 1)) return false;
           }
@@ -462,7 +464,19 @@ export class Game {
     } else {
       passable = (x, y) => this.isPassable(x, y, moves);
     }
-    return this.pathfinder.find(unit.tx, unit.ty, rect, range, passable);
+    const { pathfinder } = this;
+    if (avoidUnits) return pathfinder.find(unit.tx, unit.ty, rect, range, passable, undefined, longest);
+    // Looking for a way that doesn't exist takes the longest. When a whole army is sent to
+    // such a place, the first to look finds the nearest spot, and the others go there.
+    const key = `${moves},${rect.x},${rect.y},${rect.w},${rect.h},${range}`;
+    if (this.deadEnd?.key === key) {
+      const { x, y } = this.deadEnd;
+      const { path, reached } = pathfinder.find(unit.tx, unit.ty, { x, y, w: 1, h: 1 }, 0, passable);
+      if (reached) return { path, reached: false };
+    }
+    const res = pathfinder.find(unit.tx, unit.ty, rect, range, passable);
+    if (this.deadEnd && res.searchedAll) this.deadEnd = { key, ...(res.path.at(-1) || { x: unit.tx, y: unit.ty }) };
+    return res;
   }
 
   findFreeTileAround(rect, prefX, prefY, maxRing = 6, moves = 'land') {
@@ -1944,10 +1958,12 @@ export class Game {
   update(dt) {
     this.time += dt;
     this.tick++;
+    this.deadEnd = { key: '' }; // see findPath; must not outlive the tick, saved games don't know it
     for (let i = 0; i < this.units.length; i++) {
       const u = this.units[i];
       if (!u.dead) u.update(this, dt);
     }
+    this.deadEnd = null;
     for (let i = 0; i < this.buildings.length; i++) {
       const b = this.buildings[i];
       if (!b.dead) b.update(this, dt);

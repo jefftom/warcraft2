@@ -20,6 +20,8 @@ const ENDLESS = ['harvest', 'patrol', 'hold'];
 const endless = (o) => !!o && (ENDLESS.includes(o.type) || !!o.leash || endless(o.next));
 
 const DETOUR = 6; // tiles somebody walks out of the way to get past others, without a second thought
+export const SIDESTEP = 5; // tiles; those further away will have moved on by the time one gets there
+const REJOIN = 24; // tiles; a way around the others leads back to the old one this far on. If nearer, they all squeeze back in at one place
 const PATIENCE = 2.5; // seconds until they do go a longer way
 
 export class Unit {
@@ -847,12 +849,12 @@ export class Unit {
           this.advanceStep(game, 0);
           return NAV.MOVING;
         }
-        const around = (jam || this.blockedTime < PATIENCE) && game.findPath(this, rect, range, true);
-        if (around && (!around.reached || around.path.length > this.path.length - this.pathIndex + DETOUR)) {
+        const around = (jam || this.blockedTime < PATIENCE) && this.wayAround(game, rect, range);
+        if (around === null) {
           this.repathTimer = 0.4;
           if (jam) this.blockedTime = 0.36;
         } else if (around) {
-          this.path = around.path;
+          this.path = around;
           this.pathIndex = 0;
           this.pathFinal = false;
           this.repathTimer = 0.35;
@@ -868,6 +870,21 @@ export class Unit {
     this.startStep(game, next.x, next.y);
     this.advanceStep(game, 0);
     return NAV.MOVING;
+  }
+
+  /**
+   * A way past those in front and back to the old path further on, or null if that would
+   * take too many steps. A crowd does this many times a second, so the search must be short.
+   */
+  wayAround(game, rect, range) {
+    const { path } = this;
+    let i = this.pathIndex;
+    while (i < path.length && Math.max(Math.abs(path[i].x - this.tx), Math.abs(path[i].y - this.ty)) <= REJOIN) i++;
+    const back = i < path.length ? { x: path[i].x, y: path[i].y, w: 1, h: 1 } : null;
+    const steps = (back ? i + 1 : i) - this.pathIndex + DETOUR;
+    const { path: way, reached } = game.findPath(this, back || rect, back ? 0 : range, true, steps);
+    if (!reached || way.length > steps) return null;
+    return back ? way.concat(path.slice(i + 1)) : way;
   }
 
   /** The next tile on the way, unless something has been built there since. */

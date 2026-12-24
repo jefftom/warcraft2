@@ -3,18 +3,12 @@
 // building" and "get within bow range". When the goal can't be reached the
 // path leads to the closest reachable tile instead.
 
-import { octileToRect, rectDist } from './util.js';
+import { rectDist } from './util.js';
 
-const DIRS = [
-  [1, 0, 1],
-  [-1, 0, 1],
-  [0, 1, 1],
-  [0, -1, 1],
-  [1, 1, Math.SQRT2],
-  [-1, 1, Math.SQRT2],
-  [1, -1, Math.SQRT2],
-  [-1, -1, Math.SQRT2],
-];
+// Straight steps first, then diagonal ones.
+const DX = [1, -1, 0, 0, 1, -1, 1, -1];
+const DY = [0, 0, 1, -1, 1, 1, -1, -1];
+const DIAGONAL = Math.SQRT2 - 1;
 
 class MinHeap {
   constructor() {
@@ -77,8 +71,11 @@ export class PathFinder {
     const n = w * h;
     this.g = new Float32Array(n);
     this.parent = new Int32Array(n);
+    this.steps = new Int32Array(n); // tiles walked to get there
     this.seen = new Uint32Array(n);
     this.closed = new Uint32Array(n);
+    this.asked = new Uint32Array(n); // tiles whose passability is known in this search, ...
+    this.open = new Uint8Array(n); // ... and what it is
     this.gen = 0;
     this.heap = new MinHeap();
     this.searches = 0;
@@ -91,27 +88,43 @@ export class PathFinder {
    * @param {number} range Chebyshev distance from the goal that counts as arrived
    * @param {(x:number, y:number) => boolean} passable
    * @param {number} maxNodes search budget
-   * @returns {{path: {x:number,y:number}[], reached: boolean}}
+   * @param {number} longest looks only for ways of at most so many tiles
+   * @returns {{path: {x:number,y:number}[], reached: boolean, searchedAll?: boolean}} `searchedAll` if the goal is known to be out of reach
    */
-  find(sx, sy, goal, range, passable, maxNodes = 7000) {
+  find(sx, sy, goal, range, passable, maxNodes = 7000, longest = Infinity) {
     this.searches++;
-    const w = this.w;
-    const h = this.h;
+    const { w, h } = this;
     if (rectDist(sx, sy, goal) <= range) return { path: [], reached: true };
 
     this.gen++;
-    const gen = this.gen;
-    const { g, parent, seen, closed, heap } = this;
+    const { gen, g, parent, steps, seen, closed, asked, open, heap } = this;
     heap.clear();
+    const x1 = goal.x + goal.w - 1;
+    const y1 = goal.y + goal.h - 1;
+    // Octile distance to the goal's rectangle, as octileToRect in util.js, less the range.
+    const ahead = (x, y) => {
+      const dx = x < goal.x ? goal.x - x : x > x1 ? x - x1 : 0;
+      const dy = y < goal.y ? goal.y - y : y > y1 ? y - y1 : 0;
+      const d = (dx > dy ? dx + DIAGONAL * dy : dy + DIAGONAL * dx) - range;
+      return d > 0 ? d : 0;
+    };
+    const ok = (i, x, y) => {
+      if (asked[i] !== gen) {
+        asked[i] = gen;
+        open[i] = passable(x, y) ? 1 : 0;
+      }
+      return open[i] === 1;
+    };
 
     const start = sy * w + sx;
     g[start] = 0;
     parent[start] = -1;
+    steps[start] = 0;
     seen[start] = gen;
-    heap.push(start, octileToRect(sx, sy, goal));
+    heap.push(start, 0);
 
     let best = start;
-    let bestH = Math.max(0, octileToRect(sx, sy, goal) - range);
+    let bestH = ahead(sx, sy);
     let found = -1;
     let expanded = 0;
 
@@ -126,7 +139,7 @@ export class PathFinder {
         found = cur;
         break;
       }
-      const hCur = Math.max(0, octileToRect(cx, cy, goal) - range);
+      const hCur = ahead(cx, cy);
       if (hCur < bestH || (hCur === bestH && g[cur] < g[best])) {
         best = cur;
         bestH = hCur;
@@ -134,22 +147,22 @@ export class PathFinder {
       if (++expanded > maxNodes) break;
 
       for (let d = 0; d < 8; d++) {
-        const dx = DIRS[d][0];
-        const dy = DIRS[d][1];
-        const nx = cx + dx;
-        const ny = cy + dy;
+        const nx = cx + DX[d];
+        const ny = cy + DY[d];
         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
         const ni = ny * w + nx;
         if (closed[ni] === gen) continue;
-        if (!passable(nx, ny)) continue;
-        if (dx !== 0 && dy !== 0 && (!passable(cx + dx, cy) || !passable(cx, cy + dy))) continue;
-        const ng = g[cur] + DIRS[d][2];
+        const ng = g[cur] + (d < 4 ? 1 : Math.SQRT2);
         if (seen[ni] === gen && ng >= g[ni]) continue;
+        if (!ok(ni, nx, ny)) continue;
+        if (d > 3 && (!ok(cy * w + nx, nx, cy) || !ok(ny * w + cx, cx, ny))) continue;
+        if (steps[cur] + 1 + rectDist(nx, ny, goal) - range > longest) continue;
         seen[ni] = gen;
         g[ni] = ng;
         parent[ni] = cur;
+        steps[ni] = steps[cur] + 1;
         // Slightly inflated heuristic keeps searches snappy on open ground.
-        heap.push(ni, ng + 1.001 * Math.max(0, octileToRect(nx, ny, goal) - range));
+        heap.push(ni, ng + 1.001 * ahead(nx, ny));
       }
     }
 
@@ -159,6 +172,6 @@ export class PathFinder {
       path.push({ x: i % w, y: (i / w) | 0 });
     }
     path.reverse();
-    return { path, reached: found >= 0 };
+    return { path, reached: found >= 0, searchedAll: found < 0 && heap.size === 0 };
   }
 }
