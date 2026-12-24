@@ -121,3 +121,60 @@ test('with nothing left to earn, a computer player goes all in', () => {
   assert.ok(g.players[0].wood < 200, 'the last lumber is sold');
   assert.ok(runUntil(g, () => g.winner === 0, 400), 'and the farm falls');
 });
+
+test('friends of two owners get by each other in a pass, too', () => {
+  const west = [0, 1, 2].map((i) => at('footman', 0, 8 + (i % 2), 18 + i));
+  const east = [0, 1, 2].map((i) => at('footman', 1, 38 + (i % 2), 18 + i));
+  const g = land([...west, ...east, at('farm', 2, 2, 44)], {
+    paint: (set) => (set(14, 0, 20, 20, T.ROCK), set(14, 21, 20, 27, T.ROCK)),
+    players: [{ controller: 'human', team: 0 }, { controller: 'human', team: 0 }, { controller: 'idle', faction: 'orc', team: 1 }],
+  });
+  g.commandMove(of(g, 'footman', 0), 40, 20);
+  g.commandMove(of(g, 'footman', 1), 6, 20);
+  assert.ok(runUntil(g, () => of(g, 'footman', 0).every((u) => u.tx > 33) && of(g, 'footman', 1).every((u) => u.tx < 14), 60));
+  assert.deepEqual(checkOccupancy(g), []);
+});
+
+test('a worker that waits for a new town hall in a pass does not hold up the others for good', () => {
+  // The upper pass is one tile wide, the lower one two.
+  const g = land([at('townhall', 0, 2, 18), at('goldmine', -1, 38, 18), at('peasant', 0, 36, 19), ...[0, 1, 2].map((i) => at('footman', 0, 42 + i, 24)), at('farm', 1, 2, 44)], {
+    paint: (set) => (set(16, 0, 16, SIZE, T.ROCK), set(16, 19, 16, 1, T.GRASS), set(16, 32, 16, 2, T.GRASS)),
+  });
+  const [worker] = of(g, 'peasant');
+  g.commandHarvestGold([worker], g.buildings.find((b) => b.type === 'goldmine'));
+  assert.ok(runUntil(g, () => worker.carry && worker.tx === 24, 60));
+  g.kill(g.buildings.find((b) => b.type === 'townhall'));
+  g.commandMove(of(g, 'footman'), 6, 24);
+  assert.ok(runUntil(g, () => of(g, 'footman').every((u) => u.tx < 14), 60), of(g, 'footman').map((u) => `${u.tx},${u.ty}`).join(' '));
+});
+
+test('a computer player with nobody left to send and nothing to live on gives up', () => {
+  const start = (more = {}) => {
+    const g = land([at('townhall', 0, 2, 2), at('peasant', 0, 8, 8), at('townhall', 1, 40, 40), at('barracks', 1, 34, 40)], {
+      players: [{ controller: 'human' }, { controller: 'ai', faction: 'orc', team: 1, gold: 0, wood: 0, ...more }],
+      elimination: true,
+    });
+    g.time = 601;
+    run(g, 5);
+    return g;
+  };
+  const g = start();
+  assert.equal(g.winner, 0);
+  assert.equal(start({ gold: 900 }).winner, null, 'it can still hire a worker');
+});
+
+test('a fleet whose home is gone fights on as long as its friends hold land', () => {
+  const g = land([at('battleship', 0, 20, 20), at('farm', 1, 42, 42), at('farm', 2, 2, 2)], {
+    paint: (set) => set(10, 10, 20, 20, T.WATER),
+    players: [{ controller: 'human', team: 0 }, { controller: 'idle', team: 0 }, { controller: 'idle', faction: 'orc', team: 1 }],
+    elimination: true,
+  });
+  g.players[0].ashore = true;
+  run(g, ADRIFT + 10);
+  assert.equal(g.players[0].defeated, false);
+  g.kill(g.buildings.find((b) => b.owner === 1));
+  run(g, ADRIFT - 10);
+  assert.equal(g.players[0].defeated, false);
+  run(g, 20);
+  assert.equal(g.winner, 1);
+});

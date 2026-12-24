@@ -5,7 +5,7 @@
 // during turn n run at the start of turn n + DELAY, on every computer, and
 // nobody starts a turn before the server has collected everyone's orders for it.
 
-export const PROTOCOL = 14;
+export const PROTOCOL = 15;
 export const TURN_TICKS = 6;
 export const DELAY = 2;
 export const SUM_EVERY = 10; // turns between checksums

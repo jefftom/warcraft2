@@ -59,6 +59,7 @@ export class Unit {
     this.repathTimer = 0;
     this.blockedTime = 0;
     this.navFails = 0;
+    this.walkTick = 0; // when it last tried to get anywhere
     this.avoidUnits = false;
 
     this.cooldown = 0;
@@ -781,6 +782,7 @@ export class Unit {
   // ---- movement ----------------------------------------------------------
 
   navigate(game, dt, rect, range) {
+    this.walkTick = game.tick;
     if (rectDist(this.tx, this.ty, rect) <= range) {
       this.path = null;
       this.blockedTime = 0;
@@ -908,7 +910,8 @@ export class Unit {
       if (!front) return next && i > 0 ? 'queue' : null;
       if (front.moving) return 'queue';
       if (front === this) return row.every((v) => v.blockedTime > 0.2 && v.nextTile(game)) ? row : 'queue';
-      if (front.owner !== this.owner) return null;
+      // Somebody may stand there with an old path in hand, for want of a town hall.
+      if (!game.isAlly(front.owner, this.owner) || front.walkTick < game.tick - 1) return null;
       row.push(front);
     }
     return 'queue'; // behind a ring of others

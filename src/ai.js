@@ -6,6 +6,8 @@
 import { DIFFICULTY, MAX_FOOD, RESEARCH, TRADE } from './config.js';
 import { length2, rectDist, rectRectDist } from './util.js';
 
+const PATIENCE = 480; // seconds a side with nothing left to live on fights on
+
 export class AIController {
   constructor(game, owner, difficulty) {
     this.game = game;
@@ -24,6 +26,7 @@ export class AIController {
     this.needShips = false;
     this.landing = null; // { phase: 'board' | 'sail', ids, ships, since }
     this.nextRaid = 0;
+    this.stuckSince = 0; // since when there has been nothing left to live on
     this.home = game.homeTile(owner);
     const c = { x: game.map.w / 2, y: game.map.h / 2 };
     const dx = c.x - this.home.x;
@@ -65,8 +68,8 @@ export class AIController {
 
   /** Everything a saved game needs to rebuild this controller. */
   save() {
-    const { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat, home, rally, overseas, noRoom, needShips, landing, nextRaid } = this;
-    return { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat: !!underThreat, home, rally, overseas, noRoom: { ...noRoom }, needShips, landing, nextRaid, waveIds: [...this.waveIds] };
+    const { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat, home, rally, overseas, noRoom, needShips, landing, nextRaid, stuckSince } = this;
+    return { owner, difficulty, timer, wave, attacking, waveSince, nextAttackTime, saving, underThreat: !!underThreat, home, rally, overseas, noRoom: { ...noRoom }, needShips, landing, nextRaid, stuckSince, waveIds: [...this.waveIds] };
   }
 
   static load(game, data) {
@@ -106,6 +109,7 @@ export class AIController {
     const { cost } = g.defs(owner).units.footman;
     ctx.broke = ctx.spent && !g.canAfford(owner, cost) && !this.goods(ctx) && !units.some((u) => u.isTanker && !u.isIdle());
     if (ctx.broke) army.push(...workers);
+    if (this.givesUp(ctx)) return void g.defeat(owner);
 
     this.manageConstruction(ctx);
     this.manageWorkers(ctx);
@@ -117,6 +121,24 @@ export class AIController {
     this.manageRepairs(ctx);
     this.manageTrade(ctx);
     this.manageSea(ctx);
+  }
+
+  /**
+   * With nobody left to send, or after a long time with nothing to live on, the war is
+   * lost, even if a town still stands. Friends who are people may have other plans, and
+   * on a map with rules of its own only those decide.
+   */
+  givesUp(ctx) {
+    const g = this.game;
+    const { team } = g.players[this.owner];
+    const friends = g.players.some((p) => p.id !== this.owner && p.team === team && p.controller === 'human' && !p.defeated);
+    if (!g.elimination || friends) return false;
+    const busy = (u) => u.carry || u.order?.type === 'harvest' || u.order?.type === 'build';
+    const stuck = !ctx.mines.length && g.time > 600 && !g.canAfford(this.owner, g.defs(this.owner).units.footman.cost) && !this.goods(ctx) && !ctx.units.some((u) => (u.isWorker || u.isTanker) && busy(u));
+    if (!stuck) this.stuckSince = 0;
+    else this.stuckSince ||= g.time;
+    const fighters = ctx.army.length || ctx.units.some((u) => u.isMilitary);
+    return stuck && (!fighters || g.time - this.stuckSince > PATIENCE);
   }
 
   canWalkToEnemy() {
@@ -217,6 +239,7 @@ export class AIController {
     }
     this.shareMines(ctx);
     const far = ctx.mines.length ? null : this.farMine(ctx);
+    let bare = false; // no tree left on the whole island
     for (const u of ctx.workers) {
       if (!u.isIdle()) continue;
       if (u.carry) {
@@ -229,14 +252,17 @@ export class AIController {
         g.commandHarvestGold([u], mine);
         gold++;
       } else {
-        const tree = g.findTreeNear(ctx.middle.x, ctx.middle.y, u, null, null, 18);
+        const { x, y } = ctx.middle;
+        let tree = g.findTreeNear(x, y, u, null, null, 18);
+        // With no gold to be had, lumber is worth any walk: it can be sold.
+        if (!tree && !mine && !bare) tree = g.findTreeNear(x, y, u, null, null, 60);
         if (tree) {
           g.commandHarvestWood([u], tree.x, tree.y);
           wood++;
         } else if (mine) {
           g.commandHarvestGold([u], mine);
           gold++;
-        }
+        } else bare = true;
       }
     }
   }
@@ -785,11 +811,11 @@ export class AIController {
   }
 
   // Waves grow. Without a mine, gold is slow to come and they stay smaller; when
-  // there is nobody left to earn any, whoever is left goes.
+  // there is nothing left to earn any with, whoever is left goes.
   waveSize(ctx) {
     const size = this.cfg.wave + this.wave * this.cfg.waveGrowth;
     const spent = this.game.players[this.owner].gold < 400 && !this.pickMine(ctx);
-    return Math.min(size, !spent ? 40 : ctx.workers.length > 3 && !ctx.broke ? 14 : 3);
+    return ctx.broke ? 1 : Math.min(size, !spent ? 40 : ctx.workers.length > 3 ? 14 : 3);
   }
 
   // ---- at sea -------------------------------------------------------------

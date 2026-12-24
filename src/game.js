@@ -1892,12 +1892,14 @@ export class Game {
       (u.moves === 'sea' ? afloat : alive)[u.owner] = true;
     }
     for (const b of this.buildings) if (!b.dead && b.owner >= 0 && b.def.site !== 'oil') alive[b.owner] = true;
+    const holding = new Set(this.players.filter((p) => alive[p.id]).map((p) => p.team));
     for (const p of this.players) {
       if (p.defeated) continue;
       if (alive[p.id]) {
         p.ashore = true;
         p.adrift = 0;
-      } else if (!afloat[p.id] || (p.adrift && this.time >= p.adrift)) this.defeat(p.id);
+      } else if (afloat[p.id] && holding.has(p.team)) p.adrift = 0; // the fleet still has friends ashore
+      else if (!afloat[p.id] || (p.adrift && this.time >= p.adrift)) this.defeat(p.id);
       else if (p.ashore && !p.adrift) {
         // Warships whose home is gone fight on for a while, but nobody has to hunt the last
         // one down on a lake of its own. A fleet that never had a home may sail on.
