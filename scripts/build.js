@@ -30,6 +30,7 @@ async function embeddedAssets() {
   const out = {};
   for (const [dir, keep, gzip] of [
     ['assets/models', (f) => f.endsWith('.glb'), true],
+    ['assets/models/painted', (f) => f.endsWith('.glb'), true],
     ['assets/audio', (f) => f.endsWith('.mp3') && (music || !f.startsWith('music_')), false],
     ['assets/audio/story', (f) => f.endsWith('.mp3'), false],
   ]) {

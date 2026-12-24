@@ -1,0 +1,28 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+
+const DIR = new URL('../assets/models/painted/', import.meta.url);
+const code = readFileSync(new URL('../src/three/painted.js', import.meta.url), 'utf8');
+const listed = [...code.matchAll(/assets\/models\/painted\/(\w+\.glb)/g)].map((m) => m[1]);
+
+test('every painted figure in the list has its file, and no file is left over', () => {
+  assert.ok(listed.length > 0);
+  assert.deepEqual(readdirSync(DIR).filter((f) => f.endsWith('.glb')).sort(), [...listed].sort());
+});
+
+for (const name of listed) {
+  test(`${name} is what the game expects, and light enough for an army`, () => {
+    const file = readFileSync(new URL(name, DIR));
+    assert.ok(file.length < 850 * 1024, `${Math.round(file.length / 1024)} KB`);
+    const gltf = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
+    assert.deepEqual(gltf.animations.map((a) => a.name).sort(), ['Attack', 'Idle', 'Walk']);
+    const node = (n) => gltf.nodes.find((x) => x.name === n);
+    const triangles = (n) => gltf.accessors[gltf.meshes[node(n).mesh].primitives[0].indices].count / 3;
+    for (const n of ['Full', 'Light']) assert.equal(gltf.meshes[node(n).mesh].primitives.length, 1, `${n}: one material, so one draw call`);
+    assert.deepEqual(gltf.skins[node('Full').skin].joints, gltf.skins[node('Light').skin].joints);
+    assert.ok(triangles('Full') <= 9000, `${triangles('Full')} triangles`);
+    assert.ok(triangles('Light') <= 2600, `${triangles('Light')} triangles in the light one`);
+    assert.equal(gltf.images.length, 1);
+  });
+}

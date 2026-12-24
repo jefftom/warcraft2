@@ -98,8 +98,9 @@ input, views or the controller; screenshots after visual changes.
 All of them draw both factions and every unit and building. A new type needs a look
 in each of them, a portrait (`src/portraits.js`) and an icon in the command card,
 which is drawn from the 2D sprites. In the brick style each side's worker, foot
-soldier, ranged soldier and rider are glTF models from Blender; everything else
-is built in code.
+soldier, ranged soldier and rider are glTF models from Blender. In the standard 3D
+style the orc footman is a painted figure from Tripo (see below). Everything else is
+built in code.
 
 ### Figure models (`src/three/brick/figures.js`)
 
@@ -109,6 +110,21 @@ is built in code.
   (`#ff00ff`) vertices are swapped for the owner's team colour per team.
 - Clips must be named `Idle`, `Walk` and `Attack`. Attack is played once per
   swing and stretched to 0.42 s; Walk speed follows the unit's speed.
+
+### Painted figures (`src/three/painted.js`)
+
+The owner prefers these detailed, textured figures to the simple ones, so they are to
+replace the units of the standard 3D style one by one, and the game has to stay fast
+with big armies (the goal is Steam).
+
+- `MODELS` maps `'faction:unitType'` to a `.glb` under `assets/models/painted/`. While it
+  loads, or if it can't be, the figure built in code is drawn.
+- A file has one skeleton, one texture, the clips `Idle`, `Walk` and `Attack`, and two
+  meshes: `Full` (about 8,000 triangles) and `Light` (about 2,300) for shadows, crowds and
+  high up. `test/painted.test.js` holds the limits.
+- Whatever is strongly red in the texture is cloth and gets the team's color. So keep red
+  for the cloth, and off the skin, the leather and the metal.
+- The first 36% of `Attack` is shown while a blow comes due, the rest once it is struck.
 
 ## Lands and seasons
 
@@ -235,6 +251,12 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
   colour, skeleton and clips. The raw download is `assets/source/tripo/orc_grunt.glb`.
   Another figure needs an entry in `SOURCES`; only those on the simple skeleton in
   `figures.py` work so far.
+- `painted.py` makes the painted figures, in two steps: `lower` takes the raw downloads
+  (2 million triangles, unpacked with `unpack.mjs`) down to game size with one baked
+  texture and keeps the result in `assets/source/tripo/painted/`; `rig` adds the light
+  mesh, skeleton, soft weights and clips. Then `node tools/blender/pack.mjs <file>`
+  shrinks the numbers in the file. Another figure needs an entry in `FIGURES` (where its
+  joints are) and, unless it swings an axe, clips of its own.
 - Conventions: Blender is Z-up and figures face −Y; the glTF export turns that
   into Y-up facing +Z, which the game expects. `import bpy` must come before
   `bmesh` and `mathutils`. Budget is about 7–9k triangles and under 500 KB
@@ -242,11 +264,12 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
 
 ## Next steps
 
-1. **Better figures from Tripo.** The test with the orc grunt is done: the import
-   works (see `tripo.py` above), but Tripo copies what it is shown. Given our own
-   reference sheets it returned our own grunt, a little softer, so the game keeps
-   the one built by hand. A step up needs new concept art as the input, in the
-   rest pose of the figure it replaces.
+1. **Painted figures for the rest of the standard 3D style.** The orc footman is done.
+   What worked: a concept picture of the figure from the front, empty-handed, arms a little
+   away from the body (`assets/source/concept/orc_grunt.jpg`); Tripo's other three views of
+   it; a model from the four views; the weapon as a model of its own. Tripo copies what it
+   is shown: our own reference sheets only gave us our own toy grunt back. Each model costs
+   the owner credits (about 40 with its texture), so ask before making more.
 2. An idea the owner has raised: a Steam release. The desktop program (`desktop/`),
    controllers (`src/pad.js`) and deeds (`src/deeds.js`) are ready for it; Steam's
    achievements and cloud saves need its SDK and an app id.

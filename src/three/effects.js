@@ -651,7 +651,9 @@ export class EffectsLayer {
     const owner = e.owner ?? PLAYER;
     if (e.unitType === 'bones') return boneHeap(this, e, wx, wz, seeded(Math.floor(e.x * 5 + e.y * 11)), teamColors(owner).main);
     const holder = new THREE.Group();
-    const body = createUnitModel(e.unitType || 'footman', owner, palette, e.faction || this.ctx.game.players[owner]?.faction);
+    const kind = [e.unitType || 'footman', owner];
+    const faction = e.faction || this.ctx.game.players[owner]?.faction;
+    const body = this.ctx.layers.units.still?.(...kind, faction) ?? createUnitModel(...kind, palette, faction);
     const big = e.unitType === 'knight';
     // Lie the model on its side, turned a little at random.
     body.rotation.set(0, 0, (e.facing || 1) > 0 ? -Math.PI / 2 : Math.PI / 2);

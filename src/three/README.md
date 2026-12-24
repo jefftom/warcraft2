@@ -46,6 +46,7 @@ The models themselves are spread over several files:
 | --- | --- |
 | `unit-kit.js` | bones, rigs, faces, limbs and poses every unit file shares |
 | `units.js` | the land units, and the layer |
+| `batch.js`, `painted.js` | `InstanceBatch`: many copies of a model, each in its own pose, for a few draw calls; `PaintedBatch`: the same for textured figures with soft joints (glTF, from Tripo), which take the place of units built in code as soon as they have loaded |
 | `ships.js`, `divers.js`, `flyers.js`, `scouts.js`, `siege.js`, `powder.js`, `heroes.js`, `magic-units.js` | the other units, each exporting `HUMAN_…` and `ORC_…` tables that `units.js` merges into `RIGS`; `ships.js` also draws foam and wakes (`ShipWater`) |
 | `magic-units.js` | the casters, the Bone Brawler, and the rubber duck drawn in place of any unit with the `duck` buff |
 | `auras.js` | rings under heroes and under units with a `buff` |

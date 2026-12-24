@@ -24,6 +24,8 @@ import { T, TILE } from '../config.js';
 import { box, cyl, cone, sphere, ico, dodeca, prism, merge, mix, hash } from './geo.js';
 import { SWATCH, teamColors } from './palette.js';
 import { Auras } from './auras.js';
+import { InstanceBatch } from './batch.js';
+import { loadPainted, PaintedBatch } from './painted.js';
 import {
   approach,
   clamp01,
@@ -1260,87 +1262,34 @@ function rigDepthMaterial(uniforms) {
 }
 
 /** All units of one (faction, type, team): two instanced meshes sharing a bone texture. */
-class Batch {
+class Batch extends InstanceBatch {
   constructor(layer, type, owner, faction) {
-    this.layer = layer;
-    this.rig = rigOf(type, faction);
+    const rig = rigOf(type, faction);
+    super(layer, rig.nb);
+    this.rig = rig;
     this.geos = unitGeometry(type, owner, faction);
-    this.uniforms = { uBones: { value: null } };
     const { palette } = layer.ctx;
     this.materials = {};
     const deep = !!this.rig.depth;
     for (const name of Object.keys(this.geos)) this.materials[name] = rigMaterial(layer.ctx, palette[name], `units-${deep ? 'deep' : 'rig'}-${name}`, this.uniforms, deep);
     this.first = deep ? deepPrepass(layer.ctx, this.uniforms) : null;
     this.depth = rigDepthMaterial(this.uniforms);
-    this.capacity = 0;
-    this.meshes = [];
-    this.list = [];
-    this.texture = null;
     this.ensure(16);
   }
 
-  ensure(n) {
-    if (n <= this.capacity) return;
-    let cap = Math.max(16, this.capacity);
-    while (cap < n) cap *= 2;
-    this.disposeGpu();
-    const width = this.rig.nb * 3;
-    this.boneData = new Float32Array(width * cap * 4);
-    const tex = new THREE.DataTexture(this.boneData, width, cap, THREE.RGBAFormat, THREE.FloatType);
-    tex.minFilter = THREE.NearestFilter;
-    tex.magFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
-    tex.needsUpdate = true;
-    this.texture = tex;
-    this.uniforms.uBones.value = tex;
-    this.matrices = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16).setUsage(THREE.DynamicDrawUsage);
-    this.colors = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
-    const add = (geometry, material, shadow, order) => {
-      const mesh = new THREE.InstancedMesh(geometry, material, cap);
-      mesh.instanceMatrix = this.matrices;
-      mesh.instanceColor = this.colors;
-      mesh.customDepthMaterial = this.depth;
-      mesh.castShadow = shadow;
-      mesh.receiveShadow = shadow;
-      mesh.frustumCulled = false;
-      mesh.renderOrder = order;
-      mesh.count = 0;
-      mesh.visible = false;
-      this.layer.group.add(mesh);
-      this.meshes.push(mesh);
-    };
+  parts() {
+    const out = [];
     for (const name of Object.keys(this.geos)) {
+      const part = { geometry: this.geos[name], depth: this.depth };
       // Boats that go under water are drawn right after the sea, whose order is 2.
-      if (this.first && name !== 'glow') add(this.geos[name], this.first, false, 2.2);
-      add(this.geos[name], this.materials[name], name !== 'glow', this.first ? 2.4 : 0);
+      if (this.first && name !== 'glow') out.push({ ...part, material: this.first, shadow: false, order: 2.2 });
+      out.push({ ...part, material: this.materials[name], shadow: name !== 'glow', order: this.first ? 2.4 : 0 });
     }
-    this.capacity = cap;
-  }
-
-  commit(n) {
-    for (const mesh of this.meshes) {
-      mesh.count = n;
-      mesh.visible = n > 0;
-    }
-    if (n > 0) {
-      this.matrices.needsUpdate = true;
-      this.colors.needsUpdate = true;
-      this.texture.needsUpdate = true;
-    }
-  }
-
-  disposeGpu() {
-    for (const mesh of this.meshes) {
-      mesh.removeFromParent();
-      mesh.dispose();
-    }
-    this.meshes = [];
-    if (this.texture) this.texture.dispose();
-    this.texture = null;
+    return out;
   }
 
   dispose() {
-    this.disposeGpu();
+    super.dispose();
     for (const m of Object.values(this.materials)) m.dispose();
     this.first?.dispose();
     this.depth.dispose();
@@ -1360,6 +1309,17 @@ export class UnitLayer {
     this.pose = new Pose();
     this.lastClock = null;
     this.frameNo = 0;
+    // Painted figures take the place of those built in code as soon as they are here.
+    this.painted = {};
+    loadPainted(ctx.assetBase || '').then((models) => {
+      if (this.disposed) return;
+      this.painted = models;
+      for (const [key, b] of this.batches) {
+        if (!models[key.slice(0, key.lastIndexOf(':'))]) continue;
+        b.dispose();
+        this.batches.delete(key);
+      }
+    });
     this.foam = null; // made when the first ship sails into view
     this.auras = new Auras(ctx);
     this.gone = []; // the last few units to vanish, for the wrecks they leave
@@ -1375,10 +1335,16 @@ export class UnitLayer {
     const key = `${faction}:${type}:${owner}`;
     let b = this.batches.get(key);
     if (!b) {
-      b = new Batch(this, type, owner, faction);
+      const model = this.painted[`${faction}:${type}`];
+      b = model ? new PaintedBatch(this, rigOf(type, faction), model, owner) : new Batch(this, type, owner, faction);
       this.batches.set(key, b);
     }
     return b;
+  }
+
+  /** A painted figure that stands still, for a body on the ground, or null for kinds that are built in code. */
+  still(type, owner, faction) {
+    return this.painted[`${faction}:${type}`] ? this.batch(type, owner, faction).still() : null;
   }
 
   sync(frame, clock) {
@@ -1397,6 +1363,7 @@ export class UnitLayer {
     for (const b of this.batches.values()) {
       const n = b.list.length;
       b.ensure(n);
+      b.begin?.();
       for (let i = 0; i < n; i++) this.drawUnit(b, i, b.list[i], dt, clock);
       b.commit(n);
     }
@@ -1471,31 +1438,12 @@ export class UnitLayer {
     else if (st.duck && !duck) this.unduck(st);
     st.duck = duck;
 
-    const P = this.pose;
-    P.reset(rig.nb);
-    rig.pose(P, u, st, clock, dt, this);
-    compose(rig, P);
-    if (rig.light && dt > 0) this.shine(rig, P, st, dt);
-    if (rig.fuse && dt > 0) this.fizz(rig, P, st, dt);
-
-    // Bone rows: three texels (the rows of a 3x4 affine matrix) per bone.
-    const data = batch.boneData;
-    let o = i * rig.nb * 12;
-    for (let j = 0; j < rig.nb; j++, o += 12) {
-      const e = P.W[j].elements;
-      data[o] = e[0];
-      data[o + 1] = e[4];
-      data[o + 2] = e[8];
-      data[o + 3] = e[12];
-      data[o + 4] = e[1];
-      data[o + 5] = e[5];
-      data[o + 6] = e[9];
-      data[o + 7] = e[13];
-      data[o + 8] = e[2];
-      data[o + 9] = e[6];
-      data[o + 10] = e[10];
-      data[o + 11] = e[14];
-    }
+    if (batch.model) {
+      batch.follow(u, st, dt);
+      i = batch.place(x, st.y, z);
+      if (i < 0) return;
+      batch.pose(i, u, st, clock);
+    } else this.poseRig(batch, i, u, st, clock, dt);
     // Instance transform: position and heading.
     const m = batch.matrices.array;
     const c = Math.cos(st.yaw);
@@ -1523,6 +1471,35 @@ export class UnitLayer {
     col[i * 3] = 1 + 1.5 * f;
     col[i * 3 + 1] = 1 + 0.75 * f;
     col[i * 3 + 2] = 1 + 0.6 * f;
+  }
+
+  /** Poses a model made of stiff parts. */
+  poseRig(batch, i, u, st, clock, dt) {
+    const { rig } = batch;
+    const P = this.pose;
+    P.reset(rig.nb);
+    rig.pose(P, u, st, clock, dt, this);
+    compose(rig, P);
+    if (rig.light && dt > 0) this.shine(rig, P, st, dt);
+    if (rig.fuse && dt > 0) this.fizz(rig, P, st, dt);
+    // Bone rows: three texels (the rows of a 3x4 affine matrix) per bone.
+    const data = batch.boneData;
+    let o = i * rig.nb * 12;
+    for (let j = 0; j < rig.nb; j++, o += 12) {
+      const e = P.W[j].elements;
+      data[o] = e[0];
+      data[o + 1] = e[4];
+      data[o + 2] = e[8];
+      data[o + 3] = e[12];
+      data[o + 4] = e[1];
+      data[o + 5] = e[5];
+      data[o + 6] = e[9];
+      data[o + 7] = e[13];
+      data[o + 8] = e[2];
+      data[o + 9] = e[6];
+      data[o + 10] = e[10];
+      data[o + 11] = e[14];
+    }
   }
 
   /** Takes a boat up when it has shown itself, and down again: `st.rise` runs from 0 to 1. */
@@ -1770,6 +1747,7 @@ export class UnitLayer {
   }
 
   dispose() {
+    this.disposed = true;
     this.foam?.dispose();
     for (const b of this.batches.values()) b.dispose();
     this.batches.clear();
