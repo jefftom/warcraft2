@@ -26,6 +26,9 @@ Or build a single self-contained file you can open straight from disk:
 npm run build      # writes dist/ironvale.html (about 27 MB, sound included)
 ```
 
+The same command writes `dist/web/`, a folder to put on any web server. Its sounds
+load when they are needed, so it starts sooner.
+
 ### Controls
 
 | Input | Action |

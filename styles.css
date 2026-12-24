@@ -40,8 +40,7 @@ body {
   font-family: var(--font-body);
   font-size: var(--step-0);
   line-height: 1.45;
-  padding-inline: 16px;
-  padding-block: 12px;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   box-sizing: border-box;
   overflow: hidden;
 }
