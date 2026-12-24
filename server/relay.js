@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { randomBytes, randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { MAX_PLAYERS, SEASONS, TALE_LEVELS } from '../src/config.js';
+import { FACTIONS, MAX_PLAYERS, SEASONS, TALE_LEVELS } from '../src/config.js';
 import { LANDS } from '../src/lands.js';
 import { AWAY_MS, CLOSED_MS, PROTOCOL, DELAY, MAX_SEATS, SPEEDS, sizesOf } from '../src/protocol.js';
 
@@ -26,7 +26,7 @@ const text = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007
 const oneOf = (v, list, fallback) => (list.includes(v) ? v : fallback);
 const CLEAN = [1000, 1005]; // the codes of connections that were closed on purpose
 const PAGE_GONE = 1001;
-const FACTIONS = ['human', 'orc', 'random'];
+const SIDES = Object.keys(FACTIONS);
 const LEVELS = ['easy', 'normal', 'hard'];
 
 // Turning deeply nested data back into text would overflow the stack.
@@ -45,7 +45,7 @@ class Room {
 
   // Hand-made maps say who fights for whom.
   emptySeat(i) {
-    const { faction = i % 2 ? 'orc' : 'human', team = i } = this.setup.scenario?.players[i] || {};
+    const { faction = SIDES[i % SIDES.length], team = i } = this.setup.scenario?.players[i] || {};
     return { kind: 'open', client: null, name: '', faction, team, difficulty: 'normal' };
   }
 
@@ -120,7 +120,7 @@ class Room {
     const s = Number.isInteger(i) ? this.seats[i] : null;
     if (!s || (!mine && s.client)) return;
     if (!this.setup.scenario) {
-      if ('faction' in m) s.faction = oneOf(m.faction, FACTIONS, s.faction);
+      if ('faction' in m) s.faction = oneOf(m.faction, [...SIDES, 'random'], s.faction);
       if ('team' in m) s.team = oneOf(m.team, [0, 1, 2, 3], s.team);
     }
     if (!mine) {
@@ -132,7 +132,7 @@ class Room {
 
   start(client) {
     const { scenario, size, land, season, heroes, speed, level } = this.setup;
-    const factionOf = (s) => (s.faction === 'random' ? ['human', 'orc'][randomInt(2)] : s.faction);
+    const factionOf = (s) => (s.faction === 'random' ? SIDES[randomInt(SIDES.length)] : s.faction);
     let players;
     if (scenario) {
       players = scenario.players.map((p, i) => {
