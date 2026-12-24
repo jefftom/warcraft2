@@ -31,7 +31,7 @@ class Moves:
         self.pose = Poser(arm)
         self.gear = spec['gear']
         self.H = spec['height']
-        self.P = {k: Vector(spec[k]) * self.H for k in ('shoulder', 'elbow', 'fist', 'ankle')}
+        self.P = {k: Vector(spec[k]) * self.H for k in ('shoulder', 'elbow', 'fist', 'ankle') if k in spec}
         self.k = self.H / 1.1  # the clips were drawn at this height
         self.reach = (self.P['shoulder'] - self.P['elbow']).length + (self.P['elbow'] - self.P['fist']).length
 

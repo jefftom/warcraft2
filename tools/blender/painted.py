@@ -7,8 +7,8 @@
 game size, puts the figure and what it carries (a second model) on one texture and bakes the colors and
 the shade in the creases into it. Its result is kept in the repository, so that `rig`
 can be run again without the downloads. `rig` adds a second, light mesh for crowds, a
-skeleton with elbows and knees, soft weights and the clips (painted_moves.py), and writes
-a file for `node tools/blender/pack.mjs`. The game side is src/three/painted.js.
+skeleton with elbows and knees, soft weights and the clips (painted_moves.py, for
+riders painted_riders.py), and writes a file for `node tools/blender/pack.mjs`. The game side is src/three/painted.js.
 """
 import math
 import os
@@ -21,6 +21,7 @@ from mathutils import Matrix, Vector
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import painted_riders as riders  # noqa: E402
 from kit import bind, skeleton  # noqa: E402
 from painted_moves import RIGHT, clips_of, side  # noqa: E402
 
@@ -55,6 +56,19 @@ WORK = dict(
 #            degrees about the upright to make it face the front, `cut`: boxes in which nothing
 #            is kept, as shares of its size (left, right, front, back, bottom, top; after the
 #            turn), `off`: how far beside its middle it is held, in its own height
+#   shared   the second model has things for others in it as well: all that isn't between
+#            the numbers of an `at` is left out
+# Riders have no legs of their own. Points in the middle of a figure are (y, z).
+#   waist, neck, top      the rider's back, from the saddle to the crown of the head
+#   mount    `middle` and `chest`: its trunk, `neck`, `poll`, `nose`: up to its head and along
+#            it, `tail`: down along it, `front` and `hind`: a leg, from the shoulder or the hip
+#            by the knee or the hock and the fetlock to the toe; `stiff`: boxes that go with one
+#            bone; `covered`: how far down a long cloth hides the hind legs
+#   rider    in front of the rider, behind the rider, and below the rider's coat
+#   arms     the arms are further out than this
+#   drape    what hangs from the saddle: further out than this and higher than the soles of the
+#            rider's boots, or in the colors of the cloth and higher than this; behind and before
+#   ways     how they move, see painted_riders.py
 FIGURES = {
     'orc_grunt': dict(
         height=0.99, faces=7400, weapon_faces=560, light=2300, yellow=True,
@@ -128,6 +142,68 @@ FIGURES = {
                 (0.924, 1, 0, 1, 0.10, 0.92), (0.44, 1, 0, 1, 0.40, 0.48), (0, 0.21, 0, 1, 0.40, 0.48)]),  # its stiff string and some sticks
             arrow=dict(at=(0.6, 1), size=0.58),
         ), clips='bow',
+    ),
+    'human_knight': dict(
+        height=1.38, faces=9500, weapon_faces=1000, light=3000, shared=True,
+        waist=(0.005, 0.63), neck=(0.03, 0.81), top=(0.01, 0.96),
+        shoulder=(0.096, 0.028, 0.765), elbow=(0.146, 0.028, 0.677), fist=(0.18, -0.004, 0.582),
+        mount=dict(
+            middle=(0.10, 0.46), chest=(-0.17, 0.45), neck=(-0.21, 0.49), poll=(-0.31, 0.69), nose=(-0.435, 0.57),
+            tail=[(0.31, 0.518), (0.405, 0.41), (0.42, 0.23)],
+            front=[(0.065, -0.195, 0.39), (0.065, -0.165, 0.195), (0.068, -0.163, 0.086), (0.073, -0.195, 0.01)],
+            hind=[(0.07, 0.26, 0.40), (0.07, 0.296, 0.21), (0.07, 0.296, 0.082), (0.073, 0.246, 0.01)],
+            covered=0.285, stiff=[('rear', 0.316, 0.346, 0.235, 0.5)],
+        ),
+        rider=(-0.075, 0.09, 0.565), arms=0.115, drape=(0.108, 0.245, 0.22, -0.175, 0.345),
+        plate=(0.075, 0.735), helmet=(0.06, 0.82),
+        gear=dict(weapon=dict(at=(0, 0.14), size=0.90, grip=-0.336), shield=dict(at=(0.16, 0.5), size=0.36, grip=0)),
+        clips='ride', ways=dict(
+            blow='thrust', held=(14, 6, 0), ready=(0.34, -0.30, -0.62), reins=(0.10, -0.55, -0.42),
+            lance=[(0.30, 0.10, -0.52), (0.34, 0.42, -0.36), (0.02, -0.86, -0.20)], level=92, idle=0,
+            stride=1.7, duty=0.30, beats=dict(hind_L=0, hind_R=0.10, front_L=0.36, front_R=0.48), lift=dict(front=0.13, hind=0.10),
+            curl=dict(front=88, hind=62), under=dict(front=0.0, hind=-0.02), pitch=6, bend=5, bob=0.030, sink=0.015, stretch=9, nod=8, stream=30, lean=11, tip=22,
+        ),
+    ),
+    'orc_wolf_rider': dict(
+        height=1.27, faces=9700, weapon_faces=800, light=3000, shared=True,
+        waist=(-0.085, 0.625), neck=(-0.085, 0.845), top=(-0.12, 0.96),
+        shoulder=(0.125, -0.062, 0.79), elbow=(0.168, -0.062, 0.705), fist=(0.235, -0.10, 0.59),
+        mount=dict(
+            middle=(0.12, 0.42), chest=(-0.24, 0.40), neck=(-0.27, 0.47), poll=(-0.41, 0.53), nose=(-0.59, 0.45),
+            tail=[(0.27, 0.49), (0.37, 0.34), (0.47, 0.21), (0.585, 0.075)],
+            front=[(0.09, -0.25, 0.37), (0.095, -0.212, 0.20), (0.098, -0.218, 0.08), (0.10, -0.33, 0.015)],
+            hind=[(0.09, 0.19, 0.38), (0.095, 0.29, 0.20), (0.098, 0.27, 0.08), (0.10, 0.17, 0.015)],
+        ),
+        rider=(-0.19, 0.025, 0.555), arms=0.15, drape=(0.172, 0.34, 0.20, -0.235, 0.12),
+        plate=(0.08, 0.785), helmet=(0.068, 0.862),
+        gear=dict(weapon=dict(at=(0.42, 0.68), size=0.62, grip=-0.2)),
+        clips='ride', ways=dict(
+            blow='chop', held=(8, 14, 0), ready=(0.40, -0.44, -0.30), reins=(0.02, -0.62, -0.62), idle=0,
+            stride=1.9, duty=0.27, beats=dict(hind_L=0, hind_R=0.07, front_L=0.44, front_R=0.52), lift=dict(front=0.10, hind=0.09),
+            curl=dict(front=70, hind=45), under=dict(front=0.0, hind=-0.03), pitch=8, bend=13, bob=0.035, sink=0.03, stretch=6, nod=9, stream=26, lean=13, tip=14,
+        ),
+    ),
+    'elf_stag_rider': dict(
+        height=1.38, faces=9700, weapon_faces=800, light=3000, shared=True,
+        waist=(0.07, 0.62), neck=(0.085, 0.812), top=(0.095, 0.94),
+        shoulder=(0.074, 0.093, 0.764), elbow=(0.122, 0.105, 0.677), fist=(0.19, 0.119, 0.593),
+        mount=dict(
+            middle=(0.13, 0.42), chest=(-0.14, 0.42), neck=(-0.15, 0.48), poll=(-0.213, 0.673), nose=(-0.39, 0.625),
+            tail=[(0.33, 0.50), (0.40, 0.43)],
+            front=[(0.062, -0.118, 0.36), (0.062, -0.113, 0.214), (0.063, -0.117, 0.082), (0.07, -0.16, 0.015)],
+            hind=[(0.062, 0.25, 0.37), (0.064, 0.342, 0.22), (0.065, 0.337, 0.082), (0.07, 0.275, 0.015)],
+            stiff=[('skull', -0.45, -0.115, 0.735, 1.1)],  # antlers and all
+        ),
+        rider=(-0.03, 0.2, 0.555), arms=0.135, drape=(0.112, 0.30, 0.225, -0.155, 0.355),
+        plate=(0.06, 0.75), helmet=(0.09, 0.82),
+        gear=dict(weapon=dict(at=(0.7, 1), size=0.90, grip=-0.22)), pale=True,
+        clips='ride', ways=dict(
+            blow='thrust', held=(4, 20, 0), ready=(0.44, -0.30, -0.50), reins=(0.02, -0.66, -0.60),
+            lance=[(0.44, 0.05, -0.72), (0.46, 0.40, -0.62), (0.46, -0.74, -0.58)], level=93,  # under the antlers
+            idle=0,
+            stride=2.0, duty=0.25, beats=dict(hind_L=0, hind_R=0.06, front_L=0.42, front_R=0.50), lift=dict(front=0.14, hind=0.11),
+            curl=dict(front=80, hind=55), under=dict(front=0.0, hind=-0.03), pitch=8, bend=6, bob=0.045, sink=0.012, stretch=5, nod=6, stream=25, lean=12, tip=4,
+        ),
     ),
 }
 
@@ -223,7 +299,7 @@ def pieces(me):
         label = new
 
 
-def apart(obj, gear):
+def apart(obj, gear, shared=False):
     """Puts the parts of the second model a unit from each other, each around its own middle,
     turned to the front and without what is not wanted."""
     co = points_of(obj.data)
@@ -236,6 +312,12 @@ def apart(obj, gear):
             middle = ((co[its, 0].min() + co[its, 0].max()) / 2 - low) / wide
             part[its] = min(range(len(gear)), key=lambda i: abs(sum(list(gear.values())[i]['at']) / 2 - middle))
     gone = np.zeros(len(co), dtype=bool)
+    if shared:
+        for one in np.unique(label):
+            its = label == one
+            middle = ((co[its, 0].min() + co[its, 0].max()) / 2 - low) / wide
+            part[its] = next((i for i, how in enumerate(gear.values()) if how['at'][0] <= middle <= how['at'][1]), -1)
+        gone = part < 0
     for i, how in enumerate(gear.values()):
         a = co[part == i] @ np.array(Matrix.Rotation(math.radians(how.get('turn', 0)), 3, 'Z')).T
         share = (a - a.min(0)) / np.ptp(a, 0)
@@ -287,7 +369,7 @@ def lower(name, body, weapon=None):
     lows = [lowered(highs[0], 60000, spec['faces'])]
     if weapon:
         highs.append(load(weapon, front))
-        apart(highs[1], spec['gear'])
+        apart(highs[1], spec['gear'], spec.get('shared'))
         if spec.get('yellow'):
             iron_for_yellow(highs[1])
         if spec.get('pale'):
@@ -357,6 +439,8 @@ def lower(name, body, weapon=None):
 
 
 def bones_of(spec):
+    if 'mount' in spec:
+        return riders.bones_of(spec)
     H = spec['height']
     up = lambda v: tuple(c * H for c in v)
     bones = [
@@ -442,10 +526,32 @@ def heat(body, arm, gear, carried, order):
     return w
 
 
+def tints(obj):
+    """The color that each point has in the texture."""
+    me = obj.data
+    image = next(n.image for n in me.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE')
+    a = pixels(image)
+    wide, high = image.size
+    point = np.empty(len(me.loops), dtype=np.int32)
+    me.loops.foreach_get('vertex_index', point)
+    uv = np.empty(len(me.loops) * 2, dtype=np.float32)
+    me.uv_layers.active.data.foreach_get('uv', uv)
+    u, v = uv.reshape(-1, 2).T
+    out = np.zeros((len(me.vertices), 3))
+    out[point] = a[(v * high).astype(int) % high * wide + (u * wide).astype(int) % wide, :3]
+    return out
+
+
 def weigh(body, arm, spec, gear, order):
     weapon = np.any(list(gear.values()), axis=0)  # everything that is carried
     w = heat(body, arm, gear, weapon, order)
     x, y, z = (points_of(body.data) / spec['height']).T
+    if 'mount' in spec:
+        own = ~weapon
+        some = w[own]
+        riders.settle(some, np.stack([x, y, z], 1)[own], tints(body)[own], spec, order)
+        w[own] = some
+        spec = {}  # the rules below are for those on foot
     of = order.index
 
     def stiff(where, **bones):
@@ -458,8 +564,9 @@ def weigh(body, arm, spec, gear, order):
         for s, n in ((-RIGHT, 'L'), (RIGHT, 'R')):
             upper = w[:, of(f'arm.{n}')] + w[:, of('torso')] + w[:, of('head')] > 0.5
             stiff((x * s > out) & (z > low) & ((z < high) | (x * s > 0.2)) & (z > low + 0.06 * (x * s > 0.3)) & upper & ~weapon, **{f'arm_{n}': 0.6, 'torso': 0.4})
-    wide, above = spec['helmet']
-    stiff((np.abs(x) < wide) & (z > above) & ~weapon, head=1)
+    if 'helmet' in spec:
+        wide, above = spec['helmet']
+        stiff((np.abs(x) < wide) & (z > above) & ~weapon, head=1)
     if 'pack' in spec:
         for behind, below in zip(spec['pack'][::2], spec['pack'][1::2]):
             stiff((y > behind) & (z < below) & (z > spec['hips']) & ~weapon, torso=1)
@@ -593,7 +700,7 @@ def rig(name, sheet=None):
     if 'bow' in gear:
         for obj in (body, light):
             string_bow(obj, ends, middle)
-    clips = clips_of(arm, spec)
+    clips = riders.clips_of(arm, spec) if 'mount' in spec else clips_of(arm, spec)
     for obj in (body, light):
         bind(obj, arm)
     out = os.path.join(ROOT, 'assets/models/painted', f'{name}.glb')
@@ -611,6 +718,10 @@ SHOWN = {  # rows of (clip, time) for the contact sheet; the last one is drawn w
     'fight': [[('Idle', 0), ('Walk', 0), ('Walk', 0.25), ('Walk', 0.5), ('Attack', 0.2), ('Attack', 0.36), ('Attack', 0.46), ('Attack', 0.56)]],
     'bow': [[('Attack', 0), ('Attack', 0.15), ('Attack', 0.36), ('Attack', 0.42), ('Attack', 0.56), ('Attack', 0.77), ('Idle', 0), ('Walk', 0.25)]],
     'throw': [[('Attack', 0), ('Attack', 0.2), ('Attack', 0.36), ('Attack', 0.42), ('Attack', 0.52), ('Attack', 0.7), ('Idle', 0), ('Walk', 0.25)]],
+    'ride': [
+        [('Walk', i / 8) for i in range(8)],
+        [('Idle', 0), ('Idle', 0.5), ('Attack', 0), ('Attack', 0.2), ('Attack', 0.36), ('Attack', 0.46), ('Attack', 0.56), ('Attack', 0.8)],
+    ],
     'work': [
         [('Work', 0), ('Work', 0.3), ('Work', 0.62), ('Work', 0.85), ('Haul', 0), ('Haul', 0.25), ('Haul', 0.5), ('Load', 0)],
         [('Idle', 0), ('Walk', 0), ('Walk', 0.25), ('Walk', 0.5), ('Attack', 0.2), ('Attack', 0.36), ('Attack', 0.46), ('Attack', 0.56)],
@@ -629,9 +740,11 @@ def contact_sheet(arm, body, light, clips, spec, out, cell=330):
     sun.data.energy = 3
     sun.rotation_euler = (math.radians(45), 0, math.radians(-30))
     cam = bpy.data.objects.new('camera', bpy.data.cameras.new('camera'))
-    cam.data.type, cam.data.ortho_scale = 'ORTHO', 1.6
-    d = Vector((math.sin(math.radians(35)), -math.cos(math.radians(35)), 0.45)).normalized()
-    cam.location = Vector((0, -0.05, 0.6)) + d * 6
+    mounted = 'mount' in spec
+    cam.data.type, cam.data.ortho_scale = 'ORTHO', 2.3 if mounted else 1.6
+    beside = math.radians(65 if mounted else 35)
+    d = Vector((math.sin(beside), -math.cos(beside), 0.25 if mounted else 0.45)).normalized()
+    cam.location = Vector((0, -0.05, 0.75 if mounted else 0.6)) + d * 6
     cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
     for o in (sun, cam):
         scene.collection.objects.link(o)

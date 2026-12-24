@@ -100,7 +100,7 @@ All of them draw all three sides and every unit and building. A new type needs a
 in each of them, a portrait (`src/portraits.js`) and an icon in the command card,
 which is drawn from the 2D sprites. In the brick style the humans' and orcs' worker,
 foot soldier, ranged soldier and rider are glTF models from Blender. In the standard 3D
-style all three sides' workers, foot soldiers and ranged soldiers are painted figures from Tripo
+style all three sides' workers, foot soldiers, ranged soldiers and riders are painted figures from Tripo
 (see below). Everything else is built in code.
 
 ### Figure models (`src/three/brick/figures.js`)
@@ -127,6 +127,8 @@ with big armies (the goal is Steam).
 - Workers also have `Work` (one swing of 0.55 s), `Haul` and `Load` (walking and standing with a
   load), and four bones, `weapon` (the axe), `pick`, `sack` and `logs`, of which the game shows
   one at most (`toolOf`, `show`).
+- Riders (`mount` in `MODELS`) are one figure with their mount, so they may have about 10,500 and
+  3,000 triangles. Their Walk is a gallop. The bone `head` is the rider's: it nods in sleep.
 - Whatever is strongly red in the texture is cloth and gets the team's color. So keep red
   for the cloth, and off the skin, the leather and the metal.
 - The first 36% of `Attack` is shown while a blow or a shot comes due (the last `lead` seconds of
@@ -280,6 +282,10 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
   side by side, told apart by `gear`; the human's and the orc's worker share theirs. A bow gets
   its string there. `turn` and `cut` straighten a part and take off what Tripo added to it.
   Where Blender's automatic weights fail on a mesh, they are taken from a sealed copy of it.
+- `painted_riders.py` is the part of it for figures with a `mount`: a skeleton with four legs and
+  someone in the saddle, which points belong to whom (`settle`), and their clips. How a mount
+  runs and how its rider holds the weapon are numbers in `ways`. The three share one model
+  of their weapons (`shared`: each takes its own from it).
 - Conventions: Blender is Z-up and figures face −Y; the glTF export turns that
   into Y-up facing +Z, which the game expects. `import bpy` must come before
   `bmesh` and `mathutils`. Budget is about 7–9k triangles and under 500 KB
@@ -287,12 +293,15 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
 
 ## Next steps
 
-1. **Painted figures for the rest of the standard 3D style.** Workers, foot soldiers and
-   ranged soldiers of all three sides are done; next would be the riders, then the heroes and the rest.
+1. **Painted figures for the rest of the standard 3D style.** Workers, foot soldiers,
+   ranged soldiers and riders of all three sides are done; next would be the heroes, then the
+   casters and the rest.
    What worked: a concept picture of the figure from the front, empty-handed, arms a little
    away from the body (`assets/source/concept/`); Tripo's other three views of
    it; a model from the four views; the weapon (and the shield beside it) as a model of its own. A
-   feather or hat must not touch the edge of the picture. Tripo copies what it
+   feather or hat must not touch the edge of the picture. For the riders one picture showed an
+   exact side view and front view side by side, and a second one the back; mirrored, the side view is
+   the fourth. Tripo's own views of an animal don't fit together. Tripo copies what it
    is shown: our own reference sheets only gave us our own toy grunt back. Each model costs
    the owner credits (about 40 with its texture), so ask before making more.
 2. An idea the owner has raised: a Steam release. The desktop program (`desktop/`),

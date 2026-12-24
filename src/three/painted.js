@@ -19,21 +19,26 @@ import { teamColors } from './palette.js';
 import { approach, clamp01, inCombat, lerp, readiness, smooth } from './unit-kit.js';
 
 /**
- * `stride`: tiles covered by one round of the Walk clip. `lift`: how much brighter than its texture.
+ * `stride`: tiles covered by one round of the Walk clip. `lift`: how much brighter than its texture,
+ * `vivid`: how much stronger its colors.
  * `lead`: seconds before a blow or a shot in which it is made ready, `after`: seconds from then on
  * until the fighter stands as before; both together must be less than the cooldown.
  * `works`: has tools and loads, of which one at most is seen, and the clips Work, Haul and Load.
+ * `mount`: someone in the saddle; Walk is a gallop that kicks up dust.
  */
 const MODELS = {
   'human:peasant': { path: 'assets/models/painted/human_peasant.glb', stride: 0.61, lift: 1.4, works: true },
   'human:footman': { path: 'assets/models/painted/human_footman.glb', stride: 0.63, lift: 1.4 },
   'human:archer': { path: 'assets/models/painted/human_archer.glb', stride: 0.62, lift: 1.4, lead: 0.45, after: 0.62 },
+  'human:knight': { path: 'assets/models/painted/human_knight.glb', stride: 1.7, lift: 1.25, vivid: 0.9, after: 0.5, mount: true },
   'orc:peasant': { path: 'assets/models/painted/orc_peon.glb', stride: 0.59, lift: 1.4, works: true },
   'orc:footman': { path: 'assets/models/painted/orc_grunt.glb', stride: 0.67, lift: 1.4 },
   'orc:archer': { path: 'assets/models/painted/orc_axe_thrower.glb', stride: 0.68, lift: 1.4, lead: 0.5, after: 0.65 },
+  'orc:knight': { path: 'assets/models/painted/orc_wolf_rider.glb', stride: 1.9, lift: 1.4, after: 0.5, mount: true },
   'elf:peasant': { path: 'assets/models/painted/elf_forager.glb', stride: 0.63, lift: 1.4, works: true },
   'elf:footman': { path: 'assets/models/painted/elf_briar_guard.glb', stride: 0.71, lift: 1.2 },
   'elf:archer': { path: 'assets/models/painted/elf_longbow.glb', stride: 0.65, lift: 1.4, lead: 0.45, after: 0.62 },
+  'elf:knight': { path: 'assets/models/painted/elf_stag_rider.glb', stride: 2, lift: 1.3, vivid: 1, after: 0.5, mount: true },
 };
 const LEAD = 0.38;
 const AFTER = 0.4;
@@ -84,7 +89,7 @@ function geometryOf(mesh) {
 }
 
 /** A copy of the texture with everything red, which is the cloth, in a team's color. */
-function dyed(image, color) {
+function dyed(image, color, vivid) {
   const canvas = document.createElement('canvas');
   canvas.width = image.width;
   canvas.height = image.height;
@@ -98,7 +103,7 @@ function dyed(image, color) {
     const red = d[i];
     const much = red < 24 ? 0 : clamp01((red - 1.9 * Math.max(d[i + 1], d[i + 2])) / (red * 0.25 + 1));
     const gray = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
-    for (let c = 0; c < 3; c++) d[i + c] = gray + (d[i + c] - gray) * VIVID;
+    for (let c = 0; c < 3; c++) d[i + c] = gray + (d[i + c] - gray) * vivid;
     if (!much) continue;
     const light = Math.min(1.25, red / 180);
     for (let c = 0; c < 3; c++) d[i + c] = lerp(d[i + c], Math.min(255, team[c] * light + Math.max(0, light - 1) * 90), much);
@@ -135,7 +140,7 @@ class PaintedModel {
 
   map(owner) {
     const { main } = teamColors(owner);
-    if (!this.maps.has(main)) this.maps.set(main, dyed(this.image, main));
+    if (!this.maps.has(main)) this.maps.set(main, dyed(this.image, main, this.vivid ?? VIVID));
     return this.maps.get(main);
   }
 
@@ -323,12 +328,17 @@ export class PaintedBatch extends InstanceBatch {
 
   /** Keeps up with what a unit does, seen or not. */
   follow(u, st, dt) {
-    const { after = AFTER, works } = this.model;
+    const { after = AFTER, works, mount, stride } = this.model;
     st.guard = approach(st.guard, inCombat(u) ? 1 : 0, dt * 7);
     st.nod = dozing(u, st, dt);
     if (st.fired) st.swing = 0;
     else if (st.swing !== undefined) st.swing += dt;
     if (st.swing > STRIKE_TIME + after) st.swing = undefined;
+    if (mount) {
+      const beat = st.walk > 0.5 ? Math.floor((u.walkAnim / stride + st.seed) * 2) : -1; // the hind legs, then the front ones
+      if (st.beat >= 0 && beat > st.beat) this.layer.dust(st, beat & 1 ? 0.085 : -0.085);
+      st.beat = beat;
+    }
     if (!works) return;
     const chopping = u.isHammering && !u.isAsleep;
     st.chop = approach(st.chop, chopping ? 1 : 0, dt * 8);
