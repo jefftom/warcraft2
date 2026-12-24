@@ -1,7 +1,7 @@
 // Mending, patrols and orders that wait for their turn.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, PLAYER, ENEMY, REPAIR_PRICE, TRADE, UNITS } from '../src/config.js';
+import { BUILDINGS, PLAYER, ENEMY, REPAIR_PRICE, T, TRADE, UNITS } from '../src/config.js';
 import { checksum, loadGame, saveGame } from '../src/save.js';
 import { field, run, runUntil } from './helpers.js';
 
@@ -186,6 +186,29 @@ test('a town hall buys lumber and oil, in lots', () => {
   assert.equal(sell('wood', g.addBuilding('farm', PLAYER, x + 6, y).id), false);
   hall.constructing = true;
   assert.equal(sell('wood'), false);
+});
+
+test('a town hall sells lumber too, but dear, and no oil', () => {
+  const { g, x, y } = field();
+  const hall = g.addBuilding('townhall', PLAYER, x, y);
+  const p = g.players[PLAYER];
+  Object.assign(p, { gold: TRADE.price.wood + 5, wood: 3, oil: 0 });
+  const buy = (res) => g.issue(PLAYER, { t: 'trade', id: hall.id, res, buy: true });
+  assert.equal(buy('wood'), true);
+  assert.deepEqual([p.gold, p.wood], [5, TRADE.lot + 3]);
+  assert.equal(buy('wood'), false, 'too poor');
+  p.gold = 9999;
+  for (const res of ['oil', 'gold', 'constructor', undefined]) assert.equal(buy(res), false, String(res));
+  assert.ok(TRADE.price.wood > TRADE.gold.wood, 'nobody gets rich by it');
+});
+
+test('a computer player without a tree left buys its lumber', () => {
+  const { g, x, y } = field();
+  g.addAI(PLAYER, 'normal');
+  g.addBuilding('townhall', PLAYER, x, y);
+  g.map.tiles.forEach((t, i) => t === T.TREE && (g.map.tiles[i] = T.STUMP));
+  Object.assign(g.players[PLAYER], { gold: 5000, wood: 0 });
+  assert.ok(runUntil(g, () => g.players[PLAYER].stats.built > 0 || g.buildings.some((b) => b.owner === PLAYER && b.type !== 'townhall'), 120));
 });
 
 test('mending costs the same however often the order is given', () => {

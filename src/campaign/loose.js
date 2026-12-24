@@ -169,13 +169,13 @@ function l2() {
   s.build('blacksmith', YOU, 40, 72);
   s.build('foundry', YOU, 48, 72);
   s.build('shipyard', YOU, 36, 57);
-  for (const [x, y] of [[29, 67], [32, 65], [41, 63], [49, 67]]) s.build('farm', YOU, x, y);
+  for (const [x, y] of [[29, 67], [32, 65], [41, 63], [49, 67], [24, 70], [53, 69]]) s.build('farm', YOU, x, y);
   s.build('tower', YOU, 32, 60);
   s.build('oilplatform', YOU, 50, 56, { oil: 12000 });
   s.build('oilpatch', NEUTRAL, 24, 57);
   s.men('peasant', YOU, 41, 68, 9);
   s.men('tanker', YOU, 46, 58, 3);
-  s.men('diver', YOU, 38, 53, 3);
+  s.men('diver', YOU, 38, 53, 4);
   s.region('home-water', 32, 50, 12, 7);
 
   // The grey quay, two watchtowers on the skerries, and the Works, which nobody can get at from the sea.

@@ -37,7 +37,7 @@ const word = (x) => typeof x === 'string' && x.length <= 40;
 const flag = (x) => typeof x === 'boolean';
 
 // Everything an order may hold.
-const FIELDS = { x: number, y: number, id: number, target: number, only: number, index: number, type: word, spell: word, res: word, attack: flag, queue: flag };
+const FIELDS = { x: number, y: number, id: number, target: number, only: number, index: number, type: word, spell: word, res: word, attack: flag, buy: flag, queue: flag };
 
 /**
  * An order with nothing in it but what belongs there, or null if it is none:
@@ -145,10 +145,10 @@ const HANDLERS = {
     const b = ownBuilding(game, owner, c.id);
     return !!b && game.startKeep(b);
   },
-  // Sells a lot of lumber or oil.
+  // Sells a lot of lumber or oil, or buys one with `buy: true`.
   trade(game, owner, c) {
     const b = ownBuilding(game, owner, c.id);
-    return !!b && Object.hasOwn(TRADE.gold, c.res) && game.trade(b, c.res);
+    return !!b && Object.hasOwn(c.buy ? TRADE.price : TRADE.gold, c.res) && game.trade(b, c.res, !!c.buy);
   },
   return(game, owner, c) {
     game.commandReturn(ownUnits(game, owner, c.ids).filter((u) => u.isWorker || u.isTanker));
@@ -204,7 +204,7 @@ export function refuseCommand(game, owner, cmd) {
   const b = ['train', 'research', 'keep', 'trade'].includes(cmd.t) ? game.get(cmd.id) : null;
   if (!b) return null;
   if (cmd.t === 'keep') return game.refuseKeep(b);
-  if (cmd.t === 'trade') return game.refuseTrade(b, cmd.res);
+  if (cmd.t === 'trade') return game.refuseTrade(b, cmd.res, cmd.buy);
   return cmd.t === 'train' ? game.refuseTrain(b, cmd.type) : game.refuseResearch(b, cmd.type);
 }
 

@@ -1771,21 +1771,26 @@ export class Game {
     return true;
   }
 
-  /** Starts turning a town hall into a keep. */
-  refuseTrade(b, res) {
+  refuseTrade(b, res, buy = false) {
     if (b.type !== 'townhall' || !b.complete) return ['Only a finished town hall trades.'];
+    if (buy) {
+      const cost = { gold: TRADE.price[res] };
+      return this.canAfford(b.owner, cost) ? null : this.affordMessage(b.owner, cost);
+    }
     return this.players[b.owner][res] < TRADE.lot ? [`Not enough ${res === 'wood' ? 'lumber' : 'oil'} to sell.`] : null;
   }
 
-  trade(b, res) {
-    if (this.refused(b.owner, this.refuseTrade(b, res))) return false;
+  /** Sells a lot of lumber or oil to the town hall, or buys one from it. */
+  trade(b, res, buy = false) {
+    if (this.refused(b.owner, this.refuseTrade(b, res, buy))) return false;
     const p = this.players[b.owner];
-    p[res] -= TRADE.lot;
-    p.gold += TRADE.gold[res];
+    p[res] += buy ? TRADE.lot : -TRADE.lot;
+    p.gold += buy ? -TRADE.price[res] : TRADE.gold[res];
     this.emit({ type: 'sound', name: 'gold', x: b.px, y: b.py, owner: b.owner });
     return true;
   }
 
+  /** Starts turning a town hall into a keep. */
   startKeep(b) {
     if (this.refused(b.owner, this.refuseKeep(b))) return false;
     const { cost, time } = b.def.keep;

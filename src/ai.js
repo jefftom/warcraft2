@@ -129,11 +129,13 @@ export class AIController {
 
   // ---- economy ----------------------------------------------------------
 
-  /** Sells what is left over. With no gold to be mined, that has to pay for everything. */
+  /** Sells what is left over. With no gold to be mined, that has to pay for everything. And buys lumber when the trees are gone. */
   manageTrade(ctx) {
     const g = this.game;
     const p = g.players[this.owner];
     const [hall] = ctx.halls;
+    const bare = p.wood < 200 && !ctx.workers.some((u) => u.order?.type === 'harvest' && u.order.res === 'wood');
+    if (hall && bare && p.gold > TRADE.price.wood * 2.5) return void g.trade(hall, 'wood', true);
     const dry = !ctx.mines.length && !ctx.workers.some((u) => u.order?.type === 'harvest' && u.order.res === 'gold');
     // The last worker is worth any price.
     const alone = !ctx.workers.length && p.gold < g.defs(this.owner).units.peasant.cost.gold;

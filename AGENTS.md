@@ -19,6 +19,7 @@ npm run lint         # eslint: undefined names, unused code
 npm run build        # dist/ironvale.html, one self-contained file (dist/ is gitignored)
 node tools/check3d.mjs                       # scripted 3D interaction checks; exits 1 on failure
 node tools/check3d.mjs --view brick --part interact   # one style (3d, brick, bedroom), one half (interact or switch)
+node tools/playthrough.mjs h2,l3 easy,hard 1,2,3     # plays missions from the player's seat: won or lost, and when
 node tools/shot.mjs --page game --view 3d    # headless screenshots into .shots/
 node tools/shot.mjs --focus brickarmies --style brick  # or --style bedroom
 node tools/shot.mjs --focus island,fleet,heroes      # scenes from tools/showcase-sea.js
@@ -143,7 +144,9 @@ stumps and rocks into dirt: views must handle `T.ROCK` in `map.dirty` changing t
 - `src/triggers.js` lists every condition and action. The editor builds its forms
   from the same tables, so a new action needs a `label` and `fields`.
 - `test/campaign-*.test.js` hold what must stay true of each mission. If you change
-  balance, check that the missions can still be won.
+  balance, check that the missions can still be won: `tools/playthrough.mjs` plays them
+  with a stand-in for a middling player, who should win on easy always, on normal most of
+  the time and on hard now and then. A new mission needs a script there.
 
 ## Deeds
 

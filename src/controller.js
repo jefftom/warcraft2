@@ -1054,6 +1054,18 @@ export class Controller {
           slot,
         });
       }
+      const price = TRADE.price.wood;
+      cmds.push({
+        id: 'buy-wood',
+        hotkey: 'B',
+        label: 'Buy Lumber',
+        icon: glyph('buy-wood'),
+        cost: { gold: price },
+        desc: `Get ${TRADE.lot} lumber. A steep price, but it is all there is when the last tree is gone.`,
+        enabled: true,
+        action: () => this.order({ t: 'trade', id: b.id, res: 'wood', buy: true }),
+        slot: 5,
+      });
     }
     if (b.def.trains) {
       cmds.push({ id: 'rally', hotkey: 'Y', label: 'Set Rally Point', icon: glyph('rally'), enabled: true, action: target('rally'), desc: 'New units will head here. You can also right-click.', slot: 6 });

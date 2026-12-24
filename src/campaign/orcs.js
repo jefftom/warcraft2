@@ -205,6 +205,7 @@ function o1() {
 
   // The sea comes in from the west.
   const FIRST = 14;
+  const PACE = 20; // seconds between two waves: whoever dawdles gets wet feet
   const STRIPS = [];
   for (let x = 0; x < 80; x += 5) STRIPS.push(x);
   STRIPS.forEach((x, i) => s.strip(`strip ${i}`, x, x + 5));
@@ -219,7 +220,7 @@ function o1() {
     s.trigger(`Wave ${i + 1}`, [], [['countdown'], flag('sea', i)], [
       ['flood', { region: `strip ${i}` }],
       add('sea'),
-      ...(i + 1 < LAST ? [['countdown', { seconds: 25, text: 'until the next wave' }]] : []),
+      ...(i + 1 < LAST ? [['countdown', { seconds: PACE, text: 'until the next wave' }]] : []),
       ...(i === 0 ? [talk('o1_2')] : []),
     ]);
   });

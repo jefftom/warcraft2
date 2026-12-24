@@ -168,7 +168,7 @@ Spells cost mana, which comes back slowly.
   shipyard, foundry, a loft for flyers and a hall for spellcasters, with a tech
   tree and two levels each of weapon, armor and magic research. Workers repair
   buildings, ships and siege engines for less than half the price of new ones, and a
-  town hall buys spare lumber and oil.
+  town hall buys spare lumber and oil, and sells lumber when the last tree is gone.
 - **Maps:** a new map every game, in three sizes, for two to four players: open
   mainland, a river with a few fords, a lake to sail on, deep forest, mountains with
   two passes (powder opens a third), or islands. Each comes in summer, in winter and as
