@@ -19,6 +19,9 @@ void vertex() {
 void add(float layer, float amount, vec2 uv, vec2 dx, vec2 dy, inout vec4 col, inout vec4 nor, inout float total) {
 	if (amount < 0.01) return;
 	vec4 c = textureGrad(soil, vec3(uv, layer), dx, dy);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	c.rgb *= 0.55; // the old renderer is lit more strongly
+#endif
 	float w = amount * pow(c.a + 0.12, 3.0) * 8.0;
 	w = max(w, amount * 0.02);
 	col += c * w;

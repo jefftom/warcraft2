@@ -70,6 +70,14 @@ public sealed partial class Land : Node3D
         return Blend(Blend(V(0, 0), V(1, 0), fx), Blend(V(0, 1), V(1, 1), fx), fy);
     }
 
+    /// <summary>How watery it is around a point, with the corners of the tiles rounded off.</summary>
+    float Round(float x, float y)
+    {
+        float sum = 0;
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) sum += Share(t => t == T.Water, x + i * 0.4f, y + j * 0.4f) * (i == 0 && j == 0 ? 4 : i == 0 || j == 0 ? 2 : 1);
+        return sum / 16 + 0.06f;
+    }
+
     void FindShore()
     {
         int W = w * R, H = h * R;
@@ -79,7 +87,9 @@ public sealed partial class Land : Node3D
             for (int x = 0; x < W; x++)
             {
                 float px = (x + 0.5f) / R, py = (y + 0.5f) / R;
-                float s = Share(t => t == T.Water, px, py) + (Look.Hash((x / 3) * 7919 + y / 3) - 0.5f) * 0.08f;
+                // The shore winds about rather than follow the tiles.
+                float wx = 0.22f * Mathf.Sin(py * 2.3f + px * 0.7f) + 0.13f * Mathf.Sin(py * 5.1f + 1.3f), wy = 0.22f * Mathf.Sin(px * 2.1f - py * 0.6f + 2) + 0.13f * Mathf.Sin(px * 4.7f + 0.4f);
+                float s = Round(px + wx, py + wy);
                 any |= wet[y * W + x] = s > 0.5f;
             }
         shore = new float[W * H];
@@ -175,10 +185,13 @@ public sealed partial class Land : Node3D
     void BuildGround()
     {
         var material = Look.Make("ground");
-        const int SUB = 2;
         for (int cy = -RIM; cy < h + RIM; cy += CHUNK)
             for (int cx = -RIM; cx < w + RIM; cx += CHUNK)
             {
+                // Finer where there is a shore.
+                bool wet = false;
+                for (int y = Math.Max(0, cy - 2); y < Math.Min(h, cy + CHUNK + 2); y++) for (int x = Math.Max(0, cx - 2); x < Math.Min(w, cx + CHUNK + 2); x++) wet |= map.Tiles[y * w + x] == T.Water;
+                int SUB = wet ? 6 : 2;
                 int nx = Math.Min(CHUNK, w + RIM - cx) * SUB, ny = Math.Min(CHUNK, h + RIM - cy) * SUB;
                 var pos = new Vector3[(nx + 1) * (ny + 1)];
                 var nor = new Vector3[pos.Length];
@@ -187,7 +200,7 @@ public sealed partial class Land : Node3D
                     {
                         float x = cx + i / (float)SUB, z = cy + j / (float)SUB;
                         pos[j * (nx + 1) + i] = new Vector3(x, Height(x, z), z);
-                        const float E = 0.3f;
+                        float E = wet ? 0.17f : 0.3f;
                         nor[j * (nx + 1) + i] = new Vector3(Height(x - E, z) - Height(x + E, z), 2 * E, Height(x, z - E) - Height(x, z + E)).Normalized();
                     }
                 var idx = new int[nx * ny * 6];
@@ -410,12 +423,15 @@ public sealed partial class Land : Node3D
                     }
                 foreach (var ((mesh, shadow), bed) in beds)
                 {
-                    var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = mesh };
+                    // The old renderer takes a missing color for black.
+                    bool plain = Main.Renderer == "Compatibility";
+                    var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, UseColors = plain, Mesh = mesh };
                     mm.InstanceCount = bed.List.Count;
                     for (int i = 0; i < bed.List.Count; i++)
                     {
                         mm.SetInstanceTransform(i, bed.List[i].t);
                         mm.SetInstanceCustomData(i, new Color(bed.List[i].seed, 0, 0, 0));
+                        if (plain) mm.SetInstanceColor(i, Colors.White);
                         int tile = bed.List[i].tile;
                         if (tile < 0) continue;
                         if (!standing.TryGetValue(tile, out var list)) standing[tile] = list = [];

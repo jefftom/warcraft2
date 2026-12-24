@@ -8,8 +8,8 @@ uniform sampler2D waves : filter_linear_mipmap, repeat_enable; // slope, net of 
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D screen : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
-uniform vec3 deep : source_color = vec3(0.05, 0.22, 0.30);
-uniform vec3 shallow : source_color = vec3(0.16, 0.46, 0.47);
+uniform vec3 deep : source_color = vec3(0.03, 0.17, 0.24);
+uniform vec3 shallow : source_color = vec3(0.09, 0.34, 0.36);
 
 varying vec3 world;
 
@@ -50,9 +50,9 @@ void fragment() {
 	// Foam laps at the land in slow bands.
 	float web = texture(waves, p * 0.35 + s * 0.2).b;
 	float n = texture(noise_tex, p * 0.13 + t * 0.004).g;
-	float lap = smoothstep(0.20, 0.0, shore - 0.10 * sin(t * 0.9 + n * 9.0));
+	float lap = smoothstep(0.16, 0.0, shore - 0.05 * sin(t * 0.9 + n * 9.0) - 0.05);
 	float band = smoothstep(0.12, 0.0, abs(fract(shore * 0.8 - t * 0.07 + n * 0.5) - 0.5) * 2.0 - 0.02) * smoothstep(1.9, 0.3, shore);
-	float foam = clamp(lap * (0.45 + web * 0.7) + band * web * 0.55, 0.0, 1.0);
+	float foam = clamp(lap * (0.16 + web * 0.75) + band * web * 0.55, 0.0, 1.0);
 
 	ALBEDO = mix(body * 0.8, vec3(0.82, 0.88, 0.86), foam);
 	EMISSION = bed * (1.0 - murk) * (1.0 - foam);
@@ -60,5 +60,5 @@ void fragment() {
 	ROUGHNESS = mix(0.07, 0.8, foam);
 	SPECULAR = 0.5;
 	METALLIC = 0.0;
-	ALPHA = smoothstep(-0.03, 0.06, d);
+	ALPHA = smoothstep(0.0, 0.10, d);
 }

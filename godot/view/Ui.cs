@@ -88,7 +88,7 @@ public static class Ui
                     var m = FigureModel.Of(faction, type);
                     var swarm = new Swarm(m.Full, 1, new Aabb(-Vector3.One * 3, Vector3.One * 6));
                     swarm.Begin();
-                    swarm.Add(new Transform3D(new Basis(Vector3.Up, 0.35f), Vector3.Zero), Look.TeamPaint(owner) with { A = 0 }, m.Row("Idle", 0), 0, 0, 1);
+                    swarm.Add(new Transform3D(new Basis(Vector3.Up, 0.35f), Vector3.Zero), Look.TeamPaint(owner), m.Row("Idle", 0), 0, 0, 1);
                     swarm.End();
                     model = swarm.Node;
                     look = new Vector3(0, 0.66f, 0);

@@ -356,7 +356,7 @@ public sealed partial class Crowd : CrowdBase
             if (!view.Holds(st.X, st.Y + 0.5f, st.Z, 1.6f)) continue;
             Drawn++;
             var c = paint[u.Owner];
-            c.A = Math.Clamp((float)u.Flash / 0.12f, 0, 1);
+            c.A = 1 - Math.Clamp((float)u.Flash / 0.12f, 0, 1);
             k.Near.Add(new Transform3D(new Basis(Vector3.Up, st.Yaw), new Vector3(st.X, st.Y, st.Z)), c, st.Row, st.From, st.Share * st.Share * (3 - 2 * st.Share), k.Model.Works ? ToolOf(u) : -1);
         }
         for (int i = bodies.Count - 1; i >= 0; i--)
@@ -371,9 +371,7 @@ public sealed partial class Crowd : CrowdBase
             float fall = Math.Min(1, b.T / 0.42f);
             float sink = Math.Max(0, b.T - 9) * 0.09f;
             var basis = new Basis(Vector3.Up, b.Yaw) * new Basis(Vector3.Right, -1.45f * fall * fall);
-            c_ = b.Team;
-            c_.A = 0;
-            if (view.Holds(b.At.X, b.At.Y, b.At.Z, 1.6f)) b.Kind.Near.Add(new Transform3D(basis, b.At + Vector3.Up * (0.09f * fall - sink)), c_, b.Row, b.Row, 0, b.Tool);
+            if (view.Holds(b.At.X, b.At.Y, b.At.Z, 1.6f)) b.Kind.Near.Add(new Transform3D(basis, b.At + Vector3.Up * (0.09f * fall - sink)), b.Team, b.Row, b.Row, 0, b.Tool);
         }
         bool far = Settings.Quality == 0 || Drawn > Settings.FullFigures || battle.Rig.Distance > 34;
         DrawnTriangles = 0;
@@ -384,12 +382,9 @@ public sealed partial class Crowd : CrowdBase
             k.Far.End();
             if (far) k.Near.Count = 0;
             k.Near.End();
-            if (!far || Settings.Shadows) { }
         }
         Forget();
     }
-
-    Color c_;
 }
 
 /// <summary>A skeleton, an animation player and a mesh for each figure: the usual way in Godot.</summary>

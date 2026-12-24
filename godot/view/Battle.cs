@@ -91,6 +91,7 @@ public sealed partial class Battle : Node3D
             DirectionalShadowBlendSplits = true,
             DirectionalShadowFadeStart = 0.95f,
         };
+        if (Main.Renderer == "Compatibility") Sun.LightEnergy = 1.1f;
         AddChild(Sun);
         Sun.LookAtFromPosition(new Vector3(-20, 31, -13), Vector3.Zero, Vector3.Up);
         var sky = new Sky
@@ -104,7 +105,7 @@ public sealed partial class Battle : Node3D
             BackgroundColor = Colors.Black,
             Sky = sky,
             AmbientLightSource = Godot.Environment.AmbientSource.Sky,
-            AmbientLightEnergy = 1.7f,
+            AmbientLightEnergy = Main.Renderer == "Compatibility" ? 0.8f : 1.7f,
             AmbientLightSkyContribution = 1,
             ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
             TonemapMode = Godot.Environment.ToneMapper.Aces,
@@ -125,6 +126,7 @@ public sealed partial class Battle : Node3D
             AdjustmentSaturation = 1.02f,
             AdjustmentContrast = 1.0f,
         };
+        if (Main.Renderer == "Compatibility") (Env.AmbientLightSource, Env.AmbientLightColor, Env.AmbientLightSkyContribution) = (Godot.Environment.AmbientSource.Color, new Color(0.66f, 0.72f, 0.82f), 0);
         if (Main.Args.TryGetValue("tone", out var tone))
         {
             // tone=mapper,exposure,saturation,contrast,ambient,sun: for trying out the light

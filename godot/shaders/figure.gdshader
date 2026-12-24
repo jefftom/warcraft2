@@ -1,7 +1,7 @@
 // A crowd in one draw call. Every pose of every clip lies ready in `poses`, one row each,
 // three texels to a bone; a figure is a mix of two of them.
 // INSTANCE_CUSTOM: row of the pose, row of the one it comes from, share of that, the tool in hand.
-// COLOR: the team's color, and in alpha how brightly it flashes from a blow.
+// COLOR: the team's color, and in alpha 1 less how brightly it flashes from a blow.
 shader_type spatial;
 render_mode specular_schlick_ggx;
 
@@ -49,5 +49,5 @@ void fragment() {
 	SPECULAR = 0.35;
 	RIM = 0.35;
 	RIM_TINT = 0.6;
-	EMISSION = c * 0.09 + vec3(1.0, 0.55, 0.3) * team.a * 0.5;
+	EMISSION = c * 0.09 + vec3(1.0, 0.55, 0.3) * (1.0 - team.a) * 0.5;
 }

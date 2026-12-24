@@ -13,7 +13,7 @@ public static class Settings
     public static bool Fullscreen = true, VSync = true;
     public static float Effects = 0.8f, Voices = 0.9f, Music = 0.5f;
 
-    public static int GrassPerTile => new[] { 5, 12, 22, 34 }[Quality];
+    public static int GrassPerTile => Main.Renderer == "Compatibility" ? 0 : new[] { 5, 12, 22, 34 }[Quality];
     public static bool Shadows => true;
     /// <summary>Up to so many figures in view are drawn with every detail.</summary>
     public static int FullFigures => new[] { 0, 60, 160, 1200 }[Quality];

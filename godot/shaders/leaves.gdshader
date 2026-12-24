@@ -24,6 +24,9 @@ void vertex() {
 
 void fragment() {
 	vec4 t = texture(tex, UV);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	t.rgb *= 0.7;
+#endif
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
