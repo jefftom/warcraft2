@@ -18,16 +18,17 @@ const until = async (what, fn, ms = 8000) => {
   }
 };
 
-async function table(t, names) {
+async function table(t, names, options = {}) {
+  const people = [];
   const server = createServer();
-  const relay = new Relay(server, { log: () => {} });
+  const relay = new Relay(server, { log: () => {}, ...options });
   await new Promise((r) => server.listen(0, r));
   t.after(() => {
+    for (const p of people) p.link.close();
     relay.close();
     server.close();
   });
   const url = `ws://localhost:${server.address().port}/play`;
-  const people = [];
   for (const name of names) {
     const link = await Link.connect(url, WebSocket);
     const p = { name, link, room: null, net: null, errors: [], chat: [] };
@@ -129,6 +130,82 @@ test('when somebody leaves, the computer takes over and the rest play on', async
   assert.equal(b.net.game.players[0].controller, 'ai');
   assert.equal(b.net.isHost, true);
   assert.equal(checksum(b.net.game), checksum(c.net.game));
+});
+
+test('a connection that breaks is made again, and nobody loses their place', async (t) => {
+  const { relay, people } = await table(t, ['Ann', 'Bob', 'Cat']);
+  const [a, b, c] = people;
+  a.link.send({ t: 'start' });
+  await until('the start', () => people.every((p) => p.net));
+  const nets = people.map((p) => p.net);
+  const lost = [];
+  for (const p of people) p.link.on({ closed: () => lost.push(p.name) });
+  await play(nets, 10);
+  // Orders given just before and during the dropout still count.
+  const hall = b.net.game.buildings.find((x) => x.owner === 1);
+  b.net.order({ t: 'train', id: hall.id, type: 'peasant' });
+  b.link.ws.terminate();
+  await play(nets, 40);
+  assert.equal(a.net.game.players[1].stats.unitsTrained + a.net.game.get(hall.id).queue.length, 1);
+  // The host, who has to hand out a copy of the game right then.
+  c.net.game.players[0].gold += 7;
+  await until('the sums to be compared', () => (nets.forEach((n) => n.step()), [...relay.rooms.values()][0].resyncs));
+  a.link.ws.terminate();
+  await play(nets, 90);
+  // Everybody at once, and more than once.
+  for (let i = 0; i < 3; i++) {
+    for (const p of people) p.link.ws.terminate();
+    await play(nets, 100 + i * 10);
+  }
+  assert.deepEqual(lost, []);
+  for (const n of nets) assert.deepEqual(n.game.players.map((p) => p.controller), ['human', 'human', 'human']);
+  assert.equal(new Set(nets.map((n) => checksum(n.game))).size, 1);
+  assert.equal(a.net.isHost, true);
+});
+
+test('a connection that is dead without knowing it is noticed', async (t) => {
+  const { people } = await table(t, ['Ann', 'Bob']);
+  const [a, b] = people;
+  a.link.send({ t: 'start' });
+  await until('the start', () => a.net && b.net);
+  await play([a.net, b.net], 5);
+  const { ws } = b.link;
+  ws.onmessage = () => {}; // nothing arrives any more
+  await until('Bob to be stuck', () => (a.net.step(), !b.net.step()));
+  b.link.heard -= 60_000;
+  await play([a.net, b.net], 40);
+  assert.notEqual(b.link.ws, ws);
+  assert.equal(checksum(a.net.game), checksum(b.net.game));
+});
+
+test('whoever stays away for too long is replaced, and strangers get no seat', async (t) => {
+  const { relay, url, people } = await table(t, ['Ann', 'Bob'], { away: 3000 });
+  const [a, b] = people;
+  a.link.send({ t: 'start' });
+  await until('the start', () => a.net && b.net);
+  await play([a.net, b.net], 5);
+  const [room] = relay.rooms.values();
+  const stranger = await Link.connect(url, WebSocket);
+  let sent = 0;
+  stranger.on({ closed: () => sent++ });
+  stranger.send({ t: 'back', code: room.code, key: 'x', have: 0 });
+  await until('the stranger to be sent away', () => sent);
+  let gone = 0;
+  b.link.on({ closed: () => gone++ });
+  const { again } = b.link;
+  b.link.again = () => new WebSocket('ws://localhost:1/'); // no way through
+  b.link.pause = 100;
+  b.link.ws.terminate();
+  await until('Ann to hear of it', () => (a.net.step(), a.net.left > 0));
+  assert.deepEqual(a.net.waitingFor, ['Bob']);
+  await play([a.net], 40);
+  assert.equal(a.net.game.players[1].controller, 'ai');
+  assert.equal(b.link.trying, true);
+  b.link.again = again;
+  await until('Bob to be told', () => gone);
+  assert.equal(relay.rooms.size, 1);
+  a.net.leave();
+  await until('the room to close', () => !relay.rooms.size);
 });
 
 test('the lobby: seats, computer players, chat and refusals', async (t) => {

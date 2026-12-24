@@ -1432,7 +1432,8 @@ function showObjective() {
       if (s.countdown.text) text = `${s.countdown.text}\n${text}`;
     }
   }
-  if (net?.waitingFor.length) text = `Waiting for ${net.waitingFor.join(', ')}…`;
+  if (net?.link.trying) text = 'The connection broke off. Trying to get it back…';
+  else if (net?.waitingFor.length) text = `Waiting for ${net.waitingFor.join(', ')}…${net.left ? `\nThe computer takes over in ${net.left} s.` : ''}`;
   const sig = `${clock}|${text}`;
   if (sig === session.objectiveSig) return;
   session.objectiveSig = sig;

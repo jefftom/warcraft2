@@ -5,10 +5,18 @@ import { STEP } from './config.js';
 import { Game } from './game.js';
 import { checkScenario } from './scenario.js';
 import { checksum, loadGame, saveGame } from './save.js';
-import { PROTOCOL, TURN_TICKS, DELAY, SUM_EVERY } from './protocol.js';
+import { AWAY_MS, PROTOCOL, TURN_TICKS, DELAY, SUM_EVERY } from './protocol.js';
 import { RULES } from './rules.js';
 
-/** A connection to the relay server. Messages arrive at the function set with on(). */
+const SILENT_MS = 6000; // without a word from the server, while it should say who we wait for
+const PATIENT_MS = 5000; // for one try to connect
+const BROKEN = 4000; // closed, but not to say goodbye
+
+/**
+ * A connection to the relay server. Messages arrive at the function set with on().
+ * Once a game has begun, a connection that breaks is made again: `resume()` gives the
+ * messages to begin with. `trying` is true in the meantime.
+ */
 export class Link {
   static connect(url, WebSocketClass = globalThis.WebSocket) {
     return new Promise((resolve, reject) => {
@@ -19,25 +27,77 @@ export class Link {
         reject(new Error('That is not a valid server address.'));
         return;
       }
-      const link = new Link(ws);
+      const link = new Link(ws, () => new WebSocketClass(url));
       ws.onopen = () => resolve(link);
       ws.onerror = () => reject(new Error('Could not reach the server.'));
     });
   }
 
-  constructor(ws) {
-    this.ws = ws;
+  constructor(ws, again) {
+    this.again = again;
+    this.resume = null;
+    this.pause = 1000; // between two tries
+    this.since = 0; // when the connection broke
     this.handlers = {};
     this.closed = false;
+    this.attach(ws);
+  }
+
+  get trying() {
+    return this.since > 0;
+  }
+
+  attach(ws) {
+    this.ws = ws;
+    this.heard = Date.now();
     ws.onmessage = (e) => {
+      if (ws !== this.ws) return;
+      this.heard = Date.now();
       const m = JSON.parse(e.data);
-      this.handlers[m.t]?.(m);
+      if (m.t === 'back') this.since = 0;
+      else if (m.t === 'gone') this.end();
+      else this.handlers[m.t]?.(m);
     };
-    ws.onclose = () => {
-      if (this.closed) return;
-      this.closed = true;
-      this.handlers.closed?.();
+    ws.onerror = () => {};
+    ws.onclose = () => ws === this.ws && this.broken();
+  }
+
+  broken() {
+    if (this.closed) return;
+    const first = !this.trying;
+    this.since ||= Date.now();
+    if (!this.resume || Date.now() - this.since > AWAY_MS + 2 * PATIENT_MS) this.end();
+    // The first try comes at once: in a hidden tab, timers may take a minute.
+    else if (first) this.retry();
+    else setTimeout(() => this.retry(), this.pause);
+  }
+
+  retry() {
+    if (this.closed) return;
+    const ws = this.again();
+    this.attach(ws);
+    const timer = setTimeout(() => ws.close(BROKEN), PATIENT_MS);
+    ws.onopen = () => {
+      clearTimeout(timer);
+      for (const m of this.resume()) this.send(m);
     };
+  }
+
+  /** Called while the game waits: a dead connection may not know that it is dead. */
+  listen() {
+    if (this.closed || !this.resume || (this.trying && this.ws.readyState !== 1) || Date.now() - this.heard < SILENT_MS) return;
+    const { ws } = this;
+    this.ws = { readyState: 3, close() {} };
+    ws.close(BROKEN);
+    this.broken();
+  }
+
+  /** There is no way back. */
+  end() {
+    if (this.closed) return;
+    this.since = 0;
+    this.close();
+    this.handlers.closed?.();
   }
 
   on(handlers) {
@@ -79,6 +139,9 @@ export class NetGame {
     this.latest = DELAY - 1;
     this.sentFor = DELAY - 1;
     this.waitingFor = [];
+    this.left = 0; // seconds until the computer takes over for them
+    this.said = []; // the latest messages, for a connection that breaks
+    link.resume = () => [{ t: 'back', code: start.code, key: start.key, have: this.latest }, ...this.said];
     this.onReplaced = () => {}; // the game object was swapped for the host's copy
     this.onDropped = () => {};
     this.onTurn = () => {};
@@ -91,12 +154,21 @@ export class NetGame {
       },
       state: (m) => this.states.set(m.n, m.data),
       host: () => (this.isHost = true),
-      waiting: (m) => (this.waitingFor = m.names),
+      waiting: (m) => {
+        this.waitingFor = m.names;
+        this.left = m.left || 0;
+      },
     });
   }
 
   order(cmd) {
     this.queue.push(cmd);
+  }
+
+  say(msg) {
+    this.said.push(msg);
+    if (this.said.length > 2 * DELAY + 2) this.said.shift();
+    this.link.send(msg);
   }
 
   /** How many turns have arrived that this computer hasn't played yet. */
@@ -108,7 +180,10 @@ export class NetGame {
   step() {
     if (this.game.tick % TURN_TICKS === 0) {
       const n = this.game.tick / TURN_TICKS;
-      if (!this.beginTurn(n)) return false;
+      if (!this.beginTurn(n)) {
+        this.link.listen();
+        return false;
+      }
     }
     this.game.update(STEP);
     return true;
@@ -134,7 +209,7 @@ export class NetGame {
     if (n + DELAY > this.sentFor) {
       const msg = { t: 'turn', n: n + DELAY, c: this.queue };
       if (n % SUM_EVERY === 0) msg.sum = [n, checksum(this.game)];
-      this.link.send(msg);
+      this.say(msg);
       this.queue = [];
       this.sentFor = n + DELAY;
     }
@@ -144,7 +219,7 @@ export class NetGame {
   // The games drifted apart: everyone takes over the host's.
   sync(n) {
     if (this.isHost) {
-      this.link.send({ t: 'state', n, data: saveGame(this.game) });
+      this.say({ t: 'state', n, data: saveGame(this.game) });
       return true;
     }
     const data = this.states.get(n);
@@ -166,6 +241,7 @@ export class NetGame {
   }
 
   leave() {
+    this.link.send({ t: 'leave' });
     this.link.close();
   }
 }

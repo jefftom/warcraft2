@@ -4,12 +4,12 @@
 // `node server/relay.js` (PORT sets the port).
 
 import { createServer } from 'node:http';
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { MAX_PLAYERS, SEASONS, TALE_LEVELS } from '../src/config.js';
 import { LANDS } from '../src/lands.js';
-import { PROTOCOL, DELAY, MAX_SEATS, SPEEDS, sizesOf } from '../src/protocol.js';
+import { AWAY_MS, PROTOCOL, DELAY, MAX_SEATS, SPEEDS, sizesOf } from '../src/protocol.js';
 
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
 const MAX_ROOMS = 500;
@@ -19,10 +19,12 @@ const SMALL = 40_000;
 const PING_MS = 5000;
 const NUDGE_MS = 1500; // tell the others who they are waiting for
 const RESYNC_MS = 10_000;
+const KEPT_TURNS = 5 * DELAY; // for those who come back after a dropout
 const MAX_DEPTH = 24; // nothing the game sends is nested deeper
 
 const text = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
 const oneOf = (v, list, fallback) => (list.includes(v) ? v : fallback);
+const CLEAN = new Set([1000, 1001, 1005]); // the codes of connections that were closed on purpose
 const FACTIONS = ['human', 'orc', 'random'];
 const LEVELS = ['easy', 'normal', 'hard'];
 
@@ -160,14 +162,19 @@ class Room {
     this.syncNext = false;
     this.lastSync = 0;
     this.turnStart = Date.now();
-    this.nudged = false;
+    this.nudged = 0;
+    this.sent = []; // the last turns
+    this.state = null; // the last copy of the host's game
     this.playerOf = new Map(); // client -> player number
     players.forEach((p, i) => {
       if (p.seat !== undefined) this.playerOf.set(this.seats[p.seat].client, i);
       delete p.seat;
     });
     const game = { seed: randomInt(2 ** 31), map: land, season, heroes, mapSize: size, scenario, players, ...(scenario ? { difficulty: level } : {}) };
-    for (const [c, you] of this.playerOf) c.send({ t: 'start', game: { ...game, localPlayer: you }, speed, host: c === this.host });
+    for (const [c, you] of this.playerOf) {
+      c.key = randomBytes(12).toString('hex');
+      c.send({ t: 'start', game: { ...game, localPlayer: you }, speed, host: c === this.host, code: this.code, key: c.key });
+    }
   }
 
   // ---- the game --------------------------------------------------------------
@@ -192,12 +199,15 @@ class Room {
         for (const o of this.orders.get(`${this.turn}.${p}`)) c.push([p, o]);
         this.orders.delete(`${this.turn}.${p}`);
       }
-      this.send({ t: 'turn', n: this.turn, c, ...(this.dropped.length ? { drop: this.dropped } : {}), ...(this.syncNext ? { sync: true } : {}) });
+      const msg = { t: 'turn', n: this.turn, c, ...(this.dropped.length ? { drop: this.dropped } : {}), ...(this.syncNext ? { sync: true } : {}) };
+      this.send(msg);
+      this.sent.push(msg);
+      if (this.sent.length > KEPT_TURNS) this.sent.shift();
       this.dropped = [];
       this.syncNext = false;
       this.turn++;
       this.turnStart = Date.now();
-      this.nudged = false;
+      this.nudged = 0;
     }
   }
 
@@ -217,11 +227,37 @@ class Room {
   }
 
   check(now) {
-    if (!this.playing || this.nudged || now - this.turnStart < NUDGE_MS) return;
-    const late = [...this.playerOf].filter(([, p]) => !this.orders.has(`${this.turn}.${p}`));
+    if (!this.playing) return;
+    const { away } = this.relay;
+    for (const c of [...this.playerOf.keys()]) if (c.away && now - c.away > away) this.leave(c);
+    if (!this.playing || now - this.turnStart < NUDGE_MS || now - this.nudged < NUDGE_MS) return;
+    const late = [...this.playerOf.keys()].filter((c) => !this.orders.has(`${this.turn}.${this.playerOf.get(c)}`));
     if (!late.length) return;
-    this.nudged = true;
-    this.send({ t: 'waiting', names: late.map(([c]) => c.name) });
+    // Said again and again: whoever hears nothing at all knows that their own connection is dead.
+    this.nudged = now;
+    const left = late.filter((c) => c.away).map((c) => Math.ceil((c.away + away - now) / 1000));
+    this.send({ t: 'waiting', names: late.map((c) => c.name), ...(left.length ? { left: Math.max(...left) } : {}) });
+  }
+
+  /** The host's game, for everybody else. */
+  copy(state) {
+    this.state = state;
+    this.send(state, this.host);
+  }
+
+  /** The connection broke, but perhaps only for a moment. */
+  lose(client) {
+    if (this.playing && this.playerOf.has(client)) client.away = Date.now();
+    else this.leave(client);
+  }
+
+  /** Here again, on another connection. `have` is the last turn that arrived. */
+  welcome(client, have) {
+    client.away = 0;
+    client.send({ t: 'back' });
+    if (client === this.host) client.send({ t: 'host' });
+    for (const m of this.sent) if (m.n > have) client.send(m);
+    if (this.state && this.state.n > have - KEPT_TURNS) client.send(this.state);
   }
 
   forget(client) {
@@ -234,7 +270,7 @@ class Room {
     if (i >= 0) this.seats[i] = this.emptySeat(i);
     const wasHost = this.host === client;
     this.forget(client);
-    if (wasHost) this.host = this.clients[0] || null;
+    if (wasHost) this.host = this.clients.find((c) => !c.away) || this.clients[0] || null;
     if (!this.host) {
       this.relay.rooms.delete(this.code);
       this.playing = false;
@@ -254,22 +290,50 @@ class Room {
 class Client {
   constructor(relay, ws) {
     this.relay = relay;
-    this.ws = ws;
     this.name = 'Player';
     this.room = null;
-    this.alive = true;
+    this.key = null; // to come back with
+    this.away = 0; // since when the connection is broken
+    this.use(ws);
+    // Whoever comes back takes their old place, so ask the connection whose it is.
     ws.on('message', (data) => {
+      const { client } = ws;
       // One player's nonsense must not end everyone else's games.
       try {
-        this.receive(data);
+        client.receive(data);
       } catch (err) {
         relay.log(`dropped a player: ${err.message}`);
+        client.room?.leave(client);
         ws.terminate();
       }
     });
-    ws.on('pong', () => (this.alive = true));
-    ws.on('close', () => this.room?.leave(this));
+    ws.on('pong', () => (ws.client.alive = true));
+    ws.on('close', (code) => {
+      const { client } = ws;
+      if (client.ws !== ws || !client.room) return;
+      // Closed in good order means goodbye.
+      if (CLEAN.has(code)) client.room.leave(client);
+      else client.room.lose(client);
+    });
     ws.on('error', () => {});
+  }
+
+  use(ws) {
+    this.ws = ws;
+    this.alive = true;
+    ws.client = this;
+  }
+
+  /** Takes this connection to the place its player had before. */
+  comeBack(m) {
+    const room = this.relay.rooms.get(text(m.code, 8));
+    const old = room?.playing && typeof m.key === 'string' && [...room.playerOf.keys()].find((c) => c.key === m.key);
+    if (!old || !Number.isInteger(m.have)) return this.send({ t: 'gone' });
+    const { ws } = this;
+    const before = old.ws;
+    old.use(ws);
+    before.terminate();
+    room.welcome(old, m.have);
   }
 
   raw(data) {
@@ -303,6 +367,8 @@ class Client {
         if (m.v !== PROTOCOL) return this.fail('Your game is a different version from this server.');
         this.name = text(m.name, 20) || 'Player';
         return m.t === 'host' ? this.relay.open(this, m) : this.relay.enter(this, m);
+      case 'back':
+        return room ? undefined : this.comeBack(m);
       case 'leave':
         return room?.leave(this);
       case 'me':
@@ -316,7 +382,7 @@ class Client {
       case 'turn':
         return room?.playing && room.collect(this, m);
       case 'state':
-        return hosting && room.playing && room.send({ t: 'state', n: m.n, data: m.data }, this);
+        return hosting && room.playing && Number.isInteger(m.n) && room.copy({ t: 'state', n: m.n, data: m.data });
       case 'chat': {
         const line = text(m.text, 200);
         return room && line && room.send({ t: 'chat', from: this.name, text: line });
@@ -328,13 +394,12 @@ class Client {
 
 export class Relay {
   /** @param server an http.Server; games connect to `path` on it */
-  constructor(server, { path = '/play', log = console.log } = {}) {
+  constructor(server, { path = '/play', log = console.log, away = AWAY_MS } = {}) {
+    this.away = away;
     this.rooms = new Map();
     this.log = log;
     this.wss = new WebSocketServer({ server, path, maxPayload: BIG });
-    this.wss.on('connection', (ws) => {
-      ws.client = new Client(this, ws);
-    });
+    this.wss.on('connection', (ws) => new Client(this, ws));
     this.timer = setInterval(() => this.beat(), 500);
     this.timer.unref?.();
     this.lastPing = 0;
