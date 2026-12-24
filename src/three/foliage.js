@@ -5,6 +5,8 @@
 // forest wall from above. Trees sway in the wind in the vertex shader. When a
 // tree is felled it topples over, sinks into the ground and leaves a stump.
 // When land floods, whatever grew or lay on it goes under.
+//
+// Everything is cut into blocks of tiles, so that only the ones in sight are drawn.
 
 import * as THREE from 'three';
 import { T } from '../config.js';
@@ -61,6 +63,8 @@ function flowerGeometry() {
   return merge([cyl(0.008, 0.008, 0.14, 3, '#4f8a30', { y: 0.07 }), ico(0.035, 0, '#ffffff', { y: 0.15 })]);
 }
 
+const BLOCK = 16; // tiles
+
 const FLOWER_COLORS = ['#f2e36b', '#f4f4f0', '#e88fb4', '#b98ae8', '#ef8a4a'];
 
 export class FoliageLayer {
@@ -106,9 +110,7 @@ export class FoliageLayer {
     const pos = new THREE.Vector3();
     const col = new THREE.Color();
     const makeTrees = (list, g) => {
-      const mesh = new THREE.InstancedMesh(g, this.treeMat, Math.max(1, list.length));
-      mesh.count = list.length;
-      list.forEach((k, i) => {
+      this.blocks(list, (k) => k, g, this.treeMat, (k, i, mesh) => {
         const x = k % map.w;
         const y = (k / map.w) | 0;
         pos.set(x + 0.5 + (hash(k * 5) - 0.5) * 0.3, 0, y + 0.5 + (hash(k * 7) - 0.5) * 0.3);
@@ -122,15 +124,10 @@ export class FoliageLayer {
         col.setRGB(tint * (0.95 + hash(k * 29) * 0.1), tint, tint * (0.9 + hash(k * 31) * 0.1));
         mesh.setColorAt(i, col);
         this.trees.set(k, { mesh, index: i, matrix: m.clone(), x: pos.x, y: pos.y, z: pos.z, scale: sc.clone(), quat: q.clone() });
-      });
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      this.group.add(mesh);
-      return mesh;
+      }, { castShadow: true });
     };
-    this.pines = makeTrees(pines, this.pineGeo);
-    this.leaves = makeTrees(leaves, this.leafGeo);
+    makeTrees(pines, this.pineGeo);
+    makeTrees(leaves, this.leafGeo);
 
     // Stumps: room for every tree on the map to become one.
     this.stumps = new THREE.InstancedMesh(geo(stumpGeometry()), ctx.palette.matte, Math.max(1, maxTrees));
@@ -144,6 +141,29 @@ export class FoliageLayer {
     this.buildRocks(geo);
     this.buildClutter(geo);
     this.falling = [];
+  }
+
+  /**
+   * Instances of one geometry, a mesh for every block of the map that has any.
+   * @param {(item) => number} tileOf the tile an item stands on
+   * @param {(item, index: number, mesh: THREE.InstancedMesh) => void} place sets the matrix and colour
+   */
+  blocks(items, tileOf, geometry, material, place, { castShadow = false } = {}) {
+    const { w } = this.map;
+    const cells = new Map();
+    for (const item of items) {
+      const k = tileOf(item);
+      const cell = Math.floor(k / w / BLOCK) * 1000 + Math.floor((k % w) / BLOCK);
+      if (!cells.has(cell)) cells.set(cell, []);
+      cells.get(cell).push(item);
+    }
+    for (const list of cells.values()) {
+      const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+      list.forEach((item, i) => place(item, i, mesh));
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
   }
 
   addStump(x, y) {
@@ -167,35 +187,23 @@ export class FoliageLayer {
     const list = [];
     for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === T.ROCK) list.push(i);
     const boulder = geo(dodeca(0.5, SWATCH.rock, { sy: 0.7 }));
-    const mesh = new THREE.InstancedMesh(boulder, ctx.palette.matte, Math.max(1, list.length * 3));
-    let n = 0;
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();
     const col = new THREE.Color();
-    for (const k of list) {
-      const x = k % map.w;
-      const y = (k / map.w) | 0;
-      const count = 2 + (hash(k * 3) > 0.5 ? 1 : 0);
-      for (let j = 0; j < count; j++) {
-        const s = j === 0 ? 0.75 + hash(k * 5) * 0.35 : 0.3 + hash(k * 7 + j) * 0.3;
-        const px = x + 0.5 + (j === 0 ? 0 : (hash(k * 11 + j) - 0.5) * 0.7);
-        const pz = y + 0.5 + (j === 0 ? 0 : (hash(k * 13 + j) - 0.5) * 0.7);
-        e.set(hash(k * 17 + j) * 0.6, hash(k * 19 + j) * 6.28, hash(k * 23 + j) * 0.4);
-        q.setFromEuler(e);
-        m.compose(new THREE.Vector3(px, ctx.heightAt(px, pz) + s * 0.12, pz), q, new THREE.Vector3(s, s * (0.8 + hash(k + j) * 0.4), s));
-        mesh.setMatrixAt(n, m);
-        const g = 0.8 + hash(k * 29 + j) * 0.35;
-        mesh.setColorAt(n, col.setRGB(g, g * 0.98, g * 0.94));
-        this.note(k, mesh, n, px, pz, s * 0.12);
-        n++;
-      }
-    }
-    mesh.count = n;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    this.group.add(mesh);
-    this.rocks = mesh;
+    const boulders = list.flatMap((k) => (hash(k * 3) > 0.5 ? [[k, 0], [k, 1], [k, 2]] : [[k, 0], [k, 1]]));
+    this.blocks(boulders, ([k]) => k, boulder, ctx.palette.matte, ([k, j], n, mesh) => {
+      const s = j === 0 ? 0.75 + hash(k * 5) * 0.35 : 0.3 + hash(k * 7 + j) * 0.3;
+      const px = (k % map.w) + 0.5 + (j === 0 ? 0 : (hash(k * 11 + j) - 0.5) * 0.7);
+      const pz = ((k / map.w) | 0) + 0.5 + (j === 0 ? 0 : (hash(k * 13 + j) - 0.5) * 0.7);
+      e.set(hash(k * 17 + j) * 0.6, hash(k * 19 + j) * 6.28, hash(k * 23 + j) * 0.4);
+      q.setFromEuler(e);
+      m.compose(new THREE.Vector3(px, ctx.heightAt(px, pz) + s * 0.12, pz), q, new THREE.Vector3(s, s * (0.8 + hash(k + j) * 0.4), s));
+      mesh.setMatrixAt(n, m);
+      const g = 0.8 + hash(k * 29 + j) * 0.35;
+      mesh.setColorAt(n, col.setRGB(g, g * 0.98, g * 0.94));
+      this.note(k, mesh, n, px, pz, s * 0.12);
+    }, { castShadow: true });
   }
 
   note(tile, mesh, index, x, z, lift) {
@@ -229,8 +237,7 @@ export class FoliageLayer {
     const col = new THREE.Color();
     const place = (all, g, scaleFn, colorFn) => {
       const list = all.filter(([px, pz]) => ctx.heightAt(px, pz) > WATER_LEVEL + 0.1);
-      const mesh = new THREE.InstancedMesh(g, this.treeMat, Math.max(1, list.length));
-      list.forEach(([px, pz, k], i) => {
+      this.blocks(list, ([, , k]) => k, g, this.treeMat, ([px, pz, k], i, mesh) => {
         q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(k * 83) * 6.28);
         const sc = scaleFn(k);
         s.set(sc, sc, sc);
@@ -239,19 +246,15 @@ export class FoliageLayer {
         if (colorFn) mesh.setColorAt(i, colorFn(k, col));
         this.note(k, mesh, i, px, pz, -0.01);
       });
-      mesh.count = list.length;
-      mesh.receiveShadow = true;
-      this.group.add(mesh);
-      return mesh;
     };
-    this.tufts = place(tufts, geo(tuftGeometry()), (k) => 0.8 + hash(k * 89) * 0.7);
-    this.flowers = place(
+    place(tufts, geo(tuftGeometry()), (k) => 0.8 + hash(k * 89) * 0.7);
+    place(
       flowers,
       geo(flowerGeometry()),
       (k) => 0.8 + hash(k * 97) * 0.5,
       (k, c) => c.set(FLOWER_COLORS[Math.floor(hash(k * 101) * FLOWER_COLORS.length)]),
     );
-    this.pebbles = place(
+    place(
       pebbles,
       geo(dodeca(0.06, SWATCH.rock, { sy: 0.6 })),
       (k) => 0.6 + hash(k * 103) * 0.9,
