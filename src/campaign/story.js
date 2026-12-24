@@ -70,10 +70,34 @@ export const LINES = {
   o5_4: ['mog', "Hello, big fellow. Nobody ever asked you nicely, did they? There. Listen."],
   o5_5: ['regent', "The water. It's going the wrong way. Make it stop. Make it stop!"],
   o5_6: ['gorra', 'Look at that. Hills. Our hills, dripping wet and covered in fish. Home.'],
+
+  // ---- Loose Pieces ------------------------------------------------------------
+  l1_1: ['wren', 'The grey clerks took nine of my people to dig stone for them. I am here to take them back, and I have brought a small amount of powder.'],
+  l1_2: ['footman', 'Road is blocked, Captain. Solid rock, all the way up.'],
+  l1_3: ['wren', "That isn't a blocked road, Sergeant. That's a door. We just have to knock."],
+  l1_4: ['peasant', 'Captain Halloway! We knew it was you! Nobody else knocks like that!'],
+  l1_5: ['peasant', "They have us cutting curved stones, Captain. Big ones, hundreds of them. They all fit together, and I think it's a lid."],
+  l1_6: ['wren', 'A lid. For what? Oh. Oh, no. Everyone into the boats, and somebody wake the Marshal.'],
+
+  l2_1: ['mog', "Stone, by the shipload, going north. He couldn't put us back in the Box, so now he wants to close it over our heads."],
+  l2_2: ['gorra', "Longships won't get near those barges. So we go under. Everybody onto your fish, and hold your breath when I say so."],
+  l2_3: ['peon', 'Chief? Mine is looking at me.'],
+  l2_4: ['regent', 'Another barge gone. No storm, no sails, only bubbles. Send eagles with the next convoy, and count everything twice.'],
+  l2_5: ['gorra', 'Birds. They can see us right down to the sand. Bite once, then swim, and never wait to see if it hurt.'],
+  l2_6: ['mog', 'That was the last of it. The sea says thank you. It also says he has half a lid already, and that we should hurry.'],
+
+  l3_1: ['edda', "Look up. That dark edge across the sky isn't weather. That's a lid."],
+  l3_2: ['regent', 'I could not put the pieces away. Very well. I shall simply close the Box, and have some quiet.'],
+  l3_3: ['wren', "It hangs on three hinges, and each one is cast in its own foundry. One behind the rocks, one out at sea, and one right under his window. No foundries, no hinges. No hinges, no lid."],
+  l3_4: ['gorra', 'Tin lady! Leave some of it for us!'],
+  l3_5: ['wren', "One hinge gone! Just listen to it creak!"],
+  l3_6: ['mog', 'Two! It flaps like a shutter in a storm. Do you feel that wind, Marshal? That one is mine.'],
+  l3_7: ['regent', 'Stop. Please. It is so loud out here. There are so many of you, and no two of you match.'],
+  l3_8: ['edda', "No. We don't. Come down from there, Cassius, before it falls on you. Somebody bring this man some soup."],
 };
 
 /**
- * Both campaigns. A mission's briefing and a campaign's ending are read by the
+ * The three stories. A mission's briefing and a campaign's ending are read by the
  * narrator; their recordings are called <id>_brief and <campaign>_end.
  */
 export const CAMPAIGNS = {
@@ -148,6 +172,31 @@ export const CAMPAIGNS = {
         title: 'One Bell, Two Banners',
         brief: 'The Iron Isle has the highest walls, the biggest ships and the tidiest flower beds on the Shallow Sea. In the middle of it hangs the Tidebell. The Marshal wants it broken. Old Mog wants a word with it first. Orcs and Shore Guard have agreed on exactly one thing: the grey lord is not going to ring it again.',
         goals: ['Bring Old Mog to the Tidebell', 'Both heroes must survive'],
+      },
+    ],
+  },
+  loose: {
+    name: 'Loose Pieces',
+    about: 'A short tale for afterwards. Captain Halloway counts her people every evening, and tonight the number is wrong.',
+    end: "The lid came down in the sea, upside down, and floated. It makes a very good harbour. The Marshal lights the lamps on it, the clans keep their fish in it, and Captain Halloway says that she has never once used it for smuggling. They gave the Lord Regent a box of his own, a small one, with six pieces in it, all different. He takes them out every morning. And every evening he looks at them for a long time, and leaves them where they are.",
+    missions: [
+      {
+        id: 'l1',
+        title: 'A Small Amount of Powder',
+        brief: 'Some say the bell was broken. Some say it was only asked nicely. Either way, the sea went back to bed, and that should have been the end of it. But for a week now, clerks in grey have been seen along the coast with their long lists, and wherever they go, somebody is missing at supper. Behind Tinder Ridge, stone is being cut by day and by night. Captain Wren Halloway has packed lightly: a few friends, and three kegs.',
+        goals: ['Open a way through Tinder Ridge', 'Free the diggers in the quarry', 'Bring at least six of them back to the boats', 'Captain Halloway must survive'],
+      },
+      {
+        id: 'l2',
+        title: 'What Moves Below',
+        brief: "The stone leaves the coast in wide grey barges, six convoys of them, bound for a place that is on no chart. Warlord Gorra would like that to stop. But there are frigates beside the barges, and towers on the skerries, and no longship would last an hour out there. Then again, the clans have been under water once already, and some of them rather took to it. They have saddled the fish.",
+        goals: ['Sink the stone barges of six convoys', 'Let no more than five of them reach the Works'],
+      },
+      {
+        id: 'l3',
+        title: 'The Lid',
+        brief: "At the end of the world stand the Works, and over the Works hangs half a lid. When it is finished, the Lord Regent is going to close it. There will be no more tides, no more weather and no more visitors, only a clean, dark quiet. He has not asked anybody else. So the Marshal has lit every lamp along the coast, the clans have come down from their hills, and Captain Halloway has brought what she calls a medium amount of powder.",
+        goals: ['Destroy the three grey Foundries before the lid is finished', 'Both heroes must survive'],
       },
     ],
   },

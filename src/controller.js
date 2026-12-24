@@ -470,6 +470,10 @@ export class Controller {
       color = SIGNAL.strike;
       if (target && g.isHostile({ owner: this.me }, target)) this.order({ t: 'attack', ids, ...at });
       else this.order({ t: 'move', ids, ...at, attack: true });
+    } else if (cmd === 'blast') {
+      color = SIGNAL.strike;
+      if (target && g.isHostile({ owner: this.me }, target)) this.order({ t: 'attack', ids: units.filter((u) => u.isBomb).map((u) => u.id), ...at });
+      else this.order({ t: 'blast', ids, ...at });
     } else if (cmd === 'patrol') {
       color = SIGNAL.strike;
       this.order({ t: 'patrol', ids, ...at });
@@ -519,7 +523,7 @@ export class Controller {
       if (b && b.kind === 'building') this.order({ t: 'rally', id: b.id, ...at });
     }
     this.addMarker(wx, wy, color);
-    this.answer(units, cmd === 'attack');
+    this.answer(units, cmd === 'attack' || cmd === 'blast');
     if (!keep) this.mode = null;
   }
 
@@ -529,6 +533,7 @@ export class Controller {
     if (mode?.type !== 'target') return null;
     let radius = 0;
     if (mode.cmd === 'cast') radius = this.ownSelectedUnits().find((u) => u.def.ability && !(u.recharge > 0))?.def.ability.radius;
+    else if (mode.cmd === 'blast') radius = this.ownSelectedUnits().find((u) => u.isBomb)?.def.bomb.radius;
     else if (mode.cmd.startsWith('spell-')) radius = SPELLS[mode.cmd.slice(6)].radius;
     const w = radius && this.mouse.inside ? this.view.screenToWorld(this.mouse.x, this.mouse.y) : null;
     return w && { x: (Math.floor(w.x / TILE) + 0.5) * TILE, y: (Math.floor(w.y / TILE) + 0.5) * TILE, radius: radius * TILE };
@@ -747,20 +752,41 @@ export class Controller {
     cmd.action();
   }
 
-  /** The orders that can be given now, each with its `place` (0 to 8) on the command card. */
+  /**
+   * The orders that can be given now, each with its `place` (0 to 8) on the command card.
+   * A mixed group can have more than nine: the last place then leads to the others.
+   */
   getCommands() {
     const cmds = this.listCommands();
+    if (cmds.length > 9) this.addMore(cmds);
     const taken = new Set();
     // Some have a place of their own; the others fill up from the start.
     for (const c of cmds) if (c.slot !== undefined && !taken.has(c.slot)) taken.add((c.place = c.slot));
     let next = 0;
     for (const c of cmds) {
-      if (c.place !== undefined) continue;
+      if (c.place !== undefined || c.away) continue;
       while (taken.has(next)) next++;
       if (next < 9) c.place = next++;
     }
     if (this.options.keys === 'grid') for (const c of cmds) c.hotkey = this.keyNames[c.place] || '';
     return cmds;
+  }
+
+  /** Orders that are on the other page keep their key, but have no place. */
+  addMore(cmds) {
+    const more = this.menu === 'more';
+    cmds.forEach((c, i) => {
+      c.away = more ? i < 8 : i >= 8;
+    });
+    cmds.push({
+      id: 'more',
+      hotkey: 'X',
+      label: more ? 'First Orders' : 'More Orders',
+      icon: { kind: 'glyph', type: more ? 'back' : 'more' },
+      enabled: true,
+      action: () => (this.menu = more ? 'main' : 'more'),
+      slot: 8,
+    });
   }
 
   listCommands() {
@@ -817,10 +843,22 @@ export class Controller {
         },
       });
       const armed = units.filter((u) => u.canAttack());
-      if (armed.length) {
+      const bombs = armed.filter((u) => u.isBomb);
+      if (armed.length > bombs.length) {
         cmds.push({ id: 'attack', hotkey: 'A', label: 'Attack', icon: glyph('attack'), enabled: true, action: target('attack'), desc: 'Attack a target, or attack-move to a location, fighting enemies along the way.' });
       }
-      const soldiers = armed.filter((u) => !u.isWorker);
+      if (bombs.length) {
+        cmds.push({
+          id: 'blast',
+          hotkey: 'F',
+          label: 'Light the Fuse',
+          icon: glyph('blast'),
+          enabled: true,
+          action: target('blast'),
+          desc: `Blows up a spot, a tree or a rock.${bombs.length > 1 ? ' One goes at a time.' : ''} To blow up an enemy, right-click it.`,
+        });
+      }
+      const soldiers = armed.filter((u) => !u.isWorker && !u.isBomb);
       if (soldiers.length) {
         cmds.push({
           id: 'hold',

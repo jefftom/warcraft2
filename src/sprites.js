@@ -44,6 +44,7 @@ import { SHIP_SIZE, drawShip, drawShipBody } from './sprites-sea.js';
 import { HERO_SCALE, LIFT, drawHeroBody, drawTurning } from './sprites-special.js';
 import { TOPS, WORKS, ORC_WORKS, drawPier, oilPatch } from './sprites-works.js';
 import { drawFlotsam, drawHeroRing, drawWreck } from './sprites-effects.js';
+import { POWDER_UNITS } from './sprites-deep.js';
 import { KEEPS, MAGIC_UNITS, SANCTUMS, drawBoneHeap, drawDuck, drawFallenCaster } from './sprites-magic.js';
 
 // ---------------------------------------------------------------------------
@@ -1042,8 +1043,8 @@ function drawWolfRider(ctx, u, tc) {
 }
 
 const UNIT_DRAW = {
-  human: { peasant: drawPeasant, footman: drawFootman, archer: drawArcher, knight: drawKnight, ...MAGIC_UNITS.human },
-  orc: { peasant: drawPeon, footman: drawGrunt, archer: drawAxeThrower, knight: drawWolfRider, ...MAGIC_UNITS.orc },
+  human: { peasant: drawPeasant, footman: drawFootman, archer: drawArcher, knight: drawKnight, ...MAGIC_UNITS.human, ...POWDER_UNITS.human },
+  orc: { peasant: drawPeon, footman: drawGrunt, archer: drawAxeThrower, knight: drawWolfRider, ...MAGIC_UNITS.orc, ...POWDER_UNITS.orc },
 };
 
 const unitDraw = (type, faction) => (UNIT_DRAW[faction] || UNIT_DRAW.human)[type];
@@ -1058,11 +1059,13 @@ const FORMS = {
   captain: { half: 13, up: 28, down: 15, ring: [16, 8, 12], bar: [28, 36] },
   caster: { half: 12, up: 25, down: 13, ring: [11, 5.5, 10], bar: [22, 34] },
   catapult: { half: 20, up: 22, down: 14, ring: [22, 13, 3], bar: [28, 32] },
+  barrow: { half: 19, up: 24, down: 13, ring: [19, 7, 11], bar: [24, 32] },
   flyer: { half: 26, up: 24, down: 16, ring: [22, 11, 8], bar: [28, 32], lift: LIFT },
   tanker: { half: 23, up: 24, down: 14, ring: [28, 15, 2], bar: [30, 38] },
   transport: { half: 25, up: 36, down: 14, ring: [31, 17, 2], bar: [32, 48] },
   destroyer: { half: 24, up: 36, down: 14, ring: [30, 15, 2], bar: [32, 50] },
   battleship: { half: 30, up: 48, down: 17, ring: [37, 20, 2], bar: [42, 66] },
+  diver: { half: 26, up: 24, down: 14, ring: [32, 15, 2], bar: [32, 36] },
 };
 
 export const formOf = (type) => FORMS[type] || FORMS.person;
@@ -1098,7 +1101,7 @@ export function drawUnit(ctx, u, x, y, time = 0, angle = headingOf(u)) {
     drawTurning(ctx, u, tc, angle, time);
     ctx.restore();
   } else {
-    const big = u.type === 'knight';
+    const big = u.type === 'knight' || u.type === 'barrow';
     ellipse(ctx, x, y + (big ? 12 : 11), big ? 14 : hero ? 10 : 8, big ? 4.5 : 3.5, 'rgba(0,0,0,0.3)');
     if (hero) drawHeroRing(ctx, x, y + 12, 15, time);
     ctx.save();
@@ -1123,8 +1126,8 @@ export function drawUnit(ctx, u, x, y, time = 0, angle = headingOf(u)) {
 
 // How unit icons are framed: the width shown and its centre.
 const FRAMES = {
-  human: { caster: [42, 3.5, -6.5], bones: [40, 2.5, -5.5], knight: [46, 4.5, -7.5], champion: [41, 0.5, -8], captain: [41, 1.5, -6.5], catapult: [54, -4, -8], flyer: [54, 1, -5], tanker: [53, 0, -7], transport: [62, 1, -13], destroyer: [62, 3, -14], battleship: [79, 4, -20] },
-  orc: { peasant: [33, 2.5, -3], footman: [35, 3, -4.5], archer: [35, 1.5, -4.5], caster: [46, 5, -9.5], bones: [40, 2.5, -5.5], knight: [47, 1.5, -8.5], champion: [42, 0, -7.5], captain: [40, 3, -6], catapult: [56, -2, -8], flyer: [58, -1, -6], tanker: [56, 1, -6], transport: [62, 2, -14], destroyer: [62, 1, -15], battleship: [77, 4, -11] },
+  human: { caster: [42, 3.5, -6.5], bones: [40, 2.5, -5.5], knight: [46, 4.5, -7.5], champion: [41, 0.5, -8], captain: [41, 1.5, -6.5], catapult: [54, -4, -8], flyer: [54, 1, -5], tanker: [53, 0, -7], transport: [62, 1, -13], destroyer: [62, 3, -14], battleship: [79, 4, -20], barrow: [44, 4, -5.5], diver: [64, 1, -6] },
+  orc: { peasant: [33, 2.5, -3], footman: [35, 3, -4.5], archer: [35, 1.5, -4.5], caster: [46, 5, -9.5], bones: [40, 2.5, -5.5], knight: [47, 1.5, -8.5], champion: [42, 0, -7.5], captain: [40, 3, -6], catapult: [56, -2, -8], flyer: [58, -1, -6], tanker: [56, 1, -6], transport: [62, 2, -14], destroyer: [62, 1, -15], battleship: [77, 4, -11], barrow: [42, 3, -4], diver: [64, 1, -9] },
 };
 
 // The heading each turning unit shows its best side on.
@@ -1324,11 +1327,33 @@ export function drawShell(ctx, p) {
 }
 
 /** A shell going off: a flash, a ball of fire that turns to smoke, and sparks. A rock only throws up dirt. */
+// What a keg was made of, on its way out.
+function drawStaves(ctx, e, k, R) {
+  for (let i = 0; i < 11; i++) {
+    const a = i * 0.571 * Math.PI + e.x;
+    const d = R * (0.35 + 0.85 * hash(i * 7 + 3)) * (1 - (1 - k) ** 2);
+    const up = Math.sin(Math.PI * k) * (26 + 34 * hash(i * 3 + 1));
+    ctx.save();
+    ctx.globalAlpha = 1 - k ** 4;
+    ctx.translate(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d * 0.8 - up);
+    ctx.rotate(a + k * 9 * (i % 2 ? 1 : -1));
+    if (i % 4 === 3) {
+      ctx.strokeStyle = '#43474e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0.3, 4);
+      ctx.stroke();
+    } else rect(ctx, -6, -1.6, 12, 3.2, i % 2 ? '#8f5f35' : '#6b4623');
+    ctx.restore();
+  }
+}
+
 export function drawBlast(ctx, e) {
   const k = e.t / e.life;
   const R = e.size * TILE;
   const out = 1 - (1 - k) ** 3;
   const rock = e.kind === 'rock';
+  if (e.kind === 'keg') drawStaves(ctx, e, k, R);
   ctx.save();
   ctx.translate(e.x, e.y);
   ellipse(ctx, 0, 4, R * 0.8 * out, R * 0.65 * out, `rgba(30,20,12,${0.5 * (1 - k)})`);

@@ -187,6 +187,25 @@ function drawGlyph(ctx, type, S, owner) {
       ctx.arc(35, 9, 6, 0.1, 4.6);
       ctx.stroke();
       break;
+    case 'blast':
+      // A keg with a lit fuse.
+      ctx.fillStyle = '#8f5f35';
+      ctx.beginPath();
+      ctx.moveTo(12, 42);
+      ctx.quadraticCurveTo(6, 30, 12, 18);
+      ctx.lineTo(32, 18);
+      ctx.quadraticCurveTo(38, 30, 32, 42);
+      ctx.fill();
+      line([10, 23, 34, 23], '#3a3d44', 3);
+      line([10, 37, 34, 37], '#3a3d44', 3);
+      line([9, 30, 35, 30], '#c23a2a', 6);
+      line([22, 18, 26, 10, 34, 9], '#e8dcc0', 2.5);
+      for (let i = 0; i < 8; i++) line([37, 8, 37 + Math.cos(i * 0.785) * 8, 8 + Math.sin(i * 0.785) * 8], i % 2 ? '#ff9a2e' : gold, 2);
+      ctx.fillStyle = '#fffbe0';
+      ctx.beginPath();
+      ctx.arc(37, 8, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      break;
     case 'patrol':
       // A boot, and arrows there and back.
       ctx.save();
@@ -385,6 +404,10 @@ function drawGlyph(ctx, type, S, owner) {
       line([34, 24, 14, 24], '#e8e2d0', 5);
       line([22, 15, 13, 24, 22, 33], '#e8e2d0', 5);
       break;
+    case 'more':
+      line([14, 24, 34, 24], '#e8e2d0', 5);
+      line([26, 15, 35, 24, 26, 33], '#e8e2d0', 5);
+      break;
     case 'rally':
       line([16, 42, 16, 8], wood, 4);
       ctx.fillStyle = team;
@@ -567,7 +590,7 @@ export class UI {
   updateCommands() {
     const cmds = this.ctl.getCommands();
     const mode = this.ctl.mode ? `${this.ctl.mode.type}:${this.ctl.mode.cmd || this.ctl.mode.btype}` : '';
-    const sig = cmds.map((c) => `${c.id}${c.enabled ? 1 : 0}${c.label}${c.hotkey}`).join('|') + mode;
+    const sig = cmds.map((c) => `${c.id}${c.enabled ? 1 : 0}${c.label}${c.hotkey}${c.place}`).join('|') + mode;
     this.cmdList = cmds;
     if (sig === this.cmdSig) return;
     this.cmdSig = sig;
@@ -703,7 +726,7 @@ export class UI {
     if (e.def.research && this.knows(e)) {
       const up = g.players[e.owner].upgrades;
       const { research } = g.defs(e.owner);
-      html += `<div class="note">${e.def.research.map((r) => `${esc(research[r].name)}: ${up[r]}/${research[r].levels.length}`).join(' · ')}</div>`;
+      html += `<div class="note">${e.def.research.map((r) => `${esc(research[r].name)}: ${esc(up[r])}/${research[r].levels.length}`).join(' · ')}</div>`;
     }
     if (e.queue.length && this.knows(e)) {
       const first = e.queue[0];

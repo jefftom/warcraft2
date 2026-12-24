@@ -63,8 +63,9 @@ export function saveGame(game) {
 }
 
 // Snapshots also come from other people, as replays or from the host of a
-// network game. Units and buildings hold nothing but numbers, flags and names
-// from config.js, so nothing else may get in: the page shows some of it as it is.
+// network game. Units, buildings and players (but for what they are called) hold
+// nothing but numbers, flags and names from config.js, so nothing else may get in:
+// the page shows some of it as it is.
 const plain = (x) => (typeof x === 'string' ? /^[\w ,.:-]*$/.test(x) : !x || typeof x !== 'object' || Object.entries(x).every(([k, v]) => plain(k) && plain(v)));
 
 /** Rebuilds a game from saveGame()'s output (after a trip through JSON or not). */
@@ -72,7 +73,7 @@ export function loadGame(data) {
   if (!data || data.version !== SAVE_VERSION) throw new Error('This saved game comes from another version of the game.');
   // A copy, so the running game never writes into the saved one.
   const s = JSON.parse(JSON.stringify(data));
-  if (!plain(s.units) || !plain(s.buildings)) throw new Error('This saved game is damaged.');
+  if (!plain(s.units) || !plain(s.buildings) || !s.players.every(({ name, ...rest }) => typeof name === 'string' && plain(rest))) throw new Error('This saved game is damaged.');
   const game = new Game({ seed: s.seed, difficulty: s.difficulty, revealMap: s.revealMap, localPlayer: s.localPlayer, restoring: true });
   game.rng.state = s.rng;
   for (const k of ['time', 'tick', 'nextId', 'elimination', 'winner', 'needsCleanup', 'projectiles', 'effects']) game[k] = s[k];

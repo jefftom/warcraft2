@@ -1,12 +1,14 @@
 // Bundles the game, three.js included, in two ways:
 //   dist/ironvale.html   one self-contained file that runs from file://
 //   dist/web/            a page, a script, a style sheet and the assets, for any
-//                        web server; it starts sooner, as sounds load when needed
+//                        web server; it starts sooner, as sounds load when needed,
+//                        and can be installed and played without a connection
 // Also writes dist/ironvale.fragment.html (the single file without the
 // <html>/<head>/<body> wrapper) for hosts that supply their own.
 
+import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build as esbuild } from 'esbuild';
@@ -17,6 +19,12 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 // inside the script; src/embedded.js unpacks them. `--no-music` leaves the
 // music out for a file about a third of the size.
 const music = !process.argv.includes('--no-music');
+
+const WEB_HEAD = `<link rel="icon" href="icons/icon-64.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14100c">
+<link rel="stylesheet" href="styles.css">`;
 
 async function embeddedAssets() {
   const out = {};
@@ -31,6 +39,24 @@ async function embeddedAssets() {
     }
   }
   return `globalThis.__KOP_ASSETS__=${JSON.stringify(out)};`;
+}
+
+// What the service worker has to have before the game can start without a connection.
+const CORE = /^(index\.html|styles\.css|game\.js|manifest\.webmanifest|icons\/.*|assets\/audio\/effects\.mp3)$/;
+
+/** The service worker, with the list of everything in `web`. */
+async function worker(web) {
+  const files = {};
+  for (const e of (await readdir(web, { recursive: true, withFileTypes: true })).filter((f) => f.isFile())) {
+    const file = join(e.parentPath ?? e.path, e.name);
+    const path = relative(web, file).split(sep).join('/');
+    const bytes = await readFile(file);
+    files[path] = [createHash('sha256').update(bytes).digest('hex').slice(0, 16), bytes.length, ...(CORE.test(path) ? [1] : [])];
+  }
+  const sorted = Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const source = await readFile(join(root, 'web/sw.js'), 'utf8');
+  if (!source.includes('const FILES = {};')) throw new Error('web/sw.js has no place for the list of files');
+  return source.replace('const FILES = {};', `const FILES = ${JSON.stringify(sorted)};`);
 }
 
 async function build() {
@@ -54,7 +80,8 @@ async function build() {
 
   const fragment = `${head}\n<style>\n${css}\n</style>\n${body}\n<script>\n${safeJs}\n</script>\n`;
   const page = (style, code) => `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n${head}\n${style}\n</head>\n<body>\n${body}\n${code}\n</body>\n</html>\n`;
-  const standalone = page(`<style>\n${css}\n</style>`, `<script>\n${safeJs}\n</script>`);
+  const icon = (await readFile(join(root, 'web/icons/icon-64.png'))).toString('base64');
+  const standalone = page(`<link rel="icon" href="data:image/png;base64,${icon}">\n<style>\n${css}\n</style>`, `<script>\n${safeJs}\n</script>`);
 
   await mkdir(join(root, 'dist'), { recursive: true });
   await writeFile(join(root, 'dist/ironvale.html'), standalone);
@@ -64,12 +91,15 @@ async function build() {
   const web = join(root, 'dist/web');
   await rm(web, { recursive: true, force: true });
   await mkdir(web, { recursive: true });
-  await writeFile(join(web, 'index.html'), page('<link rel="stylesheet" href="styles.css">', '<script src="game.js"></script>'));
+  await writeFile(join(web, 'index.html'), page(WEB_HEAD, '<script src="game.js" data-worker="sw.js"></script>'));
   await writeFile(join(web, 'styles.css'), css);
   await writeFile(join(web, 'game.js'), script);
   for (const dir of ['assets/models', 'assets/audio']) {
     await cp(join(root, dir), join(web, dir), { recursive: true, filter: (from) => !/\.\w+$/.test(from) || /\.(glb|mp3)$/.test(from) });
   }
+  await cp(join(root, 'web/icons'), join(web, 'icons'), { recursive: true });
+  await cp(join(root, 'web/manifest.webmanifest'), join(web, 'manifest.webmanifest'));
+  await writeFile(join(web, 'sw.js'), await worker(web));
   console.log(`Built dist/web/ (${(script.length / 1024).toFixed(0)} KB of code, and the assets)`);
 }
 

@@ -107,6 +107,28 @@ const FLAT = {
     disc(ctx, 0, 0, 5, '#5ab4ff');
     disc(ctx, 0, 0, 2.8, '#ffffff');
   },
+  // Runs just under the surface; the other side's is a fish, and not a happy one.
+  torpedo(ctx, p, orc) {
+    const flown = Math.hypot(p.x - p.sx, p.y - p.sy);
+    for (let k = 1; k < 9; k++) disc(ctx, -8 - k * 5 + (flown % 5), Math.sin(k * 2.1 + flown / 20) * (1 + k * 0.35), 2.6 - k * 0.2, `rgba(236,248,252,${0.62 - k * 0.065})`);
+    ellipse(ctx, 0, 0, 13, 5.5, 'rgba(214,238,246,0.28)');
+    if (orc) {
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * TAU + flown / 40;
+        poly(ctx, [Math.cos(a) * 9, Math.sin(a) * 8, Math.cos(a + 0.3) * 5, Math.sin(a + 0.3) * 4.6, Math.cos(a - 0.3) * 5, Math.sin(a - 0.3) * 4.6], '#e9dfb4');
+      }
+      ellipse(ctx, 0, 0, 6.4, 5.4, '#b7803c');
+      ellipse(ctx, 0.6, -1, 4.6, 3.4, '#dba55a');
+      disc(ctx, 3.6, -1.6, 1.4, '#ffffff');
+      disc(ctx, 4, -1.6, 0.7, '#241a10');
+      poly(ctx, [-6, 0, -10, -3.4, -10, 3.4], '#8a5a28');
+      return;
+    }
+    ellipse(ctx, 0, 0, 9, 3, '#7d5720');
+    ellipse(ctx, 0.4, -0.5, 8, 2.1, '#d9a94a');
+    disc(ctx, 7, 0, 2.2, '#c23a2a');
+    poly(ctx, [-7, 0, -11, -4, -9, 0, -11, 4], '#7d5720');
+  },
   // A mote from a caster's lantern, or a green one out of a witch's pot.
   spark(ctx, p, orc) {
     const flown = Math.hypot(p.x - p.sx, p.y - p.sy);
@@ -830,6 +852,13 @@ export function drawWreck(ctx, e, faction, wet) {
   if (SHIP_SIZE[e.unitType]) sinkingShip(ctx, e, faction);
   else if (e.unitType === 'flyer') fallenFlyer(ctx, e, faction, wet);
   else if (e.unitType === 'catapult') wreckedCatapult(ctx, e, faction);
+  else if (e.unitType === 'barrow') {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.scale(0.72, 0.72);
+    wreckedCatapult(ctx, { ...e, x: 0, y: 0 }, faction);
+    ctx.restore();
+  }
   else return false;
   return true;
 }

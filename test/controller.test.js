@@ -59,6 +59,28 @@ test('no two orders on a card share a key or a place, by name and by place', () 
   }
 });
 
+test('a mixed group reaches every order, the last ones on a second page', () => {
+  for (const faction of ['human', 'orc']) {
+    for (const others of [['footman'], ['caster'], ['caster', 'footman', 'barrow'], ['champion', 'caster']]) {
+      const { game, c } = setup(faction);
+      const worker = game.units.find((u) => u.owner === 0 && u.isWorker);
+      c.setSelection([worker, ...others.map((type, i) => game.addUnit(type, 0, 30 + i, 40))]);
+      const page = () => c.getCommands().filter((x) => x.place !== undefined);
+      const first = page();
+      assert.equal(first.length, 9);
+      assert.equal(new Set(first.map((x) => x.place)).size, 9);
+      assert.equal(first[8].id, 'more');
+      first[8].action();
+      const second = page();
+      const all = c.getCommands();
+      assert.equal(new Set(all.map((x) => x.hotkey)).size, all.length, 'no two on one key');
+      assert.deepEqual([...first, ...second].filter((x) => x.id !== 'more').map((x) => x.id).sort(), all.filter((x) => x.id !== 'more').map((x) => x.id).sort());
+      second.at(-1).action();
+      assert.equal(c.menu, 'main');
+    }
+  }
+});
+
 test('orders by name leave I and N free for finding idle workers and trouble', () => {
   for (const faction of ['human', 'orc']) {
     for (const [what, c] of cards(faction)) {

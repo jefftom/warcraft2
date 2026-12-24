@@ -676,11 +676,14 @@ const TRAIL = 1.9; // tiles of wake at full speed
 
 const FOAM_VERT = /* glsl */ `
 attribute vec4 aShip; // half length, half width, speed 0..1, phase
+attribute float aFoam; // how much of it all there is, 0..1
 varying vec4 vShip;
+varying float vFoam;
 varying vec2 vAt;
 varying vec2 vXZ;
 void main() {
   vShip = aShip;
+  vFoam = aFoam;
   // From just ahead of the bow back to the end of the wake.
   float z = mix( aShip.x + 0.42, -aShip.x - 0.3 - ${TRAIL.toFixed(1)} * aShip.z, uv.y );
   vAt = vec2( ( uv.x - 0.5 ) * 2.0 * ( aShip.y + 0.4 + uv.y * aShip.z * 0.75 ), z );
@@ -695,6 +698,7 @@ uniform sampler2D uFogTex;
 uniform vec2 uFogSize;
 uniform float uTime;
 varying vec4 vShip;
+varying float vFoam;
 varying vec2 vAt;
 varying vec2 vXZ;
 void main() {
@@ -719,7 +723,7 @@ void main() {
   float churn = smoothstep( hw * 1.05 + 0.12 * t, hw * 0.35, abs( vAt.x ) ) * astern * ( 1.0 - t ) * ( 1.0 - t );
   foam = max( foam, speed * churn * smoothstep( 0.1, 0.9, web * 0.55 + cloud * 0.85 ) );
   float vis = texture2D( uFogTex, vXZ / uFogSize ).r;
-  gl_FragColor = vec4( vec3( 0.88, 0.95, 0.95 ) * vis, clamp( foam, 0.0, 0.92 ) * smoothstep( 0.4, 0.9, vis ) );
+  gl_FragColor = vec4( vec3( 0.88, 0.95, 0.95 ) * vis, clamp( foam, 0.0, 0.92 ) * vFoam * smoothstep( 0.4, 0.9, vis ) );
   if ( gl_FragColor.a < 0.01 ) discard;
 }`;
 
@@ -732,6 +736,8 @@ export class ShipWater {
     geo.setAttribute('uv', plane.attributes.uv);
     this.ships = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aShip', this.ships);
+    this.much = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aFoam', this.much);
     this.sea = { value: ctx.layers.terrain?.seaTex ?? null };
     this.material = new THREE.ShaderMaterial({
       vertexShader: FOAM_VERT,
@@ -754,8 +760,8 @@ export class ShipWater {
     this.count = 0;
   }
 
-  /** Foam around a ship at (x, z) heading `yaw`; speed runs from 0 to 1. */
-  add(x, z, yaw, [halfLength, halfWidth], speed, seed) {
+  /** Foam around a ship at (x, z) heading `yaw`; speed runs from 0 to 1, and so does how `much` there is. */
+  add(x, z, yaw, [halfLength, halfWidth], speed, seed, much = 1) {
     if (this.count >= this.max) return;
     const i = this.count++;
     const m = this.mesh.instanceMatrix.array;
@@ -763,6 +769,7 @@ export class ShipWater {
     const s = Math.sin(yaw);
     m.set([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, WATER_LEVEL + 0.015, z, 1], i * 16);
     this.ships.setXYZW(i, halfLength, halfWidth, clamp01(speed), seed);
+    this.much.setX(i, much);
   }
 
   commit() {
@@ -770,6 +777,7 @@ export class ShipWater {
     this.mesh.visible = this.count > 0;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.ships.needsUpdate = true;
+    this.much.needsUpdate = true;
   }
 
   dispose() {

@@ -8,11 +8,12 @@ import { SPEAKERS } from '../triggers.js';
 import { CAMPAIGNS, findMission } from './story.js';
 import { humanMissions } from './humans.js';
 import { orcMissions } from './orcs.js';
+import { looseMissions } from './loose.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'ironvale.campaign';
-const FACES = { human: 'edda', orc: 'gorra' };
-const MAPS = { ...humanMissions, ...orcMissions };
+const FACES = { human: 'edda', orc: 'gorra', loose: 'wren' };
+const MAPS = { ...humanMissions, ...orcMissions, ...looseMissions };
 
 const el = (tag, props = {}, ...children) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -42,6 +43,9 @@ function missionsDone() {
     return [];
   }
 }
+
+/** Whether every mission of a side has been won. */
+export const campaignDone = (side) => CAMPAIGNS[side].missions.every((m) => missionsDone().includes(m.id));
 
 export function markDone(id) {
   try {

@@ -4,7 +4,8 @@
 // turned and tinted per instance; neighbouring canopies overlap into a solid
 // forest wall from above. Trees sway in the wind in the vertex shader. When a
 // tree is felled it topples over, sinks into the ground and leaves a stump.
-// When land floods, whatever grew or lay on it goes under.
+// Rocks that are blown up tumble off in bits. When land floods, whatever grew
+// or lay on it goes under.
 //
 // Everything is cut into blocks of tiles, so that only the ones in sight are drawn.
 
@@ -138,9 +139,14 @@ export class FoliageLayer {
     for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === T.STUMP) this.addStump(i % map.w, (i / map.w) | 0);
 
     this.lying = new Map(); // tile -> instances to hide or move when it floods
+    this.rocks = new Map(); // tile -> its boulders
     this.buildRocks(geo);
     this.buildClutter(geo);
     this.falling = [];
+    this.tumbling = [];
+    this._m = new THREE.Matrix4();
+    this._q = new THREE.Quaternion();
+    this._s = new THREE.Vector3();
   }
 
   /**
@@ -203,6 +209,8 @@ export class FoliageLayer {
       const g = 0.8 + hash(k * 29 + j) * 0.35;
       mesh.setColorAt(n, col.setRGB(g, g * 0.98, g * 0.94));
       this.note(k, mesh, n, px, pz, s * 0.12);
+      if (!this.rocks.has(k)) this.rocks.set(k, []);
+      this.rocks.get(k).push({ mesh, index: n });
     }, { castShadow: true });
   }
 
@@ -262,8 +270,36 @@ export class FoliageLayer {
     );
   }
 
+  /** The boulders on a tile hop, roll outwards and are gone, in a puff of grit. */
+  shatter(k, x, y) {
+    const { heightAt, particles } = this.ctx;
+    for (const { mesh, index } of this.rocks.get(k)) {
+      const r = { mesh, index, t: 0, p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(), v: new THREE.Vector3(), w: new THREE.Vector3() };
+      mesh.getMatrixAt(index, this._m);
+      this._m.decompose(r.p, r.q, r.s);
+      const a = hash(k * 109 + index) * Math.PI * 2;
+      const v = 0.5 + hash(k * 113 + index) * 1.1;
+      r.v.set(Math.cos(a) * v, 2.2 + hash(k * 127 + index) * 1.8, Math.sin(a) * v);
+      r.w.set(Math.sin(a), 0, -Math.cos(a));
+      r.ground = r.p.y;
+      this.tumbling.push(r);
+    }
+    this.rocks.delete(k);
+    this.lying.delete(k);
+    if (!particles || this.ctx.fog.levelAt(x, y) <= 0.5) return;
+    for (let i = 0; i < 9; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = 0.4 + Math.random() * 0.9;
+      const px = x + 0.5 + Math.cos(a) * 0.25;
+      const pz = y + 0.5 + Math.sin(a) * 0.25;
+      particles.smoke.emit({ x: px, y: heightAt(px, pz) + 0.2, z: pz, vx: Math.cos(a) * v, vy: 0.3 + Math.random() * 0.5, vz: Math.sin(a) * v, life: 0.9 + Math.random() * 0.6, size: 0.4, size1: 1, color: [0.66, 0.62, 0.55, 0.6], color1: [0.72, 0.68, 0.6, 0], drag: 1.8 });
+      particles.smoke.emit({ x: px, y: heightAt(px, pz) + 0.3, z: pz, vx: Math.cos(a) * v * 2, vy: 1.8 + Math.random() * 2, vz: Math.sin(a) * v * 2, life: 0.6 + Math.random() * 0.3, size: 0.13, size1: 0.1, color: [0.5, 0.48, 0.44, 1], color1: [0.5, 0.48, 0.44, 0], gravity: 8 });
+    }
+  }
+
   onTileChanged(x, y, tile) {
     const k = y * this.map.w + x;
+    if (tile !== T.ROCK && tile !== T.WATER && this.rocks.has(k)) this.shatter(k, x, y);
     const tree = this.trees.get(k);
     if (!tree || tile === T.TREE) return;
     this.trees.delete(k);
@@ -313,9 +349,29 @@ export class FoliageLayer {
     for (const mesh of touched) mesh.instanceMatrix.needsUpdate = true;
   }
 
+  tumble(dt) {
+    const m = this._m;
+    for (const r of this.tumbling) {
+      r.t += dt;
+      r.v.y -= 9 * dt;
+      r.p.addScaledVector(r.v, dt);
+      if (r.p.y < r.ground) {
+        r.p.y = r.ground;
+        r.v.y *= -0.3;
+      }
+      r.q.premultiply(this._q.setFromAxisAngle(r.w, dt * 6));
+      const s = Math.max(0, 1 - Math.max(0, r.t - 0.25) / 0.45);
+      r.mesh.setMatrixAt(r.index, m.compose(r.p, r.q, this._s.copy(r.s).multiplyScalar(s)));
+      r.mesh.instanceMatrix.needsUpdate = true;
+      r.done = s <= 0;
+    }
+    this.tumbling = this.tumbling.filter((r) => !r.done);
+  }
+
   update(frame, clock) {
-    if (!this.falling.length) return;
     const dt = Math.min(0.1, frame.dt || 0);
+    if (this.tumbling.length) this.tumble(dt);
+    if (!this.falling.length) return;
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const p = new THREE.Vector3();

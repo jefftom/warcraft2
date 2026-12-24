@@ -41,13 +41,17 @@ function setup() {
   const orders = [];
   const issue = c.order.bind(c);
   c.order = (cmd) => (orders.push(cmd), issue(cmd));
-  const send = (type, points, el = canvas) =>
-    el.on[type]({ type, preventDefault() {}, touches: points.map(([clientX, clientY], identifier) => ({ identifier, clientX, clientY })) });
+  // `resting` are fingers elsewhere on the page.
+  const resting = [];
+  const send = (type, points, el = canvas) => {
+    const targetTouches = points.map(([clientX, clientY], identifier) => ({ identifier, clientX, clientY }));
+    el.on[type]({ type, preventDefault() {}, targetTouches, touches: [...resting, ...targetTouches] });
+  };
   const hall = game.buildings.find((b) => b.owner === 0);
   const own = game.units.filter((u) => u.owner === 0);
   const at = (e) => (e.kind === 'unit' ? [e.x, e.y] : [e.px, e.py]);
   const tap = (p, el) => (send('touchstart', [p], el), send('touchend', [], el));
-  return { game, c, view, pans, zooms, orders, send, tap, hall, own, at, minimap };
+  return { game, c, view, pans, zooms, orders, send, tap, hall, own, at, minimap, resting };
 }
 
 test('a tap picks one of ours, and then gives the order that fits', () => {
@@ -127,6 +131,18 @@ test('a finger held still draws a box, or sets where new units gather', () => {
   }
 });
 
+test('a thumb on the panel does not count', () => {
+  const { c, tap, at, own, send, pans, zooms, resting } = setup();
+  resting.push({ identifier: 9, clientX: 5, clientY: 5 });
+  tap(at(own[0]));
+  assert.deepEqual(c.selection, [own[0].id]);
+  send('touchstart', [[400, 400]]);
+  send('touchmove', [[350, 400]]);
+  send('touchend', []);
+  assert.equal(pans.length, 1);
+  assert.equal(zooms.length, 0);
+});
+
 test('a building goes where the finger is lifted', () => {
   const { game, c, send, own, orders } = setup();
   Object.assign(game.players[0], { gold: 9999, wood: 9999 });
@@ -151,12 +167,19 @@ test('a building goes where the finger is lifted', () => {
 });
 
 test('the small map: a tap looks there, or takes an order that is being aimed', () => {
-  const { game, c, view, tap, minimap, own, orders } = setup();
+  const { game, c, view, tap, send, minimap, own, orders } = setup();
   tap([480, 480], minimap);
   assert.deepEqual(view.at, { x: (game.map.w * TILE) / 2, y: (game.map.h * TILE) / 2 });
   c.setSelection([own[0]]);
   c.mode = { type: 'target', cmd: 'move' };
-  tap([480, 480], minimap);
+  view.at = null;
+  send('touchstart', [[480, 480]], minimap);
+  send('touchmove', [[482, 481]], minimap);
+  send('touchend', [], minimap);
   assert.equal(orders.at(-1).t, 'move');
   assert.equal(orders.at(-1).x, game.map.w / 2);
+  assert.equal(view.at, null, 'an order does not move the view');
+  send('touchstart', [[480, 480]], minimap);
+  send('touchmove', [[240, 480]], minimap);
+  assert.equal(view.at.x, (game.map.w * TILE) / 4);
 });

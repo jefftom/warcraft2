@@ -1,7 +1,7 @@
 // Brick-built trees and rocks. Pines are stacked cone pieces on a round-brick
 // trunk; broadleaf trees are stacked round plates. Turns are quarter turns
 // only, like bricks on a baseplate. Felled trees pop off, leaving a stump;
-// flooded ones leave nothing. In the bedroom (ctx.room) the same layer plants
+// flooded ones leave nothing, and neither do rocks that powder clears away. In the bedroom (ctx.room) the same layer plants
 // the shapes of bedroom-foliage.js instead.
 
 import * as THREE from 'three';
@@ -149,6 +149,7 @@ export class BrickFoliage {
   onTileChanged(x, y, tile) {
     const k = y * this.map.w + x;
     const flooded = tile === T.WATER;
+    if (tile !== T.ROCK) this.pop(k);
     if (flooded) this.sweep(k);
     const t = this.trees.get(k);
     if (!t || tile === T.TREE) return;
@@ -157,11 +158,25 @@ export class BrickFoliage {
     if (!flooded) this.addStump(k);
   }
 
-  /** Takes the rock or stump off a tile that has gone under. */
-  sweep(k) {
+  /** Knocks the rock off a tile, if there is one, by flood or by powder. */
+  pop(k) {
     const gone = this.rocks.get(k);
-    if (gone) this.popping.push({ t: gone, age: 0 });
+    if (!gone) return;
     this.rocks.delete(k);
+    this.popping.push({ t: gone, age: 0 });
+    const { bits } = this.ctx;
+    if (!bits || this.map.tiles[k] === T.WATER) return;
+    // Loose bits hop out of a little dust.
+    for (let i = 0; i < 7; i++) {
+      const a = i * 0.9 + k;
+      const [vx, vz] = [Math.cos(a) * (0.7 + (i % 3) * 0.4), Math.sin(a) * (0.7 + (i % 3) * 0.4)];
+      bits.emit('disc', { x: gone.x, y: 0.3, z: gone.z, vx, vz, vy: 2 + (i % 4) * 0.5, gravity: 8, life: 0.7, size: 0.13, size1: 0.1, spin: 9, color: [BRICK_COLORS.lightGrey, BRICK_COLORS.darkGrey, BRICK_COLORS.tan][i % 3] });
+      if (i % 2) bits.puff(gone.x, 0.12, gone.z, { vx, vz, vy: 0.3, size1: 0.18, color: '#cdbb95' });
+    }
+  }
+
+  /** Takes the stump off a tile that has gone under. */
+  sweep(k) {
     if (!this.stumpAt.has(k)) return;
     this.stumps.setMatrixAt(this.stumpAt.get(k), new THREE.Matrix4().makeScale(0, 0, 0));
     this.stumps.instanceMatrix.needsUpdate = true;

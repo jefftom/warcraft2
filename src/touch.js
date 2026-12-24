@@ -56,15 +56,16 @@ export class TouchInput {
     return p;
   }
 
+  // Only the fingers on the map count (`targetTouches`): others may rest on the panel.
   start(e) {
     this.ctl.audio.unlock();
-    if (e.touches.length === 1) {
-      const t = e.touches[0];
+    if (e.targetTouches.length === 1) {
+      const t = e.targetTouches[0];
       const p = this.point(t, true);
       this.one = { id: t.identifier, x0: p.x, y0: p.y, x: p.x, y: p.y, how: this.ctl.mode ? 'aim' : 'tap' };
       clearTimeout(this.timer);
       if (!this.ctl.mode) this.timer = setTimeout(() => this.hold(), HOLD);
-    } else if (e.touches.length === 2) {
+    } else if (e.targetTouches.length === 2) {
       this.forget();
       this.two = this.pinch(e);
     }
@@ -79,20 +80,20 @@ export class TouchInput {
   }
 
   pinch(e) {
-    const [a, b] = [this.ctl.canvasPoint(e.touches[0]), this.ctl.canvasPoint(e.touches[1])];
+    const [a, b] = [...e.targetTouches].map((t) => this.ctl.canvasPoint(t));
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, spread: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) };
   }
 
   move(e) {
     const { ctl, one, two } = this;
-    if (two && e.touches.length >= 2) {
+    if (two && e.targetTouches.length >= 2) {
       const now = this.pinch(e);
       ctl.view.panBy(two.x - now.x, two.y - now.y);
       ctl.view.zoomBy(Math.log(two.spread / now.spread) * ZOOM);
       this.two = now;
       return;
     }
-    const t = one && [...e.touches].find((x) => x.identifier === one.id);
+    const t = one && [...e.targetTouches].find((x) => x.identifier === one.id);
     if (!t) return;
     const p = this.point(t, true);
     const far = Math.abs(p.x - one.x0) > SLACK || Math.abs(p.y - one.y0) > SLACK;
@@ -108,7 +109,7 @@ export class TouchInput {
 
   end(e) {
     clearTimeout(this.timer);
-    if (e.touches.length) {
+    if (e.targetTouches.length) {
       // One finger of a pinch is still down: it does nothing more.
       this.two = null;
       return;
@@ -179,8 +180,11 @@ export class TouchInput {
 
   map(e) {
     const { ctl } = this;
-    const p = ctl.minimapPoint(e.touches[0]);
-    if (ctl.mode?.type === 'target' && e.type === 'touchstart') ctl.executeTarget(p.x, p.y, null, false);
-    else ctl.centerOn(p.x, p.y);
+    const p = ctl.minimapPoint(e.targetTouches[0]);
+    const down = e.type === 'touchstart';
+    // A finger that gave an order does not drag the view along as well.
+    if (down) this.ordered = ctl.mode?.type === 'target';
+    if (!this.ordered) ctl.centerOn(p.x, p.y);
+    else if (down) ctl.executeTarget(p.x, p.y, null, false);
   }
 }

@@ -68,6 +68,17 @@ export class Synth {
         this.noise(0.5, { vol: 0.5 * v, freq: 400, q: 0.5, type: 'lowpass' });
         this.tone(70, 0.5, { type: 'sine', vol: 0.3 * v, slide: -30 });
         break;
+      case 'keg':
+        this.noise(0.18, { vol: 0.12 * v, freq: 5200, q: 1.5 });
+        this.noise(0.9, { vol: 0.6 * v, freq: 300, q: 0.5, type: 'lowpass', delay: 0.12 });
+        this.tone(60, 0.7, { type: 'sine', vol: 0.4 * v, slide: -28, delay: 0.12 });
+        for (let i = 0; i < 5; i++) this.noise(0.07, { vol: 0.16 * v, freq: 700 + ((i * 310) % 900), q: 2, delay: 0.6 + i * 0.13 });
+        break;
+      case 'torpedo':
+        this.tone(190, 0.1, { type: 'square', vol: 0.09 * v, slide: -70 });
+        for (let i = 0; i < 5; i++) this.tone(420 + ((i * 230) % 500), 0.07, { type: 'sine', vol: 0.1 * v, slide: 260, delay: 0.06 + i * 0.06 });
+        this.noise(0.5, { vol: 0.14 * v, freq: 900, q: 0.8, delay: 0.1 });
+        break;
       case 'guard':
         this.tone(880, 0.3, { type: 'triangle', vol: 0.15 * v });
         this.tone(1320, 0.4, { type: 'triangle', vol: 0.12 * v, delay: 0.06 });

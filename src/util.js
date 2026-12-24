@@ -25,6 +25,7 @@ export function mulberry32(seed) {
 // which would let two copies of one multiplayer game drift apart; Math.sqrt
 // may not.
 export const length2 = (dx, dy) => Math.sqrt(dx * dx + dy * dy);
+export const sq = (x) => x * x;
 
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 

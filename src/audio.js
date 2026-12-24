@@ -22,7 +22,7 @@ const ALIAS = {
 };
 
 // All ship crews share a voice; everyone else speaks for themselves.
-const CREWS = { tanker: 'sailor', transport: 'sailor', destroyer: 'sailor', battleship: 'sailor' };
+const CREWS = { tanker: 'sailor', transport: 'sailor', destroyer: 'sailor', battleship: 'sailor', diver: 'sailor' };
 const COMMON = ['herald', 'peasant', 'footman', 'archer', 'knight'];
 const speakerOf = (faction, type) => `${faction}_${CREWS[type] || type}`;
 const STORY = 3; // how much a line of the story matters, next to unit chatter (1) and heralds (2)

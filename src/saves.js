@@ -10,16 +10,16 @@ export const SLOTS = ['1', '2', '3', '4', '5'];
 /** { slot, when, label, time, mission } for each saved game, newest first. */
 export function listSaves() {
   const out = [];
-  try {
-    for (const slot of ['auto', ...SLOTS]) {
+  for (const slot of ['auto', ...SLOTS]) {
+    try {
       const raw = localStorage.getItem(PREFIX + slot);
       if (!raw) continue;
       // The heading comes first in the file, so there is no need to parse it all.
       const end = raw.indexOf('\n');
       out.push({ slot, ...JSON.parse(raw.slice(0, end)) });
+    } catch {
+      // Storage is unavailable or this one is damaged; show the others.
     }
-  } catch {
-    // Storage is unavailable or a slot is damaged; show what we have.
   }
   return out.sort((a, b) => b.when - a.when);
 }

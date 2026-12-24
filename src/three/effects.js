@@ -2,16 +2,18 @@
 // fire/smoke/sparks, selection rings, command markers, the rally flag and the
 // building placement preview. Everything is pooled; nothing is allocated per
 // frame once the pools are warm. How ships, flyers and siege engines end is in
-// wrecks.js, the heroes' powers and the flood in spells.js.
+// wrecks.js, how a powder keg does in powder-blast.js, the heroes' powers and
+// the flood in spells.js.
 
 import * as THREE from 'three';
 import { TILE, PLAYER, NEUTRAL, BUILDINGS, PROJECTILES, UNITS } from '../config.js';
 import { SIGNAL } from '../colors.js';
 import { createUnitModel } from './units.js';
 import { createBuildingModel } from './buildings.js';
-import { cyl, cone, box, dodeca, ico, prism, merge, mix } from './geo.js';
+import { cyl, cone, box, dodeca, ico, prism, sphere, merge, mix } from './geo.js';
 import { SWATCH, teamColors } from './palette.js';
 import { breakUp, dropFlyer, floatingRubble, flotsam, isWet, sinkShip } from './wrecks.js';
+import { kegBlast, spillKeg } from './powder-blast.js';
 import { flood, heal, lightning, powder, ripple, splash, warcry } from './spells.js';
 import { boneHeap, duck, frenzy, lightfall, mend, mire, unearth } from './magic-spells.js';
 
@@ -97,11 +99,42 @@ function stormGeometry() {
 /** A mote of light with two smaller ones in tow: a caster's shot. */
 const moteGeometry = (core, light) => merge([ico(0.085, 1, core), ico(0.05, 0, light, { z: -0.13, y: 0.02 }), ico(0.034, 0, light, { z: -0.22, y: -0.02 }), ...[0, 1, 2, 3].map((i) => cone(0.028, 0.2, 3, light, { rz: (i * Math.PI) / 2 + 0.4, x: -Math.sin(i * 1.571 + 0.4) * 0.1, y: Math.cos(i * 1.571 + 0.4) * 0.1 }))]);
 
+/** A clockwork torpedo: brass, a red nose, fins and a propeller. */
+function torpedoGeometry() {
+  const brass = '#d9a441';
+  return merge([
+    cyl(0.075, 0.075, 0.3, 8, brass, { rx: Math.PI / 2 }),
+    sphere(0.075, 8, 6, '#cf3a22', { z: 0.15, sz: 1.25 }),
+    cone(0.074, 0.17, 8, mix(brass, '#000000', 0.25), { z: -0.23, rx: -Math.PI / 2 }),
+    cyl(0.08, 0.08, 0.03, 8, '#7d5a20', { z: 0.06, rx: Math.PI / 2 }),
+    box(0.2, 0.014, 0.09, '#7d5a20', { z: -0.24 }),
+    box(0.014, 0.2, 0.09, '#7d5a20', { z: -0.24 }),
+    box(0.13, 0.03, 0.02, SWATCH.steel, { z: -0.32, rz: 0.6 }),
+  ]);
+}
+
+/** What the orcs' fish spits: a smaller, rounder, angrier one, all spikes. */
+function spitfishGeometry() {
+  const skin = '#b9c93a';
+  const geos = [sphere(0.115, 8, 6, skin, { sz: 1.15 }), sphere(0.1, 7, 5, '#f0e6a8', { y: -0.025, z: 0.03 }), box(0.11, 0.018, 0.03, '#4a1512', { y: -0.02, z: 0.125 })];
+  for (const s of [1, -1]) geos.push(sphere(0.035, 6, 4, '#ffffff', { x: 0.06 * s, y: 0.06, z: 0.09 }), ico(0.017, 0, '#15100c', { x: 0.063 * s, y: 0.068, z: 0.118 }), box(0.06, 0.016, 0.03, '#6f7a1c', { x: 0.055 * s, y: 0.1, z: 0.095, rz: 0.45 * s }), cone(0.045, 0.13, 3, '#e0702a', { x: 0.14 * s, z: -0.03, rz: -1.7 * s, sz: 0.4 }));
+  geos.push(prism([[0, 0.02], [-0.16, 0.1], [-0.12, 0], [-0.16, -0.1], [0, -0.02]], 0.02, '#e0702a', { z: -0.1, ry: -Math.PI / 2 }));
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4;
+    const h = 1 - (i + 0.5) / 11;
+    const r = Math.sqrt(1 - h * h);
+    geos.push(cone(0.017, 0.09, 4, '#6f7a1c', { x: Math.cos(a) * r * 0.13, y: h * 0.13, z: Math.sin(a) * r * 0.14 - 0.02, rx: Math.sin(a) * r * 1.4, rz: -Math.cos(a) * r * 1.4 }));
+  }
+  return merge(geos);
+}
+
 // What each projectile looks like in flight: `max` drawn at once, `arc` the
 // height it climbs over a shot of d tiles, `spin` in radians per tile, `from`
 // how high above the shooter's feet (or keel) and `ahead` how far in front of
 // its middle it starts, `trail` what it leaves behind and how many puffs a
-// second. `look` picks the material. An orc's `spark` is drawn as a `hex`.
+// second. `look` picks the material. A `flat` shot keeps the height it left at,
+// and one that swims can `wag`. An orc's `spark` is drawn as a `hex` and its
+// `torpedo` as a `spitfish`.
 const SHOTS = {
   arrow: { max: 192, geometry: arrowGeometry, arc: (d) => Math.min(2.4, d * 0.2) },
   axe: { max: 96, geometry: hatchetGeometry, arc: (d) => Math.min(0.9, d * 0.14), spin: 3.4, from: 0.85 },
@@ -117,6 +150,10 @@ const SHOTS = {
   spark: { max: 64, geometry: () => moteGeometry('#fff3c0', '#ffbe3a'), arc: (d) => 0.12 + d * 0.06, from: 0.95, ahead: 0.35, look: 'glow', trail: ['embers', 45] },
   hex: { max: 64, geometry: () => moteGeometry('#ecffb8', '#86f23c'), arc: (d) => 0.12 + d * 0.06, from: 0.9, ahead: 0.35, look: 'glow', trail: ['fumes', 45] },
 };
+// The shots of the boats that swim under water run along its surface.
+SHOTS.torpedo = { max: 48, geometry: torpedoGeometry, arc: () => 0, flat: true, from: 0.015, ahead: 0.45, look: 'metal', trail: ['bubbles', 60] };
+SHOTS.spitfish = { ...SHOTS.torpedo, geometry: spitfishGeometry, look: 'matte', wag: 0.3 };
+const ORC_SHOTS = { spark: 'hex', torpedo: 'spitfish' };
 const BARREL = 0.55; // how far a cannon's muzzle sits from its middle
 
 /** A repeatable stream: seeded(n)(i) is in 0..1 and never touches the game's dice. */
@@ -309,7 +346,7 @@ export class EffectsLayer {
 
   /** The entry of SHOTS a projectile is drawn from. */
   shotKind(p) {
-    if (p.kind === 'spark' && this.ctx.game.players[p.owner]?.faction === 'orc') return 'hex';
+    if (p.kind in ORC_SHOTS && this.ctx.game.players[p.owner]?.faction === 'orc') return ORC_SHOTS[p.kind];
     return SHOTS[p.kind] ? p.kind : 'bolt';
   }
 
@@ -346,6 +383,7 @@ export class EffectsLayer {
     // Ships fire from the water's surface and flyers from the sky.
     f.y0 += src && src.kind !== 'building' ? baseOf(src) : surfaceAt(f.x0, f.z0);
     f.y1 += target && target.kind !== 'building' ? baseOf(target) : surfaceAt(tx, tz);
+    if (shot.flat) f.y1 = f.y0;
     return f;
   }
 
@@ -385,6 +423,7 @@ export class EffectsLayer {
       const slope = (f.y1 - f.y0) / f.total + (Math.cos(k * Math.PI) * Math.PI * f.arc) / f.total;
       m.lookAt(d.set(Math.cos(p.angle), slope, Math.sin(p.angle)).normalize(), ZERO, UP);
       if (shot.spin) m.multiply(this._spin.makeRotationX(k * f.total * shot.spin));
+      if (shot.wag) m.multiply(this._spin.makeRotationY(Math.sin(k * f.total * 7) * shot.wag));
       m.setPosition(x, y, z);
       const mesh = this.shots[kind];
       if (mesh.count < shot.max) mesh.setMatrixAt(mesh.count++, m);
@@ -445,6 +484,14 @@ export class EffectsLayer {
     if (Math.random() < 0.25) smoke.emit({ x, y, z, vy: 0.15, life: 0.6, size: 0.14, size1: 0.4, color: [0.4, 0.55, 0.2, 0.4], color1: [0.5, 0.6, 0.35, 0] });
   }
 
+  /** Air and foam in the wake of something swimming just under the surface. */
+  bubbles(x, y, z) {
+    const { smoke } = this.ctx.particles;
+    const r = () => (Math.random() - 0.5) * 0.16;
+    if (Math.random() < 0.55) smoke.emit({ x: x + r(), y: y + 0.03, z: z + r(), vx: r() * 0.9, vz: r() * 0.9, life: 1 + Math.random() * 0.6, size: 0.14, size1: 0.44, color: [0.9, 0.98, 1, 0.5], color1: [0.9, 0.98, 1, 0] });
+    else smoke.emit({ x: x + r() * 1.6, y: y + 0.02, z: z + r() * 1.6, vy: 0.25 + Math.random() * 0.3, life: 0.35 + Math.random() * 0.4, size: 0.09, size1: 0.06, color: [0.95, 1, 1, 1], color1: [0.8, 0.95, 1, 0], gravity: 0.6 });
+  }
+
   /** A shot that didn't burst has struck its mark. */
   impact(p) {
     const f = this.flights.get(p);
@@ -470,6 +517,9 @@ export class EffectsLayer {
       const hex = this.shotKind(p) === 'hex';
       glow.emit({ x, y, z, life: 0.22, size: 1.0, size1: 0.4, color: hex ? [0.5, 1, 0.2, 0.75] : [1, 0.75, 0.3, 0.75], color1: hex ? [0.2, 0.8, 0.05, 0] : [1, 0.45, 0.05, 0] });
       throwOut(glow, 9, 1.4, { life: 0.42, size: 0.16, size1: 0.03, color: hex ? [0.7, 1, 0.35, 1] : [1, 0.85, 0.45, 1], color1: hex ? [0.2, 0.8, 0.1, 0] : [1, 0.45, 0.05, 0], gravity: 3, drag: 1 });
+    } else if (p.kind === 'torpedo') {
+      this.blast(x, z, 0.75, undefined, undefined, 0);
+      this.splash(x, z, 1.25);
     } else if (p.kind === 'ball') {
       throwOut(smoke, 6, 0.8, { life: 0.8, size: 0.25, size1: 0.8, color: [0.5, 0.48, 0.45, 0.6], color1: [0.6, 0.6, 0.6, 0], drag: 1.4 });
       throwOut(spark, 8, 2.2, { life: 0.4, size: 0.13, size1: 0.05, color: [1, 0.85, 0.5, 1], color1: [1, 0.4, 0.1, 0], gravity: 8 });
@@ -517,7 +567,8 @@ export class EffectsLayer {
         if (visible) this.burst(wx, wz, e.size || 2);
         return {};
       case 'blast':
-        return visible ? this.spawnBlast(e, wx, wz) : {};
+        if (!visible) return {};
+        return e.kind === 'keg' ? kegBlast(this, e, wx, wz, seeded(Math.floor(e.x * 3 + e.y * 7))) : this.spawnBlast(e, wx, wz);
       case 'dust':
         if (visible) this.dust(wx, wz, e.size || 2);
         return {};
@@ -580,7 +631,7 @@ export class EffectsLayer {
   spawnCorpse(e, wx, wz) {
     const { heightAt, palette } = this.ctx;
     const def = UNITS[e.unitType];
-    const end = def?.moves === 'sea' ? sinkShip : def?.moves === 'air' ? dropFlyer : e.unitType === 'catapult' ? breakUp : null;
+    const end = def?.moves === 'sea' ? sinkShip : def?.moves === 'air' ? dropFlyer : e.unitType === 'catapult' ? breakUp : e.unitType === 'barrow' ? spillKeg : null;
     if (end) return end(this, e, wx, wz, seeded(Math.floor(e.x * 5 + e.y * 11)));
     const owner = e.owner ?? PLAYER;
     if (e.unitType === 'bones') return boneHeap(this, e, wx, wz, seeded(Math.floor(e.x * 5 + e.y * 11)), teamColors(owner).main);
@@ -812,9 +863,10 @@ export class EffectsLayer {
 
   /**
    * Throws instanced pieces out of (wx, wz): they fly, bounce, settle and
-   * shrink away within `life` seconds. Returns { update, remove }.
+   * shrink away within `life` seconds. `each(position, i, dt, t)` is told where
+   * every piece has got to. Returns { update, remove }.
    */
-  fling({ meshes, count, at, scale = [1, 0] }, wx, wz, { radius, rise, speed, lift, life }) {
+  fling({ meshes, count, at, scale = [1, 0] }, wx, wz, { radius, rise, speed, lift, life, each }) {
     const ground = this.ctx.surfaceAt(wx, wz) + 0.08;
     const rnd = seeded(Math.floor(wx * 32 + wz * 96));
     const bits = [];
@@ -853,6 +905,7 @@ export class EffectsLayer {
           }
           b.r.x += b.w * dt;
           b.r.z += b.w * 0.7 * dt;
+          each?.(b.p, i, dt, t);
           const [mesh, k] = at(i);
           mesh.setMatrixAt(k, this._m.compose(b.p, this._q.setFromEuler(b.r), size.setScalar(b.s * shrink)));
         });

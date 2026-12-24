@@ -22,7 +22,7 @@ import {
   TRADE,
   defsOf,
 } from './config.js';
-import { length2, mulberry32, rectDist, rectRectDist } from './util.js';
+import { length2, mulberry32, rectDist, rectRectDist, sq } from './util.js';
 import { generateMap } from './map.js';
 import { generateIslands } from './islands.js';
 import { PathFinder } from './pathfinding.js';
@@ -32,8 +32,6 @@ import { Fog } from './fog.js';
 import { AIController } from './ai.js';
 import { buildScenario } from './scenario.js';
 import { runCommand } from './commands.js';
-
-const sq = (x) => x * x;
 
 export class Player {
   /** @param opts name, faction, team, controller ('human', 'ai' or 'idle'), gold, wood */
@@ -301,8 +299,30 @@ export class Game {
     return false;
   }
 
-  /** Only some weapons reach flyers. */
+  /** Whether `owner` can make out `e`, which matters for boats under water. (Fog is another thing.) */
+  makesOut(owner, e) {
+    if (!e.def.submerged || e.surfaced > 0 || owner < 0 || this.isAlly(owner, e.owner)) return true;
+    return !!(e.spotted & (1 << owner)) || this.isExposed(e.owner);
+  }
+
+  /** Notes for every boat under water which players have somebody close enough to spot it. */
+  spotDivers() {
+    for (const u of this.units) {
+      if (!u.def.submerged || u.dead) continue;
+      u.spotted = 0;
+      const r = u.rect();
+      const look = (e) => {
+        if (e.dead || e.hidden || e.constructing || !e.def.spots || !this.isHostile(e, u) || rectRectDist(e.rect(), r) > e.def.spots) return;
+        for (const p of this.players) if (this.isAlly(p.id, e.owner)) u.spotted |= 1 << p.id;
+      };
+      this.units.forEach(look);
+      this.buildings.forEach(look);
+    }
+  }
+
+  /** Only some weapons reach flyers, and torpedoes only what stands in the water. */
   canHit(src, target) {
+    if (src.def.afloat) return target.kind === 'unit' ? target.moves === 'sea' : !!target.def.site;
     return target.kind !== 'unit' || target.moves !== 'air' || src.antiAir;
   }
 
@@ -472,7 +492,7 @@ export class Game {
     for (const u of this.units) {
       if (u.dead || u.hidden || u.invincible || !this.isHostile(src, u) || !this.canHit(src, u)) continue;
       const d = rectRectDist(sr, u.rect());
-      if (d > radius) continue;
+      if (d > radius || !this.makesOut(src.owner, u)) continue;
       const score = d + (u.isMilitary ? 0 : 3);
       if (score < bestScore && inReach(d, u)) {
         bestScore = score;
@@ -480,7 +500,7 @@ export class Game {
       }
     }
     for (const b of this.buildings) {
-      if (b.dead || b.invincible || !this.isHostile(src, b)) continue;
+      if (b.dead || b.invincible || !this.isHostile(src, b) || !this.canHit(src, b)) continue;
       const d = rectRectDist(sr, b.rect());
       if (d > radius) continue;
       const score = d + (b.canAttack() ? 2 : src.def.siege ? 3 : 6);
@@ -882,8 +902,8 @@ export class Game {
         if (killerOwner !== null && killerOwner >= 0) this.players[killerOwner].stats.kills++;
         return;
       }
-      this.addEffect({ type: 'corpse', x: e.x, y: e.y, unitType: e.type, owner: e.owner, facing: e.facing, dirX: e.dirX, dirY: e.dirY, life: 18 });
-      this.emit({ type: 'sound', name: e.moves === 'sea' ? 'sink' : 'death', x: e.x, y: e.y, owner: e.owner, unit: e.type });
+      if (!e.blown) this.addEffect({ type: 'corpse', x: e.x, y: e.y, unitType: e.type, owner: e.owner, facing: e.facing, dirX: e.dirX, dirY: e.dirY, life: 18 });
+      if (!e.blown) this.emit({ type: 'sound', name: e.moves === 'sea' ? 'sink' : 'death', x: e.x, y: e.y, owner: e.owner, unit: e.type });
       if (e.owner >= 0 && !e.def.lifetime) this.players[e.owner].stats.unitsLost++;
       if (killerOwner !== null && killerOwner >= 0) this.players[killerOwner].stats.kills++;
       return;
@@ -1152,13 +1172,45 @@ export class Game {
       this.kill(target, attackerOwner);
       return;
     }
-    if (target.kind === 'unit' && !target.order && target.canAttack()) {
+    if (target.kind === 'unit' && !target.order && target.canAttack() && !target.isBomb) {
       const a = this.get(attackerId);
-      if (a && !a.dead && !a.hidden && this.isHostile(target, a) && this.canHit(target, a) && this.canReach(target, a.rect(), target.def.range)) {
+      if (a && !a.dead && !a.hidden && this.isHostile(target, a) && this.canHit(target, a) && this.makesOut(target.owner, a) && this.canReach(target, a.rect(), target.def.range)) {
         const c = this.centerTile(target);
         target.setOrder(this, { type: 'attack', target: a.id, leash: { x: c.x, y: c.y, d: 12 } });
       }
     }
+  }
+
+  /** A powder barrow goes off: it is gone, and so is much of what stands around it. Woods and rocks go around `at` too. */
+  detonate(u, at = null) {
+    const { radius, walls } = u.def.bomb;
+    const stats = this.attackStats(u);
+    const { x, y, tx, ty, id, owner } = u;
+    this.addEffect({ type: 'explosion', x, y, size: radius * 1.4, life: 1.2 });
+    this.addEffect({ type: 'blast', kind: 'keg', x, y, size: radius + 0.4, life: 0.8 });
+    this.emit({ type: 'sound', name: 'keg', x, y, owner });
+    u.blown = true;
+    this.kill(u);
+    for (const e of [...this.units]) {
+      if (e.dead || e.hidden || e.moves === 'air' || !this.isHostile(u, e)) continue;
+      if (length2(e.x - x, e.y - y) <= (radius + 0.1) * TILE) this.applyHit(e, stats, id, owner);
+    }
+    for (const b of [...this.buildings]) {
+      if (b.dead || !this.isHostile(u, b) || rectDist(tx, ty, b.rect()) > 1) continue;
+      this.applyHit(b, { damage: stats.damage * walls, pierce: stats.pierce * walls }, id, owner);
+    }
+    let fell = false;
+    for (const c of at ? [{ x: tx, y: ty }, at] : [{ x: tx, y: ty }]) {
+      for (let cy = c.y - 1; cy <= c.y + 1; cy++) {
+        for (let cx = c.x - 1; cx <= c.x + 1; cx++) {
+          const t = this.map.get(cx, cy);
+          if (!this.map.inBounds(cx, cy) || (t !== T.TREE && t !== T.ROCK)) continue;
+          this.map.set(cx, cy, t === T.TREE ? T.STUMP : T.DIRT);
+          fell = fell || t === T.TREE;
+        }
+      }
+    }
+    if (fell) this.emit({ type: 'sound', name: 'treefall', x, y });
   }
 
   /** Arrows, axes and bolts follow their target; shells fly to a spot and burst. */
@@ -1355,6 +1407,38 @@ export class Game {
       if (u.canAttack() && this.canHit(u, target)) u.setOrder(this, { type: 'attack', target: target.id });
       else u.setOrder(this, { type: 'move', target: target.id, range: 1 });
     }
+  }
+
+  /**
+   * Sends one powder barrow to blow up whatever is at (x, y): the nearest that has
+   * nowhere to be yet, so that several clicks send several.
+   */
+  commandBlast(units, x, y) {
+    const free = units.filter((u) => u.isBomb && !(u.order && (u.order.type === 'blast' || u.order.type === 'attack')));
+    const list = free.length ? free : units.filter((u) => u.isBomb);
+    if (!list.length) return false;
+    const far = (u) => sq(u.tx - x) + sq(u.ty - y);
+    const u = list.reduce((a, b) => (far(b) < far(a) ? b : a));
+    u.setOrder(this, { type: 'blast', ...(this.wallOnTheWay(u, x, y) || { x, y }) });
+    return true;
+  }
+
+  /**
+   * A click on the far side of a wall means the wall, not a long walk around it to
+   * the other side: the tree or rock that is in the way, straight ahead, or null.
+   */
+  wallOnTheWay(u, x, y) {
+    const steps = Math.max(Math.abs(x - u.tx), Math.abs(y - u.ty));
+    if (steps < 2 || steps > 8) return null;
+    const { path, reached } = this.findPath(u, { x, y, w: 1, h: 1 }, 1, false);
+    if (!reached || path.length <= steps * 2 + 4) return null;
+    for (let i = 1; i <= steps; i++) {
+      const at = { x: Math.round(u.tx + ((x - u.tx) * i) / steps), y: Math.round(u.ty + ((y - u.ty) * i) / steps) };
+      const t = this.map.get(at.x, at.y);
+      if (t === T.TREE || t === T.ROCK) return at;
+      if (!this.isPassable(at.x, at.y)) return null;
+    }
+    return null;
   }
 
   commandStop(units) {
@@ -1832,6 +1916,7 @@ export class Game {
     this.updatePlayers();
     for (const ai of this.ai) ai.update(dt);
     if (this.triggers) this.triggers.update();
+    if (this.tick % 12 === 6) this.spotDivers();
     if (this.tick % 12 === 0) this.updateFog();
     if (this.tick % 30 === 0) this.checkVictory();
     if (this.tick % (HISTORY_EVERY * 60) === 0) this.keepHistory();

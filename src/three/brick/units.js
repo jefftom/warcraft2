@@ -1,8 +1,8 @@
 // Units for the brick style. Foot soldiers and riders come from Blender
 // (figures.js); the block figures built here are the stand-ins while those
 // load, or if they can't. Arms and legs swing stiffly on their hinges. Ships,
-// flyers, siege engines, heroes and spellcasters are built in code, each in its
-// own file, and so is the rubber duck that anybody can be turned into.
+// boats that dive, flyers, siege engines, powder kegs, heroes and spellcasters
+// are built in code, each in its own file, and so is the rubber duck that anybody can be turned into.
 // Models face +Z and stand on y = 0; one Group per unit with hinged parts.
 
 import * as THREE from 'three';
@@ -14,6 +14,8 @@ import { Bits } from './bits.js';
 import { SHIPS, ShipFigure, shipModel } from './ships.js';
 import { FlyerFigure, flyerModel } from './flyers.js';
 import { SiegeFigure, siegeModel } from './siege.js';
+import { PowderFigure, powderModel } from './powder.js';
+import { DiverFigure, deepPlastic, diverModel } from './divers.js';
 import { HeroFigure, heroModel, isHero } from './heroes.js';
 import { MagicFigure, isMagic, magicModel } from './magic.js';
 import { DuckFigure } from './duck.js';
@@ -389,6 +391,14 @@ export class BrickUnitLayer {
       const [L, , H] = shipModel(factionOf(this.ctx.game, owner), type, owner).size;
       return { height: H, radius: L * 0.4 };
     }
+    if (type === 'diver') {
+      const [L, , H] = diverModel(factionOf(this.ctx.game, owner), owner).size;
+      return { height: H, radius: L * 0.42 };
+    }
+    if (type === 'barrow') {
+      const { height, radius } = powderModel(factionOf(this.ctx.game, owner), owner);
+      return { height, radius };
+    }
     const m = type === 'flyer' ? flyerModel(factionOf(this.ctx.game, owner), owner) : type === 'catapult' ? siegeModel(factionOf(this.ctx.game, owner), owner) : null;
     if (m) return { height: m.height, radius: m.radius };
     if (isMagic(type)) {
@@ -397,6 +407,11 @@ export class BrickUnitLayer {
     }
     if (isHero(type)) return { height: heroModel(factionOf(this.ctx.game, owner), type, owner).height, radius: 0.36 };
     return type === 'knight' ? { height: 1.5, radius: 0.48 } : { height: 1.0, radius: 0.26 };
+  }
+
+  /** For boats that go under water; made when the first one shows up. */
+  get deepMats() {
+    return (this.deep ??= deepPlastic(this.ctx.fog));
   }
 
   /** A mesh of solid plastic that casts a shadow. */
@@ -414,6 +429,8 @@ export class BrickUnitLayer {
     if (u.type in SHIPS[faction]) return new ShipFigure(this, key, u, faction);
     if (u.type === 'flyer') return new FlyerFigure(this, key, u, faction);
     if (u.type === 'catapult') return new SiegeFigure(this, key, u, faction);
+    if (u.type === 'barrow') return new PowderFigure(this, key, u, faction);
+    if (u.type === 'diver') return new DiverFigure(this, key, u, faction);
     if (isHero(u.type)) return new HeroFigure(this, key, u, faction);
     if (isMagic(u.type)) return new MagicFigure(this, key, u, faction);
     const asset = this.assets[key];
@@ -559,6 +576,6 @@ export class BrickUnitLayer {
     }
     this.bits.dispose();
     this.group.removeFromParent();
-    for (const mat of [this.mat, this.glowMat, this.rubberMat, this.slimeMat]) mat.dispose();
+    for (const mat of [this.mat, this.glowMat, this.rubberMat, this.slimeMat, ...Object.values(this.deep || {})]) mat.dispose();
   }
 }

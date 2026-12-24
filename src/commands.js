@@ -20,19 +20,20 @@ function ownBuilding(game, owner, id) {
   return b && !b.dead && b.kind === 'building' && b.owner === owner ? b : null;
 }
 
-const target = (game, id) => {
+// Nobody can point at a boat that they haven't spotted.
+const target = (game, owner, id) => {
   const e = id ? game.get(id) : null;
-  return e && !e.dead ? e : null;
+  return e && !e.dead && game.makesOut(owner, e) ? e : null;
 };
 
 // With `queue: true`, these come after what a unit is doing already.
-const QUEUEABLE = new Set(['smart', 'move', 'follow', 'attack', 'patrol', 'repair', 'gold', 'wood', 'oil', 'build', 'unload', 'cast']);
+const QUEUEABLE = new Set(['smart', 'move', 'follow', 'attack', 'patrol', 'repair', 'gold', 'wood', 'oil', 'build', 'unload', 'cast', 'blast']);
 
 const HANDLERS = {
   // Right-click: attack, harvest, deliver or walk, whatever fits.
   smart(game, owner, c) {
     if (!isTile(game, c)) return null;
-    return game.commandSmart(ownUnits(game, owner, c.ids), c.x, c.y, target(game, c.target));
+    return game.commandSmart(ownUnits(game, owner, c.ids), c.x, c.y, target(game, owner, c.target));
   },
   move(game, owner, c) {
     if (!isTile(game, c)) return false;
@@ -40,27 +41,31 @@ const HANDLERS = {
     return true;
   },
   follow(game, owner, c) {
-    const t = target(game, c.target);
+    const t = target(game, owner, c.target);
     if (!t) return false;
     for (const u of ownUnits(game, owner, c.ids)) if (u !== t) u.setOrder(game, { type: 'move', target: t.id, range: 1 });
     return true;
   },
   patrol(game, owner, c) {
     if (!isTile(game, c)) return false;
-    game.commandPatrol(ownUnits(game, owner, c.ids).filter((u) => u.canAttack()), c.x, c.y);
+    game.commandPatrol(ownUnits(game, owner, c.ids).filter((u) => u.canAttack() && !u.isBomb), c.x, c.y);
     return true;
   },
   repair(game, owner, c) {
-    const t = target(game, c.target);
+    const t = target(game, owner, c.target);
     if (!game.canRepair(owner, t)) return false;
     game.commandRepair(ownUnits(game, owner, c.ids).filter((u) => u.isWorker), t);
     return true;
   },
   attack(game, owner, c) {
-    const t = target(game, c.target);
+    const t = target(game, owner, c.target);
     if (!t) return false;
     game.commandAttack(ownUnits(game, owner, c.ids), t);
     return true;
+  },
+  // A powder barrow blows up a place: trees, rocks, or whoever is there by then.
+  blast(game, owner, c) {
+    return isTile(game, c) && game.commandBlast(ownUnits(game, owner, c.ids), c.x, c.y);
   },
   stop(game, owner, c) {
     game.commandStop(ownUnits(game, owner, c.ids));
@@ -71,7 +76,7 @@ const HANDLERS = {
     return true;
   },
   gold(game, owner, c) {
-    const mine = target(game, c.target);
+    const mine = target(game, owner, c.target);
     if (!mine || mine.type !== 'goldmine') return false;
     game.commandHarvestGold(ownUnits(game, owner, c.ids).filter((u) => u.isWorker), mine);
     return true;
@@ -82,13 +87,13 @@ const HANDLERS = {
     return true;
   },
   oil(game, owner, c) {
-    const rig = target(game, c.target);
+    const rig = target(game, owner, c.target);
     if (!rig || rig.type !== 'oilplatform' || rig.owner !== owner) return false;
     game.commandHarvestOil(ownUnits(game, owner, c.ids).filter((u) => u.isTanker), rig);
     return true;
   },
   board(game, owner, c) {
-    const ship = target(game, c.target);
+    const ship = target(game, owner, c.target);
     return !!ship && ship.kind === 'unit' && ship.isTransport && ship.owner === owner && game.commandBoard(ownUnits(game, owner, c.ids), ship);
   },
   // With `only`, a single passenger gets off.
@@ -102,7 +107,7 @@ const HANDLERS = {
     const [u] = ownUnits(game, owner, c.ids);
     if (!u || !isTile(game, c)) return false;
     if (c.spell === undefined) return game.commandCast(u, c.x, c.y);
-    return typeof c.spell === 'string' && Object.hasOwn(SPELLS, c.spell) && game.commandSpell(u, c.spell, c.x, c.y, target(game, c.target));
+    return typeof c.spell === 'string' && Object.hasOwn(SPELLS, c.spell) && game.commandSpell(u, c.spell, c.x, c.y, target(game, owner, c.target));
   },
   // A town hall becomes a keep.
   keep(game, owner, c) {
@@ -145,7 +150,7 @@ const HANDLERS = {
   rally(game, owner, c) {
     const b = ownBuilding(game, owner, c.id);
     if (!b || !isTile(game, c)) return false;
-    game.setRally(b, c.x, c.y, target(game, c.target));
+    game.setRally(b, c.x, c.y, target(game, owner, c.target));
     return true;
   },
   surrender(game, owner) {

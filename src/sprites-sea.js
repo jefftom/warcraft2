@@ -3,6 +3,7 @@
 // for the heading it has. Sizes are in pixels.
 
 import { hash, ellipse, poly, rect, shade, beastSkull, attackCurve, ORC_SKIN, IVORY, SKIN } from './sprite-kit.js';
+import { DIVERS, depthOf, stirWater, throughWater } from './sprites-deep.js';
 
 export const TILT = 0.72; // how far the view is tipped: depth on the ground looks this much shorter
 const SAIL = '#f0e7d0';
@@ -727,12 +728,12 @@ function drawIronjaw(ctx, u, tc, P, time) {
 }
 
 const SHIPS = {
-  human: { tanker: drawTanker, transport: drawFerry, destroyer: drawFrigate, battleship: drawShipOfTheLine },
-  orc: { tanker: drawTarBarge, transport: drawWarRaft, destroyer: drawLongship, battleship: drawIronjaw },
+  human: { tanker: drawTanker, transport: drawFerry, destroyer: drawFrigate, battleship: drawShipOfTheLine, diver: DIVERS.human },
+  orc: { tanker: drawTarBarge, transport: drawWarRaft, destroyer: drawLongship, battleship: drawIronjaw, diver: DIVERS.orc },
 };
 
 // Length and half beam at the waterline, for shadows, wakes and rings.
-export const SHIP_SIZE = { tanker: [44, 9], transport: [50, 10], destroyer: [48, 7], battleship: [62, 11] };
+export const SHIP_SIZE = { tanker: [44, 9], transport: [50, 10], destroyer: [48, 7], battleship: [62, 11], diver: [52, 8] };
 
 /** Draws a ship heading `angle` around the origin. */
 export function drawShipBody(ctx, u, tc, angle, time) {
@@ -749,6 +750,15 @@ export function drawShip(ctx, u, tc, x, y, angle, time) {
     return [x + px, y + py];
   };
   const L = len / 2;
+  const depth = u.def?.submerged ? depthOf(u, time) : 0;
+  if (depth > 0.5) {
+    stirWater(ctx, u, x, y, len, time);
+    ctx.save();
+    ctx.translate(x, y + Math.sin(time * 1.1 + (u.id || 0) * 1.3) * 1.2);
+    throughWater(ctx, depth, (c) => drawShipBody(c, u, tc, angle, time));
+    ctx.restore();
+    return;
+  }
   // Shadow on the water, away from the light.
   ctx.save();
   ctx.translate(x + 4, y + 3);
@@ -797,6 +807,6 @@ export function drawShip(ctx, u, tc, x, y, angle, time) {
   ctx.save();
   ctx.translate(x, y + Math.sin(time * 1.7 + (u.id || 0) * 1.3) * 0.8);
   ctx.rotate(Math.sin(time * 1.2 + (u.id || 0)) * 0.018);
-  drawShipBody(ctx, u, tc, angle, time);
+  throughWater(ctx, depth, (c) => drawShipBody(c, u, tc, angle, time));
   ctx.restore();
 }

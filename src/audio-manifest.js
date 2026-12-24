@@ -643,6 +643,60 @@ export const AUDIO = {
       "ready": [
         [30.545, 3.94, "Fresh from the bog! Don't mind the smell."]
       ]
+    },
+    "human_barrow": {
+      "select": [
+        [0.12, 1.525, "Nobody sneeze."],
+        [1.765, 2.395, "Y-yes? Not so loud!"],
+        [4.28, 2.58, "It's perfectly safe. I'm told."],
+        [6.98, 2.005, "Standing very still, sir."]
+      ],
+      "ack": [
+        [9.105, 1.375, "Gently does it."],
+        [10.6, 1.135, "Mind the bumps!"],
+        [11.855, 1.96, "No running. No running!"],
+        [13.935, 1.795, "Everybody step back, please."]
+      ],
+      "attack": [
+        [15.85, 2.415, "The fuse is lit! Why is it lit?"],
+        [18.385, 2.11, "Stand clear! Me too!"],
+        [20.615, 1.95, "Oh dear, oh dear, oh dear!"]
+      ],
+      "annoyed": [
+        [22.685, 2.36, "Do not poke the man with the barrel!"],
+        [25.165, 3.71, "I asked for the bakery. They gave me this."],
+        [28.995, 3.755, "The label says keep away from fire. That's all it says."]
+      ],
+      "ready": [
+        [32.87, 2.255, "Powder's here! Nobody clap."]
+      ]
+    },
+    "orc_barrow": {
+      "select": [
+        [0.12, 2.0, "Keg's full. Head's empty."],
+        [2.24, 1.98, "Something need flattening?"],
+        [4.34, 2.665, "Named the keg. It's called Keg."],
+        [7.125, 1.295, "Ready to roll!"]
+      ],
+      "ack": [
+        [8.54, 1.665, "Rolling, rolling!"],
+        [10.325, 1.19, "Out the way!"],
+        [11.635, 1.805, "Downhill's the best bit!"],
+        [13.56, 1.345, "Keg goes first."]
+      ],
+      "attack": [
+        [15.025, 2.79, "Big noise coming!"],
+        [17.935, 1.645, "Special delivery!"],
+        [19.7, 1.195, "Catch this!"]
+      ],
+      "annoyed": [
+        [21.015, 3.44, "Don't shake it. All right, shake it!"],
+        [24.575, 2.91, "What's the string for? Nobody tells me."],
+        [27.605, 3.735, "The last one with this job? Went far. Very far."]
+      ],
+      "ready": [
+        [31.46, 3.51, "Got a keg! Got a match! Got a plan? No."]
+      ]
     }
   },
   "effects": {
@@ -797,8 +851,18 @@ export const AUDIO = {
       [108.555, 0.45],
       [109.125, 0.45]
     ],
+    "keg": [
+      [109.695, 0.829],
+      [110.643, 0.793],
+      [111.556, 0.726]
+    ],
+    "torpedo": [
+      [112.402, 0.765],
+      [113.288, 0.889],
+      [114.297, 1.05]
+    ],
     "sea": [
-      [109.695, 22.8]
+      [115.467, 22.8]
     ]
   },
   "music": {
@@ -878,6 +942,30 @@ export const AUDIO = {
     "o3_brief": 18.15,
     "o4_brief": 22.64,
     "o5_brief": 19.43,
-    "orc_end": 25.83
+    "orc_end": 25.83,
+    "l1_1": 8.17,
+    "l1_3": 4.52,
+    "l1_6": 7.27,
+    "l3_3": 12.86,
+    "l3_5": 3.6,
+    "l1_2": 3.84,
+    "l1_4": 4.92,
+    "l1_5": 8.14,
+    "l2_1": 9.62,
+    "l2_6": 7.57,
+    "l3_6": 8.5,
+    "l2_2": 7.14,
+    "l2_5": 6.75,
+    "l3_4": 2.34,
+    "l2_3": 3.04,
+    "l2_4": 8.74,
+    "l3_2": 6.99,
+    "l3_7": 8.15,
+    "l3_1": 5.58,
+    "l3_8": 7.48,
+    "l1_brief": 28.06,
+    "l2_brief": 23.72,
+    "l3_brief": 27.81,
+    "loose_end": 26.15
   }
 };

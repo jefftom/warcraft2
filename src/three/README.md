@@ -43,7 +43,7 @@ The models themselves are spread over several files:
 | --- | --- |
 | `unit-kit.js` | bones, rigs, faces, limbs and poses every unit file shares |
 | `units.js` | the land units, and the layer |
-| `ships.js`, `flyers.js`, `siege.js`, `heroes.js`, `magic-units.js` | the other units, each exporting `HUMAN_…` and `ORC_…` tables that `units.js` merges into `RIGS`; `ships.js` also draws foam and wakes (`ShipWater`) |
+| `ships.js`, `divers.js`, `flyers.js`, `siege.js`, `powder.js`, `heroes.js`, `magic-units.js` | the other units, each exporting `HUMAN_…` and `ORC_…` tables that `units.js` merges into `RIGS`; `ships.js` also draws foam and wakes (`ShipWater`) |
 | `magic-units.js` | the casters, the Bone Brawler, and the rubber duck drawn in place of any unit with the `duck` buff |
 | `auras.js` | rings under heroes and under units with a `buff` |
 | `building-kit.js` | walls, roofs, windows, flags |
@@ -52,6 +52,8 @@ The models themselves are spread over several files:
 | `war-buildings.js` | foundries and roosts |
 | `magic-buildings.js` | the casters' halls, and what a town hall with `tier` 2 looks like (drawn under the name `keep`) |
 | `water.js` | the sea: depth and shore field, sand and surf in the ground shader, the water material |
+| `divers.js` | the boats that swim under water, and `deepWater`, which makes them show through the sea in every style |
+| `powder.js`, `powder-blast.js` | the powder barrows; how a keg goes off, and how it spills if its barrow is stopped |
 | `wrecks.js` | sinking ships, falling flyers, broken siege engines, floating planks |
 | `spells.js` | hero powers, splashes, the flood wave |
 | `magic-spells.js` | what the casters' spells look like, and the Bone Brawler's heap of bones |
@@ -95,6 +97,10 @@ it (the View menu's Bedroom) keeps the bricks but plays on a bedroom floor:
   town. Any move of the camera ends it. `main.js` skips it for people who asked their
   system for less motion.
 
+In the brick style, `powder.js` and `divers.js` hold the barrows and the boats under
+water. `rigged.js` makes one skinned mesh out of a figure's hinged parts, for units
+there can be a crowd of.
+
 ## Water, ships and flyers
 
 - **Sea.** One quad covers the map and 16 tiles beyond it. Its shader reads a small
@@ -103,6 +109,15 @@ it (the View menu's Bedroom) keeps the bricks but plays on a bedroom floor:
 - **Rising sea.** When `map.dirty` holds new water tiles, `Terrain.onTilesChanged`
   works out the new shore (about 15 ms for 300 tiles on a 96x96 map) and lets the
   ground sink over 1.8 s. `FoliageLayer.onFlood` takes trees and stones down with it.
+- **Vanishing rocks.** Powder turns rocks into dirt while the game runs. The terrain
+  repaints the ground (`clearRocks` uploads only the patch that changed) and the foliage
+  makes the stones hop, roll and shrink away. In the bedroom the map of tile kinds does it.
+- **Under water.** A rig with `depth` dives: `UnitLayer.dive` blends `st.rise` from 0 (down)
+  to 1 (up, while `u.surfaced > 0`). The sea is all but opaque, so `deepWater` squeezes the
+  depth of whatever is below the waterline into a thin slab above the surface and draws it
+  tinted and see-through after the sea; a pre-pass keeps the far side of the hull from
+  showing. `baseOf(u)` stays at the surface, so rings and bars do too. The brick figure is
+  drawn the same way.
 - **Unit rigs.** `makeRig(type, bones, opts)` takes `sea: true` with
   `size: [halfLength, halfWidth]` for foam and wake, `turn` for how quickly it
   comes about, and `broadside` for ships that show their side to a target. A pose
@@ -112,11 +127,13 @@ it (the View menu's Bedroom) keeps the bricks but plays on a bedroom floor:
   below the water, and its scaffold does too. `def.flat` marks the oil patch, a
   sheen on the water without walls, smoke or fire.
 - **Shots.** `SHOTS` in `effects.js` describes each projectile: model, arc, trail,
-  where it leaves the shooter. Shots from and at flyers start and end in the sky.
+  where it leaves the shooter. Shots from and at flyers start and end in the sky, and a
+  `flat` one stays at the height it left at. An orc's `torpedo` is drawn as a `spitfish`.
 - **Game effects.** `splash`, `heal`, `warcry`, `lightning`, `powder`, `flood`, `mend`,
   `duck`, `lightfall`, `frenzy`, `bones` and `mire` take `size` in tiles as their
-  radius. A `corpse` looks up its `unitType`: ships sink, flyers fall, the catapult
-  breaks up, the Bone Brawler drops in a heap.
+  radius. A `blast` with `kind: 'keg'` is a powder keg going off. A `corpse` looks up its
+  `unitType`: ships sink, flyers fall, the catapult breaks up, a barrow spills its keg, the
+  Bone Brawler drops in a heap.
 
 ## Shared helpers
 
@@ -173,7 +190,10 @@ and `siege` (cannons shelling runners); `&skip=2` starts a scene two seconds in.
 sea, flood`, `fleet, fleetclose, orcfleet, battle`, `harbour, orcharbour,
 harbourbuild, arsenal, orcarsenal, bell`, `sky, skyclose, heroes, heroesclose,
 siegeworks`, `shots, magic, wrecks`. They take `&move=1` (ships under way),
-`&select=1`, `&burn=1` and `&progress=0.5` (for `harbourbuild`). Every preset takes
+`&select=1`, `&burn=1` and `&progress=0.5` (for `harbourbuild`).
+`tools/showcase-powder.js` adds `powder, powderclose, powderrun, powderblast` (a blast
+every seven seconds; `&spell=1` adds barrows under spells) and `divers, diversclose,
+torpedoes`, which also take `&select=1`. Every preset takes
 `&place=<building>` for the placement preview and `&x=&z=&d=` to move the camera.
 Pass such parameters with `--query "move=1&select=1"`. For a custom scene, put a page under
 `.shots/` (gitignored) and shoot it with `--url /.shots/<dir>/<page>.html`. The tool prints console errors and renderer stats (draw calls,

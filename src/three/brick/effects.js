@@ -1,8 +1,9 @@
 // Effects for the brick style. Toys don't bleed: beaten figures topple over,
 // buildings burst into loose bricks that rain down and lie about, and shells
 // scatter small round plates and studs. Ships list and go down shedding bricks,
-// flyers drop and burst, siege engines fall to bits. The heroes' powers are
-// built from plates, bars and studs too; the spellcasters' are in spells.js.
+// flyers drop and burst, siege engines fall to bits; how powder kegs end is in
+// powder.js. The heroes' powers are built from plates, bars and studs too; the
+// spellcasters' are in spells.js.
 
 import * as THREE from 'three';
 import { PLAYER, T, TILE, UNITS } from '../../config.js';
@@ -11,6 +12,7 @@ import { teamColors } from '../palette.js';
 import { SHARDS } from './bedroom-mine.js';
 import { BRICK, BRICK_COLORS, brick, cyl, merge, part, plastic, rbox, roundBrick, sphere, stud, torus } from './kit.js';
 import { boneHeap } from './magic.js';
+import { kegBurst, kegSpill } from './powder.js';
 import { boulder, scrapTint, scraps } from './siege.js';
 import { duckPuff, frenzy, lightfall, mend, mire, unearth } from './spells.js';
 
@@ -91,8 +93,37 @@ const DULL = {
   rock: () => boulder(0.17),
   spear: spearGeometry,
   ball: () => roundShot(0.1, 0, 0, 0),
+  torpedo: torpedoGeometry,
+  spitfish: spitfishGeometry,
   broadside: () => merge([roundShot(0.11, 0, 0.02, 0.1), roundShot(0.11, 0.17, -0.03, -0.12), roundShot(0.11, -0.16, 0, -0.18)]),
 };
+
+/** A torpedo of round bricks: brass, a red nose with a stud on it, fins and a yellow screw. */
+function torpedoGeometry() {
+  const brass = '#dba637';
+  const along = { rx: Math.PI / 2 };
+  return merge([
+    cyl(0.078, 0.078, 0.28, 14, brass, along),
+    cyl(0.084, 0.084, 0.03, 14, BRICK_COLORS.darkGrey, { z: 0.07, ...along }),
+    sphere(0.078, '#cf2f1f', { z: 0.14, sz: 1.2 }, 14, 9),
+    stud(BRICK_COLORS.yellow, 0, 0.07, -0.03, 8).scale(0.7, 1, 0.7),
+    cyl(0.03, 0.076, 0.16, 12, '#a8752a', { z: -0.215, rx: -Math.PI / 2 }),
+    ...[0, Math.PI / 2].map((rz) => rbox(0.21, 0.016, 0.09, '#cf2f1f', { z: -0.23, rz }, 0.005)),
+    rbox(0.13, 0.04, 0.018, BRICK_COLORS.yellow, { z: -0.31, rz: 0.6 }, 0.006),
+  ]);
+}
+
+/** The angler spits one of its small relations: round, green and all spikes. */
+function spitfishGeometry() {
+  const geos = [sphere(0.118, '#a5c33a', { sz: 1.12 }, 16, 11), sphere(0.104, '#f0e6a8', { y: -0.024, z: 0.028 }, 14, 9), rbox(0.11, 0.02, 0.03, '#4a1512', { y: -0.02, z: 0.128 }, 0.006), part(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 3), BRICK_COLORS.orange, { z: -0.17, rz: Math.PI / 2, ry: 0 })];
+  for (const s of [1, -1]) geos.push(sphere(0.037, '#ffffff', { x: 0.06 * s, y: 0.062, z: 0.09 }, 10, 7), sphere(0.017, BRICK_COLORS.black, { x: 0.063 * s, y: 0.068, z: 0.12 }, 6, 5), rbox(0.07, 0.018, 0.03, '#6f7a1c', { x: 0.055 * s, y: 0.105, z: 0.095, rz: 0.45 * s }, 0.005), rbox(0.12, 0.02, 0.08, BRICK_COLORS.orange, { x: 0.15 * s, z: -0.03, rz: 0.25 * s, ry: 0.4 * s }, 0.008));
+  for (let i = 0; i < 11; i++) {
+    const h = 1 - (i + 0.5) / 11;
+    const r = Math.sqrt(1 - h * h);
+    geos.push(cyl(0.002, 0.018, 0.09, 6, '#6f7a1c', { y: 0.13 }).rotateX(Math.acos(h)).rotateY(i * 2.4).translate(0, 0, -0.02 * r));
+  }
+  return merge(geos);
+}
 
 const SCRAP_COLORS = [BRICK_COLORS.orange, BRICK_COLORS.yellow, BRICK_COLORS.reddishBrown, BRICK_COLORS.darkTan, BRICK_COLORS.darkGrey, BRICK_COLORS.green];
 
@@ -121,6 +152,14 @@ export class BrickEffectsLayer extends EffectsLayer {
     if (BRIGHT[kind]) return [BRIGHT[kind](), this.brightMat];
     if (DULL[kind]) return [DULL[kind](), this.toyMat];
     return super.shotModel(kind);
+  }
+
+  /** The wake of something swimming just under the surface: white round plates. */
+  bubbles(x, y, z) {
+    if (Math.random() < 0.45) return;
+    const near = (r) => (Math.random() - 0.5) * r;
+    const big = Math.random() < 0.5;
+    this.ctx.bits.emit('disc', { x: x + near(0.16), y: y + 0.02, z: z + near(0.16), vx: near(0.3), vz: near(0.3), vy: big ? 0 : 0.3, life: big ? 0.9 : 0.45, size: big ? 0.08 : 0.06, size1: big ? 0.17 : 0.04, color: big ? '#cfeef8' : '#ffffff' });
   }
 
   // The diorama's bloom bleaches fire, so start from a deeper orange.
@@ -175,6 +214,7 @@ export class BrickEffectsLayer extends EffectsLayer {
     if (def?.moves === 'sea') return this.sinkShip(e, wx, wz);
     if (def?.moves === 'air') return this.dropFlyer(e, wx, wz);
     if (e.unitType === 'catapult') return this.breakUp(e, wx, wz);
+    if (e.unitType === 'barrow') return kegSpill(this, e, wx, wz, e.faction || this.ctx.game.players[e.owner ?? PLAYER]?.faction);
     if (e.unitType === 'bones') return this.boneFall(e, wx, wz);
     const { heightAt } = this.ctx;
     const holder = new THREE.Group();
@@ -660,6 +700,7 @@ export class BrickEffectsLayer extends EffectsLayer {
       if (seen) this.column(wx, wz, Math.max(0.7, Math.min(1.6, e.size || 1)));
       return {};
     }
+    if (e.type === 'blast' && e.kind === 'keg') return seen ? kegBurst(this, e, wx, wz, this.ctx.game.map.get(Math.floor(wx), Math.floor(wz)) === T.WATER) : {};
     const spell = { heal: 'spawnHeal', warcry: 'spawnWarcry', lightning: 'spawnLightning', powder: 'spawnPowder', flood: 'spawnFlood' }[e.type];
     if (spell) return seen || e.type === 'flood' ? this[spell](e, wx, wz) : {};
     // A mire lasts, so somebody may come upon it later.

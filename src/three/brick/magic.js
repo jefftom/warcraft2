@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { teamColors } from '../palette.js';
 import { BRICK_COLORS as C, cyl, merge, part, rbox, sphere, torus } from './kit.js';
 import { HeroFigure, arm, eyes, leg, orcHead } from './heroes.js';
+import { skin } from './rigged.js';
 import { ORC_SKIN, SKIN, horn } from './shipkit.js';
 
 const LEATHER = '#6a4129';
@@ -307,27 +308,6 @@ export function magicModel(faction, type, owner) {
   const key = `${type === 'bones' ? 'any' : faction}:${type}:${owner}`;
   if (!cache.has(key)) cache.set(key, (type === 'bones' ? boneBrawler : CASTERS[faction])(teamColors(owner)));
   return cache.get(key);
-}
-
-/**
- * Joins hinged parts ([geometry, x, y, z] each, where the hinge stands at rest)
- * into one skinned geometry. Every part follows the bone of the same number.
- */
-function skin(parts) {
-  const geos = parts.map(([geo, ...at], bone) => {
-    const g = geo.clone().translate(...at);
-    const n = g.attributes.position.count;
-    const index = new Uint16Array(n * 4);
-    const weight = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) {
-      index[i * 4] = bone;
-      weight[i * 4] = 1;
-    }
-    g.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4));
-    g.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
-    return g;
-  });
-  return { geometry: merge(geos), inverses: parts.map(([, x, y, z]) => new THREE.Matrix4().makeTranslation(-x, -y, -z)) };
 }
 
 export class MagicFigure extends HeroFigure {

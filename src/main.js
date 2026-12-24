@@ -15,11 +15,13 @@ import { NetGame } from './net.js';
 import { SLOTS, listSaves, readSave, removeSave, writeSave } from './saves.js';
 import { Recorder, Replay } from './replay.js';
 import { ReplayBar } from './replay-bar.js';
+import { DEEDS, DeedBook, factsOf } from './deeds.js';
+import { startOffline } from './offline.js';
 import { listReplays, readReplay, removeReplay, writeReplay } from './replays.js';
 import { checkScenario } from './scenario.js';
 import { allMaps, forgetMap, keepMap } from './maps.js';
 import { Lobby } from './lobby.js';
-import { CampaignPages, Conversation, markDone, missionLabel, missionMap, nextMission } from './campaign/screens.js';
+import { CampaignPages, Conversation, campaignDone, markDone, missionLabel, missionMap, nextMission } from './campaign/screens.js';
 import { findMission } from './campaign/story.js';
 
 const $ = (id) => document.getElementById(id);
@@ -42,7 +44,7 @@ const els = {
   clock: $('clock'),
   overlay: $('overlay'),
 };
-const SCREENS = ['title', 'campaign', 'brief', 'pause', 'saves', 'settings', 'maps', 'replays', 'online', 'room', 'end'];
+const SCREENS = ['title', 'campaign', 'brief', 'pause', 'saves', 'settings', 'maps', 'replays', 'deeds', 'online', 'room', 'end'];
 const screens = Object.fromEntries(SCREENS.map((n) => [n, $(`screen-${n}`)]));
 
 const HELP_HTML = `
@@ -75,6 +77,11 @@ const HELP_HTML = `
 <li>Humans are better armored and outrange the orcs. Orcs hit harder and ride faster.</li>
 <li>The computer attacks in waves: the first comes around minute 7 on Easy, 5 on Normal and 3½ on Hard. Destroy every enemy building and unit to win.</li>
 </ul>
+<h3>Powder</h3>
+<ul>
+<li>A Powder Barrow (Keg Roller) blows up once. Send it at a building, or light the fuse (F) next to trees or rocks to open a way through.</li>
+<li>It dies quickly, so let somebody else go first.</li>
+</ul>
 <h3>Magic</h3>
 <ul>
 <li>With a Barracks and a Lumber Mill, a town hall can grow into a Keep (Stronghold). It brings in a fifth more gold, and makes room for a Lamp House (Witch Hut), where spellcasters train.</li>
@@ -87,6 +94,7 @@ const HELP_HTML = `
 <li>Ships need oil. Right-click an oil patch with a tanker to build a platform there; it then ferries the oil home.</li>
 <li>Right-click a ferry with your troops to board it. Then right-click any shore with the ferry to land them, or click a passenger in the panel to put just that one ashore.</li>
 <li>Frigates (Longships) are quick and can hit flyers. Ships of the Line (Ironjaws) outrange towers and flatten coasts.</li>
+<li>Brass Pikes (Deep Anglers) hide under water and only sink what floats. Towers, flyers and others of their kind can spot them.</li>
 </ul>
 <h3>Heroes</h3>
 <ul>
@@ -257,6 +265,8 @@ const isCoast = (map) => map.tiles.reduce((n, t) => n + (t === T.WATER), 0) > ma
 function createSession(game, opts = {}) {
   const same = session?.game === game; // only the view is new
   if (session) {
+    // The others in a network game must not wait for somebody who went on to something else.
+    if (session.net && session.net !== opts.net) session.net.leave();
     if (!same) keepReplay();
     session.dispose();
   }
@@ -281,6 +291,8 @@ function createSession(game, opts = {}) {
     replay: null,
     began: Date.now(),
     lastSaved: game.time,
+    lookedAt: game.time,
+    newDeeds: [],
     ...opts,
     game,
     renderer,
@@ -313,19 +325,18 @@ function createSession(game, opts = {}) {
 
 /** Goes on with the same game in another view, or with a new copy of the game in the same one. */
 function moveOver(game = session.game) {
-  const { demo, net, replay, testing, again, label, mission, began, lastSaved, keptAt, controller, coach } = session;
+  const { demo, net, replay, testing, again, label, mission, began, lastSaved, keptAt, newDeeds, controller, coach } = session;
   const { selection, groups, lastAlarm } = controller;
   const at = viewCenter();
-  createSession(game, { demo, net, replay, testing, again, label, mission, ...(game === session.game ? { began, lastSaved, keptAt } : {}) });
+  createSession(game, { demo, net, replay, testing, again, label, mission, ...(game === session.game ? { began, lastSaved, keptAt, newDeeds } : {}) });
   Object.assign(session.controller, { selection, groups, lastAlarm });
   if (at && !demo) session.renderer.centerOn(at.x, at.y);
-  if (coach && game === session.game) session.coach = makeCoach(game, session.controller);
+  if (coach && coached !== 'off' && game === session.game) session.coach = makeCoach(game, session.controller);
   if (replay) watchAs(replayBar.eyes);
 }
 
 /** The battle behind the title. With `again` it only starts over; the screen in front stays. */
 function startDemo(again = false) {
-  if (!again) leaveNet();
   const players = ['human', 'orc'].map((faction) => ({ faction, controller: 'ai', difficulty: 'normal' }));
   const game = new Game({ players, revealMap: true });
   // Skip the quiet opening so the title screen shows towns already growing.
@@ -367,8 +378,8 @@ function startGame() {
   play(game, { again: startGame, label });
   lookAround();
   const { units, buildings } = game.defs(0);
-  const first = settings.map === 'islands' ? `a ${buildings.barracks.name} and a ${buildings.shipyard.name} on the coast` : `a ${buildings.barracks.name}`;
-  session.ui.message(`Put your ${units.peasant.name}s to work, then build ${buildings.farm.name}s, ${first}.`);
+  const first = settings.map === 'islands' ? `, a ${buildings.barracks.name} and a ${buildings.shipyard.name} on the coast` : ` and a ${buildings.barracks.name}`;
+  session.ui.message(`Put your ${units.peasant.name}s to work, then build ${buildings.farm.name}s${first}.`);
   setTimeout(() => audio.herald(session.faction, 'start'), 900);
 }
 
@@ -415,6 +426,7 @@ function resumeSave(slot) {
 }
 
 function autosave() {
+  if (state === 'over' || ending) return; // lost, even if others fight on
   if (!session || session.demo || session.net || session.testing || session.replay || session.game.winner !== null) return;
   if (session.game.time - session.lastSaved < 5) return;
   session.lastSaved = session.game.time;
@@ -428,10 +440,9 @@ function keepReplay() {
   const { game, label, mission, began, me } = session;
   const { recorder } = game;
   if (!recorder || game.time < 60 || session.keptAt === game.tick) return;
-  session.keptAt = game.tick;
   const about = { label: label || 'Battle', mission, when: Date.now() };
   const result = game.winner === null ? (game.players[me].defeated ? 'lost' : '') : game.winner === game.players[me].team ? 'won' : 'lost';
-  writeReplay(began.toString(36), { ...about, time: game.time, result }, recorder.finish(game, about));
+  if (writeReplay(began.toString(36), { ...about, time: game.time, result }, recorder.finish(game, about))) session.keptAt = game.tick;
 }
 
 const replayBar = new ReplayBar($('replay'), {
@@ -486,7 +497,14 @@ function showReplays() {
   note('replays-note', '');
   const rows = listReplays().map((r) =>
     row(r.label || 'Battle', `${formatTime(r.time || 0)} played${r.result ? ` · ${r.result}` : ''} · ${when(r.when)}`, [
-      ['Watch', () => tryReplay(() => watchReplay(readReplay(r.id)))],
+      [
+        'Watch',
+        () =>
+          tryReplay(() => {
+            watchReplay(readReplay(r.id));
+            deeds.earn('hindsight');
+          }),
+      ],
       ['Save file', () => tryReplay(() => download(readReplay(r.id), `${r.label || 'battle'}-replay`))],
       [
         'Delete',
@@ -507,7 +525,7 @@ function tryReplay(fn) {
     fn();
   } catch (err) {
     if ($('screen-replays').hidden) showReplays();
-    note('replays-note', err instanceof SyntaxError ? 'That file is not a replay.' : err.message, true);
+    note('replays-note', err instanceof SyntaxError ? 'That file is not a replay.' : err instanceof TypeError ? 'That replay is damaged.' : err.message, true);
   }
 }
 
@@ -542,7 +560,7 @@ const lobby = new Lobby({
     };
     if (document.hidden) playHidden(net);
     link.on({
-      chat: (m) => session.ui.message(`${m.from}: ${m.text}`),
+      chat: (m) => session.net === net && session.ui.message(`${m.from}: ${m.text}`),
       closed: () => {
         if (session.net !== net) return;
         net.goLocal();
@@ -564,10 +582,6 @@ function playHidden(net) {
 function playNet(net) {
   play(net.game, { net, label: 'Network game' });
   session.ui.message(`Playing against ${net.game.players.filter((p) => p.id !== net.me && !p.defeated && p.controller !== 'idle').map((p) => p.name).join(', ') || 'nobody'}. Press Enter to write to them.`);
-}
-
-function leaveNet() {
-  if (session?.net) session.net.leave();
 }
 
 // Esc leaves a page the way its Back button does.
@@ -618,6 +632,9 @@ function openCampaign() {
 // ---- screens ------------------------------------------------------------------
 
 function showScreen(name) {
+  if (name && screens[name].hidden) els.overlay.scrollTop = 0;
+  // Nobody gets at the orders behind a page, not even with the Tab key.
+  for (const part of [$('console'), $('field')]) part.inert = !!name;
   for (const [key, el] of Object.entries(screens)) el.hidden = key !== name;
   els.overlay.classList.toggle('dim', !!name && state !== 'title');
   if (!name) return;
@@ -634,7 +651,7 @@ function showScreen(name) {
 }
 
 function home() {
-  showScreen(state === 'title' ? 'title' : 'pause');
+  showScreen(state === 'title' ? 'title' : state === 'over' ? 'end' : 'pause');
   if (state === 'title') audio.music('title');
 }
 
@@ -774,9 +791,10 @@ $('map-file').addEventListener('change', async (e) => {
   if (!file) return;
   try {
     const { scenario } = checkScenario(JSON.parse(await file.text()));
-    keepMap(scenario);
+    const kept = keepMap(scenario);
     showMaps();
-    note('maps-note', `Added "${scenario.name}" to your maps.`);
+    if (kept) note('maps-note', `Added "${scenario.name}" to your maps.`);
+    else note('maps-note', 'There is no room left for another map. Delete a saved game or a map first.', true);
   } catch (err) {
     note('maps-note', err instanceof SyntaxError ? 'That file is not a map.' : err.message, true);
   }
@@ -788,7 +806,10 @@ async function openEditor(map = null) {
   editor ||= import('./editor.js').then(
     ({ Editor }) =>
       new Editor(els.app, {
-        onPlay: (scenario) => startMap(scenario, true),
+        onPlay: (scenario) => {
+          startMap(scenario, true);
+          deeds.earn('maker');
+        },
         onClose: () => showScreen('title'),
       }),
   );
@@ -809,6 +830,7 @@ function endGame(won) {
   state = 'over';
   talk.clear();
   if (won && mission) markDone(mission);
+  judge(won);
   if (!net && !session.testing) removeSave('auto');
   keepReplay();
   $('btn-replay').hidden = !session.keptAt;
@@ -847,6 +869,79 @@ function endGame(won) {
   showPast(g, played);
   showScreen('end');
   showEndTab();
+}
+
+// ---- deeds ------------------------------------------------------------------
+
+const DEED_SOUNDS = { duck: 'quack', keg: 'fuse' };
+const deeds = new DeedBook((deed) => {
+  session?.newDeeds.push(deed.name);
+  if (state === 'over') return; // the end screen lists them
+  const box = $('deed');
+  box.querySelector('b').textContent = deed.name;
+  box.querySelector('p').textContent = deed.text;
+  box.hidden = true;
+  void box.offsetWidth; // starts the animation again
+  box.hidden = false;
+  audio.play('gold');
+  clearTimeout(deedTimer);
+  deedTimer = setTimeout(() => (box.hidden = true), 6500);
+});
+let deedTimer = 0;
+storyDeeds(true);
+
+/** Only real battles count: no demos, no replays, no trying out a map in the editor. */
+function deedsCount() {
+  return !session.demo && !session.replay && !session.testing;
+}
+
+function facts(won = false) {
+  const { game, me, mission, net, tune } = session;
+  return factsOf(game, me, { won, mission, net, view: Renderer3D ? settings.view : '2d', islands: tune === 'sea' });
+}
+
+function storyDeeds(quiet = false) {
+  if (campaignDone('human')) deeds.earn('coast', quiet);
+  if (campaignDone('orc')) deeds.earn('dry', quiet);
+  if (campaignDone('loose')) deeds.earn('loose', quiet);
+}
+
+/** A battle is over: what was it good for? */
+function judge(won) {
+  $('deed').hidden = true;
+  if (deedsCount()) {
+    deeds.finish(facts(won));
+    storyDeeds();
+  }
+  const { newDeeds } = session;
+  $('end-deeds').hidden = !newDeeds.length;
+  $('end-deeds').textContent = `${newDeeds.length > 1 ? 'Deeds done' : 'A deed is done'}: ${newDeeds.join(', ')}`;
+}
+
+function showDeeds() {
+  const make = (tag, props, ...children) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...children);
+    return e;
+  };
+  const groups = [...new Set(DEEDS.map((d) => d.group))];
+  $('deeds-list').replaceChildren(
+    ...groups.flatMap((group) => [
+      make('h3', { textContent: group }),
+      make(
+        'ul',
+        { className: 'deeds' },
+        ...DEEDS.filter((d) => d.group === group).map((d) => {
+          const done = deeds.done[d.id];
+          const count = deeds.counts[d.id];
+          const state = done ? (done > 1 ? `Done ${when(done)}` : 'Done') : count ? `${count} of ${d.goal} so far` : 'Not yet';
+          return make('li', { className: done ? 'done' : '' }, make('span', { className: 'medal', ariaHidden: 'true' }), make('div', {}, make('b', { textContent: d.name }), make('p', { textContent: d.text }), make('small', { textContent: state })));
+        }),
+      ),
+    ]),
+  );
+  note('deeds-note', deeds.total ? `${deeds.total} of ${DEEDS.length} done.` : 'Nothing to boast about yet. That can change.');
+  showScreen('deeds');
 }
 
 // The end screen shows numbers, or a graph of one of them over time.
@@ -943,6 +1038,7 @@ function showSettings() {
   note('settings-note', '');
   showScreen('settings');
 }
+on('btn-deeds', showDeeds);
 on('btn-settings', showSettings);
 on('btn-pause-settings', showSettings);
 on('btn-idle', () => session.controller.nextIdle());
@@ -1013,8 +1109,10 @@ function handleEvents() {
       continue;
     }
     if (demo || (session.replay && replayBar.speed > 2)) continue; // too fast to follow
-    if (e.type === 'sound') playPositional(e);
-    else if (e.type === 'message' && e.owner === me) {
+    if (e.type === 'sound') {
+      playPositional(e);
+      if (e.owner === me && DEED_SOUNDS[e.name] && deedsCount()) deeds.count(DEED_SOUNDS[e.name]);
+    } else if (e.type === 'message' && e.owner === me) {
       ui.message(e.text);
       if (e.cue === 'built') audio.say(`${faction}_peasant`, 'done') || audio.herald(faction, 'built');
       else if (e.cue) audio.herald(faction, e.cue);
@@ -1208,7 +1306,7 @@ function watchPace(seconds) {
 
 function frame(now) {
   const gap = (now - last) / 1000;
-  const dt = Math.min(0.1, gap);
+  const dt = Math.max(0, Math.min(0.1, gap));
   last = now;
   if (session && !els.app.classList.contains('editing')) {
     advance(dt);
@@ -1229,6 +1327,10 @@ function frame(now) {
       endGlance();
       scoreMusic(dt);
       session.coach?.update(dt, talk.busy);
+      if (deedsCount() && game.time - session.lookedAt > 2) {
+        session.lookedAt = game.time;
+        deeds.look(facts());
+      }
       if (game.time - session.lastSaved > AUTOSAVE_EVERY) autosave();
     }
   }
@@ -1255,6 +1357,8 @@ window.__ironvale = {
   play,
   startMission,
 };
+
+startOffline({ section: $('offline'), keep: $('btn-keep'), install: $('btn-install'), note: $('offline-note') });
 
 async function boot(data) {
   if (data && data.settings) {

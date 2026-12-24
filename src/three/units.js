@@ -64,6 +64,9 @@ import { broadsideOffset, HUMAN_SHIPS, ORC_SHIPS, ShipWater } from './ships.js';
 import { HUMAN_FLYERS, ORC_FLYERS } from './flyers.js';
 import { HUMAN_HEROES, ORC_HEROES } from './heroes.js';
 import { HUMAN_SIEGE, ORC_SIEGE } from './siege.js';
+import { HUMAN_POWDER, ORC_POWDER } from './powder.js';
+import { deepWater, HUMAN_DIVERS, ORC_DIVERS } from './divers.js';
+import { WATER_LEVEL } from './water.js';
 import { CONJURED, HUMAN_CASTERS, ORC_CASTERS } from './magic-units.js';
 
 // -- peasant ----------------------------------------------------------------------
@@ -1131,8 +1134,8 @@ const ORCS = {
 };
 
 const RIGS = {
-  human: { ...HUMANS, ...HUMAN_SHIPS, ...HUMAN_FLYERS, ...HUMAN_SIEGE, ...HUMAN_HEROES, ...HUMAN_CASTERS, ...CONJURED },
-  orc: { ...ORCS, ...ORC_SHIPS, ...ORC_FLYERS, ...ORC_SIEGE, ...ORC_HEROES, ...ORC_CASTERS, ...CONJURED },
+  human: { ...HUMANS, ...HUMAN_SHIPS, ...HUMAN_DIVERS, ...HUMAN_FLYERS, ...HUMAN_SIEGE, ...HUMAN_POWDER, ...HUMAN_HEROES, ...HUMAN_CASTERS, ...CONJURED },
+  orc: { ...ORCS, ...ORC_SHIPS, ...ORC_DIVERS, ...ORC_FLYERS, ...ORC_SIEGE, ...ORC_POWDER, ...ORC_HEROES, ...ORC_CASTERS, ...CONJURED },
 };
 const rigOf = (type, faction) => (RIGS[faction] || RIGS.human)[type] || HUMANS.peasant;
 /** The model a unit is drawn with: its own, unless somebody has turned it into a duck. */
@@ -1214,7 +1217,8 @@ function injectRig(shader, uniforms) {
     .replace('#include <begin_vertex>', `#include <begin_vertex>\n${RIG_VERTEX}`);
 }
 
-function rigMaterial(ctx, base, key, uniforms) {
+/** `deep` is for boats that go under water, see divers.js. */
+function rigMaterial(ctx, base, key, uniforms, deep = false) {
   const mat = base.isMeshStandardMaterial
     ? new THREE.MeshStandardMaterial({
         vertexColors: true,
@@ -1223,11 +1227,26 @@ function rigMaterial(ctx, base, key, uniforms) {
         flatShading: true,
       })
     : new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  mat.transparent = deep;
   ctx.fog.patch(mat, { key });
   const fogCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     fogCompile.call(mat, shader, renderer);
     injectRig(shader, uniforms);
+    if (deep) deepWater(shader);
+  };
+  return mat;
+}
+
+/** Fills in the depth of a boat under water first, so that one doesn't see its far side through the near one. */
+function deepPrepass(ctx, uniforms) {
+  const mat = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });
+  ctx.fog.patch(mat, { key: 'units-deep-first' });
+  const fogCompile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    fogCompile.call(mat, shader, renderer);
+    injectRig(shader, uniforms);
+    deepWater(shader, { back: 0.0004 });
   };
   return mat;
 }
@@ -1248,7 +1267,9 @@ class Batch {
     this.uniforms = { uBones: { value: null } };
     const { palette } = layer.ctx;
     this.materials = {};
-    for (const name of Object.keys(this.geos)) this.materials[name] = rigMaterial(layer.ctx, palette[name], `units-rig-${name}`, this.uniforms);
+    const deep = !!this.rig.depth;
+    for (const name of Object.keys(this.geos)) this.materials[name] = rigMaterial(layer.ctx, palette[name], `units-${deep ? 'deep' : 'rig'}-${name}`, this.uniforms, deep);
+    this.first = deep ? deepPrepass(layer.ctx, this.uniforms) : null;
     this.depth = rigDepthMaterial(this.uniforms);
     this.capacity = 0;
     this.meshes = [];
@@ -1273,18 +1294,24 @@ class Batch {
     this.uniforms.uBones.value = tex;
     this.matrices = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16).setUsage(THREE.DynamicDrawUsage);
     this.colors = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
-    for (const name of Object.keys(this.geos)) {
-      const mesh = new THREE.InstancedMesh(this.geos[name], this.materials[name], cap);
+    const add = (geometry, material, shadow, order) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, cap);
       mesh.instanceMatrix = this.matrices;
       mesh.instanceColor = this.colors;
       mesh.customDepthMaterial = this.depth;
-      mesh.castShadow = name !== 'glow';
-      mesh.receiveShadow = name !== 'glow';
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = shadow;
       mesh.frustumCulled = false;
+      mesh.renderOrder = order;
       mesh.count = 0;
       mesh.visible = false;
       this.layer.group.add(mesh);
       this.meshes.push(mesh);
+    };
+    for (const name of Object.keys(this.geos)) {
+      // Boats that go under water are drawn right after the sea, whose order is 2.
+      if (this.first && name !== 'glow') add(this.geos[name], this.first, false, 2.2);
+      add(this.geos[name], this.materials[name], name !== 'glow', this.first ? 2.4 : 0);
     }
     this.capacity = cap;
   }
@@ -1314,6 +1341,7 @@ class Batch {
   dispose() {
     this.disposeGpu();
     for (const m of Object.values(this.materials)) m.dispose();
+    this.first?.dispose();
     this.depth.dispose();
   }
 }
@@ -1431,9 +1459,10 @@ export class UnitLayer {
     st.x = x;
     st.z = z;
     st.y = this.ctx.baseOf(u);
+    if (rig.depth) this.dive(rig, u, st, dt);
     if (rig.sea) {
       this.foam ??= new ShipWater(this.ctx);
-      this.foam.add(x, z, st.yaw, rig.size, st.walk, st.seed);
+      this.foam.add(x, z, st.yaw, rig.size, st.walk, st.seed, rig.depth ? lerp(0.16, 1, st.rise) : 1);
     }
     if (u.buff || u.def.hero) this.auras.add(u, x, st.y, z, rig.metrics.radius);
     const duck = u.buff?.kind === 'duck';
@@ -1446,6 +1475,7 @@ export class UnitLayer {
     rig.pose(P, u, st, clock, dt, this);
     compose(rig, P);
     if (rig.light && dt > 0) this.shine(rig, P, st, dt);
+    if (rig.fuse && dt > 0) this.fizz(rig, P, st, dt);
 
     // Bone rows: three texels (the rows of a 3x4 affine matrix) per bone.
     const data = batch.boneData;
@@ -1484,7 +1514,7 @@ export class UnitLayer {
     m[k + 11] = 0;
     m[k + 12] = x;
     m[k + 13] = st.y;
-    m[k + 14] = z;
+    m[k + 14] = st.z;
     m[k + 15] = 1;
     // Hit flash: a warm brightening for a moment.
     const f = clamp01(u.flash / 0.12);
@@ -1492,6 +1522,51 @@ export class UnitLayer {
     col[i * 3] = 1 + 1.5 * f;
     col[i * 3 + 1] = 1 + 0.75 * f;
     col[i * 3 + 2] = 1 + 0.6 * f;
+  }
+
+  /** Takes a boat up when it has shown itself, and down again: `st.rise` runs from 0 to 1. */
+  dive(rig, u, st, dt) {
+    const goal = u.surfaced > 0 ? 1 : 0;
+    st.up ??= goal;
+    const before = st.up;
+    st.up = goal > before ? Math.min(1, before + dt * 2.4) : Math.max(0, before - dt * 1.1);
+    st.rise = smooth(st.up);
+    // Nose first, whichever way it is going.
+    st.climb = approach(st.climb || 0, Math.sign(st.up - before) * 0.3 * Math.sin(st.up * Math.PI), dt * 8);
+    // The camera looks down at a slant, so what sinks seems to slide toward it; stay where the rings are.
+    st.y -= rig.depth * (1 - st.rise);
+    st.z -= rig.depth * (1 - st.rise) * 0.5;
+    if (before < 0.45 && st.up >= 0.45) for (let i = 0; i < 16; i++) this.spout(st, (Math.random() - 0.5) * 2 * rig.size[1], (Math.random() - 0.5) * 2 * rig.size[0], 3, 0.6);
+  }
+
+  /** `n` splashes of water thrown up at (x, z) in the model's own frame. */
+  spout(st, x, z, n = 10, size = 1) {
+    const p = this.ctx.particles?.smoke;
+    if (!p) return;
+    const c = Math.cos(st.yaw);
+    const s = Math.sin(st.yaw);
+    const e = this._emit;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU;
+      const v = (0.3 + Math.random() * 0.7) * size;
+      Object.assign(e, { x: st.x + x * c + z * s, y: WATER_LEVEL + 0.05, z: st.z - x * s + z * c, vx: Math.sin(a) * v, vy: (0.8 + Math.random() * 1.5) * size, vz: Math.cos(a) * v, life: 0.45 + Math.random() * 0.4, size: 0.16 * size, size1: 0.4 * size, gravity: 4.5, drag: 0.8 });
+      e.color.splice(0, 4, 0.93, 0.98, 1, 0.8);
+      e.color1.splice(0, 4, 0.85, 0.96, 1, 0);
+      p.emit(e);
+    }
+  }
+
+  /** One bubble bursting at the surface over (x, z) in the model's own frame. */
+  fizzle(st, x, z) {
+    const p = this.ctx.particles?.smoke;
+    if (!p) return;
+    const c = Math.cos(st.yaw);
+    const s = Math.sin(st.yaw);
+    const e = this._emit;
+    Object.assign(e, { x: st.x + x * c + z * s, y: WATER_LEVEL + 0.02, z: st.z - x * s + z * c, vx: 0, vy: 0.04, vz: 0, life: 0.9, size: 0.05, size1: 0.17, gravity: 0, drag: 0 });
+    e.color.splice(0, 4, 0.9, 0.98, 1, 0.75);
+    e.color1.splice(0, 4, 0.9, 0.98, 1, 0);
+    p.emit(e);
   }
 
   /** Wood chips flying off the tree in front of a chopping peasant. */
@@ -1625,6 +1700,42 @@ export class UnitLayer {
     Object.assign(e, { x: x + (Math.random() - 0.5) * 0.1, z: z + (Math.random() - 0.5) * 0.1, vx: (Math.random() - 0.5) * 0.15, vy: 0.25 + Math.random() * 0.2, vz: (Math.random() - 0.5) * 0.15, life: 0.9, size: 0.09, size1: 0.03 });
     e.color[3] = 1;
     p.emit(e);
+  }
+
+  /** What a burning fuse spits: sparks, a halo and a thread of smoke, much more of it once `st.rush` says so. */
+  fizz(rig, P, st, dt) {
+    const { particles } = this.ctx;
+    if (!particles) return;
+    const v = this._v.copy(rig.pivots[rig.b.spark]).applyMatrix4(P.W[rig.b.spark]);
+    const s = Math.sin(st.yaw);
+    const c = Math.cos(st.yaw);
+    const rush = st.rush || 0;
+    const e = this._emit;
+    const x = st.x + v.x * c + v.z * s;
+    const y = st.y + v.y;
+    const z = st.z - v.x * s + v.z * c;
+    const often = (rate) => Math.random() < dt * rate;
+    if (often(14)) {
+      Object.assign(e, { x, y, z, vx: 0, vy: 0, vz: 0, life: 0.16, size: lerp(0.42, 0.85, rush), size1: 0.2, gravity: 0, drag: 0 });
+      e.color.splice(0, 4, 1, 0.62, 0.2, lerp(0.4, 0.6, rush));
+      e.color1.splice(0, 4, 1, 0.35, 0.08, 0);
+      particles.glow.emit(e);
+    }
+    for (let n = 0; n < 1 + 2 * rush; n++) {
+      if (!often(16)) continue;
+      const a = Math.random() * TAU;
+      const out = 0.35 + Math.random() * lerp(0.4, 1.1, rush);
+      Object.assign(e, { x, y, z, vx: Math.sin(a) * out, vy: 0.7 + Math.random() * lerp(0.6, 1.4, rush), vz: Math.cos(a) * out, life: 0.28 + Math.random() * 0.3, size: 0.075, size1: 0.02, gravity: 4.5, drag: 0.6 });
+      e.color.splice(0, 4, 1, 0.85, 0.45, 1);
+      e.color1.splice(0, 4, 1, 0.35, 0.08, 0.2);
+      particles.spark.emit(e);
+    }
+    if (often(lerp(3, 13, rush))) {
+      Object.assign(e, { x, y: y + 0.05, z, vx: (Math.random() - 0.5) * 0.16, vy: 0.45 + Math.random() * 0.2, vz: (Math.random() - 0.5) * 0.16, life: 0.7 + Math.random() * 0.4, size: 0.09, size1: 0.3, gravity: 0, drag: 0.6 });
+      e.color.splice(0, 4, 0.8, 0.78, 0.74, 0.42);
+      e.color1.splice(0, 4, 0.7, 0.7, 0.7, 0);
+      particles.smoke.emit(e);
+    }
   }
 
   /** The puff in which a duck becomes a soldier again. */

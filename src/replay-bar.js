@@ -32,6 +32,14 @@ export class ReplayBar {
       hooks.seek(Number(this.line.value));
       this.line.blur(); // so that the space bar and the arrows go to the game again
     });
+    // Let go where it was picked up, the handle sends no `change`.
+    const letGo = () =>
+      setTimeout(() => {
+        if (!this.dragging) return;
+        this.dragging = false;
+        this.sig = null;
+      });
+    for (const type of ['pointerup', 'pointercancel', 'blur']) this.line.addEventListener(type, letGo);
     this.speeds = el('div', { className: 'seg' }, ...SPEEDS.map((s) => el('button', { type: 'button', textContent: s === 0.5 ? '½×' : `${s}×`, onclick: () => this.setSpeed(s) })));
     this.speeds.setAttribute('role', 'radiogroup');
     this.speeds.setAttribute('aria-label', 'Speed');

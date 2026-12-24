@@ -246,14 +246,19 @@ export class BrickTerrain {
 
   /**
    * Takes in tiles (as indices) that changed during the game: felled trees need
-   * nothing, flooded land becomes sea. Returns whether the coast moved.
+   * nothing, blown-up rocks leave dirt and flooded land becomes sea. Returns
+   * whether the coast moved.
    */
   onTilesChanged(indices) {
     const { map } = this;
     const repaint = new Set();
+    let flooded = false;
     for (const i of indices) {
       const wet = map.tiles[i] === T.WATER;
-      if (wet === (this.tiles[i] === T.WATER)) continue;
+      const moved = wet !== (this.tiles[i] === T.WATER);
+      const cleared = this.tiles[i] === T.ROCK && map.tiles[i] !== T.ROCK;
+      flooded ||= moved;
+      if (!moved && !cleared) continue;
       const x = i % map.w;
       const y = (i / map.w) | 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (map.inBounds(x + dx, y + dy)) repaint.add(i + dy * map.w + dx);
@@ -261,6 +266,7 @@ export class BrickTerrain {
     for (const i of indices) this.tiles[i] = map.tiles[i];
     if (!repaint.size) return false;
     this.repaint(repaint);
+    if (!flooded) return false;
     this.maskLand();
     this.buildEdges();
     this.sea.refresh();

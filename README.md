@@ -28,7 +28,9 @@ npm run build      # writes dist/ironvale.html (about 27 MB, sound included)
 ```
 
 The same command writes `dist/web/`, a folder to put on any web server. Its sounds
-load when they are needed, so it starts sooner.
+load when they are needed, so it starts sooner. Served over HTTPS it can be installed as
+an app on a computer, tablet or phone. After the first visit it starts without a connection;
+**Keep the whole game here** in the settings fetches the remaining music and voices, too.
 
 ### Controls
 
@@ -57,6 +59,11 @@ and use two fingers to zoom. A finger held still for a moment is the right mouse
 button; if it moves after that, it draws a box around a group. Hold a finger on an
 order to read what it does. Phones have to be held sideways.
 
+### Deeds
+
+Twenty-three small feats, from winning a first battle to coming back from half the enemy's
+strength, are listed under **Deeds** on the title screen. They are kept in the browser.
+
 ### Settings
 
 - **Order keys:** letters from the names of the orders, or a block of nine keys on
@@ -73,15 +80,18 @@ order to read what it does. Phones have to be held sideways.
 
 ### The campaign
 
-Ten missions, five for each side, with briefings, spoken conversations and
-heroes who have to survive. The two stories cross: they tell of the same war
-from both beaches.
+Thirteen missions with briefings, spoken conversations and heroes who have to
+survive. The two long stories, five missions each, cross: they tell of the same
+war from both beaches. The third is short and comes after them.
 
 - **The Shore Guard** (humans): Marshal Edda Thorne guards a quiet coast, until
   the sea starts sending her visitors. Captain Wren Halloway, a smuggler, has the
   ships she needs.
 - **The Drowned Clans** (orcs): Warlord Gorra Splitoak wakes up one morning, and
   the sea is in her kitchen. Old Mog the Storm-Caller has an idea about that.
+- **Loose Pieces** (both): somebody is cutting stones for a very large lid. Three
+  missions for people who have finished the others, about powder, boats under water
+  and a war with everything in it.
 
 Progress is kept in the browser. The difficulty on the title screen applies to
 the missions too.
@@ -95,12 +105,14 @@ the missions too.
 | Ranged | Archer | Axe Thrower |
 | Rider | Knight | Wolf Rider |
 | Siege engine | Catapult | Rock Lobber |
+| Powder | Powder Barrow | Keg Roller |
 | Flyer | Eagle Rider | Drake |
 | Spellcaster | Lamplighter | Bog Witch |
 | Oil | Oil Tanker | Tar Barge |
 | Carries troops | Ferry | War Raft |
 | Light warship | Frigate | Longship |
 | Heavy warship | Ship of the Line | Ironjaw |
+| Under water | Brass Pike | Deep Angler |
 | Heroes (campaign) | Marshal Thorne, Captain Halloway | Warlord Gorra, Old Mog |
 
 Humans are better armored and outrange the orcs; orcs hit harder and ride
@@ -119,6 +131,15 @@ load, and allows the **Lamp House** (**Witch Hut**), where spellcasters train.
 | **Lightfall** burns every enemy in an area (needs research) | **Mire** slows every enemy in an area to half speed (needs research) |
 
 Spells cost mana, which comes back slowly.
+
+### Powder and deep water
+
+- **Powder Barrows** (**Keg Rollers**) blow up once, and hurt every enemy close by.
+  Buildings take four times the damage. Light the fuse (F) at a tree or
+  a rock to open a way through the woods.
+- **Brass Pikes** (**Deep Anglers**) are hidden while under water. They come up when they
+  fire, and only sink ships, platforms and shipyards. Towers, flyers and other boats
+  of their kind can spot them.
 
 ### Land and sea
 
@@ -220,7 +241,7 @@ src/
   fog.js, visibility.js  fog of war, and what the player may see
   scenario.js, triggers.js   maps with their own rules
   maps.js, maps/         the special maps
-  campaign/              the ten missions, their story and their screens
+  campaign/              the thirteen missions, their story and their screens
   save.js, saves.js      game state to data and back; save slots
   replay.js, replays.js, replay-bar.js   recording games and watching them again
   net.js, protocol.js, lobby.js   network games

@@ -26,7 +26,8 @@ function heading(layer, e, wx, wz) {
   return layer.ctx.layers.units.lastYaw?.(e.unitType, e.owner ?? PLAYER, wx, wz) ?? (((e.x * 13 + e.y * 7) % 100) / 100) * Math.PI * 2;
 }
 
-function pieces(layer) {
+/** Loose parts every wreck may use: a plank, a cask, a wheel. */
+export function pieces(layer) {
   return (layer.wreckGeos ??= {
     plank: layer.own(merge([box(0.52, 0.05, 0.11, mix(SWATCH.wood, SWATCH.woodLight, 0.4)), box(0.03, 0.054, 0.114, SWATCH.woodDark, { x: 0.2 })])),
     cask: layer.own(merge([cyl(0.085, 0.085, 0.24, 8, SWATCH.wood, { rz: Math.PI / 2 }), cyl(0.09, 0.09, 0.03, 8, SWATCH.ironDark, { x: 0.07, rz: Math.PI / 2 }), cyl(0.09, 0.09, 0.03, 8, SWATCH.ironDark, { x: -0.07, rz: Math.PI / 2 })])),

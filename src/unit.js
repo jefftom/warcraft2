@@ -1,8 +1,8 @@
 // Units move tile-to-tile (one unit per tile, like the classics) and run a
 // small state machine driven by their current order.
 
-import { TILE, defsOf, MINE_TIME, PUMP_TIME, CHOP_TIME, KNOCK_TIME, DEPOSIT_TIME, CARRY_AMOUNT, MANA_REGEN, LORE_MANA, SPELLS } from './config.js';
-import { length2, rectDist } from './util.js';
+import { T, TILE, defsOf, MINE_TIME, PUMP_TIME, CHOP_TIME, KNOCK_TIME, DEPOSIT_TIME, CARRY_AMOUNT, MANA_REGEN, LORE_MANA, SPELLS } from './config.js';
+import { length2, rectDist, sq } from './util.js';
 
 export const NAV = {
   ARRIVED: 'arrived',
@@ -13,7 +13,7 @@ export const NAV = {
 };
 
 const PACE = { warcry: 1.25, duck: 0.6, mire: 0.5 };
-const FIGHTING = ['attack', 'attackMove', 'patrol', 'hold'];
+const FIGHTING = ['attack', 'attackMove', 'patrol', 'hold', 'blast'];
 const MAX_PLANS = 12;
 // Work that never ends by itself: nothing can come "after" it.
 const ENDLESS = ['harvest', 'patrol', 'hold'];
@@ -69,6 +69,8 @@ export class Unit {
     this.recharge = 0; // seconds until a hero's ability, or a caster, is ready
     this.mana = this.def.mana ? this.def.mana / 2 : 0;
     this.castTimer = 0;
+    this.surfaced = 0; // seconds that a boat from under the water stays up
+    this.spotted = 0; // bits: the players who can see it while it is down
     this.life = this.def.lifetime || 0; // seconds until a summoned unit falls apart
 
     // Presentation state.
@@ -99,6 +101,11 @@ export class Unit {
 
   get isMilitary() {
     return this.def.damage > 0 && !this.def.worker;
+  }
+
+  /** Carries powder: it can only attack once, and waits to be told where. */
+  get isBomb() {
+    return !!this.def.bomb;
   }
 
   /** 'land', 'sea' or 'air'. */
@@ -185,6 +192,7 @@ export class Unit {
     if (this.attackAnim > 0) this.attackAnim -= dt;
     if (this.nudgeCooldown > 0) this.nudgeCooldown -= dt;
     if (this.flash > 0) this.flash -= dt;
+    if (this.surfaced > 0) this.surfaced = Math.max(0, this.surfaced - dt);
     if (this.recharge > 0) this.recharge = Math.max(0, this.recharge - dt);
     if (this.def.regen && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + this.def.regen * dt);
     if (this.buff) {
@@ -236,6 +244,9 @@ export class Unit {
         case 'attack':
           this.updateAttack(game, dt, o);
           break;
+        case 'blast':
+          this.updateBlast(game, dt, o);
+          break;
         case 'hold':
           this.updateHold(game, dt, o);
           break;
@@ -269,7 +280,7 @@ export class Unit {
   }
 
   updateIdle(game, dt) {
-    if (!this.canAttack() || this.isWorker) return;
+    if (!this.canAttack() || this.isWorker || this.isBomb) return;
     this.scanTimer -= dt;
     if (this.scanTimer > 0) return;
     this.scanTimer = 0.3 + game.rng() * 0.15;
@@ -298,7 +309,7 @@ export class Unit {
 
   /** On the way with order `o`: turns on whoever comes into sight, and returns true. */
   spotEnemy(game, dt, o) {
-    if (!this.canAttack()) return false;
+    if (!this.canAttack() || this.isBomb) return false;
     this.scanTimer -= dt;
     if (this.scanTimer > 0) return false;
     this.scanTimer = 0.25;
@@ -337,7 +348,7 @@ export class Unit {
 
   updateAttack(game, dt, o) {
     const t = game.get(o.target);
-    if (!t || t.dead || t.hidden || !game.isHostile(this, t) || !game.canHit(this, t)) return this.finishOrder();
+    if (!t || t.dead || t.hidden || !game.isHostile(this, t) || !game.canHit(this, t) || !game.makesOut(this.owner, t)) return this.finishOrder();
     const range = this.def.range;
     const tr = t.rect();
     const dist = rectDist(this.tx, this.ty, tr);
@@ -360,11 +371,40 @@ export class Unit {
     if (r === NAV.UNREACHABLE || (r === NAV.BLOCKED && this.blockedTime > 4)) this.finishOrder();
   }
 
+  // To a spot, a tree or a rock, and then it goes off.
+  updateBlast(game, dt, o) {
+    const r = this.navigate(game, dt, { x: o.x, y: o.y, w: 1, h: 1 }, 1);
+    if (r === NAV.ARRIVED) game.detonate(this, { x: o.x, y: o.y });
+    else if (r === NAV.UNREACHABLE) {
+      // Aimed at the middle of a wood or a wall: the edge on the way there will do.
+      const edge = rectDist(this.tx, this.ty, { x: o.x, y: o.y, w: 1, h: 1 }) <= 8 && this.edgeTowards(game, o);
+      if (edge) return game.detonate(this, edge);
+      game.message(this.owner, 'The powder cannot get near enough.');
+      this.finishOrder();
+    } else if (r === NAV.BLOCKED && this.blockedTime > 5) this.finishOrder();
+  }
+
+  // The tree or rock next to it that is closest to a spot, if it leads there at all.
+  edgeTowards(game, spot) {
+    let best = null;
+    let bestD = sq(spot.x - this.tx) + sq(spot.y - this.ty);
+    for (let y = this.ty - 1; y <= this.ty + 1; y++) {
+      for (let x = this.tx - 1; x <= this.tx + 1; x++) {
+        const d = sq(spot.x - x) + sq(spot.y - y);
+        const t = game.map.inBounds(x, y) && game.map.get(x, y);
+        if (d >= bestD || (t !== T.TREE && t !== T.ROCK)) continue;
+        bestD = d;
+        best = { x, y };
+      }
+    }
+    return best;
+  }
+
   updateHold(game, dt, o) {
-    if (!this.canAttack()) return;
+    if (!this.canAttack() || this.isBomb) return;
     let t = o.target ? game.get(o.target) : null;
     const inRange = (d) => d <= this.def.range && d >= (this.def.minRange || 0);
-    if (!t || t.dead || t.hidden || !game.isHostile(this, t) || !inRange(rectDist(this.tx, this.ty, t.rect()))) {
+    if (!t || t.dead || t.hidden || !game.isHostile(this, t) || !game.makesOut(this.owner, t) || !inRange(rectDist(this.tx, this.ty, t.rect()))) {
       o.target = 0;
       this.scanTimer -= dt;
       if (this.scanTimer > 0) return;
@@ -378,6 +418,7 @@ export class Unit {
   }
 
   performAttack(game, t) {
+    if (this.isBomb) return game.detonate(this);
     if (this.def.ability && this.recharge <= 0 && game.players[this.owner].controller !== 'human') {
       const c = game.centerTile(t);
       if (game.cast(this, c.x, c.y)) return;
@@ -386,6 +427,7 @@ export class Unit {
     this.attackAnim = 0.3;
     if (this.def.projectile) {
       game.spawnProjectile(this, t, this.def.projectile);
+      if (this.def.submerged) this.surfaced = this.def.surface;
     } else {
       game.dealDamage(this, t);
     }

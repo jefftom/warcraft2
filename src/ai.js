@@ -93,6 +93,7 @@ export class AIController {
     this.manageProduction(ctx);
     this.manageResearch(ctx);
     this.manageArmy(ctx);
+    this.manageBombs(ctx);
     this.manageRepairs(ctx);
     this.manageTrade(ctx);
     this.manageSea(ctx);
@@ -123,7 +124,7 @@ export class AIController {
     // The last worker is worth any price.
     const alone = !ctx.workers.length && p.gold < g.defs(this.owner).units.peasant.cost.gold;
     if (!hall || p.gold > 600 || (!dry && !alone && this.cfg.label === 'Easy')) return;
-    const keep = alone ? { wood: 0, oil: 0 } : dry ? { wood: 400, oil: this.overseas ? 400 : 0 } : { wood: 1500, oil: 1500 };
+    const keep = alone ? { wood: 0, oil: 0 } : dry ? { wood: 400, oil: this.overseas ? 400 : 0 } : { wood: 1500, oil: 1000 };
     for (const res of ['oil', 'wood']) {
       if (p[res] >= keep[res] + TRADE.lot) return void g.trade(hall, res);
     }
@@ -305,6 +306,7 @@ export class AIController {
     const canArcher = g.requirementsMet(this.owner, ['lumbermill']);
     const canKnight = g.requirementsMet(this.owner, ['blacksmith']);
     if (g.requirementsMet(this.owner, ['foundry']) && (counts.catapult || 0) < Math.min(3, total / 6)) return 'catapult';
+    if (g.requirementsMet(this.owner, ['foundry']) && (counts.barrow || 0) < Math.min(2, total / 8)) return 'barrow';
     if (canKnight && counts.knight / total < 0.25) return 'knight';
     if (canArcher && counts.archer / total < 0.35) return 'archer';
     return 'footman';
@@ -396,6 +398,10 @@ export class AIController {
       return { type: 'barracks', priority: false };
     }
     if (n('sanctum') === 0 && ctx.army.length >= 6 && g.requirementsMet(this.owner, ['keep'])) return { type: 'sanctum', priority: true };
+    if (this.cfg.label !== 'Easy' && t > 420 && g.requirementsMet(this.owner, ['blacksmith'])) {
+      // Oil is good for nothing but ships, and the better ones need a foundry.
+      if (n('foundry') === 0 && this.overseas && p.oil >= 500) return { type: 'foundry', priority: true };
+    }
     if (this.cfg.label !== 'Easy' && t > 420 && ctx.army.length >= 6 && g.requirementsMet(this.owner, ['blacksmith'])) {
       if (n('foundry') === 0 && p.gold > 350) return { type: 'foundry', priority: false };
       if (n('roost') === 0 && t > 600 && p.gold > 450 && g.requirementsMet(this.owner, ['foundry'])) return { type: 'roost', priority: false };
@@ -580,7 +586,7 @@ export class AIController {
     }
     if (best) return best;
     for (const u of g.units) {
-      if (u.dead || u.hidden || !g.isHostile(this, u) || (unit && (!g.canHit(unit, u) || !g.canReach(unit, u.rect(), range)))) continue;
+      if (u.dead || u.hidden || !g.isHostile(this, u) || !g.makesOut(this.owner, u) || (unit && (!g.canHit(unit, u) || !g.canReach(unit, u.rect(), range)))) continue;
       const d = length2(u.tx - from.x, u.ty - from.y);
       if (d < bestD) {
         bestD = d;
@@ -654,6 +660,36 @@ export class AIController {
       if (!target) return;
       this.launch(home);
       g.commandMove(home, target.x, target.y, true);
+    }
+  }
+
+  /** Powder barrows go for a crowd close by, or for the nearest building: towers rather than farms. */
+  manageBombs(ctx) {
+    const g = this.game;
+    for (const u of ctx.army) {
+      if (!u.isBomb || u.hidden || !u.canAttack() || u.order?.type === 'attack' || u.order?.type === 'board') continue;
+      let best = null;
+      let bestScore = Infinity;
+      for (const b of g.buildings) {
+        if (b.dead || b.invincible || !g.isHostile(this, b)) continue;
+        const d = rectDist(u.tx, u.ty, b.rect());
+        const score = d + (b.canAttack() ? 0 : b.type === 'farm' ? 6 : 3);
+        if (d > 11 || score >= bestScore || !g.canReach(u, b.rect())) continue;
+        // Two are enough for one building.
+        if (ctx.army.filter((o) => o !== u && o.isBomb && o.order?.target === b.id).length > 1) continue;
+        bestScore = score;
+        best = b;
+      }
+      for (const e of g.units) {
+        if (e.dead || e.hidden || e.moves !== 'land' || !g.isHostile(this, e)) continue;
+        const d = rectDist(u.tx, u.ty, e.rect());
+        if (d > 6 || d >= bestScore) continue;
+        const crowd = g.units.filter((o) => !o.dead && !o.hidden && o.moves === 'land' && o.isMilitary && g.isHostile(this, o) && rectDist(o.tx, o.ty, e.rect()) <= 1).length;
+        if (crowd < 3 || !g.canReach(u, e.rect())) continue;
+        bestScore = d;
+        best = e;
+      }
+      if (best) g.commandAttack([u], best);
     }
   }
 
@@ -763,7 +799,9 @@ export class AIController {
     }
     if (this.saving || g.players[this.owner].oil < 120) return;
     const big = warships.filter((u) => u.type === 'battleship').length;
+    const divers = warships.filter((u) => u.def.submerged).length;
     if (big * 3 < warships.length && g.requirementsMet(this.owner, ['foundry']) && g.players[this.owner].oil >= 350) wants('battleship');
+    else if (this.cfg.label !== 'Easy' && divers * 3 < warships.length && g.requirementsMet(this.owner, ['foundry']) && g.players[this.owner].oil >= 220) wants('diver');
     else if (warships.length < this.fleetWanted() + this.wave) wants('destroyer');
   }
 
@@ -775,7 +813,7 @@ export class AIController {
     let threat = null;
     let bestD = 13;
     for (const e of g.units) {
-      if (e.dead || e.hidden || e.moves !== 'sea' || !g.isHostile(this, e)) continue;
+      if (e.dead || e.hidden || e.moves !== 'sea' || !g.isHostile(this, e) || !g.makesOut(this.owner, e)) continue;
       for (const o of ours) {
         const d = rectRectDist(o.rect(), e.rect());
         if (d < bestD) {
@@ -791,7 +829,7 @@ export class AIController {
     }
     const idle = warships.filter((u) => u.isIdle());
     if (idle.length >= (ctx.halls.length ? Math.max(2, this.fleetWanted() - 1) : 1) && g.time >= this.nextRaid) {
-      const target = this.pickSeaTarget(idle[0]);
+      const target = this.pickSeaTarget(idle.find((u) => !u.def.afloat) || idle[0]);
       this.nextRaid = g.time + 60;
       if (target) g.commandAttack(idle, target);
       return;
@@ -808,6 +846,7 @@ export class AIController {
     let bestD = Infinity;
     for (const e of [...g.buildings, ...g.units]) {
       if (e.dead || e.hidden || e.invincible || !g.isHostile(this, e) || (e.kind === 'unit' && e.moves !== 'sea')) continue;
+      if (!g.canHit(ship, e) || !g.makesOut(this.owner, e)) continue;
       if (!g.canReach(ship, e.rect(), ship.def.range)) continue;
       const d = rectDist(ship.tx, ship.ty, e.rect()) + (e.kind === 'unit' || e.def.site ? 0 : 15) + (e.canAttack() ? 10 : 0);
       if (d < bestD) {

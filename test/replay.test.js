@@ -109,6 +109,9 @@ test('files that are no good are turned down', () => {
   const evil = copy(data);
   evil.start.units[0].hp = '<img src=x onerror=alert(1)>';
   assert.throws(() => new Replay(evil), /damaged/);
+  const sly = copy(data);
+  sly.start.players[0].upgrades.weapons = '<img src=x onerror=alert(1)>';
+  assert.throws(() => new Replay(sly), /damaged/);
   const wrong = copy(data);
   wrong.log[0][2].ids = [];
   const r = new Replay(wrong);

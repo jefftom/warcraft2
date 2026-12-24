@@ -7,6 +7,7 @@ import { T, TILE, PLAYER, ENEMY, STEP } from '../src/config.js';
 import { Renderer3D } from '../src/three/index.js';
 import { SEA_PRESETS, seaScene } from './showcase-sea.js';
 import { MAGIC_PRESETS, magicScene } from './showcase-magic.js';
+import { POWDER_PRESETS, powderScene } from './showcase-powder.js';
 
 const params = new URLSearchParams(location.search);
 const focus = params.get('focus') || 'overview';
@@ -54,6 +55,8 @@ export const PRESETS = {
   ...SEA_PRESETS,
   // Spellcasters, keeps and spells, in showcase-magic.js.
   ...MAGIC_PRESETS,
+  // Powder barrows and the boats under water, in showcase-powder.js.
+  ...POWDER_PRESETS,
 };
 const room = params.get('style') === 'bedroom';
 const style = room || params.get('style') === 'brick' ? 'brick' : 'standard';
@@ -261,7 +264,7 @@ if (focus === 'warband' || focus === 'siege') {
   }
 }
 
-const sea = SEA_PRESETS[focus] ? seaScene(focus, params) : MAGIC_PRESETS[focus] ? magicScene(focus) : null;
+const sea = SEA_PRESETS[focus] ? seaScene(focus, params) : MAGIC_PRESETS[focus] ? magicScene(focus) : POWDER_PRESETS[focus] ? powderScene(focus, params) : null;
 if (sea) {
   game = sea.game;
   walkers.length = 0;
@@ -308,7 +311,8 @@ let last = performance.now();
 const frameState = { frames: 0 };
 
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  // The first frame's time can lie before the script's own clock reading.
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   elapsed += dt;
   game.update(STEP);

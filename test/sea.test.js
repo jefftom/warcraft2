@@ -5,6 +5,7 @@ import { BUILDINGS, T, UNITS } from '../src/config.js';
 import { packBytes } from '../src/pack.js';
 import { checkScenario } from '../src/scenario.js';
 import { checksum, loadGame, saveGame } from '../src/save.js';
+import { isEntityVisible } from '../src/visibility.js';
 import { checkOccupancy, run, runUntil } from './helpers.js';
 
 const SIZE = 48;
@@ -271,4 +272,60 @@ test('computers fight an island war to its end', () => {
 
 test('shipyards build ships and nothing else', () => {
   for (const type of BUILDINGS.shipyard.trains) assert.equal(UNITS[type].moves, 'sea', type);
+});
+
+test('a boat under water is hard to see, and hard to hit', () => {
+  const g = strait([at('diver', 0, 18, 10), at('farm', 0, 2, 2), at('destroyer', 1, 26, 10), at('tower', 1, 32, 30), at('flyer', 1, 40, 40), EAST]);
+  const [boat] = of(g, 'diver');
+  const [ship] = of(g, 'destroyer', 1);
+  const [bird] = of(g, 'flyer', 1);
+  ship.peaceful = true;
+  run(g, 1);
+  assert.equal(g.makesOut(1, boat), false);
+  assert.equal(g.makesOut(0, boat), true, 'its owner always sees it');
+  assert.equal(g.issue(1, { t: 'attack', ids: [bird.id], target: boat.id }), false, 'nobody can point at what they cannot see');
+  boat.setOrder(g, { type: 'attack', target: ship.id });
+  assert.ok(runUntil(g, () => ship.hp < ship.maxHp, 20), 'the torpedo hits');
+  // It comes up when it fires, for a moment.
+  assert.ok(runUntil(g, () => g.makesOut(1, boat), 10));
+  assert.ok(runUntil(g, () => !g.makesOut(1, boat), 10));
+  // A tower and a flyer see it even so.
+  g.issue(0, { t: 'move', ids: [boat.id], x: 28, y: 30 });
+  assert.ok(runUntil(g, () => g.makesOut(1, boat), 30), 'spotted from the tower');
+  g.issue(0, { t: 'move', ids: [boat.id], x: 18, y: 10 });
+  assert.ok(runUntil(g, () => boat.isIdle() && !g.makesOut(1, boat), 30));
+  g.issue(1, { t: 'move', ids: [bird.id], x: 20, y: 14 });
+  assert.ok(runUntil(g, () => g.makesOut(1, boat), 30), 'spotted from the air');
+  assert.equal(g.issue(1, { t: 'attack', ids: [bird.id], target: boat.id }), true);
+});
+
+test('torpedoes sink ships and rigs, and leave the land alone', () => {
+  const g = strait([at('diver', 0, 28, 10), at('footman', 1, 32, 10), at('farm', 1, 32, 12), at('transport', 1, 30, 14), at('shipyard', 1, 30, 20), EAST]);
+  const [boat] = of(g, 'diver');
+  const [man] = of(g, 'footman', 1);
+  const [ferry] = of(g, 'transport', 1);
+  const yard = g.buildings.find((b) => b.type === 'shipyard');
+  const farm = g.buildings.find((b) => b.type === 'farm');
+  man.peaceful = true;
+  assert.deepEqual([man, farm, ferry, yard].map((e) => g.canHit(boat, e)), [false, false, true, true]);
+  assert.ok(runUntil(g, () => ferry.dead, 60), 'it finds the ferry by itself');
+  assert.equal(man.hp, man.maxHp);
+  assert.equal(farm.hp, farm.maxHp);
+  boat.setOrder(g, { type: 'attack', target: yard.id });
+  assert.ok(runUntil(g, () => yard.hp < yard.maxHp, 30));
+});
+
+test('people see boats under water only where the rules let them', () => {
+  const g = strait([at('diver', 1, 20, 10), at('footman', 0, 14, 10), at('farm', 0, 2, 2), EAST]);
+  const [boat] = of(g, 'diver', 1);
+  boat.peaceful = true;
+  run(g, 1);
+  assert.equal(isEntityVisible(g, boat), false);
+  g.seeAll = true;
+  assert.equal(isEntityVisible(g, boat), true, 'in a replay one sees everything');
+  g.seeAll = false;
+  const spy = g.addUnit('diver', 0, 18, 12);
+  spy.peaceful = true;
+  run(g, 1);
+  assert.equal(isEntityVisible(g, boat), true);
 });

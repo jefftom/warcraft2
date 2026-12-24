@@ -16,6 +16,11 @@ Usage (needs ffmpeg and numpy):
 The optional folder holds the later recordings (the sea, the heroes and the
 campaign), one file each; story.py describes them. The pack itself is not in the repository (27 MB). To change a line, record it
 again, put it in a new pack and update the times below.
+
+  python tools/audio/cut.py --story path/to/recordings
+
+cuts only the campaign's recordings that are in that folder, and leaves the rest
+of the manifest as it is.
 """
 
 import json
@@ -299,16 +304,34 @@ def main(pack, folder=None):
         print(f'music {name}: {len(x) / RATE:.1f} s')
 
     if folder:
-        os.makedirs(os.path.join(OUT, 'story'), exist_ok=True)
-        for who, lines in story.script().items():
-            source = decode(os.path.join(folder, 'story', f'{who}.mp3'), 1)
-            cuts = story.split(who, source, len(lines), RATE)
-            for (name, words), (start, end) in zip(lines, cuts):
-                x = speech(fade(source[int(max(0, start - 0.06) * RATE):int((end + 0.1) * RATE)], 0.005, 0.05))
-                encode(x, os.path.join(OUT, 'story', f'{name}.mp3'), 24000, '48k')
-                manifest['story'][name] = round(len(x) / RATE, 2)
-                print(f'  {name:10} {len(words) / (end - start):5.1f} letters/s')
+        cut_story(folder, manifest)
+    write(manifest)
 
+
+def cut_story(folder, manifest, all_speakers=True):
+    os.makedirs(os.path.join(OUT, 'story'), exist_ok=True)
+    for who, lines in story.script().items():
+        file = os.path.join(folder, 'story', f'{who}.mp3')
+        if not all_speakers and not os.path.exists(file):
+            continue
+        source = decode(file, 1)
+        cuts = story.split(who, source, len(lines), RATE)
+        for (name, words), (start, end) in zip(lines, cuts):
+            x = speech(fade(source[int(max(0, start - 0.06) * RATE):int((end + 0.1) * RATE)], 0.005, 0.05))
+            encode(x, os.path.join(OUT, 'story', f'{name}.mp3'), 24000, '48k')
+            manifest['story'][name] = round(len(x) / RATE, 2)
+            print(f'  {name:10} {len(words) / (end - start):5.1f} letters/s')
+
+
+def add_story(folder):
+    """Only the story recordings that are in the folder; everything else stays as it is."""
+    code = "import('./src/audio-manifest.js').then((m) => console.log(JSON.stringify(m.AUDIO)))"
+    manifest = json.loads(subprocess.run(['node', '-e', code], cwd=ROOT, check=True, capture_output=True, text=True).stdout, parse_int=float)
+    cut_story(folder, manifest, all_speakers=False)
+    write(manifest)
+
+
+def write(manifest):
     rows = json.dumps(manifest, ensure_ascii=False, indent=2)
     with open(os.path.join(ROOT, 'src', 'audio-manifest.js'), 'w') as f:
         f.write('// Written by tools/audio/cut.py. Times are seconds into each file:\n'
@@ -325,4 +348,7 @@ def compact(text):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:3])
+    if sys.argv[1] == '--story':
+        add_story(sys.argv[2])
+    else:
+        main(*sys.argv[1:3])

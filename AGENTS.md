@@ -108,18 +108,41 @@ is built in code.
 - `map.region(x, y)` numbers connected land and water. Trees count as land there;
   use `game.onFoot(x, y)` for ground that can really be walked to.
 - Passengers are units with `hidden` set whose ids are in `ship.cargo`.
+- A boat with `def.submerged` is hidden from the other side unless something with `def.spots`
+  (tiles) is near or it has just fired (`surfaced`, `spotted`). Rules and the computer player
+  ask `game.makesOut(owner, e)` before they aim at anything.
+- `def.afloat` limits an attacker to ships and buildings with a `site`; ask `game.canHit(u, e)`.
 - The `flood` trigger turns land into water while the game runs: views must handle
   tiles in `map.dirty` that change to `T.WATER`.
+
+## Powder
+
+Units with `def.bomb` never attack by themselves. An `attack` order, or `{ t: 'blast', x, y }`
+for a spot on the ground, ends in `game.detonate(u, at)`, which also turns trees around it into
+stumps and rocks into dirt: views must handle `T.ROCK` in `map.dirty` changing to `T.DIRT`.
 
 ## Campaign and special maps
 
 - A mission is a scenario (`src/scenario.js` documents the format) built by a
-  function in `src/campaign/humans.js` or `orcs.js`. The words are in
-  `campaign/story.js`; each line's key is also the name of its recording.
+  function in `src/campaign/humans.js`, `orcs.js` or `loose.js` (the short third
+  story). `kit.js` has the drawing board and the short names for triggers. The words
+  are in `campaign/story.js`; each line's key is also the name of its recording.
 - `src/triggers.js` lists every condition and action. The editor builds its forms
   from the same tables, so a new action needs a `label` and `fields`.
 - `test/campaign-*.test.js` hold what must stay true of each mission. If you change
   balance, check that the missions can still be won.
+
+## Deeds
+
+`src/deeds.js` lists the deeds and keeps them in the browser. They look at a game from
+outside: nothing about them belongs in the simulation, in saves or in network messages.
+
+## The web build
+
+`web/` holds what only `dist/web/` needs: the icons (drawn by `node tools/icon.mjs`), the
+manifest, and `sw.js`, the service worker that keeps the game for playing without a
+connection. `scripts/build.js` writes the list of files and hashes into it. The page's side
+is `src/offline.js`, which does nothing unless the script tag names a worker.
 
 ## Sound
 

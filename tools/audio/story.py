@@ -6,8 +6,9 @@ per speaker, effect take and music track:
     units/<speaker>.mp3      the lines of UNITS, at the times listed there
     story/<speaker>.mp3      the lines of src/campaign/story.js said by that
                              speaker, in order, with a long pause in between;
-                             narrator_h and narrator_o hold the briefings and
-                             the ending of each campaign
+                             the ones of "Loose Pieces" are in loose_<speaker>;
+                             narrator_h, narrator_o and narrator_l hold the
+                             briefings and the ending of each story
     fx/<effect>_<take>.mp3   one take each
     music/<track>.mp3
 
@@ -300,6 +301,48 @@ UNITS = {
         ],
         'ready': [(42.86, 46.50, "Fresh from the bog! Don't mind the smell.")],
     },
+    'human_barrow': {
+        'select': [
+            (0.24, 1.64, 'Nobody sneeze.'),
+            (2.62, 4.92, 'Y-yes? Not so loud!'),
+            (5.66, 8.16, "It's perfectly safe. I'm told."),
+            (8.99, 10.87, 'Standing very still, sir.'),
+        ],
+        'ack': [
+            (11.70, 12.95, 'Gently does it.'),
+            (13.55, 14.59, 'Mind the bumps!'),
+            (15.25, 17.10, 'No running. No running!'),
+            (17.79, 19.46, 'Everybody step back, please.'),
+        ],
+        'attack': [(20.14, 22.43, 'The fuse is lit! Why is it lit?'), (23.03, 25.00, 'Stand clear! Me too!'), (25.60, 27.44, 'Oh dear, oh dear, oh dear!')],
+        'annoyed': [
+            (27.98, 30.20, 'Do not poke the man with the barrel!'),
+            (30.90, 34.44, 'I asked for the bakery. They gave me this.'),
+            (35.10, 38.70, "The label says keep away from fire. That's all it says."),
+        ],
+        'ready': [(39.38, 41.45, "Powder's here! Nobody clap.")],
+    },
+    'orc_barrow': {
+        'select': [
+            (0.08, 2.00, "Keg's full. Head's empty."),
+            (3.20, 5.07, 'Something need flattening?'),
+            (6.12, 8.69, "Named the keg. It's called Keg."),
+            (9.65, 10.85, 'Ready to roll!'),
+        ],
+        'ack': [
+            (11.80, 13.37, 'Rolling, rolling!'),
+            (14.30, 15.38, 'Out the way!'),
+            (16.36, 18.04, "Downhill's the best bit!"),
+            (18.98, 20.20, 'Keg goes first.'),
+        ],
+        'attack': [(20.70, 23.35, 'Big noise coming!'), (24.30, 25.82, 'Special delivery!'), (26.78, 27.85, 'Catch this!')],
+        'annoyed': [
+            (28.40, 31.70, "Don't shake it. All right, shake it!"),
+            (32.65, 35.42, "What's the string for? Nobody tells me."),
+            (36.37, 39.95, 'The last one with this job? Went far. Very far.'),
+        ],
+        'ready': [(40.85, 44.20, 'Got a keg! Got a match! Got a plan? No.')],
+    },
     'human_herald': {
         'needOil': [(0.00, 1.32, 'We need more oil.')],
         'rigEmpty': [(3.20, 5.31, 'Our oil platform has run dry.')],
@@ -333,6 +376,8 @@ EFFECTS = {
     'bones': (1.45, 0.70, (1, 2)),
     'mire': (1.90, 0.65, (1, 2)),
     'spark': (0.45, 0.35, (1, 2, 3)),
+    'keg': (2.60, 0.98, (1, 2, 3)),
+    'torpedo': (1.20, 0.60, (1, 2, 3)),
 }
 # Campaign speakers who pause longer inside a line than between two of them.
 SPLITS = {
@@ -351,8 +396,8 @@ def script():
     data = json.loads(subprocess.run(['node', '-e', code], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
     out = {}
     for name, (who, words) in data['lines'].items():
-        out.setdefault(who, []).append((name, words))
-    for campaign, file in (('human', 'narrator_h'), ('orc', 'narrator_o')):
+        out.setdefault(f'loose_{who}' if name.startswith('l') else who, []).append((name, words))
+    for campaign, file in (('human', 'narrator_h'), ('orc', 'narrator_o'), ('loose', 'narrator_l')):
         c = data['campaigns'][campaign]
         out[file] = [(f"{m['id']}_brief", m['brief']) for m in c['missions']] + [(f'{campaign}_end', c['end'])]
     return out

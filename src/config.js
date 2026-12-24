@@ -144,6 +144,28 @@ export const UNITS = {
     hotkey: 'C',
     desc: 'Lobs rocks over walls. Slow, and helpless up close. Requires a Foundry.',
   },
+  // `bomb`: goes off when it gets where it is going, and is gone. Everything hostile
+  // within `radius` tiles is hurt, buildings `walls` times as much; trees and rocks
+  // give way. It never sets out by itself.
+  barrow: {
+    machine: true,
+    name: 'Powder Barrow',
+    hp: 45,
+    armor: 0,
+    damage: 80,
+    pierce: 20,
+    range: 1,
+    cooldown: 1,
+    speed: 2.3,
+    sight: 4,
+    cost: { gold: 140, wood: 60 },
+    food: 1,
+    time: 18,
+    bomb: { radius: 1.5, walls: 4 },
+    requires: ['barracks', 'foundry'],
+    hotkey: 'P',
+    desc: 'One keg, one fuse, one trip. Blows holes in buildings, woods and rocks, and in whoever stands there. Requires a Foundry.',
+  },
   flyer: {
     name: 'Eagle Rider',
     moves: 'air',
@@ -155,6 +177,7 @@ export const UNITS = {
     cooldown: 1.8,
     speed: 4.4,
     sight: 7,
+    spots: 7,
     cost: { gold: 260, wood: 90 },
     food: 1,
     time: 28,
@@ -240,6 +263,31 @@ export const UNITS = {
     requires: ['shipyard', 'foundry'],
     hotkey: 'S',
     desc: 'Slow and mighty. Its guns outrange every tower. Requires a Foundry.',
+  },
+  // `submerged`: enemies only see it near something that `spots` that far, and for
+  // `surface` seconds after it has fired. `afloat`: hits only what stands in water.
+  diver: {
+    name: 'Brass Pike',
+    moves: 'sea',
+    hp: 70,
+    armor: 2,
+    damage: 42,
+    pierce: 8,
+    range: 4,
+    cooldown: 4.5,
+    speed: 2.2,
+    sight: 5,
+    spots: 5,
+    cost: { gold: 380, wood: 120, oil: 220 },
+    food: 1,
+    time: 34,
+    projectile: 'torpedo',
+    submerged: true,
+    surface: 2,
+    afloat: true,
+    requires: ['shipyard', 'foundry'],
+    hotkey: 'B',
+    desc: 'A clockwork fish with a crew of two. Only towers, flyers and others of its kind can spot it, until it fires. Sinks ships and rigs; no use against land. Requires a Foundry.',
   },
   // Spellcasters. `mana` is what they can hold, `spells` what they can cast
   // (see SPELLS); the third has to be learned first.
@@ -394,9 +442,9 @@ export const BUILDINGS = {
     sight: 4,
     cost: { gold: 180, wood: 80 },
     time: 35,
-    trains: ['footman', 'archer', 'knight', 'catapult'],
+    trains: ['footman', 'archer', 'knight', 'catapult', 'barrow'],
     hotkey: 'B',
-    desc: 'Trains Footmen, Archers, Knights and Catapults.',
+    desc: 'Trains Footmen, Archers, Knights, Catapults and Powder Barrows.',
   },
   lumbermill: {
     name: 'Lumber Mill',
@@ -432,9 +480,10 @@ export const BUILDINGS = {
     cost: { gold: 120, wood: 80 },
     time: 30,
     requires: ['lumbermill'],
+    spots: 6,
     attack: { damage: 4, pierce: 8, range: 6, cooldown: 1.6, antiAir: true },
     hotkey: 'T',
-    desc: 'Defensive tower that fires bolts at nearby enemies.',
+    desc: 'Defensive tower that fires bolts at nearby enemies, and spots what swims under water.',
   },
   // `site` says where a building goes: 'shore' (part land, part water) or
   // 'oil' (on top of an oil patch); by default, on open ground.
@@ -449,7 +498,7 @@ export const BUILDINGS = {
     site: 'shore',
     requires: ['lumbermill'],
     depot: ['oil'],
-    trains: ['tanker', 'transport', 'destroyer', 'battleship'],
+    trains: ['tanker', 'transport', 'destroyer', 'battleship', 'diver'],
     hotkey: 'S',
     desc: 'Builds ships and takes in oil. Goes on the coast, half in the water.',
   },
@@ -463,7 +512,7 @@ export const BUILDINGS = {
     time: 40,
     requires: ['blacksmith'],
     hotkey: 'F',
-    desc: 'Casts heavy guns. Unlocks Catapults, Ships of the Line and the Eagle Loft.',
+    desc: 'Casts heavy guns. Unlocks Catapults, Powder Barrows, Ships of the Line, Brass Pikes and the Eagle Loft.',
   },
   roost: {
     name: 'Eagle Loft',
@@ -566,6 +615,7 @@ export const PROJECTILES = {
   shot: { speed: 520, sound: 'shot' },
   storm: { speed: 480, sound: 'storm' },
   spark: { speed: 420, sound: 'spark' },
+  torpedo: { speed: 170, sound: 'torpedo' },
 };
 
 // What peasants can build, in the order the two menus show it. Tankers only
@@ -657,6 +707,7 @@ export const FACTIONS = {
         desc: 'Fast, savage raider. Requires a War Forge.',
       },
       catapult: { name: 'Rock Lobber', hotkey: 'R', desc: 'Lobs rocks over walls. Slow, and helpless up close. Requires a Smelter.' },
+      barrow: { name: 'Keg Roller', hp: 55, speed: 2.1, hotkey: 'K', desc: 'Lights it, rolls it, forgets to let go. Blows holes in buildings, woods and rocks, and in whoever stands there. Requires a Smelter.' },
       flyer: {
         name: 'Drake',
         hp: 90,
@@ -679,6 +730,7 @@ export const FACTIONS = {
       transport: { name: 'War Raft', hotkey: 'W' },
       destroyer: { name: 'Longship', hp: 120, armor: 5, damage: 13, range: 3, speed: 3.4, hotkey: 'L' },
       battleship: { name: 'Ironjaw', hotkey: 'J', desc: 'Slow and mighty. Its guns outrange every tower. Requires a Smelter.' },
+      diver: { name: 'Deep Angler', hp: 80, armor: 0, damage: 45, hotkey: 'D', desc: 'A hungry fish with a saddle and an air barrel. Only towers, flyers and others of its kind can spot it, until it spits. Sinks ships and rigs; no use against land. Requires a Smelter.' },
       champion: {
         name: 'Warlord Gorra Splitoak',
         title: 'Warlord',
@@ -730,7 +782,7 @@ export const FACTIONS = {
       blacksmith: { name: 'War Forge', hotkey: 'F', desc: 'Researches upgrades. Unlocks Wolf Riders.' },
       tower: { name: 'Spike Tower', hotkey: 'T', desc: 'Defensive tower that hurls bolts at nearby enemies.' },
       shipyard: { name: 'Keel Yard', hotkey: 'K', desc: 'Builds ships and takes in oil. Goes on the coast, half in the water.' },
-      foundry: { name: 'Smelter', hotkey: 'S', desc: 'Casts heavy guns. Unlocks Rock Lobbers, Ironjaws and the Drake Roost.' },
+      foundry: { name: 'Smelter', hotkey: 'S', desc: 'Casts heavy guns. Unlocks Rock Lobbers, Keg Rollers, Ironjaws, Deep Anglers and the Drake Roost.' },
       roost: { name: 'Drake Roost', hotkey: 'D', desc: 'Hatches Drakes, and feeds them, which is the hard part.' },
       sanctum: { name: 'Witch Hut', hotkey: 'W', desc: 'Trains Bog Witches, who goad, raise and bog down. Requires a Stronghold.' },
       oilplatform: { name: 'Tar Rig', hotkey: 'T', desc: 'Pumps oil from a patch at sea. Tar Barges fill up here.' },

@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Grenze+Gotisch:wght@500;700&display=swap">
 <!-- /BUILD:HEAD -->
+<link rel="icon" href="web/icons/icon-64.png">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -36,6 +37,7 @@
       <canvas id="game" aria-label="Battlefield"></canvas>
       <div id="objective" aria-live="polite" hidden></div>
       <div id="messages" aria-live="polite"></div>
+      <div id="deed" aria-live="polite" hidden><span class="medal" aria-hidden="true"></span><div><small>A deed is done</small><b></b><p></p></div></div>
       <div id="touchbar"><button id="btn-back-step" class="bar-btn" type="button" hidden>Cancel</button><button id="btn-army" class="bar-btn" type="button">Army</button></div>
       <div id="coach" aria-live="polite" hidden><b></b><p></p><button type="button">No more hints</button></div>
       <div id="talk" role="button" tabindex="-1" aria-live="polite" title="Click for the next line" hidden>
@@ -126,8 +128,9 @@
           <button id="btn-campaign" class="wide" type="button">Campaign</button>
           <button id="btn-maps" type="button">Special maps</button>
           <button id="btn-online" type="button">Play with friends</button>
-          <button id="btn-load" type="button">Load a game</button>
-          <button id="btn-replays" type="button">Replays</button>
+          <button id="btn-load" class="third" type="button">Load a game</button>
+          <button id="btn-replays" class="third" type="button">Replays</button>
+          <button id="btn-deeds" class="third" type="button">Deeds</button>
           <button id="btn-editor" type="button">Map editor</button>
           <button id="btn-settings" type="button">Settings and sound</button>
         </div>
@@ -230,6 +233,14 @@
         <p id="settings-note" class="note-line" role="status"></p>
         <h3>Sound</h3>
         <div class="volumes"></div>
+        <section id="offline" hidden>
+          <h3>Play anywhere</h3>
+          <p id="offline-note" class="note-line" role="status"></p>
+          <div class="stack row">
+            <button id="btn-install" type="button" hidden>Install as an app</button>
+            <button id="btn-keep" type="button">Keep the whole game here</button>
+          </div>
+        </section>
         <div class="stack"><button class="btn-back" type="button">Back</button></div>
       </div>
     </div>
@@ -304,6 +315,17 @@
       </div>
     </div>
 
+    <div id="screen-deeds" class="screen wide" hidden>
+      <div class="sheet">
+        <h2>Deeds</h2>
+        <p class="lede" id="deeds-note"></p>
+        <div id="deeds-list"></div>
+        <div class="stack">
+          <button class="btn-back" type="button">Back</button>
+        </div>
+      </div>
+    </div>
+
     <div id="screen-online" class="screen" hidden>
       <div class="sheet">
         <h2>Play with friends</h2>
@@ -344,6 +366,7 @@
         <p class="eyebrow" id="end-eyebrow">The battle is over</p>
         <h2 id="end-title">Victory</h2>
         <p class="lede" id="end-text"></p>
+        <p id="end-deeds" class="deeds-new" hidden></p>
         <div class="tabs" id="end-tabs" role="tablist" aria-label="How the battle went" hidden>
           <button type="button" role="tab" data-v="army">Armies</button>
           <button type="button" role="tab" data-v="riches">Riches</button>
