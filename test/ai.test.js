@@ -53,6 +53,7 @@ test('a computer player settles at the next mine before its own runs dry, and sh
   const halls = () => g.buildings.filter((b) => b.owner === PLAYER && b.type === 'townhall' && b.complete);
   assert.ok(runUntil(g, () => halls().length === 2, 300), 'a second town hall');
   const at = (m) => g.units.filter((u) => u.owner === PLAYER && u.order?.type === 'harvest' && u.order.mine === m.id).length;
-  const second = g.buildings.filter((b) => b.type === 'goldmine' && b !== first).sort((a, b) => at(b) - at(a))[0];
+  const n = g.centerTile(halls()[1]);
+  const second = g.nearestMine(n.x, n.y);
   assert.ok(runUntil(g, () => at(second) >= 3, 90), 'miners at the second mine');
 });

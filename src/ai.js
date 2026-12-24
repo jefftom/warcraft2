@@ -321,7 +321,7 @@ export class AIController {
       this.saving = want.priority && this.canGather(ctx, def.cost);
       return;
     }
-    const spot = want.type === 'shipyard' ? this.findShoreSpot() : this.findBuildSpot(want.type, want.near || this.home);
+    const spot = want.type === 'shipyard' ? this.findShoreSpot() : want.mine ? this.findHallSpot(want.mine) : this.findBuildSpot(want.type, want.near || this.home);
     if (!spot) return;
     const builder = this.pickBuilder(ctx, spot);
     if (!builder) return;
@@ -387,7 +387,7 @@ export class AIController {
     const eager = t > this.cfg.expand && ctx.mines.length < 2 && ctx.army.length >= 6;
     if ((left < 3500 || eager) && !settling && halls < 6 && t > 300) {
       const next = this.findExpansionMine(ctx);
-      if (next) return { type: 'townhall', priority: true, near: g.centerTile(next) };
+      if (next) return { type: 'townhall', priority: true, mine: next };
     }
     return null;
   }
@@ -403,6 +403,53 @@ export class AIController {
       if (d < bestD) {
         bestD = d;
         best = b;
+      }
+    }
+    return best;
+  }
+
+  /** Where a town hall has the shortest way to `mine`, on foot: there may be woods in between. */
+  findHallSpot(mine) {
+    const g = this.game;
+    const { w } = g.map;
+    const { size } = g.defs(this.owner).buildings.townhall;
+    const REACH = 12;
+    const ring = (r) => {
+      const tiles = [];
+      for (let y = r.y - 1; y <= r.y + r.h; y++) {
+        for (let x = r.x - 1; x <= r.x + r.w; x++) {
+          if ((x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h) && g.isPassable(x, y)) tiles.push([x, y]);
+        }
+      }
+      return tiles;
+    };
+    // Steps from the mine, going outward.
+    const steps = new Map();
+    let edge = ring(mine.rect());
+    for (const [x, y] of edge) steps.set(y * w + x, 0);
+    for (let n = 1; n <= REACH && edge.length; n++) {
+      const next = [];
+      for (const [x, y] of edge) {
+        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+          const key = (y + dy) * w + x + dx;
+          if (steps.has(key) || !g.isPassable(x + dx, y + dy)) continue;
+          steps.set(key, n);
+          next.push([x + dx, y + dy]);
+        }
+      }
+      edge = next;
+    }
+    let best = null;
+    let fewest = Infinity;
+    for (let y = mine.y - REACH - size; y <= mine.y + mine.size + REACH; y++) {
+      for (let x = mine.x - REACH - size; x <= mine.x + mine.size + REACH; x++) {
+        const rect = { x, y, w: size, h: size };
+        const n = ring(rect).reduce((min, [i, j]) => Math.min(min, steps.get(j * w + i) ?? Infinity), Infinity);
+        if (n >= fewest) continue;
+        const check = g.canPlace('townhall', this.owner, x, y);
+        if ((!check.ok && check.reason !== 'units') || !this.hasMargin(rect)) continue;
+        fewest = n;
+        best = { x, y };
       }
     }
     return best;
@@ -425,8 +472,7 @@ export class AIController {
         lanes.push({ x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
       }
     }
-    const minR = type === 'townhall' ? 3 : 2;
-    for (let r = minR; r <= 16; r++) {
+    for (let r = 2; r <= 16; r++) {
       const candidates = [];
       for (let y = near.y - r; y <= near.y + r; y++) {
         for (let x = near.x - r; x <= near.x + r; x++) {
@@ -442,8 +488,8 @@ export class AIController {
         const rect = { x: c.x, y: c.y, w: size, h: size };
         const check = g.canPlace(type, this.owner, c.x, c.y);
         if (!check.ok && check.reason !== 'units') continue;
-        if (type !== 'townhall' && lanes.some((l) => rectRectDist(l, rect) === 0)) continue;
-        if (type !== 'townhall' && mines.some((m) => rectRectDist(m.rect(), rect) < 3)) continue;
+        if (lanes.some((l) => rectRectDist(l, rect) === 0)) continue;
+        if (mines.some((m) => rectRectDist(m.rect(), rect) < 3)) continue;
         if (!this.hasMargin(rect)) continue;
         return c;
       }
