@@ -392,6 +392,17 @@ const SCRIPTS = {
   },
 
   // A keg for the old gate and the ridge behind it, then the Works, then the island.
+  // After the truce everybody stays at the east road, instead of going home between two attacks.
+  o4(p) {
+    const ai = p.town();
+    const [home, yard] = [p.game.homeTile(YOU), p.spot('yard')];
+    p.until(() => p.over, 2400, () => {
+      const truce = p.game.triggers.counters.grey > 0;
+      if (truce) ai.rally = yard;
+      p.careful(truce ? yard : home);
+    });
+  },
+
   l3(p) {
     const ai = p.town({ waves: false });
     p.take(p.mine(isHero));
