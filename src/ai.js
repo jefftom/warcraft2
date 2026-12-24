@@ -110,9 +110,11 @@ export class AIController {
     // A mine is of no use without anybody to dig.
     const idle = !ctx.mines.length || !workers.length;
     ctx.spent = idle && g.time > 600 && workers.every((u) => u.isIdle() && !u.carry);
+    // Whoever is in training and whatever is being built has been paid for already.
+    ctx.coming = buildings.some((b) => b.constructing || b.queue.some((q) => q.kind === 'unit'));
     // Nothing left to earn, to sell or to wait for: the last wave is everybody.
     ctx.hire = g.defs(owner).units[ctx.mines.length ? 'peasant' : 'footman'].cost;
-    ctx.broke = ctx.spent && !g.canAfford(owner, ctx.hire) && !this.goods(ctx) && !units.some((u) => u.isTanker && !u.isIdle());
+    ctx.broke = ctx.spent && !ctx.coming && !g.canAfford(owner, ctx.hire) && !this.goods(ctx) && !units.some((u) => u.isTanker && !u.isIdle());
     if (ctx.broke) army.push(...workers);
     if (this.givesUp(ctx)) return void g.defeat(owner);
 
@@ -139,7 +141,7 @@ export class AIController {
     const friends = g.players.some((p) => p.id !== this.owner && p.team === team && p.controller === 'human' && !p.defeated);
     if (!g.elimination || friends) return false;
     const busy = (u) => u.carry || u.order?.type === 'harvest' || u.order?.type === 'build';
-    const stuck = (!ctx.mines.length || !ctx.workers.length) && g.time > 600 && !g.canAfford(this.owner, ctx.hire) && !this.goods(ctx) && !ctx.units.some((u) => (u.isWorker || u.isTanker) && busy(u));
+    const stuck = !ctx.coming && (!ctx.mines.length || !ctx.workers.length) && g.time > 600 && !g.canAfford(this.owner, ctx.hire) && !this.goods(ctx) && !ctx.units.some((u) => (u.isWorker || u.isTanker) && busy(u));
     if (!stuck) this.stuckSince = 0;
     else this.stuckSince ||= g.time;
     const fighters = ctx.army.length || ctx.units.some((u) => u.isMilitary);
@@ -168,9 +170,11 @@ export class AIController {
     const p = g.players[this.owner];
     const [hall] = ctx.halls;
     const bare = p.wood < 200 && !ctx.workers.some((u) => u.order?.type === 'harvest' && u.order.res === 'wood');
-    if (hall && bare && p.gold > TRADE.price.wood * 2.5) return void g.trade(hall, 'wood', true);
-    if (hall && ctx.spent) {
-      const res = this.goods(ctx);
+    const rich = p.gold > TRADE.price.wood * 2.5;
+    if (hall && bare && rich) return void g.trade(hall, 'wood', true);
+    if (hall && ctx.spent && !ctx.mines.length) {
+      // Not while there is gold enough to buy it back at four times the price.
+      const res = !rich && this.goods(ctx);
       if (res) g.trade(hall, res);
       return;
     }
@@ -483,6 +487,11 @@ export class AIController {
     const farmsInProgress = ctx.buildings.filter((b) => b.type === 'farm' && b.constructing).length + this.pendingBuilds(ctx, 'farm');
     const barracksCount = n('barracks');
 
+    // Without a town hall there is neither gold nor lumber, nor anybody new to dig for it.
+    if (n('townhall') === 0 && room('townhall')) {
+      const mine = this.findExpansionMine(ctx);
+      if (mine) return { type: 'townhall', priority: true, mine };
+    }
     if (p.foodCap < MAX_FOOD && p.foodCap - p.food <= 2 + barracksCount && farmsInProgress === 0 && room('farm')) {
       return { type: 'farm', priority: true };
     }
@@ -899,7 +908,7 @@ export class AIController {
     const g = this.game;
     const away = new Set(this.landing ? [...this.landing.ids, ...this.landing.flyers] : []);
     const spot = { x, y, w: 1, h: 1 };
-    return g.units.filter((u) => u.owner === this.owner && !u.dead && !u.hidden && u.isMilitary && !u.isBomb && !away.has(u.id) && g.canReach(u, spot, u.moves === 'sea' ? 6 : 3));
+    return g.units.filter((u) => u.owner === this.owner && !u.dead && !u.hidden && u.canAttack() && u.isMilitary && !u.isBomb && u.order?.type !== 'hold' && !away.has(u.id) && g.canReach(u, spot, u.moves === 'sea' ? 6 : 3));
   }
 
   /** Whoever went to help. They are free again when the time is up or the town at home needs them. */
@@ -912,7 +921,11 @@ export class AIController {
     const yards = ctx.buildings.filter((b) => b.type === 'shipyard' && !b.constructing);
     this.needShips = false;
     const afloat = ctx.units.filter((u) => u.moves === 'sea' && !u.hidden);
-    if (!yards.length && !afloat.length) return;
+    if (!yards.length && !afloat.length) {
+      // With the ferry gone, so is the colony.
+      if (this.colony) this.runColony(ctx);
+      return;
+    }
     const tankers = ctx.units.filter((u) => u.isTanker);
     const transports = ctx.units.filter((u) => u.isTransport);
     const warships = afloat.filter((u) => u.isMilitary);

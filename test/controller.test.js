@@ -175,3 +175,20 @@ test('Alt and a click, or Z, shows allies a spot', () => {
   c.showPoint({ owner: 1, x: 100, y: 200 });
   assert.deepEqual(c.lastAlarm, { x: 100, y: 200 });
 });
+
+test('the key for heroes goes from one to the next, also with one aboard a ship', () => {
+  const { game, c, press } = setup();
+  const [a, b] = ['champion', 'captain'].map((type, i) => game.addUnit(type, 0, 10 + i, 20));
+  const ship = game.addUnit('transport', 0, 12, 20);
+  a.hp = 10;
+  const next = () => (press('j'), c.selected().map((u) => u.type).join());
+  assert.deepEqual([next(), next(), next()], ['champion', 'captain', 'champion']);
+  a.hidden = true;
+  a.inside = ship.id;
+  ship.cargo.push(a.id);
+  c.setSelection([]);
+  assert.deepEqual([next(), next(), next()], ['transport', 'captain', 'transport']);
+  // With both aboard it is the ship either way.
+  Object.assign(b, { hidden: true, inside: ship.id });
+  assert.deepEqual([next(), next()], ['transport', 'transport']);
+});

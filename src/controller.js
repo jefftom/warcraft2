@@ -766,10 +766,14 @@ export class Controller {
   nextHero() {
     const heroes = this.heroes();
     if (!heroes.length) return this.say('No hero is with you.');
-    const held = heroes.findIndex((u) => this.selection.length === 1 && this.selection[0] === u.id);
-    const u = held < 0 ? heroes.reduce((a, b) => (b.hp * a.maxHp < a.hp * b.maxHp ? b : a)) : heroes[(held + 1) % heroes.length];
     // Whoever is aboard a ship can't be picked, but the ship can.
-    const at = (u.hidden && this.game.get(u.inside)) || u;
+    const stand = (u) => (u.hidden && this.game.get(u.inside)) || u;
+    const now = this.selection.length === 1 ? this.selection[0] : 0;
+    // Two may share a ship: then the one shown last counts.
+    const held = heroes.findIndex((u) => stand(u).id === now && (u.id === this.lastHero || !heroes.some((o) => o.id === this.lastHero && stand(o).id === now)));
+    const u = held < 0 ? heroes.reduce((a, b) => (b.hp * a.maxHp < a.hp * b.maxHp ? b : a)) : heroes[(held + 1) % heroes.length];
+    this.lastHero = u.id;
+    const at = stand(u);
     this.setSelection([at]);
     this.centerOn(at.x, at.y);
     return undefined;

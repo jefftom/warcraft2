@@ -297,6 +297,17 @@ test('h5: a ferry can still land when only the hill is left', () => {
   assert.ok(shore > 40, `${shore} tiles of shore`);
 });
 
+test('h5: Gorra keeps to her rock when somebody points there', () => {
+  const g = start('h5');
+  const gorra = one(g, ORCS, 'champion');
+  const { tx, ty } = gorra;
+  g.issue(YOU, { t: 'point', x: tx, y: ty });
+  const ai = g.ai.find((a) => a.owner === ORCS);
+  assert.ok(ai.call.ids.length && !ai.call.ids.includes(gorra.id));
+  run(g, 60);
+  assert.deepEqual([gorra.tx, gorra.ty, gorra.order?.type], [tx, ty, 'hold']);
+});
+
 test('h5: break the bell', () => {
   const g = start('h5');
   const ship = one(g, YOU, 'transport');

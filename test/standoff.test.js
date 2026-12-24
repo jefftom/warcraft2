@@ -164,6 +164,25 @@ test('a computer player with nobody left to send and nothing to live on gives up
   assert.equal(start({ gold: 900 }).winner, null, 'it can still hire a worker');
 });
 
+test('a computer player waits for the worker it has paid for, and for the hall that is being built', () => {
+  const town = [at('barracks', 0, 10, 4), at('farm', 0, 4, 10), at('goldmine', -1, 4, 14, { gold: 20000 }), at('townhall', 1, 40, 40)];
+  const start = (extra, gold, wood) => {
+    const g = land([...town, ...extra], { players: [{ controller: 'ai', gold, wood }, { controller: 'human', faction: 'orc', team: 1 }], elimination: true });
+    g.time = 660;
+    return g;
+  };
+  const raided = start([at('townhall', 0, 4, 4)], 100, 100);
+  assert.ok(runUntil(raided, () => of(raided, 'peasant').length, 30), 'the last gold buys a worker');
+  assert.equal(raided.winner, null);
+  const razed = start([at('farm', 0, 7, 10), at('peasant', 0, 12, 12)], 450, 300);
+  assert.ok(runUntil(razed, () => razed.buildings.some((b) => b.owner === 0 && b.type === 'townhall' && !b.constructing), 100), 'the last worker builds a hall');
+  assert.equal(razed.winner, null);
+  // With gold to spare, it doesn't go into lumber that is sold again at once.
+  const rich = start([at('townhall', 0, 4, 4)], 3000, 100);
+  run(rich, 30);
+  assert.ok(rich.players[0].gold > 1500, `${rich.players[0].gold} gold left of 3000`);
+});
+
 test('a fleet whose home is gone fights on as long as its friends hold land', () => {
   const g = land([at('battleship', 0, 20, 20), at('farm', 1, 42, 42), at('farm', 2, 2, 2)], {
     paint: (set) => set(10, 10, 20, 20, T.WATER),
@@ -195,4 +214,24 @@ test('when its mine runs low, a computer player settles across the water', () =>
   assert.ok(runUntil(g, () => g.units.filter((u) => u.isWorker && (u.tx > 30 || u.hidden)).length >= 4 && g.buildings.find((b) => b.gold > 9000).gold < 20000, 60), 'and digs');
   while (copy.tick < g.tick) copy.update(1 / 60);
   assert.equal(checksum(copy), checksum(g));
+});
+
+test('a computer player whose settlers are lost at sea starts over at home', () => {
+  const g = land([
+    at('townhall', 0, 4, 20), at('goldmine', -1, 4, 28, { gold: 2000 }), ...Array.from({ length: 9 }, (_, i) => at('peasant', 0, 10, 14 + i)), at('barracks', 0, 2, 12), at('lumbermill', 0, 7, 12), at('farm', 0, 2, 38), at('farm', 0, 5, 38), at('farm', 0, 8, 38),
+    at('transport', 0, 20, 22), at('goldmine', -1, 38, 20, { gold: 20000 }), at('farm', 1, 2, 2),
+  ], { ...LAKE, paint: (set) => (LAKE.paint(set), set(0, 0, 16, 8, T.WATER), set(1, 1, 5, 5, T.GRASS)), players: [{ controller: 'human', gold: 1500, wood: 900 }, { controller: 'idle', faction: 'orc', team: 1 }] });
+  g.addAI(0, 'normal');
+  g.time = 420;
+  const [ai] = g.ai;
+  assert.ok(runUntil(g, () => ai.colony?.phase === 'sail' && of(g, 'transport')[0].ty !== 22, 90), 'a crew sets sail');
+  run(g, 3);
+  for (const u of of(g, 'transport')) g.kill(u);
+  for (const b of g.buildings) if (b.type === 'shipyard') g.kill(b);
+  Object.assign(g.players[0], { gold: 3000, wood: 3000 });
+  run(g, 5);
+  assert.equal(ai.colony, null);
+  const before = g.buildings.filter((b) => b.owner === 0).length;
+  run(g, 60);
+  assert.ok(g.buildings.filter((b) => b.owner === 0).length > before, 'it builds again');
 });
