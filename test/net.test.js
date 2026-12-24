@@ -257,11 +257,14 @@ test('a page that is loaded anew gets back into its game, the host included', as
   assert.equal(new Set(nets().map((n) => checksum(n.game))).size, 1);
   assert.equal(new Set(nets().map((n) => JSON.stringify(saveGame(n.game).fogs))).size, 1);
   // Their orders count again.
-  const own = c.net.game.units.find((u) => u.owner === 2);
-  const from = [own.tx, own.ty];
-  c.net.order({ t: 'move', ids: [own.id], x: 40, y: 40 });
-  await play(nets(), goal());
-  assert.notDeepEqual([a.net.game.get(own.id).tx, a.net.game.get(own.id).ty], from);
+  // Everybody is sent, and more than once: some may be inside a mine or a depot.
+  const hold = () => a.net.game.units.some((u) => u.owner === 2 && u.order?.type === 'hold');
+  assert.equal(hold(), false);
+  for (let i = 0; i < 10 && !hold(); i++) {
+    c.net.order({ t: 'hold', ids: c.net.game.units.filter((u) => u.owner === 2).map((u) => u.id) });
+    await play(nets(), goal());
+  }
+  assert.ok(hold());
   assert.equal(new Set(nets().map((n) => checksum(n.game))).size, 1);
 });
 
