@@ -1449,6 +1449,120 @@ button.text:hover,
   overflow-x: auto;
 }
 
+/* On a phone the choices matter more than the welcome. */
+#app.flat #screen-title .lede {
+  display: none;
+}
+
+/* The end screen: numbers, or lines over time. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--brass-dim);
+}
+
+.tabs[hidden] {
+  display: none;
+}
+
+.tabs button {
+  padding: 7px 14px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--ash);
+  cursor: pointer;
+}
+
+.tabs button[aria-selected='true'] {
+  border-bottom-color: var(--gold);
+  color: var(--vellum);
+  font-weight: 700;
+}
+
+#end-caption {
+  margin: 0 0 8px;
+  color: var(--ash);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-bottom: 6px;
+}
+
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.chart-plot {
+  position: relative;
+}
+
+.chart-plot > svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  touch-action: pan-y;
+}
+
+.chart-plot text {
+  fill: var(--ash);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-plot .grid {
+  stroke: rgba(138, 106, 60, 0.3);
+}
+
+.chart-plot .hair {
+  stroke: var(--ash);
+}
+
+.chart-plot .dot {
+  stroke: #241a14;
+  stroke-width: 2;
+}
+
+#end-chart .line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: butt;
+}
+
+.chart-tip {
+  position: absolute;
+  top: 10px;
+  padding: 7px 10px;
+  background: rgba(20, 16, 12, 0.94);
+  border: 1px solid var(--brass-dim);
+  border-radius: 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.chart-tip .chart-time {
+  color: var(--ash);
+}
+
+.chart-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chart-row b {
+  min-width: 3.4em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 #end-stats {
   width: 100%;
   border-collapse: collapse;

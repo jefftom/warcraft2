@@ -68,6 +68,7 @@
               <button type="button" data-v="1">One</button>
               <button type="button" data-v="2">Two</button>
               <button type="button" data-v="3">Three</button>
+              <button type="button" data-v="team" title="You and an ally against two enemies">2 v 2</button>
             </div>
           </div>
           <div class="opt">
@@ -75,6 +76,22 @@
             <div class="seg" role="radiogroup" aria-labelledby="lbl-map" data-setting="map">
               <button type="button" data-v="mainland">Mainland</button>
               <button type="button" data-v="islands">Islands</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="lbl-mapsize">Map size</span>
+            <div class="seg" role="radiogroup" aria-labelledby="lbl-mapsize" data-setting="mapSize">
+              <button type="button" data-v="small">Small</button>
+              <button type="button" data-v="medium">Medium</button>
+              <button type="button" data-v="large">Large</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="lbl-stock">Start with</span>
+            <div class="seg" role="radiogroup" aria-labelledby="lbl-stock" data-setting="stock">
+              <button type="button" data-v="low" title="500 gold and 250 lumber">A little</button>
+              <button type="button" data-v="medium" title="2,000 gold, 1,000 lumber and 300 oil">Plenty</button>
+              <button type="button" data-v="high" title="6,000 gold, 3,000 lumber and 1,000 oil">Riches</button>
             </div>
           </div>
           <div class="opt">
@@ -325,7 +342,16 @@
         <p class="eyebrow" id="end-eyebrow">The battle is over</p>
         <h2 id="end-title">Victory</h2>
         <p class="lede" id="end-text"></p>
-        <div class="table-wrap"><table id="end-stats"></table></div>
+        <div class="tabs" id="end-tabs" role="tablist" aria-label="How the battle went" hidden>
+          <button type="button" role="tab" data-v="army">Armies</button>
+          <button type="button" role="tab" data-v="riches">Riches</button>
+          <button type="button" role="tab" data-v="numbers">Numbers</button>
+        </div>
+        <div id="end-graph" role="tabpanel" hidden>
+          <p id="end-caption"></p>
+          <div id="end-chart"></div>
+        </div>
+        <div id="end-numbers" class="table-wrap" role="tabpanel"><table id="end-stats"></table></div>
         <div class="stack row">
           <button id="btn-next" class="primary" type="button" hidden>Next mission</button>
           <button id="btn-again" class="primary" type="button">Play again</button>

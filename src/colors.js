@@ -35,10 +35,10 @@ const CLEAR = {
 };
 
 const CLEAR_TEAMS = [
-  { main: '#1b57c9', dark: '#103579', light: '#7fb0ff' },
-  { main: '#9c2a12', dark: '#5c1608', light: '#ff8a66' },
-  { main: '#d9c6ff', dark: '#9a84c9', light: '#f1e8ff' },
-  { main: '#ffc42e', dark: '#a87608', light: '#ffe08a' },
+  { main: '#1b57c9', dark: '#103579', light: '#7fb0ff', line: '#4d8df0' },
+  { main: '#9c2a12', dark: '#5c1608', light: '#ff8a66', line: '#c04a2a' },
+  { main: '#d9c6ff', dark: '#9a84c9', light: '#f1e8ff', line: '#a084ea' },
+  { main: '#ffc42e', dark: '#a87608', light: '#ffe08a', line: '#b98c12' },
 ];
 
 export function useClearColors() {

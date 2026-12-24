@@ -38,11 +38,11 @@ export const MAX_PEOPLE = 4;
 export const MAX_PLAYERS = 5;
 
 export const TEAM_COLORS = {
-  [PLAYER]: { main: '#2f6fdb', dark: '#1b3f86', light: '#7fb0ff', name: 'Blue' },
-  [ENEMY]: { main: '#c8322b', dark: '#7a1712', light: '#ff8a7a', name: 'Red' },
-  2: { main: '#7d4bc0', dark: '#472673', light: '#bd97f0', name: 'Purple' },
-  3: { main: '#dd8420', dark: '#87490c', light: '#ffbf74', name: 'Orange' },
-  4: { main: '#4b4d55', dark: '#26272c', light: '#a3a6b0', name: 'Iron' },
+  [PLAYER]: { main: '#2f6fdb', dark: '#1b3f86', light: '#7fb0ff', line: '#4d8df0', name: 'Blue' },
+  [ENEMY]: { main: '#c8322b', dark: '#7a1712', light: '#ff8a7a', line: '#e0564c', name: 'Red' },
+  2: { main: '#7d4bc0', dark: '#472673', light: '#bd97f0', line: '#9a6be0', name: 'Purple' },
+  3: { main: '#dd8420', dark: '#87490c', light: '#ffbf74', line: '#dd8420', name: 'Orange' },
+  4: { main: '#4b4d55', dark: '#26272c', light: '#a3a6b0', line: '#8d9099', name: 'Iron' },
   [NEUTRAL]: { main: '#b8a36a', dark: '#6d5f3a', light: '#e8d9a8', name: 'Neutral' },
 };
 
@@ -768,4 +768,5 @@ export const TALE_LEVELS = {
   hard: { shift: 1, might: 130 },
 };
 
+export const HISTORY_EVERY = 15; // seconds between two points of the graphs on the end screen
 export const START_RESOURCES = { gold: 500, wood: 250, oil: 0 };

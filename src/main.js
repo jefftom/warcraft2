@@ -1,12 +1,14 @@
 // Entry point: owns the game loop, the screens and the session lifecycle.
 
 import { Game } from './game.js';
-import { STEP, T, TILE, DIFFICULTY, FACTIONS, TALE_LEVELS, TEAM_COLORS } from './config.js';
+import { STEP, T, TILE, DIFFICULTY, FACTIONS, HISTORY_EVERY, TALE_LEVELS, TEAM_COLORS } from './config.js';
 import { Renderer, Minimap } from './renderer.js';
 import { Controller, GRID } from './controller.js';
 import { useClearColors } from './colors.js';
 import { UI } from './ui.js';
 import { Coach, STEP_IDS } from './coach.js';
+import { OPPONENTS, SIZES, STOCKS, skirmish } from './skirmish.js';
+import { lineChart } from './chart.js';
 import { Audio } from './audio.js';
 import { formatTime, length2 } from './util.js';
 import { NetGame } from './net.js';
@@ -114,7 +116,7 @@ let Renderer3D = null;
 let renderer3dError = null;
 
 function loadSettings() {
-  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', opponents: 1, map: 'mainland', quality: 'high', size: 1, scroll: 1, edges: true, keys: 'names', colors: 'usual' };
+  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', opponents: 1, map: 'mainland', mapSize: 'medium', stock: 'low', quality: 'high', size: 1, scroll: 1, edges: true, keys: 'names', colors: 'usual' };
   try {
     const s = JSON.parse(localStorage.getItem('ironvale.settings') || '{}');
     return {
@@ -122,7 +124,9 @@ function loadSettings() {
       speed: [0.75, 1, 1.5].includes(s.speed) ? s.speed : fallback.speed,
       view: ['brick', 'bedroom', '3d', '2d'].includes(s.view) ? s.view : fallback.view,
       faction: FACTIONS[s.faction] ? s.faction : fallback.faction,
-      opponents: [1, 2, 3].includes(s.opponents) ? s.opponents : fallback.opponents,
+      opponents: OPPONENTS.includes(s.opponents) ? s.opponents : fallback.opponents,
+      mapSize: Object.hasOwn(SIZES, s.mapSize) ? s.mapSize : fallback.mapSize,
+      stock: Object.hasOwn(STOCKS, s.stock) ? s.stock : fallback.stock,
       map: ['mainland', 'islands'].includes(s.map) ? s.map : fallback.map,
       quality: ['low', 'medium', 'high'].includes(s.quality) ? s.quality : fallback.quality,
       size: [0.9, 1, 1.15, 1.3].includes(s.size) ? s.size : fallback.size,
@@ -185,7 +189,7 @@ document.querySelectorAll('.seg[data-setting]').forEach((seg) => {
     const key = seg.dataset.setting;
     const { v } = b.dataset;
     if (v === String(settings[key])) return;
-    settings[key] = typeof settings[key] === 'number' ? Number(v) : typeof settings[key] === 'boolean' ? v === 'true' : v;
+    settings[key] = typeof settings[key] === 'boolean' ? v === 'true' : Number.isNaN(Number(v)) ? v : Number(v);
     saveSettings();
     syncSettingButtons();
     audio.unlock();
@@ -353,18 +357,11 @@ function play(game, opts) {
 }
 
 function startGame() {
-  const other = { human: 'orc', orc: 'human' };
-  const players = [{ name: 'You', faction: settings.faction }];
-  for (let i = 0; i < settings.opponents; i++) {
-    const faction = i % 2 ? settings.faction : other[settings.faction];
-    players.push({ name: settings.opponents === 1 ? 'Enemy' : undefined, faction, controller: 'ai', difficulty: settings.difficulty });
-  }
-  const islands = settings.map === 'islands';
-  const game = new Game({ difficulty: settings.difficulty, players, map: settings.map, mapSize: islands || settings.opponents > 1 ? 96 : 80 });
-  const label = `${islands ? 'Islands, ' : ''}${FACTIONS[settings.faction].name} against ${settings.opponents === 1 ? 'one enemy' : `${settings.opponents} enemies`}, ${DIFFICULTY[settings.difficulty].label.toLowerCase()}`;
+  const { label, ...opts } = skirmish(settings);
+  const game = new Game(opts);
   play(game, { again: startGame, label });
   const { units, buildings } = game.defs(0);
-  const first = islands ? `a ${buildings.barracks.name} and a ${buildings.shipyard.name} on the coast` : `a ${buildings.barracks.name}`;
+  const first = settings.map === 'islands' ? `a ${buildings.barracks.name} and a ${buildings.shipyard.name} on the coast` : `a ${buildings.barracks.name}`;
   session.ui.message(`Put your ${units.peasant.name}s to work, then build ${buildings.farm.name}s, ${first}.`);
   setTimeout(() => audio.herald(session.faction, 'start'), 900);
 }
@@ -840,8 +837,56 @@ function endGame(won) {
   const body = table.createTBody();
   for (const [label, key] of rows) if (played.some((p) => p.stats[key])) cells(body.insertRow(), 'td', [label, ...played.map((p) => p.stats[key])]);
   $('end-stats').replaceChildren(...table.children);
+  showPast(g, played);
   showScreen('end');
+  showEndTab();
 }
+
+// The end screen shows numbers, or a graph of one of them over time.
+let past = null;
+
+function showPast(g, played) {
+  const count = played[0]?.history.army.length || 0;
+  const times = [0, ...Array.from({ length: count }, (_, i) => (i + 1) * HISTORY_EVERY)];
+  // The last stretch, up to the end.
+  const last = g.time - times.at(-1) > 1;
+  if (last) times.push(g.time);
+  past = {
+    times,
+    lines: (what) => played.map((p) => ({
+      name: p.id === session.me ? 'You' : p.name,
+      color: TEAM_COLORS[p.id].line,
+      values: [0, ...p.history[what], ...(last ? [g.standing(p.id)[what]] : [])].slice(0, times.length),
+    })),
+  };
+  // Old saves know nothing of the time before.
+  const known = times.length > 3 && played.every((p) => p.history.army.length === count && count * HISTORY_EVERY > g.time - 2 * HISTORY_EVERY);
+  $('end-tabs').hidden = !known;
+  $('screen-end').dataset.shown = known ? 'army' : 'numbers';
+}
+
+const PAST_LABELS = {
+  army: 'What each army was worth, in gold, lumber and oil',
+  riches: 'Everything gathered so far: gold, lumber and oil',
+};
+
+function showEndTab() {
+  const { shown } = $('screen-end').dataset;
+  $('end-tabs').querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.v === shown)));
+  $('end-numbers').hidden = shown !== 'numbers';
+  $('end-graph').hidden = shown === 'numbers';
+  if (shown === 'numbers') return;
+  $('end-caption').textContent = PAST_LABELS[shown];
+  lineChart($('end-chart'), { series: past.lines(shown), times: past.times, label: PAST_LABELS[shown] });
+}
+
+$('end-tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  $('screen-end').dataset.shown = b.dataset.v;
+  audio.play('select');
+  showEndTab();
+});
 
 const on = (id, fn) => $(id).addEventListener('click', fn);
 on('btn-start', startGame);

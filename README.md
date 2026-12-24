@@ -5,7 +5,7 @@ nineties. Mine gold, chop lumber, pump oil, build a town, an army and a fleet,
 and take the enemy's base before they take yours.
 
 Play a story campaign for either side, a skirmish on a fresh map against up to
-three computer opponents, special maps, maps you made yourself, or a game with
+three computer opponents or with an ally against two, special maps, maps you made yourself, or a game with
 friends over the network. Every game is kept as a replay.
 
 The battlefield can be drawn in three ways, chosen on the title screen or in the
@@ -128,10 +128,12 @@ Spells cost mana, which comes back slowly.
   shipyard, foundry, a loft for flyers and a hall for spellcasters, with a tech
   tree and two levels each of weapon, armor and magic research. Workers repair
   buildings, ships and siege engines for less than half the price of new ones.
-- **Maps:** a new map every game, on a mainland or on islands, for two to four
-  players. Everyone starts on equal terms.
+- **Maps:** a new map every game, on a mainland or on islands, in three sizes, for
+  two to four players. Everyone starts on equal terms, with a little or with riches.
 - **Computer opponents** (Easy, Normal, Hard) gather, build, expand, defend, and
-  attack in growing waves. On islands they build a fleet and land their army.
+  attack in growing waves. They mend their towns and settle at new mines. On islands
+  they build a fleet and land their army.
+- **A look back:** after a battle, graphs show how each army and its riches grew.
 - Fog of war, control groups, rally points, training queues, attack-move, hold
   position, patrols, orders that wait for their turn, and spoken replies from your
   units.

@@ -5,6 +5,7 @@ import {
   MAP_SIZE,
   TEAM_COLORS,
   FACTIONS,
+  HISTORY_EVERY,
   PROJECTILES,
   REPAIR_HP,
   REPAIR_PRICE,
@@ -69,6 +70,8 @@ export class Player {
       buildingsLost: 0,
       razed: 0,
     };
+    // Every HISTORY_EVERY seconds: what the army is worth, and all that was ever gathered.
+    this.history = { army: [], riches: [] };
   }
 }
 
@@ -1775,6 +1778,27 @@ export class Game {
     return owner >= 0 && this.elimination && this.players[owner].buildingCount === 0;
   }
 
+  /** How a player stands: the price of all their soldiers and ships, and everything gathered so far. */
+  standing(owner) {
+    const { goldMined, woodHarvested, oilPumped } = this.players[owner].stats;
+    let army = 0;
+    for (const u of this.units) {
+      if (u.dead || u.owner !== owner || u.isWorker || u.isTanker) continue;
+      const { cost } = u.def;
+      army += cost.gold + cost.wood + (cost.oil || 0);
+    }
+    return { army, riches: goldMined + woodHarvested + oilPumped };
+  }
+
+  keepHistory() {
+    if (this.winner !== null) return;
+    for (const p of this.players) {
+      const now = this.standing(p.id);
+      p.history.army.push(now.army);
+      p.history.riches.push(now.riches);
+    }
+  }
+
   update(dt) {
     this.time += dt;
     this.tick++;
@@ -1794,6 +1818,7 @@ export class Game {
     if (this.triggers) this.triggers.update();
     if (this.tick % 12 === 0) this.updateFog();
     if (this.tick % 30 === 0) this.checkVictory();
+    if (this.tick % (HISTORY_EVERY * 60) === 0) this.keepHistory();
     this.recorder?.ticked(this);
   }
 }
