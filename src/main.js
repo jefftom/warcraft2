@@ -24,7 +24,7 @@ import { checkScenario } from './scenario.js';
 import { allMaps, forgetMap, keepMap } from './maps.js';
 import { bestOf, countOf, noteResult } from './bests.js';
 import { battleOf, dailyBattle, dayId, isDay } from './daily.js';
-import { findSeat, keepSeat, Lobby } from './lobby.js';
+import { dropSeat, findSeat, keepSeat, Lobby, seatKept } from './lobby.js';
 import { CampaignPages, Conversation, campaignDone, markDone, missionLabel, missionMap, nextMission } from './campaign/screens.js';
 import { findMission } from './campaign/story.js';
 
@@ -149,6 +149,8 @@ let ending = null;
 // The 3D renderer pulls in three.js; it is loaded lazily so the classic view
 // still works if WebGL (or the library) is unavailable.
 let Renderer3D = null;
+let looking = false; // for the network game that this page was in the middle of
+let starting = true; // until the 3D code is there, or known to be missing
 let renderer3dError = null;
 
 function loadSettings() {
@@ -404,7 +406,7 @@ function moveOver(game = session.game) {
   if (replay) watchAs(replayBar.eyes);
 }
 
-/** The battle behind the title. With `again` it only starts over; the screen in front stays. */
+/** The battle behind the title. With `again` it only starts over; the screen in front stays, as does one that was opened while the page was still starting. */
 function startDemo(again = false) {
   const players = ['human', 'orc'].map((faction) => ({ faction, controller: 'ai', difficulty: 'normal' }));
   const game = new Game({ players, revealMap: true });
@@ -416,6 +418,7 @@ function startDemo(again = false) {
   if (again) return;
   state = 'title';
   els.app.classList.add('attract');
+  if (starting && $('screen-title').hidden) return;
   showScreen('title');
   audio.ambience(null);
   audio.music('title');
@@ -652,8 +655,9 @@ function startNet(link, msg) {
   const net = new NetGame(link, msg);
   keepSeat({ url: link.url, code: msg.code, key: msg.key });
   if (net.game) playNet(net);
+  else returning = net;
   net.onReplaced = (game, back) => {
-    if (session.net !== net) return session.demo ? playNet(net) : net.leave();
+    if (session.net !== net) return elsewhere() ? giveUpSeat(net) : playNet(net);
     moveOver(game);
     session.ui.message(back ? 'You are back in the game.' : "The games had drifted apart; you now have the host's copy.");
   };
@@ -670,7 +674,8 @@ function startNet(link, msg) {
   link.on({
     chat: (m) => session.net === net && session.ui.message(`${m.from}: ${m.text}`),
     closed: () => {
-      keepSeat();
+      dropSeat(net.key);
+      if (returning === net) returning = null;
       if (session.net !== net) return;
       net.goLocal();
       session.net = null;
@@ -680,14 +685,31 @@ function startNet(link, msg) {
   });
 }
 
+/** The network game that this page goes back to, until the copy of it is here. */
+let returning = null;
+
+/** Something else was begun, or is about to be: a room for a new game, a map in the editor. */
+function elsewhere() {
+  return !session.demo || els.app.classList.contains('editing') || !$('screen-online').hidden || !$('screen-room').hidden;
+}
+
+/** The others must not wait for somebody who went elsewhere instead of coming back. */
+function giveUpSeat(net) {
+  dropSeat(net.key);
+  net.leave();
+  returning = null;
+}
+
 function playHidden(net) {
   while (net.step());
   // Nobody hears what went on meanwhile, but how it ended still matters.
   const { game } = net;
+  if (!game) return; // still on its way
   if (game.events.length > 500) game.events = game.events.filter((e) => !['sound', 'alert', 'point'].includes(e.type));
 }
 
 function playNet(net) {
+  returning = null;
   play(net.game, { net, label: 'Network game' });
   const { players } = net.game;
   const { team } = players[net.me];
@@ -1472,7 +1494,9 @@ function frame(now) {
   const dt = Math.max(0, Math.min(0.1, gap));
   last = now;
   pad.update(dt);
+  if (returning && elsewhere()) giveUpSeat(returning);
   if (session && !els.app.classList.contains('editing')) {
+    $('title-back').hidden = !returning && !looking;
     advance(dt);
     // A network game may have been replaced by the host's copy just now.
     const { game, controller, renderer, minimap, ui, demo } = session;
@@ -1559,12 +1583,19 @@ async function boot(data) {
     renderer3dError = err;
     console.warn('Could not load the 3D renderer; using the classic view.', err);
   }
-  startDemo();
+  // The buttons work while the 3D code is on its way. Whoever was quicker keeps their game.
+  if (!session) startDemo();
+  else if (settings.view !== '2d') moveOver();
+  starting = false;
   requestAnimationFrame(frame);
-  const seat = await findSeat();
-  if (!seat) return;
-  if (session.demo) startNet(...seat);
-  else seat[0].close(); // too late, something else has begun
+  const old = seatKept();
+  if (!old) return;
+  looking = true;
+  const seat = await findSeat(() => !elsewhere());
+  looking = false;
+  if (!elsewhere()) return seat && startNet(...seat);
+  seat?.[0].close(); // too late
+  dropSeat(old.key);
 }
 
 const hot = typeof window !== 'undefined' ? window.claude?.hot : undefined;

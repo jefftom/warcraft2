@@ -265,6 +265,140 @@ test('a page that is loaded anew gets back into its game, the host included', as
   assert.equal(new Set(nets().map((n) => checksum(n.game))).size, 1);
 });
 
+/** Ann, Bob and so on in the middle of a game, with what it takes to go and to come back. */
+async function under(t, names, options) {
+  const { relay, url, people } = await table(t, names, options);
+  for (const p of people) p.link.on({ start: (m) => ((p.seat = m), (p.net = new NetGame(p.link, m))) });
+  people[0].link.send({ t: 'start' });
+  await until('the start', () => people.every((p) => p.net));
+  const quit = (p) => {
+    p.link.closed = true;
+    p.link.ws.close(1001);
+  };
+  const back = async (p) => {
+    const link = (p.link = await Link.connect(url, WebSocket));
+    p.net = p.answer = null;
+    link.on({ start: (m) => ((p.answer = 'start'), (p.net = new NetGame(link, m))), closed: () => (p.answer = 'gone') });
+    link.send(Link.back(p.seat));
+  };
+  const dropOut = (p) => {
+    const { again } = p.link;
+    p.link.pause = 20;
+    p.link.again = () => new WebSocket('ws://localhost:1/');
+    p.link.ws.terminate();
+    return () => (p.link.again = again);
+  };
+  const step = (...list) => list.forEach((p) => p.net?.game && p.net.step());
+  const inStep = async (...list) => {
+    const goal = Math.max(...list.map((p) => (p.net.game?.tick || 0) / 6)) + 30;
+    await until('everybody to play on', () => (step(...list), list.every((p) => p.net.game && !p.net.copyAt && p.net.game.tick >= goal * 6)));
+    await play(list.map((p) => p.net), Math.max(...list.map((p) => Math.ceil(p.net.game.tick / 6))) + 2);
+    assert.equal(new Set(list.map((p) => checksum(p.net.game))).size, 1);
+    assert.equal(list.filter((p) => p.net.isHost).length, 1);
+  };
+  await play(people.map((p) => p.net), 10);
+  return { relay, room: [...relay.rooms.values()][0], people, quit, back, dropOut, step, inStep };
+}
+
+for (const how of ['leaves', 'loads the page anew']) {
+  test(`somebody is back, and the host ${how} before the copy is sent`, async (t) => {
+    const { room, people: [a, b, c], quit, back, step, inStep } = await under(t, ['Ann', 'Bob', 'Cat'], { closed: 300 });
+    quit(c);
+    await back(c);
+    await until('an answer', () => c.answer);
+    const at = c.net.copyAt;
+    // Bob has already played the turn in question when he becomes the host.
+    await until('Bob to be past it', () => (a.net.game.tick < at * 6 && step(a), step(b), b.net.game.tick > at * 6));
+    assert.equal(c.net.copyAt, at);
+    if (how === 'leaves') {
+      a.net.leave();
+      await inStep(b, c);
+    } else {
+      quit(a);
+      await back(a);
+      await until('an answer', () => a.answer);
+      await inStep(a, b, c);
+    }
+    assert.equal(b.net.isHost, true);
+    assert.equal(room.orders.size <= 3 * 3, true);
+  });
+}
+
+test('two are back a turn apart, and both copies arrive although a connection breaks', async (t) => {
+  const { room, people: [a, b, c, d], quit, back, dropOut, step, inStep } = await under(t, ['Ann', 'Bob', 'Cat', 'Dan'], { closed: 3000 });
+  quit(b);
+  quit(c);
+  await sleep(20);
+  await back(b);
+  await until('an answer', () => b.answer);
+  await until('the turn to go out', () => ([a, d].forEach((p) => p.net.game.tick < (b.net.copyAt - 1) * 6 && step(p)), room.turn > b.net.copyAt));
+  await back(c);
+  await until('an answer', () => c.answer);
+  await until('Bob to hear of the turn', () => b.net.latest >= b.net.copyAt);
+  const mend = dropOut(b);
+  const at = c.net.copyAt;
+  assert.ok(at > b.net.copyAt);
+  await until('both copies', () => (step(a, d), room.copies.has(at)));
+  mend();
+  await inStep(a, b, c, d);
+});
+
+test('a hidden tab that comes back does not keep the others waiting', async (t) => {
+  const { room, people: [a, b], quit, back, step } = await under(t, ['Ann', 'Bob'], { closed: 100 });
+  quit(b);
+  await until('the computer to take over', () => (step(a), a.net.game.players[1].controller === 'ai'));
+  await back(b);
+  await until('an answer', () => b.answer);
+  b.net.onTurn = () => {
+    while (b.net.step()); // nothing else makes a hidden page go on
+  };
+  const goal = room.turn + 20;
+  await until('the game to go on', () => (step(a), room.turn >= goal));
+});
+
+test('the same seat opened twice: the newer page has it, and the older one is told', async (t) => {
+  const { relay, people: [a, b], back, step, inStep } = await under(t, ['Ann', 'Bob']);
+  let connections = 0;
+  relay.wss.on('connection', () => connections++);
+  const twin = { seat: b.seat };
+  t.after(() => twin.link.close());
+  await back(twin);
+  await until('an answer', () => twin.answer);
+  await until('the older page to end', () => (step(a, twin), b.link.closed));
+  await inStep(a, twin);
+  await sleep(100);
+  assert.equal(connections, 1);
+  assert.equal(twin.link.closed, false);
+});
+
+test('a page loaded anew waits for the others if they are only away for a moment', async (t) => {
+  const { relay, people: [a, b], quit, back, dropOut, inStep } = await under(t, ['Ann', 'Bob']);
+  const mend = dropOut(b);
+  await sleep(50);
+  quit(a);
+  await back(a);
+  await sleep(150);
+  assert.equal(a.answer, null, 'no answer yet');
+  mend();
+  await until('an answer', () => a.answer);
+  assert.equal(a.answer, 'start');
+  await inStep(a, b);
+  assert.deepEqual(b.net.game.players.map((p) => p.controller), ['human', 'human']);
+  assert.equal(relay.rooms.size, 1);
+});
+
+test('and is told if they never return', async (t) => {
+  const { relay, people: [a, b], quit, back, dropOut } = await under(t, ['Ann', 'Bob'], { away: 300 });
+  dropOut(b);
+  await sleep(50);
+  quit(a);
+  await back(a);
+  await until('an answer', () => a.answer);
+  assert.equal(a.answer, 'gone');
+  assert.equal(a.link.gone, true);
+  assert.equal(relay.rooms.size, 0);
+});
+
 test('the lobby: seats, computer players, chat and refusals', async (t) => {
   const { people, url } = await table(t, ['Ann', 'Bob']);
   const [a, b] = people;

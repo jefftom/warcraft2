@@ -42,6 +42,7 @@ export class Link {
     this.since = 0; // when the connection broke
     this.handlers = {};
     this.closed = false;
+    this.gone = false; // the server says that there is nothing to come back to
     this.attach(ws);
   }
 
@@ -57,7 +58,10 @@ export class Link {
       this.heard = Date.now();
       const m = JSON.parse(e.data);
       if (m.t === 'back') this.since = 0;
-      else if (m.t === 'gone') this.end();
+      else if (m.t === 'gone') {
+        this.gone = true;
+        this.end();
+      }
       else this.handlers[m.t]?.(m);
     };
     ws.onerror = () => {};
@@ -134,6 +138,7 @@ export class NetGame {
   constructor(link, start) {
     this.link = link;
     this.speed = start.speed;
+    this.key = start.key;
     this.game = null;
     this.me = start.game.localPlayer;
     this.waitingFor = [];
@@ -158,11 +163,16 @@ export class NetGame {
         this.onTurn();
       },
       state: (m) => {
+        if (!this.copyAt && m.n < this.game.tick / TURN_TICKS) return; // an old one, sent again
         this.states.set(m.n, m.data);
         if (m.n === this.copyAt) this.take(m.n);
+        this.onTurn();
       },
       start: (m) => this.begin(m), // back after the computer had taken over
-      host: (m) => (this.isHost = m.is),
+      host: (m) => {
+        this.isHost = m.is;
+        this.onTurn();
+      },
       waiting: (m) => {
         this.waitingFor = m.names;
         this.left = m.left || 0;
@@ -180,6 +190,17 @@ export class NetGame {
     this.said = []; // the latest messages, for a connection that breaks
     this.latest = (at || DELAY) - 1;
     this.sentFor = at + DELAY - 1;
+    if (at) this.watch();
+  }
+
+  // Nobody else looks after the connection of a page that waits for its copy.
+  watch() {
+    clearTimeout(this.watching);
+    this.watching = setTimeout(() => {
+      if (!this.copyAt || this.link.closed) return;
+      this.link.listen();
+      this.watch();
+    }, 2000);
   }
 
   /** The host's copy takes the place of the game here. */
@@ -227,7 +248,7 @@ export class NetGame {
       if (!turn) return false;
       if ((turn.sync || turn.back) && !this.sync(n, turn)) return false;
       for (const p of turn.drop || []) this.drop(p);
-      for (const p of turn.back || []) if (this.game.comeBack(p) || p !== this.me) this.onBack(p);
+      for (const p of turn.back || []) if (this.game.comeBack(p) || (p !== this.me && !this.game.players[p].defeated)) this.onBack(p);
       this.turns.delete(n);
       for (const [owner, cmd] of turn.c) {
         // An order that trips up the game does so on every computer alike, so

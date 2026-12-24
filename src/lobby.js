@@ -3,13 +3,15 @@
 
 import { DIFFICULTY, FACTIONS, SEASONS, TEAM_COLORS } from './config.js';
 import { LANDS } from './lands.js';
-import { sizesOf } from './protocol.js';
+import { AWAY_MS, sizesOf } from './protocol.js';
 import { Link } from './net.js';
 import { allMaps } from './maps.js';
 import { checkScenario } from './scenario.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'ironvale.online';
+const LOOKING_MS = 120_000; // for the way back into a game
+const ANSWER_MS = AWAY_MS + 10_000; // the others may be away for a moment themselves
 const SEAT = 'ironvale.seat'; // in the session's storage: the place in the game this page is playing
 
 const el = (tag, props = {}, ...children) => {
@@ -41,24 +43,48 @@ export function keepSeat(seat = null) {
   }
 }
 
-/** Takes the page back to the game it was in the middle of. Gives [link, message], or null. */
-export async function findSeat() {
-  let link;
+export function seatKept() {
   try {
-    const seat = JSON.parse(sessionStorage.getItem(SEAT));
-    if (!seat) return null;
-    link = await Link.connect(seat.url);
-    const msg = await new Promise((resolve, reject) => {
-      link.on({ start: resolve, closed: reject });
-      link.send(Link.back(seat));
-      setTimeout(reject, 8000);
-    });
-    return [link, msg];
+    return JSON.parse(sessionStorage.getItem(SEAT));
   } catch {
-    link?.close();
-    keepSeat();
     return null;
   }
+}
+
+/** Forgets the place in one game, but not in a newer one. */
+export function dropSeat(key) {
+  if (seatKept()?.key === key) keepSeat();
+}
+
+/**
+ * Takes the page back to the game it was in the middle of, as long as it is `wanted`.
+ * Gives [link, message], or null. If the server can't be reached, it tries again.
+ */
+export async function findSeat(wanted = () => true) {
+  const seat = seatKept();
+  if (!seat) return null;
+  const end = Date.now() + LOOKING_MS;
+  while (wanted() && Date.now() < end) {
+    let link = null;
+    try {
+      link = await Link.connect(seat.url);
+      const msg = await new Promise((resolve) => {
+        link.on({ start: resolve, closed: () => resolve(null) });
+        link.send(Link.back(seat));
+        setTimeout(() => resolve(null), ANSWER_MS);
+      });
+      if (msg) return [link, msg];
+    } catch {
+      // Out of reach, perhaps only for a moment.
+    }
+    link?.close();
+    if (link?.gone) {
+      dropSeat(seat.key);
+      return null;
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return null;
 }
 
 export class Lobby {
