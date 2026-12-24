@@ -38,17 +38,23 @@ WORK = dict(
 )
 
 # Joints of a figure one unit high that stands on the ground and faces -Y, for one side.
+#   yellow   the weapon's yellow metal is meant to be iron; pale: its yellow wood to be brown
 #   plate    shoulder plates: further out than, higher than, lower than
 #   helmet   nothing closer in and higher than this may bend
 #   cloth    a flap between the legs: half its width, where it hangs from and, if the legs
-#            are as close in, how far to the front and to the back it is
-#   pack     what is on the back: further back than, lower than
+#            are as close in, how far to the front and to the back it is and how far down it goes
+#   pack     what is on the back: further back than, lower than (and again, if it has steps)
+#   tail     long hair down the back: further back than, higher than, and up to where it goes to
+#            the left at its end and for each unit further up
 #   gear     what it carries, a second model with its parts side by side. `at`: where the
 #            middle of a part is (left to right, 0 to 1), `size`: its height in the end,
 #            `grip`: how far above or below its middle it is held, in its own height,
 #            `back`: what sticks out further than this share of its depth is pressed flat
 #            (straps), `flip`: turned around, so that the blade is in front, `spot`: where a
-#            load is on the right shoulder, and `hand`: where that hand holds it
+#            load is on the right shoulder, and `hand`: where that hand holds it, `turn`:
+#            degrees about the upright to make it face the front, `cut`: boxes in which nothing
+#            is kept, as shares of its size (left, right, front, back, bottom, top; after the
+#            turn), `off`: how far beside its middle it is held, in its own height
 FIGURES = {
     'orc_grunt': dict(
         height=0.99, faces=7400, weapon_faces=560, light=2300, yellow=True,
@@ -89,6 +95,39 @@ FIGURES = {
         hip=(0.075, 0.0, 0.46), knee=(0.105, -0.005, 0.28), ankle=(0.155, 0.017, 0.075), toe=(0.165, -0.085, 0.02),
         plate=(0.11, 0.655, 0.80), helmet=(0.105, 0.79), cloth=(0.08, 0.47, -0.05, 0.05), pack=(0.078, 0.88),
         gear=dict(weapon=dict(at=(0, 1), size=0.42, grip=-0.2)), clips='throw',
+    ),
+    'elf_forager': dict(
+        height=0.92, faces=6500, weapon_faces=1600, light=2450,
+        hips=0.47, neck=0.775, face=-0.06, shoulder=(0.135, -0.005, 0.715), elbow=(0.19, -0.015, 0.595), wrist=(0.238, -0.035, 0.495), fist=(0.25, -0.05, 0.445),
+        hip=(0.085, -0.01, 0.43), knee=(0.10, -0.01, 0.285), ankle=(0.14, 0.01, 0.09), toe=(0.155, -0.11, 0.02),
+        helmet=(0.2, 0.80), cloth=(0.17, 0.50, -0.08, 0.052, 0.32), pack=(0.045, 0.79, 0.07, 0.80, 0.143, 0.83),
+        gear=dict(
+            weapon=dict(at=(0.18, 0.52), size=0.60, grip=-0.13, flip=True),
+            pick=dict(at=(0, 0.2), size=0.54, grip=-0.22),
+            sack=dict(at=(0.38, 0.78), size=0.19, spot=(0.30, -0.05, 0.735), hand=(0.30, -0.09, 0.635)),
+            logs=dict(at=(0.77, 1), size=0.50, spot=(0.27, -0.03, 0.765), lying=True),
+        ), clips='work',
+    ),
+    'elf_briar_guard': dict(
+        height=1.05, faces=7400, weapon_faces=900, light=2350, pale=True,
+        hips=0.48, neck=0.735, face=-0.06, shoulder=(0.14, -0.01, 0.685), elbow=(0.17, -0.015, 0.565), wrist=(0.22, -0.03, 0.455), fist=(0.226, -0.04, 0.42),
+        hip=(0.08, -0.01, 0.43), knee=(0.108, -0.015, 0.27), ankle=(0.135, 0.005, 0.09), toe=(0.15, -0.10, 0.02),
+        plate=(0.095, 0.635, 0.77), helmet=(0.125, 0.765), cloth=(0.15, 0.52, -0.083, 0.036, 0.268),
+        gear=dict(
+            weapon=dict(at=(0, 0.28), size=1.22, grip=-0.10, cut=[(0.505, 1, 0, 1, 0, 1)]),  # a spare spear
+            shield=dict(at=(0.5, 1), size=0.50, grip=0, back=0.6, turn=34, cut=[(0.14, 0.86, 0.63, 1, 0.81, 1)]),  # a bracket above its rim
+        ), clips='spear',
+    ),
+    'elf_longbow': dict(
+        height=0.95, faces=7200, weapon_faces=900, light=2300, pale=True,
+        hips=0.54, neck=0.795, face=-0.06, shoulder=(0.125, -0.015, 0.725), elbow=(0.155, -0.02, 0.612), wrist=(0.20, -0.035, 0.505), fist=(0.212, -0.04, 0.46),
+        hip=(0.065, -0.01, 0.49), knee=(0.095, -0.02, 0.30), ankle=(0.125, 0.0, 0.09), toe=(0.145, -0.10, 0.02),
+        helmet=(0.115, 0.845), cloth=(0.13, 0.54, -0.082, 0.018, 0.36), pack=(0.045, 0.9), tail=(0.035, 0.69, 0.0, 0.27),
+        gear=dict(
+            bow=dict(at=(0, 0.6), size=1.02, grip=-0.07, off=-0.078, turn=180, cut=[
+                (0.924, 1, 0, 1, 0.10, 0.92), (0.44, 1, 0, 1, 0.40, 0.48), (0, 0.21, 0, 1, 0.40, 0.48)]),  # its stiff string and some sticks
+            arrow=dict(at=(0.6, 1), size=0.58),
+        ), clips='bow',
     ),
 }
 
@@ -140,6 +179,18 @@ def iron_for_yellow(obj):
     image.pack()
 
 
+def wood_for_yellow(obj):
+    """Shafts and bows come out as bright as brass; makes them brown."""
+    image = next(n.image for n in obj.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE' and 'Color' in n.image.name)
+    a = pixels(image)
+    r, g, b = a[:, 0], a[:, 1], a[:, 2]
+    much = (np.clip((g - b - 0.08) / 0.15, 0, 1) * (g > r * 0.5))[:, None]
+    a[:, :3] *= 1 - much * (1 - np.array([0.70, 0.66, 0.95]))
+    image.pixels.foreach_set(a.ravel())
+    image.update()
+    image.pack()
+
+
 def not_quite_red(a):
     """The game takes all that is strongly red for cloth. Wood, leather and skin are red with a
     good deal of yellow in it: holds their red back a little."""
@@ -173,7 +224,8 @@ def pieces(me):
 
 
 def apart(obj, gear):
-    """Puts the parts of the second model a unit from each other, each around its own middle."""
+    """Puts the parts of the second model a unit from each other, each around its own middle,
+    turned to the front and without what is not wanted."""
     co = points_of(obj.data)
     low, wide = co[:, 0].min(), np.ptp(co[:, 0])
     label = pieces(obj.data)
@@ -183,11 +235,24 @@ def apart(obj, gear):
             its = label == one
             middle = ((co[its, 0].min() + co[its, 0].max()) / 2 - low) / wide
             part[its] = min(range(len(gear)), key=lambda i: abs(sum(list(gear.values())[i]['at']) / 2 - middle))
-    for i in range(len(gear)):
-        a = co[part == i]
-        co[part == i] = (a - (a.min(0) + a.max(0)) / 2) * GEAR_SHRUNK + [ASIDE + i, 0, 0]
+    gone = np.zeros(len(co), dtype=bool)
+    for i, how in enumerate(gear.values()):
+        a = co[part == i] @ np.array(Matrix.Rotation(math.radians(how.get('turn', 0)), 3, 'Z')).T
+        share = (a - a.min(0)) / np.ptp(a, 0)
+        cut = np.zeros(len(a), dtype=bool)
+        for box in how.get('cut', ()):
+            cut |= ((share >= box[::2]) & (share <= box[1::2])).all(1)
+        kept = a[~cut]
+        co[part == i] = (a - (kept.min(0) + kept.max(0)) / 2) * GEAR_SHRUNK + [ASIDE + i, 0, 0]
+        gone[part == i] = cut
     obj.data.vertices.foreach_set('co', co.ravel())
     obj.data.update()
+    if gone.any():
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if gone[v.index]], context='VERTS')
+        bm.to_mesh(obj.data)
+        bm.free()
 
 
 def fewer(obj, *steps):
@@ -225,6 +290,8 @@ def lower(name, body, weapon=None):
         apart(highs[1], spec['gear'])
         if spec.get('yellow'):
             iron_for_yellow(highs[1])
+        if spec.get('pale'):
+            wood_for_yellow(highs[1])
         lows.append(lowered(highs[1], 20000, spec['weapon_faces']))
     only(*reversed(lows))
     if weapon:
@@ -394,11 +461,18 @@ def weigh(body, arm, spec, gear, order):
     wide, above = spec['helmet']
     stiff((np.abs(x) < wide) & (z > above) & ~weapon, head=1)
     if 'pack' in spec:
-        behind, below = spec['pack']
-        stiff((y > behind) & (z < below) & (z > spec['hips']) & ~weapon, torso=1)
+        for behind, below in zip(spec['pack'][::2], spec['pack'][1::2]):
+            stiff((y > behind) & (z < below) & (z > spec['hips']) & ~weapon, torso=1)
+    if 'tail' in spec:  # The hair goes with the head, less so towards its end.
+        behind, end, beside, more = spec['tail']
+        hair = (y > behind) & (z > end) & (x * -RIGHT < beside + more * (z - end)) & ~weapon
+        much = np.clip((z - end) / 0.18, 0, 1) * 0.5 + 0.5
+        w[hair] = 0
+        w[hair, of('head')] = much[hair]
+        w[hair, of('torso')] = 1 - much[hair]
     if 'cloth' in spec:  # The flap hangs from the belt and gives way to both legs a little.
-        half, top, front, back = (*spec['cloth'], 0, 0)[:4]
-        flap = (np.abs(x) < half) & (z < top) & (z > 0.1) & ((y <= front) | (y >= back)) & ~weapon
+        half, top, front, back, end = (*spec['cloth'], *(0, 0, 0.1)[len(spec['cloth']) - 2:])
+        flap = (np.abs(x) < half) & (z < top) & (z > end) & ((y <= front) | (y >= back)) & ~weapon
         right = np.clip(x * RIGHT / half * 0.5 + 0.5, 0, 1)
         give = np.clip((top - z) / 0.15, 0, 1) * 0.45
         w[flap] = 0
@@ -427,6 +501,7 @@ def place(a, part, how, spec):
     a = (a - (low + high) / 2) * (size / (high[2] - low[2]))
     a[:, 1] = np.minimum(a[:, 1], a[:, 1].min() + how.get('back', 1) * np.ptp(a[:, 1]))
     a[:, 2] -= how.get('grip', 0) * size
+    a[:, 0] -= how.get('off', 0) * size
     x, y, z = a.T
     right, left = (np.array(side(spec['fist'], s)) * H for s in (RIGHT, -RIGHT))
     if part == 'shield':  # upright before the left fist

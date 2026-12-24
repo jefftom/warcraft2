@@ -98,9 +98,9 @@ input, views or the controller; screenshots after visual changes.
 
 All of them draw all three sides and every unit and building. A new type needs a look
 in each of them, a portrait (`src/portraits.js`) and an icon in the command card,
-which is drawn from the 2D sprites. In the brick style each side's worker, foot
-soldier, ranged soldier and rider are glTF models from Blender. In the standard 3D
-style both sides' workers, foot soldiers and ranged soldiers are painted figures from Tripo
+which is drawn from the 2D sprites. In the brick style the humans' and orcs' worker,
+foot soldier, ranged soldier and rider are glTF models from Blender. In the standard 3D
+style all three sides' workers, foot soldiers and ranged soldiers are painted figures from Tripo
 (see below). Everything else is built in code.
 
 ### Figure models (`src/three/brick/figures.js`)
@@ -275,9 +275,10 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
   mesh, skeleton, soft weights and clips. Then `node tools/blender/pack.mjs <file>`
   shrinks the numbers in the file. Another figure needs an entry in `FIGURES` (where its
   joints are, measured on front and side views of the model); `clips` there names one of the sets
-  in `painted_moves.py`: axe, sword, bow, throw or work. Look at the poses with `--sheet`.
+  in `painted_moves.py`: axe, sword, spear, bow, throw or work. Look at the poses with `--sheet`.
   Figures are right-handed (−X in Blender). What they carry is one model with its parts
-  side by side, told apart by `gear`; both workers share theirs. A bow gets its string there.
+  side by side, told apart by `gear`; the human's and the orc's worker share theirs. A bow gets
+  its string there. `turn` and `cut` straighten a part and take off what Tripo added to it.
   Where Blender's automatic weights fail on a mesh, they are taken from a sealed copy of it.
 - Conventions: Blender is Z-up and figures face −Y; the glTF export turns that
   into Y-up facing +Z, which the game expects. `import bpy` must come before
@@ -287,10 +288,11 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
 ## Next steps
 
 1. **Painted figures for the rest of the standard 3D style.** Workers, foot soldiers and
-   ranged soldiers of both sides are done; next would be the riders, then the heroes and the rest.
+   ranged soldiers of all three sides are done; next would be the riders, then the heroes and the rest.
    What worked: a concept picture of the figure from the front, empty-handed, arms a little
    away from the body (`assets/source/concept/`); Tripo's other three views of
-   it; a model from the four views; the weapon (and the shield beside it) as a model of its own. Tripo copies what it
+   it; a model from the four views; the weapon (and the shield beside it) as a model of its own. A
+   feather or hat must not touch the edge of the picture. Tripo copies what it
    is shown: our own reference sheets only gave us our own toy grunt back. Each model costs
    the owner credits (about 40 with its texture), so ask before making more.
 2. An idea the owner has raised: a Steam release. The desktop program (`desktop/`),

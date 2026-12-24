@@ -147,6 +147,48 @@ def fighter_clips(m, held):
     return {'Idle': (2.4, idle), 'Walk': (0.95, walk), 'Attack': (0.8, attack)}
 
 
+def spear_clips(m):
+    """For a spear in the right hand and a shield on the other arm: she thrusts."""
+    out, turn, hand, leg, k = m.out, m.turn, m.hand, m.leg, m.k
+    beside = out(0.42, -0.34, -0.60)
+    low, back, far = out(0.34, 0.12, -0.50), out(0.36, 0.50, -0.30), out(-0.10, -0.94, -0.06)
+    loose, guard = out(0.15, -0.52, -0.38), out(-0.16, -0.80, -0.16)  # the arm with the shield
+
+    def cover(rx, ry, rz):
+        m.aim('shield', (rx, ry, rz))
+
+    def idle(_, u):
+        s, b = m.stand(u, lean=4)
+        hand('R', beside[0], beside[1] + 0.004 * s, beside[2] + 0.008 * b)
+        m.hold(4 + s, -3 - b, 0)
+        hand('L', loose[0], loose[1] + 0.01 * s, loose[2] + 0.01 * b)
+        cover(-4 + b, 0, -22 + 3 * s)
+
+    def walk(_, u):
+        c, s = m.stride(u, lean=9)
+        hand('R', beside[0], beside[1] + (0.02 + 0.06 * c) * k, beside[2] + (0.05 + 0.02 * abs(s)) * k)
+        m.hold(34 + 4 * c, -5, 0)
+        hand('L', loose[0], loose[1] - 0.05 * c * k, loose[2] + 0.02 * abs(c) * k)
+        cover(-2, 0, -24 + 5 * c)
+
+    def attack(_, u):
+        # The left foot ahead; the spear comes from the hip, with the whole body behind it.
+        lean = tween(u, (0, 9), (0.34, 2, 'out'), (0.5, 24, 'in'), (0.66, 22), (1, 9))
+        yaw = tween(u, (0, -20), (0.34, -38, 'out'), (0.5, 30, 'in'), (0.66, 28), (1, -20))
+        ahead = tween(u, (0, 0), (0.34, 0.05), (0.5, -0.09, 'in'), (0.66, -0.085), (1, 0))
+        turn('hips', 0, 0, yaw * 0.3, move=(0, ahead * k, tween(u, (0, -0.045), (0.34, -0.04), (0.5, -0.075, 'in'), (0.66, -0.07), (1, -0.045)) * k))
+        leg('L', tween(u, (0, -0.11), (0.36, -0.11), (0.5, -0.19), (0.7, -0.19), (1, -0.11)), tween(u, (0.36, 0), (0.43, 0.035), (0.5, 0)))
+        leg('R', 0.11, 0, tween(u, (0.36, 0), (0.5, 22), (0.66, 22), (1, 0)), 26)
+        turn('torso', lean, 0, yaw)
+        turn('head', -lean * 0.75, 0, -yaw * 1.2)
+        hand('R', *tween(u, (0, low), (0.35, back, 'out'), (0.5, far, 'in'), (0.64, far), (1, low)))
+        m.hold(*tween(u, (0, (80, 0, 0)), (0.35, (86, 0, 0), 'out'), (0.5, (93, 0, 0), 'in'), (0.64, (93, 0, 0)), (1, (80, 0, 0))))
+        hand('L', *tween(u, (0, guard), (0.35, guard), (0.5, out(0.34, -0.46, -0.20)), (0.66, out(0.34, -0.46, -0.22)), (1, guard)))
+        cover(*tween(u, (0, (-6, 0, -8)), (0.35, (-8, 0, -4)), (0.5, (0, 0, -46)), (0.66, (0, 0, -46)), (1, (-6, 0, -8))))
+
+    return {'Idle': (2.4, idle), 'Walk': (0.95, walk), 'Attack': (0.8, attack)}
+
+
 def thrower_clips(m, held):
     """For a fighter who throws what is in the right hand, and takes the next one from the back."""
     clips = fighter_clips(m, held)
@@ -280,6 +322,7 @@ def clips_of(arm, spec):
     sets = {
         'axe': lambda: fighter_clips(m, (8, -10, 80)),
         'sword': lambda: fighter_clips(m, (12, -14, 72)),
+        'spear': lambda: spear_clips(m),
         'throw': lambda: thrower_clips(m, (8, -10, 80)),
         'bow': lambda: archer_clips(m),
         'work': lambda: worker_clips(m, (14, -10, 70)),
