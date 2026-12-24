@@ -6,7 +6,7 @@ import { Renderer, Minimap } from './renderer.js';
 import { Controller } from './controller.js';
 import { UI } from './ui.js';
 import { Audio } from './audio.js';
-import { formatTime } from './util.js';
+import { formatTime, length2 } from './util.js';
 import { NetGame } from './net.js';
 import { SLOTS, listSaves, readSave, removeSave, writeSave } from './saves.js';
 import { checkScenario } from './scenario.js';
@@ -697,6 +697,7 @@ function handleEvents() {
     } else if (e.type === 'talk' && e.owner === me) {
       talk.add(e);
     } else if (e.type === 'look' && e.owner === me) {
+      session.glance = { from: session.glance?.from || viewCenter() };
       session.renderer.centerOn(e.x, e.y);
       // With a single unit to command, have it ready.
       const own = game.units.filter((u) => u.owner === me && !u.dead);
@@ -796,6 +797,26 @@ function advance(dt) {
   if (n === 12) acc = 0;
 }
 
+const viewCenter = () => session.renderer.screenToWorld(session.controller.viewW / 2, session.controller.viewH / 2);
+
+/**
+ * When the map showed the player a place to talk about, the camera goes back
+ * once everything is said, unless the player has moved it by then.
+ */
+function endGlance() {
+  const { glance } = session;
+  if (!glance) return;
+  if (!glance.at) {
+    glance.at = viewCenter();
+    if (!talk.busy) session.glance = null; // nothing was said: stay
+    return;
+  }
+  if (talk.busy) return;
+  session.glance = null;
+  const now = viewCenter();
+  if (glance.from && glance.at && now && length2(now.x - glance.at.x, now.y - glance.at.y) < TILE * 0.5) session.renderer.centerOn(glance.from.x, glance.from.y);
+}
+
 function showObjective() {
   const { game, net, me, demo } = session;
   let text = '';
@@ -835,6 +856,7 @@ function frame(now) {
     showObjective();
     if (state === 'playing') {
       talk.update(dt);
+      endGlance();
       scoreMusic(dt);
       if (game.time - session.lastSaved > AUTOSAVE_EVERY) autosave();
     }
@@ -860,6 +882,7 @@ window.__ironvale = {
   audio,
   Game,
   play,
+  startMission,
 };
 
 async function boot(data) {

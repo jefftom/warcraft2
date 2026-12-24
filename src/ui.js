@@ -338,6 +338,7 @@ export class UI {
       this.els.oil.textContent = p.oil;
       this.els.oil.parentElement.hidden = !p.oil && !g.buildings.some((b) => b.oil > 0);
       this.els.food.textContent = `${p.food}/${p.foodCap}`;
+      this.els.food.parentElement.hidden = !p.foodCap && !g.buildings.some((b) => b.owner === this.me);
       this.els.food.classList.toggle('warn', p.food >= p.foodCap && p.food > 0);
       this.els.clock.textContent = formatTime(g.time);
     }

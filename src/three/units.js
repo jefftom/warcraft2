@@ -21,7 +21,7 @@
 
 import * as THREE from 'three';
 import { T, TILE } from '../config.js';
-import { box, cyl, cone, sphere, ico, dodeca, prism, merge, mix, hash, finish } from './geo.js';
+import { box, cyl, cone, sphere, ico, dodeca, prism, merge, mix, hash } from './geo.js';
 import { SWATCH, teamColors } from './palette.js';
 import { Auras } from './auras.js';
 import {

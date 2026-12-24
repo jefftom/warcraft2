@@ -5,7 +5,7 @@
 // wrecks.js, the heroes' powers and the flood in spells.js.
 
 import * as THREE from 'three';
-import { TILE, T, PLAYER, NEUTRAL, BUILDINGS, PROJECTILES, UNITS } from '../config.js';
+import { TILE, PLAYER, NEUTRAL, BUILDINGS, PROJECTILES, UNITS } from '../config.js';
 import { createUnitModel } from './units.js';
 import { createBuildingModel } from './buildings.js';
 import { cyl, cone, box, dodeca, ico, prism, merge, mix } from './geo.js';

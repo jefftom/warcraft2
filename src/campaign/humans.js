@@ -994,9 +994,9 @@ function h5() {
   s.men('archer', GREY, 72, 47, 5);
   s.men('knight', GREY, 73, 42, 3);
   s.men('catapult', GREY, 72, 48, 1);
-  s.men('destroyer', GREY, 46, 53, 2);
+  s.men('destroyer', GREY, 46, 49, 2);
   s.men('destroyer', GREY, 58, 22, 2);
-  s.men('battleship', GREY, 47, 57, 1);
+  s.men('battleship', GREY, 47, 52, 1);
 
   for (const [x, y] of [[56, 74], [38, 36], [6, 44], [90, 20], [74, 80]]) s.build('oilpatch', NEUTRAL, x, y);
   s.build('goldmine', NEUTRAL, 48, 84, { gold: 6000 });

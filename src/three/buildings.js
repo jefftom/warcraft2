@@ -1114,7 +1114,7 @@ void main() {
   float film = n * 1.6 + m * 2.2 + r * 2.6 - uTime * 0.05;
   vec3 sheen = 0.5 + 0.5 * cos( 6.2832 * ( film + vec3( 0.02, 0.3, 0.58 ) ) );
   float rim = smoothstep( 0.05, 0.4, r );
-  vec3 col = mix( vec3( 0.014, 0.013, 0.024 ), sheen * vec3( 0.2, 0.16, 0.3 ) + 0.015, 0.16 + 0.4 * rim * smoothstep( 0.35, 0.7, n ) );
+  vec3 col = mix( vec3( 0.014, 0.013, 0.024 ), sheen * vec3( 0.24, 0.2, 0.36 ) + 0.02, 0.24 + 0.55 * rim * smoothstep( 0.3, 0.65, n ) );
   float vis = texture2D( uFogTex, vXZ / uFogSize ).r;
   gl_FragColor = vec4( col * vis, inside * 0.88 );
   if ( gl_FragColor.a < 0.01 ) discard;
