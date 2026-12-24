@@ -584,7 +584,7 @@ export class Editor {
     const id = keepMap(this.doc.check().scenario, origin.id);
     if (id) origin.id = id;
     this.saveDraft();
-    this.say(id ? `Saved. You will find "${this.doc.name}" under Special maps.` : 'The browser has no room for this map. Use Save file instead.', !id);
+    this.say(id ? `Saved. You will find "${this.doc.name}" on the title screen, under Battle of the day & maps.` : 'The browser has no room for this map. Use Save file instead.', !id);
   }
 
   saveFile() {

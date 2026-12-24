@@ -1,5 +1,6 @@
 // The best results on maps that count something, such as the waves of The Long
-// Night. Kept in the browser, for each map and level; more is always better.
+// Night, and the shortest times for the battles of the day. Kept in the browser,
+// for each map and level.
 
 const KEY = 'ironvale.bests';
 
@@ -18,10 +19,15 @@ export function bestOf(map, level = 'any') {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Puts down a result. Returns the best there was before it, or null. */
-export function noteResult(map, value, level = 'any') {
+/** On how many maps whose id begins like this there is a result. */
+export function countOf(prefix) {
+  return Object.keys(read()).filter((id) => id.startsWith(prefix)).length;
+}
+
+/** Puts down a result; more is better unless it is a `time`. Returns the best there was before it, or null. */
+export function noteResult(map, value, level = 'any', { time = false } = {}) {
   const before = bestOf(map, level);
-  if (before === null || value > before) {
+  if (before === null || (time ? value < before : value > before)) {
     const all = read();
     all[map] = { ...(Object.hasOwn(all, map) ? all[map] : {}), [level]: value };
     try {

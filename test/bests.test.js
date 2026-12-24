@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { bestOf, noteResult } from '../src/bests.js';
+import { bestOf, countOf, noteResult } from '../src/bests.js';
 
 let data;
 beforeEach(() => {
@@ -21,6 +21,17 @@ test('the best result of each map and level is kept', () => {
   assert.equal(bestOf('night', 'easy'), 15, 'other maps are left alone');
 });
 
+test('for a time, less is better', () => {
+  assert.equal(noteResult('day-2026-12-24', 900, 'easy', { time: true }), null);
+  assert.equal(noteResult('day-2026-12-24', 1000, 'easy', { time: true }), 900);
+  assert.equal(noteResult('day-2026-12-24', 800, 'easy', { time: true }), 900);
+  assert.equal(bestOf('day-2026-12-24', 'easy'), 800);
+  noteResult('day-2026-12-24', 1500, 'hard', { time: true });
+  noteResult('day-2026-12-25', 700, 'easy', { time: true });
+  noteResult('night', 3, 'easy');
+  assert.equal(countOf('day-'), 2);
+});
+
 test('damaged or missing storage does no harm', () => {
   for (const junk of ['{', 'null', '[1]', '{"night":7}', '{"night":{"easy":"<b>"}}']) {
     data['ironvale.bests'] = junk;
@@ -31,4 +42,5 @@ test('damaged or missing storage does no harm', () => {
   globalThis.localStorage = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('full'); } };
   assert.equal(noteResult('night', 3, 'easy'), null);
   assert.equal(bestOf('constructor'), null);
+  assert.equal(countOf('day-'), 0);
 });

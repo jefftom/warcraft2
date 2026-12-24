@@ -22,7 +22,8 @@ import { startOffline } from './offline.js';
 import { listReplays, readReplay, removeReplay, writeReplay } from './replays.js';
 import { checkScenario } from './scenario.js';
 import { allMaps, forgetMap, keepMap } from './maps.js';
-import { bestOf, noteResult } from './bests.js';
+import { bestOf, countOf, noteResult } from './bests.js';
+import { battleOf, dailyBattle, dayId, isDay } from './daily.js';
 import { Lobby } from './lobby.js';
 import { CampaignPages, Conversation, campaignDone, markDone, missionLabel, missionMap, nextMission } from './campaign/screens.js';
 import { findMission } from './campaign/story.js';
@@ -439,9 +440,21 @@ function startGame(faction = settings.faction) {
   const game = new Game(opts);
   if (faction === 'watch') return watchBattle(game, label);
   play(game, { again: () => startGame(faction), fresh: true, label });
+  sendOff(settings.map);
+}
+
+/** The battle of a day, by its id, is the same for everybody. */
+function startDay(id, level) {
+  const { label, ...opts } = dailyBattle(id, level);
+  play(new Game(opts), { again: () => startDay(id, level), label, map: id, level });
+  sendOff(battleOf(id).choices.map);
+}
+
+/** A few words to begin with. */
+function sendOff(land) {
   lookAround();
-  const { units, buildings } = game.defs(0);
-  const first = settings.map === 'islands' ? `, a ${buildings.barracks.name} and a ${buildings.shipyard.name} on the coast` : ` and a ${buildings.barracks.name}`;
+  const { units, buildings } = session.game.defs(0);
+  const first = land === 'islands' ? `, a ${buildings.barracks.name} and a ${buildings.shipyard.name} on the coast` : ` and a ${buildings.barracks.name}`;
   session.ui.message(`Put your ${units.peasant.name}s to work, then build ${buildings.farm.name}s${first}.`);
   setTimeout(() => audio.herald(session.faction, 'start'), 900);
 }
@@ -473,6 +486,7 @@ function startMission(id) {
 /** What a game from a save or a replay is about, and how to start the same thing again. */
 function whatItWas(game, { label, mission, map: id }) {
   if (findMission(mission)) return { label, mission, again: () => startMission(mission) };
+  if (isDay(id)) return { label, map: id, level: game.difficulty, again: () => startDay(id, game.difficulty) };
   // Before saves told the map's id, its name had to do.
   const map = game.triggers && (allMaps().find((m) => m.id === id) || allMaps().find((m) => m.name === label));
   const { faction } = game.players[game.localPlayer];
@@ -843,6 +857,7 @@ function showSaves(saving) {
 function showMaps() {
   note('maps-note', '');
   $('maps-list').replaceChildren(
+    dayRow(),
     ...allMaps().map((m) => {
       const start = (level) => () => tryMap(() => startMap(checkScenario(m.make()).scenario, { map: m.id, level }));
       const levels = m.levels ? Object.entries(DIFFICULTY) : [];
@@ -865,6 +880,22 @@ function showMaps() {
     }),
   );
   showScreen('maps');
+}
+
+/** The battle of the day, with the best times. */
+function dayRow() {
+  const id = dayId();
+  const { date, about } = battleOf(id);
+  const levels = Object.entries(DIFFICULTY);
+  const bests = levels.map(([level, { label }]) => [bestOf(id, level), label]).filter(([t]) => t !== null);
+  const won = countOf('day-');
+  const text = [
+    `${date}: ${about}. The same battle for everybody today, and a new one tomorrow.`,
+    bests.length && `Your best: ${bests.map(([t, label]) => `${formatTime(t)} on ${label}`).join(', ')}.`,
+    won > 1 && `Won on ${won} days so far.`,
+  ];
+  // The date may have changed since the list was made.
+  return row('Battle of the day', text.filter(Boolean).join(' '), levels.map(([level, { label }]) => [label, () => tryMap(() => startDay(dayId(), level))]));
 }
 
 function tryMap(fn) {
@@ -938,6 +969,13 @@ function endGame(won) {
     const before = alone ? noteResult(session.map, result.value, session.level) : null;
     const best = before === null ? '' : result.value > before ? ` Your best yet; it was ${before}.` : ` Your best: ${before}.`;
     $('end-result').textContent = `${result.label}: ${result.value}.${best}`;
+  }
+  if (won && isDay(session.map)) {
+    const time = Math.floor(g.time);
+    const before = noteResult(session.map, time, session.level, { time: true });
+    const best = before === null ? ' That is the time to beat now.' : time < before ? ` Your best yet; it was ${formatTime(before)}.` : ` Your best: ${formatTime(before)}.`;
+    $('end-result').hidden = false;
+    $('end-result').textContent = `Won in ${formatTime(time)}.${best}`;
   }
   $('btn-again').hidden = !!net;
   $('btn-again').textContent = mission && !won ? 'Try again' : 'Play again';

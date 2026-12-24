@@ -219,6 +219,13 @@ moment, up to eight times as fast, seeing everything or only what one player saw
 happened. A replay can be saved to a file and sent to somebody with the same
 version of the game.
 
+### Battle of the day
+
+The date picks the land, the season, the sides and everything else, so whoever plays
+on the same day gets the same battle. Choose a level and win as fast as you can: the
+game remembers your best time on each. It is the first entry under **Battle of the
+day & maps** on the title screen.
+
 ### Special maps and the map editor
 
 Three maps come with their own rules: **Cannon Run**, a race under cannon fire,
@@ -289,6 +296,8 @@ src/
   fog.js, visibility.js  fog of war, and what the player may see
   scenario.js, triggers.js   maps with their own rules
   maps.js, maps/         the special maps
+  daily.js               the battle of the day
+  bests.js               the best results, kept in the browser
   campaign/              the thirteen missions, their story and their screens
   save.js, saves.js      game state to data and back; save slots
   replay.js, replays.js, replay-bar.js   recording games and watching them again

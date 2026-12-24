@@ -44,6 +44,7 @@ export const DEEDS = [
   { id: 'bed', group: 'Battles', name: 'Under the bed', text: 'Win a quick battle on the bedroom floor.', end: (f) => quick(f) && f.view === 'bedroom' },
   { id: 'halfnight', group: 'Battles', name: 'Still awake', text: 'Hold off 15 waves in The Long Night.', end: (f) => f.map === 'long-night' && f.result >= 15 },
   { id: 'dawn', group: 'Battles', name: 'Good morning', text: 'See the dawn in The Long Night.', end: (f) => f.map === 'long-night' && f.won },
+  { id: 'daily', group: 'Battles', name: 'Fresh every morning', text: 'Win a battle of the day.', end: (f) => quick(f) && !!f.map?.startsWith('day-') },
   { id: 'friends', group: 'Battles', name: 'Good company', text: 'See a battle against or with a friend through to the end.', end: (f) => f.kind === 'net' },
 
   { id: 'pockets', group: 'Along the way', name: 'Deep pockets', text: 'Mine 15,000 gold in one battle.', now: (f) => f.game.players[f.me].stats.goldMined >= 15000 },
@@ -71,7 +72,7 @@ export function factsOf(game, me, { won = false, mission, net, view, islands = f
     won,
     view,
     islands,
-    map, // the id of a special map
+    map, // the id of a special map or of a day's battle
     result: game.triggers?.result(me)?.value ?? 0,
     kind: mission ? 'mission' : net ? 'net' : game.triggers ? 'map' : 'quick',
     foes: others.filter((p) => p.team !== own.team),
