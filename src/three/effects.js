@@ -3,7 +3,8 @@
 // building placement preview. Everything is pooled; nothing is allocated per
 // frame once the pools are warm. How ships, flyers and siege engines end is in
 // wrecks.js, how a powder keg does in powder-blast.js, the heroes' powers and
-// the flood in spells.js.
+// the flood in spells.js, the casters' spells in magic-spells.js. What the elves
+// throw and sing is in elf-spells.js.
 
 import * as THREE from 'three';
 import { TILE, PLAYER, NEUTRAL, BUILDINGS, PROJECTILES, UNITS } from '../config.js';
@@ -15,6 +16,7 @@ import { SWATCH, teamColors } from './palette.js';
 import { breakUp, dropFlyer, floatingRubble, flotsam, isWet, sinkShip } from './wrecks.js';
 import { kegBlast, spillKeg } from './powder-blast.js';
 import { flood, heal, lightning, powder, ripple, splash, warcry } from './spells.js';
+import { ELF_BURSTS, ELF_SHOTS, bark, bloom, hush, lullaby, sighOut, sporeBlast, volley } from './elf-spells.js';
 import { boneHeap, duck, frenzy, lightfall, mend, mire, unearth } from './magic-spells.js';
 
 const RINGS = ['own', 'ally', 'foe', 'neutral'];
@@ -133,8 +135,8 @@ function spitfishGeometry() {
 // how high above the shooter's feet (or keel) and `ahead` how far in front of
 // its middle it starts, `trail` what it leaves behind and how many puffs a
 // second. `look` picks the material. A `flat` shot keeps the height it left at,
-// and one that swims can `wag`. An orc's `spark` is drawn as a `hex` and its
-// `torpedo` as a `spitfish`.
+// and one that swims can `wag`. DIALECT names what the same shot looks like from
+// another side: an orc's `spark` is a `hex`, an elf's a `chime`.
 const SHOTS = {
   arrow: { max: 192, geometry: arrowGeometry, arc: (d) => Math.min(2.4, d * 0.2) },
   axe: { max: 96, geometry: hatchetGeometry, arc: (d) => Math.min(0.9, d * 0.14), spin: 3.4, from: 0.85 },
@@ -153,8 +155,24 @@ const SHOTS = {
 // The shots of the boats that swim under water run along its surface.
 SHOTS.torpedo = { max: 48, geometry: torpedoGeometry, arc: () => 0, flat: true, from: 0.015, ahead: 0.45, look: 'metal', trail: ['bubbles', 60] };
 SHOTS.spitfish = { ...SHOTS.torpedo, geometry: spitfishGeometry, look: 'matte', wag: 0.3 };
-const ORC_SHOTS = { spark: 'hex', torpedo: 'spitfish' };
+Object.assign(SHOTS, ELF_SHOTS);
+const DIALECT = { orc: { spark: 'hex', torpedo: 'spitfish' }, elf: { spark: 'chime', torpedo: 'auger' } };
 const BARREL = 0.55; // how far a cannon's muzzle sits from its middle
+
+// The glitter of a caster's shot where it hits: [flash, sparkles], each with how it fades.
+const GLITTER = {
+  spark: [[1, 0.75, 0.3, 0.75], [1, 0.45, 0.05, 0], [1, 0.85, 0.45, 1], [1, 0.45, 0.05, 0]],
+  hex: [[0.5, 1, 0.2, 0.75], [0.2, 0.8, 0.05, 0], [0.7, 1, 0.35, 1], [0.2, 0.8, 0.1, 0]],
+  chime: [[0.55, 1, 0.75, 0.7], [0.2, 0.75, 0.5, 0], [0.85, 1, 0.92, 1], [0.3, 0.85, 0.6, 0]],
+};
+
+// How a shell bursts, and a rock, which has no powder in it: dirt and splinters
+// only. The elves' shots have entries of the same kind, see ELF_BURSTS.
+const BURSTS = {
+  shell: { ring: 0xffd9a0, scorch: 0x14100c, go: (layer, wx, wz, size, wet) => layer.blast(wx, wz, size, undefined, undefined, wet ? 0 : 1) },
+  rock: { ring: 0xc9b48c, scorch: 0x3a2c1c, go: (layer, wx, wz, size) => layer.dust(wx, wz, size) },
+  ...ELF_BURSTS,
+};
 
 /** A repeatable stream: seeded(n)(i) is in 0..1 and never touches the game's dice. */
 export const seeded = (seed) => (i) => {
@@ -361,8 +379,7 @@ export class EffectsLayer {
 
   /** The entry of SHOTS a projectile is drawn from. */
   shotKind(p) {
-    if (p.kind in ORC_SHOTS && this.ctx.game.players[p.owner]?.faction === 'orc') return ORC_SHOTS[p.kind];
-    return SHOTS[p.kind] ? p.kind : 'bolt';
+    return DIALECT[this.ctx.game.players[p.owner]?.faction]?.[p.kind] || (SHOTS[p.kind] ? p.kind : 'bolt');
   }
 
   /** The course of a projectile, worked out when it is first seen. */
@@ -499,6 +516,35 @@ export class EffectsLayer {
     if (Math.random() < 0.25) smoke.emit({ x, y, z, vy: 0.15, life: 0.6, size: 0.14, size1: 0.4, color: [0.4, 0.55, 0.2, 0.4], color1: [0.5, 0.6, 0.35, 0] });
   }
 
+  /** Bits of leaf and dust off a flying acorn. */
+  leaflets(x, y, z) {
+    const leaf = Math.random() < 0.5;
+    this.ctx.particles.smoke.emit({ x, y, z, vx: (Math.random() - 0.5) * 0.5, vy: -0.2, vz: (Math.random() - 0.5) * 0.5, life: 0.7, size: leaf ? 0.1 : 0.14, size1: leaf ? 0.08 : 0.3, color: leaf ? [0.61, 0.77, 0.35, 1] : [0.72, 0.62, 0.45, 0.6], color1: leaf ? [0.61, 0.77, 0.35, 0] : [0.78, 0.7, 0.55, 0], gravity: leaf ? 1 : 0.3 });
+  }
+
+  /** Down that a thistle loses on its way. */
+  fluff(x, y, z) {
+    const r = () => (Math.random() - 0.5) * 0.2;
+    const pale = Math.random() < 0.6;
+    this.ctx.particles.smoke.emit({ x: x + r(), y: y + r(), z: z + r(), vx: r(), vy: 0.12, vz: r(), life: 0.7 + Math.random() * 0.4, size: pale ? 0.11 : 0.16, size1: pale ? 0.16 : 0.34, color: pale ? [1, 0.98, 1, 0.9] : [0.62, 0.45, 0.82, 0.55], color1: pale ? [1, 1, 1, 0] : [0.75, 0.62, 0.9, 0], drag: 0.8 });
+  }
+
+  /** The light a flying lantern drags along. */
+  glimmer(x, y, z) {
+    const { glow } = this.ctx.particles;
+    const r = () => (Math.random() - 0.5) * 0.14;
+    if (Math.random() < 0.45) glow.emit({ x, y, z, life: 0.2, size: 0.85, size1: 0.35, color: [1, 0.7, 0.28, 0.4], color1: [1, 0.45, 0.08, 0] });
+    glow.emit({ x: x + r(), y: y + r(), z: z + r(), vx: r(), vy: -0.15, vz: r(), life: 0.4 + Math.random() * 0.35, size: 0.18, size1: 0.03, color: [1, 0.82, 0.45, 1], color1: [1, 0.4, 0.05, 0], gravity: 0.6 });
+  }
+
+  /** What rings on behind a Songstress's note. */
+  chimes(x, y, z) {
+    const { glow } = this.ctx.particles;
+    const r = () => (Math.random() - 0.5) * 0.14;
+    if (Math.random() < 0.35) glow.emit({ x, y, z, life: 0.16, size: 0.55, size1: 0.3, color: [0.45, 1, 0.7, 0.4], color1: [0.2, 0.75, 0.5, 0] });
+    glow.emit({ x: x + r(), y: y + r(), z: z + r(), vx: r() * 2, vy: 0.1 + r(), vz: r() * 2, life: 0.4 + Math.random() * 0.25, size: 0.15, size1: 0.03, color: Math.random() < 0.5 ? [0.9, 1, 0.95, 1] : [0.55, 1, 0.75, 1], color1: [0.25, 0.8, 0.55, 0] });
+  }
+
   /** Air and foam in the wake of something swimming just under the surface. */
   bubbles(x, y, z) {
     const { smoke } = this.ctx.particles;
@@ -529,9 +575,9 @@ export class EffectsLayer {
       glow.emit({ x, y, z, life: 0.22, size: 1.7, size1: 0.6, color: [0.45, 0.72, 1, 0.9], color1: [0.1, 0.3, 1, 0] });
       throwOut(spark, 12, 2.2, { life: 0.4, size: 0.15, size1: 0.04, color: [0.75, 0.92, 1, 1], color1: [0.2, 0.5, 1, 0], gravity: 5 });
     } else if (p.kind === 'spark') {
-      const hex = this.shotKind(p) === 'hex';
-      glow.emit({ x, y, z, life: 0.22, size: 1.0, size1: 0.4, color: hex ? [0.5, 1, 0.2, 0.75] : [1, 0.75, 0.3, 0.75], color1: hex ? [0.2, 0.8, 0.05, 0] : [1, 0.45, 0.05, 0] });
-      throwOut(glow, 9, 1.4, { life: 0.42, size: 0.16, size1: 0.03, color: hex ? [0.7, 1, 0.35, 1] : [1, 0.85, 0.45, 1], color1: hex ? [0.2, 0.8, 0.1, 0] : [1, 0.45, 0.05, 0], gravity: 3, drag: 1 });
+      const [flash, flash1, bit, bit1] = GLITTER[this.shotKind(p)];
+      glow.emit({ x, y, z, life: 0.22, size: 1.0, size1: 0.4, color: flash, color1: flash1 });
+      throwOut(glow, 9, 1.4, { life: 0.42, size: 0.16, size1: 0.03, color: bit, color1: bit1, gravity: 3, drag: 1 });
     } else if (p.kind === 'torpedo') {
       this.blast(x, z, 0.75, undefined, undefined, 0);
       this.splash(x, z, 1.25);
@@ -569,21 +615,28 @@ export class EffectsLayer {
     }
   }
 
+  /** Whose doing an effect is, where it says so. */
+  factionOf(e) {
+    return e.faction || this.ctx.game.players[e.owner]?.faction;
+  }
+
   spawn(e) {
     const wx = e.x / TILE;
     const wz = e.y / TILE;
     const visible = this.visibleAt(wx, wz);
+    // What the elves push to a gate is no keg of powder.
+    const spores = e.kind === 'keg' && this.factionOf(e) === 'elf';
     switch (e.type) {
       case 'corpse':
         return this.spawnCorpse(e, wx, wz);
       case 'rubble':
         return this.spawnRubble(e, wx, wz);
       case 'explosion':
-        if (visible) this.burst(wx, wz, e.size || 2);
+        if (visible && !spores) this.burst(wx, wz, e.size || 2);
         return {};
       case 'blast':
         if (!visible) return {};
-        return e.kind === 'keg' ? kegBlast(this, e, wx, wz, seeded(Math.floor(e.x * 3 + e.y * 7))) : this.spawnBlast(e, wx, wz);
+        return e.kind === 'keg' ? (spores ? sporeBlast : kegBlast)(this, e, wx, wz, seeded(Math.floor(e.x * 3 + e.y * 7))) : this.spawnBlast(e, wx, wz);
       case 'dust':
         if (visible) this.dust(wx, wz, e.size || 2);
         return {};
@@ -614,6 +667,16 @@ export class EffectsLayer {
         return visible ? frenzy(this, e, wx, wz) : {};
       case 'bones':
         return visible ? unearth(this, e, wx, wz) : {};
+      case 'bark':
+        return visible ? bark(this, e, wx, wz) : {};
+      case 'lullaby':
+        return visible ? lullaby(this, e, wx, wz, seeded(Math.floor(e.x * 7 + e.y))) : {};
+      case 'hush':
+        return visible ? hush(this, e, wx, wz, seeded(Math.floor(e.x * 7 + e.y))) : {};
+      case 'bloom':
+        return visible ? bloom(this, e, wx, wz, seeded(Math.floor(e.x * 7 + e.y))) : {};
+      case 'volley':
+        return visible ? volley(this, e, wx, wz, seeded(Math.floor(e.x * 7 + e.y))) : {};
       case 'mire':
         // It lasts, so somebody may come upon it later.
         return mire(this, e, wx, wz, seeded(Math.floor(e.x * 3 + e.y)));
@@ -646,13 +709,14 @@ export class EffectsLayer {
   spawnCorpse(e, wx, wz) {
     const { heightAt, palette } = this.ctx;
     const def = UNITS[e.unitType];
-    const end = def?.moves === 'sea' ? sinkShip : def?.moves === 'air' ? dropFlyer : e.unitType === 'catapult' ? breakUp : e.unitType === 'barrow' ? spillKeg : null;
-    if (end) return end(this, e, wx, wz, seeded(Math.floor(e.x * 5 + e.y * 11)));
     const owner = e.owner ?? PLAYER;
+    const faction = this.factionOf(e) || this.ctx.game.players[owner]?.faction;
+    const spill = faction === 'elf' ? sighOut : spillKeg;
+    const end = def?.moves === 'sea' ? sinkShip : def?.moves === 'air' ? dropFlyer : e.unitType === 'catapult' ? breakUp : e.unitType === 'barrow' ? spill : null;
+    if (end) return end(this, e, wx, wz, seeded(Math.floor(e.x * 5 + e.y * 11)));
     if (e.unitType === 'bones') return boneHeap(this, e, wx, wz, seeded(Math.floor(e.x * 5 + e.y * 11)), teamColors(owner).main);
     const holder = new THREE.Group();
     const kind = [e.unitType || 'footman', owner];
-    const faction = e.faction || this.ctx.game.players[owner]?.faction;
     const body = this.ctx.layers.units.still?.(...kind, faction) ?? createUnitModel(...kind, palette, faction);
     const big = e.unitType === 'knight';
     // Lie the model on its side, turned a little at random.
@@ -821,24 +885,23 @@ export class EffectsLayer {
     }
   }
 
-  /** A shell going off: fire, a shock ring as wide as the damage, flying dirt and a scorch. */
+  /** A shot going off: what BURSTS says, a shock ring as wide as the damage, flying bits and a scorch. */
   spawnBlast(e, wx, wz) {
     const { surfaceAt } = this.ctx;
     const size = e.size || 1.4;
     const ground = surfaceAt(wx, wz);
     const wet = isWet(this.ctx, wx, wz);
+    const burst = BURSTS[e.kind] || BURSTS.shell;
     if (wet) this.splash(wx, wz, 0.9);
-    const rock = e.kind === 'rock'; // no powder in it: dirt and splinters only
-    if (rock) this.dust(wx, wz, size);
-    else this.blast(wx, wz, size, undefined, undefined, wet ? 0 : 1);
-    const bits = this.fling(this.blastBits(Math.round(Math.min(40, size * 12)), e), wx, wz, { radius: size * 0.22, rise: 0.15, speed: 1.1 + size * 0.5, lift: 3.6, life: 1.15 });
-    const shock = new THREE.Mesh(this.ringGeo, overlayMaterial(rock ? 0xc9b48c : 0xffd9a0, 0.9));
+    burst.go(this, wx, wz, size, wet);
+    const bits = this.fling(this.blastBits(Math.round(Math.min(40, size * 12)), e), wx, wz, { radius: size * 0.22, rise: 0.15, speed: 1.1 + size * 0.5, lift: 3.6, life: 1.15, ...burst.flight });
+    const shock = new THREE.Mesh(this.ringGeo, overlayMaterial(burst.ring, 0.9));
     shock.position.set(wx, ground + 0.12, wz);
     shock.renderOrder = 6;
     this.group.add(shock);
     let scorch = null;
     if (!wet) {
-      scorch = this.decal(rock ? 0x3a2c1c : 0x14100c, rock ? 0.5 : 0.8);
+      scorch = this.decal(burst.scorch, 0.8);
       scorch.scale.set(size * 1.7, 1, size * 1.7);
       scorch.rotation.y = wx * 7 + wz * 3;
       scorch.position.set(wx, ground + 0.03, wz);
@@ -855,6 +918,7 @@ export class EffectsLayer {
         shock.material.opacity = 0.9 * (1 - k);
         shock.visible = k < 1;
         if (t < 1.3) bits.update(fx, dt);
+        if (!wet) burst.after?.(this, wx, wz, size, t, dt);
         if (scorch) scorch.material.opacity = 0.8 * Math.min(1, Math.max(0, (5 - t) / 2.5));
       },
       remove: () => {
@@ -867,10 +931,12 @@ export class EffectsLayer {
     };
   }
 
-  /** Clods of earth, or splinters at sea, as the instanced pieces `fling` throws. */
+  /** Clods of earth, splinters at sea or whatever the shot was made of, as the instanced pieces `fling` throws. */
   blastBits(n, e) {
     const rnd = seeded(Math.floor(e.x + e.y * 3));
     const wet = isWet(this.ctx, e.x / TILE, e.y / TILE);
+    const own = BURSTS[e.kind]?.bits;
+    if (own && !wet) return own(this, n);
     if (wet) n = Math.ceil(n / 2);
     const mesh = new THREE.InstancedMesh(wet ? this.timberGeo : this.chunkGeo, this.ctx.palette.matte, n);
     const [pale, dark] = wet ? [0xffffff, 0xa89880] : [0xb98350, 0x7d6245];

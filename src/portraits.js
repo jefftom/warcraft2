@@ -763,6 +763,343 @@ function grunt(ctx, tc) {
   fill(ctx, 'M81 2 L85 20 L81 20Z', '#8d96a2');
 }
 
+// ---------------------------------------------------------------------------
+// Elves: narrow faces, big slanted eyes, and ears that get in everywhere first.
+
+const BROWN = { tone: '#ad774d', dark: '#855536', light: '#cb9767', line: 'rgba(40,20,10,0.8)', lip: '#8e4a3e' };
+const TAN = { tone: '#d9a476', dark: '#b27c52', light: '#efc398', line: OUTLINE, lip: '#b4584a' };
+const PALE = { tone: '#f1cbaa', dark: '#d19f7b', light: '#fde2c8', line: OUTLINE, lip: '#c2665a' };
+
+// Both ears, `len` long from the middle of the face and with their tips at `tip`.
+function elfEars(ctx, c, { len = 62, tip = 45 } = {}) {
+  for (const s of [-1, 1]) {
+    ctx.save();
+    ctx.translate(80, 0);
+    ctx.scale(s, 1);
+    const ear = new Path2D(`M18 63 C30 60 46 54 ${len} ${tip} C${len - 8} ${tip + 20} 42 82 20 86Z`);
+    fill(ctx, ear, s < 0 ? c.tone : c.dark);
+    within(ctx, ear, () => {
+      fill(ctx, `M24 69 C36 66 48 60 ${len - 7} ${tip + 5} C${len - 14} ${tip + 20} 38 77 24 80Z`, s < 0 ? c.dark : 'rgba(60,26,14,0.42)');
+      stroke(ctx, `M20 65 C32 62 46 56 ${len - 2} ${tip + 1}`, s < 0 ? c.light : c.tone, 2.4);
+    });
+    stroke(ctx, ear, c.line, 1.5);
+    ctx.restore();
+  }
+}
+
+// Almond eyes with lashes that sweep up at the outer ends.
+function elfEyes(ctx, y, { iris, open = 1.15, heavy = 0, look = 1, lid = '#4a2a1a' }) {
+  for (const s of [-1, 1]) {
+    const x = 81 + s * 11.8;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(s * -0.13);
+    ctx.translate(-x, -y);
+    eye(ctx, x, y, { iris, open, heavy, w: 7, look, lid });
+    stroke(ctx, `M${x + s * 5.6} ${y - 1.2} L${x + s * 9.4} ${y - 3.6}`, lid, 1.7);
+    ctx.restore();
+  }
+}
+
+// Closed lips from (x0, y0) to (x1, y1); `sag` pulls their middle down (a smile) or up.
+function lips(ctx, x0, y0, x1, y1, sag, c) {
+  const mx = (x0 + x1) / 2;
+  const my = (y0 + y1) / 2 + sag;
+  fill(ctx, `M${x0} ${y0} C${mx - 5} ${my - 4.6} ${mx - 2} ${my - 4} ${mx} ${my - 2.8} C${mx + 2} ${my - 4} ${mx + 5} ${my - 4.6} ${x1} ${y1} Q${mx} ${my + 7} ${x0} ${y0}Z`, c.lip);
+  stroke(ctx, `M${mx - 4} ${my + 2.4} Q${mx} ${my + 3.6} ${mx + 3} ${my + 2.2}`, 'rgba(255,226,206,0.5)', 1.3);
+  stroke(ctx, `M${x0 - 1} ${y0} Q${mx} ${my + sag * 0.9} ${x1 + 1} ${y1}`, 'rgba(70,24,18,0.85)', 1.5);
+}
+
+const freckled = (ctx, y, color) => {
+  for (const [x, dy] of [[61, 0], [65, 2], [69, 0.6], [64, -1.8], [90, 1], [94, -0.4], [97, 2], [92, 3.6], [78, -3], [84, -2.4], [67, 4]]) blob(ctx, x, y + dy, 0.85, 0.75, color);
+};
+
+// A leaf from its stem to its tip, with a rib; `w` is how far it bulges.
+function leafy(ctx, x0, y0, x1, y1, w, light, dark, rib) {
+  const l = Math.hypot(x1 - x0, y1 - y0) || 1;
+  const nx = (-(y1 - y0) / l) * w * 2;
+  const ny = ((x1 - x0) / l) * w * 2;
+  const mx = x0 + (x1 - x0) * 0.42;
+  const my = y0 + (y1 - y0) * 0.42;
+  fill(ctx, `M${x0} ${y0} Q${mx + nx} ${my + ny} ${x1} ${y1} Q${mx - nx} ${my - ny} ${x0} ${y0}Z`, dark);
+  fill(ctx, `M${x0} ${y0} Q${mx + nx} ${my + ny} ${x1} ${y1}Z`, light);
+  if (rib) stroke(ctx, `M${x0} ${y0} L${x0 + (x1 - x0) * 0.9} ${y0 + (y1 - y0) * 0.9}`, rib, 1.2);
+}
+
+function flower(ctx, x, y, r, color, heart) {
+  for (let k = 0; k < 5; k++) {
+    const a = -Math.PI / 2 + (k / 5) * Math.PI * 2;
+    blob(ctx, x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.52, r * 0.52, k > 0 && k < 3 ? color[1] : color[0]);
+  }
+  blob(ctx, x, y, r * 0.32, r * 0.32, heart);
+}
+
+function ilsabet(ctx, tc) {
+  backdrop(ctx, '#55706a', '#182521');
+  // A cloak with a high collar, and hair that has not been cut in a century.
+  fill(ctx, 'M0 160 C4 130 18 116 40 108 L34 88 C46 92 54 100 60 110 L102 110 C108 100 116 92 128 88 L121 108 C142 116 156 130 160 160Z', tc.dark);
+  fill(ctx, 'M0 160 C4 130 18 116 40 108 L34 88 C46 92 54 100 58 112 C44 124 38 140 38 160Z', tc.main);
+  stroke(ctx, 'M34 88 C46 92 54 100 58 112 M8 160 C12 138 22 126 36 118', tc.light, 2);
+  fill(ctx, 'M52 44 C40 70 46 98 34 132 C32 144 32 152 34 160 L126 160 C128 150 126 140 124 130 C114 98 118 70 108 44 C100 22 60 22 52 44Z', '#8d9aa3');
+  fill(ctx, 'M52 44 C40 70 46 98 34 132 C32 144 32 152 34 160 L62 160 L64 60Z', '#c3cdd3');
+  elfEars(ctx, BROWN, { len: 66, tip: 48 });
+  // Cream dress under a breastplate of silver leaves.
+  fill(ctx, 'M42 160 C42 134 52 120 66 114 L95 114 C110 120 119 134 119 160Z', '#f2e8cf');
+  fill(ctx, 'M84 114 L95 114 C110 120 119 134 119 160 L88 160Z', '#cdbd97');
+  leafy(ctx, 80, 164, 80, 119, 11, '#eef3f5', '#a3b0b7', '#7c8a92');
+  leafy(ctx, 62, 164, 55, 124, 7, '#dfe7ea', '#a9b6bc', '#7c8a92');
+  leafy(ctx, 99, 164, 106, 124, 7, '#b5c0c6', '#84929a', '#6a7880');
+  fill(ctx, 'M80 126 C84 134 84 142 80 150 C76 142 76 134 80 126Z', tc.main);
+  stroke(ctx, 'M80 128 L80 148', tc.light, 1.2);
+  // Neck, and a collar like two leaves folded over each other.
+  fill(ctx, 'M67 88 L95 88 L98 118 L63 118Z', BROWN.dark);
+  fill(ctx, 'M67 88 L74 88 C73 100 74 110 78 118 L63 118Z', BROWN.tone);
+  fill(ctx, 'M56 106 C66 116 76 119 84 118 L80 128 C68 128 58 120 56 106Z', '#eef3f5');
+  fill(ctx, 'M105 105 C96 115 88 118 78 118 L82 128 C94 127 103 119 105 105Z', '#98a6ae');
+  stroke(ctx, 'M56 106 C66 116 76 119 84 118', '#ffffff', 1.4);
+  blob(ctx, 80.6, 122, 5, 5, '#5a4a86');
+  blob(ctx, 80, 121.4, 3.8, 3.8, '#8f95f0');
+  blob(ctx, 78.8, 120, 1.3, 1.3, '#ffffff');
+  const head = skull({ w: 22.5, jaw: 13.5, chin: 103, tip: 5, top: 33 });
+  flesh(ctx, head, BROWN.tone, BROWN.dark, BROWN.light);
+  stroke(ctx, head, BROWN.line, 1.5);
+  blob(ctx, 62.6, 82, 4.6, 3, 'rgba(206,106,78,0.24)');
+  // She has seen this before.
+  elfEyes(ctx, 70.6, { iris: '#8fa3dc', open: 0.8, heavy: 0.42, look: 0.4, lid: '#2c170d' });
+  stroke(ctx, 'M62.4 65.6 Q68 61.8 75.6 65.4 M86.6 65.4 Q93.6 61.8 99.6 65.2', 'rgba(60,30,16,0.55)', 1.2);
+  brow(ctx, 58.6, 60, 76, 60.4, 3.4, 2.4, '#9fabb2');
+  brow(ctx, 103, 59.6, 86.4, 60.4, 3.4, 2.4, '#86939b');
+  nose(ctx, { x: 81.6, top: 66, tip: 83, w: 4.6, dark: '#8a5838', light: '#d5a274' });
+  lips(ctx, 73.6, 92, 91, 91.4, 0.8, BROWN);
+  // Parted in the middle, and down over both shoulders.
+  fill(ctx, 'M81 28 C62 24 50 36 50 56 C50 74 52 88 46 108 C42 124 38 142 42 160 L58 160 C52 142 58 124 60 106 C62 90 57 76 59.6 62 C62 48 72 40 81 38Z', '#dfe6ea');
+  fill(ctx, 'M81 28 C100 24 111 36 111 56 C111 74 110 88 115 108 C119 124 122 142 118 160 L104 160 C110 142 103 124 101.6 106 C100 90 105 76 102.4 62 C99 48 91 40 81 38Z', '#b4c0c7');
+  for (const d of ['M76 32 C60 38 55 50 55.6 64 C56 82 54 98 50 114 C47 128 45 142 48 158', 'M70 34 C62 40 58 48 58 58', 'M54 104 C52 118 50 132 53 150']) stroke(ctx, d, '#ffffff', 1.4);
+  for (const d of ['M88 33 C100 40 106 50 106 64 C106 82 107 98 111 114 C114 128 115 142 112 158', 'M107 104 C109 118 111 134 109 150']) stroke(ctx, d, '#8a97a0', 1.4);
+  stroke(ctx, 'M81 28 L81 38', '#8a97a0', 1.2);
+  // The crown is alive. In spring it has to be clipped.
+  const twigs = ['M50 50 C60 41 72 38 81 38.4 C91 38 102 41 112 50', 'M51 47 C62 42 74 36 86 40 C96 42 104 42 111 47', 'M56 45 C52 36 50 30 44 24', 'M66 40 C64 30 60 24 60 13', 'M81 38 C80 28 82 18 80 6', 'M95 40 C98 30 101 24 102 13', 'M105 45 C110 36 113 30 118 24', 'M62 29 C58 27 55 23 54 19', 'M99 28 C104 26 107 23 108 18', 'M81 24 C86 22 88 18 89 14'];
+  for (const d of twigs) stroke(ctx, d, '#3f2c1a', 4);
+  for (const d of twigs) stroke(ctx, d, '#8a6a44', 2.2);
+  for (const [x0, y0, x1, y1] of [[60, 41, 52, 37], [73, 38, 70, 28], [89, 39, 94, 30], [102, 42, 111, 39]]) leafy(ctx, x0, y0, x1, y1, 2.4, '#9cc45a', '#6f9a45');
+  for (const [x, y, r] of [[44, 23, 6.4], [60, 13, 7], [80, 8, 7.8], [102, 13, 7], [118, 23, 6.4], [54, 18, 4], [109, 17, 4], [89, 14, 4], [71, 40, 4.4], [92, 40, 4.4]]) flower(ctx, x, y, r, ['#8d92f2', '#686cd6'], '#f4f3ff');
+  // Her sword stands beside her, and is as patient as she is.
+  fill(ctx, 'M139 6 L144 20 L144 118 L134 118 L134 20Z', '#8b99a1');
+  fill(ctx, 'M139 6 L139 118 L134 118 L134 20Z', '#f3f7f8');
+  leafy(ctx, 139, 120, 118, 110, 4, '#dfe7ea', '#98a6ae', '#6f7d85');
+  leafy(ctx, 139, 120, 159, 110, 4, '#98a6ae', '#c5d0d5', '#6f7d85');
+  fill(ctx, 'M135.6 120 L142.4 120 L142 152 L136 152Z', tc.dark);
+  for (let k = 0; k < 4; k++) stroke(ctx, `M136 ${126 + k * 7} L142 ${123 + k * 7}`, tc.light, 1.4);
+}
+
+function nettle(ctx, tc) {
+  backdrop(ctx, '#5b6642', '#1c2215');
+  // A quiver with more arrows than fit into it.
+  for (const [x0, y0, x1, y1, a, b] of [[42, 150, 6, 84, '#f4efe2', '#cdbd97'], [44, 150, 18, 74, tc.main, tc.dark], [46, 150, 32, 80, '#f4efe2', '#cdbd97'], [42, 152, 1, 102, tc.light, tc.main], [48, 150, 43, 92, '#9cc45a', '#6f9a45']]) {
+    stroke(ctx, `M${x0} ${y0} L${x1} ${y1}`, '#8a6238', 2);
+    const l = Math.hypot(x1 - x0, y1 - y0);
+    const [ux, uy] = [(x1 - x0) / l, (y1 - y0) / l];
+    for (const [s, color] of [[-1, a], [1, b]]) {
+      const [nx, ny] = [-uy * s * 6, ux * s * 6];
+      fill(ctx, `M${x1} ${y1} L${x1 + nx + ux * 4} ${y1 + ny + uy * 4} L${x1 + nx - ux * 13} ${y1 + ny - uy * 13} L${x1 - ux * 19} ${y1 - uy * 19}Z`, color);
+    }
+  }
+  fill(ctx, 'M14 122 L50 104 L64 136 L30 156Z', '#6b4527');
+  fill(ctx, 'M38 110 L50 104 L64 136 L52 142Z', '#4a2e18');
+  fill(ctx, 'M11 121 L49 102 L53 110 L15 129Z', '#a07042');
+  stroke(ctx, 'M13 124 L50 105.6', '#d2a064', 1.4);
+  // Her bow over the other shoulder.
+  stroke(ctx, 'M112 160 C146 146 158 112 141 84 C136 74 137 64 146 58', '#4f3018', 7.4);
+  stroke(ctx, 'M112 160 C146 146 158 112 141 84 C136 74 137 64 146 58', '#a9713f', 4.4);
+  stroke(ctx, 'M146 58 L108 160', 'rgba(244,239,226,0.85)', 1.2);
+  // Hair down to the nape.
+  fill(ctx, 'M56 60 L52 92 L45 101 L57 100 L58 110 L67 103 L96 103 L103 110 L105 100 L117 102 L110 91 L106 60Z', '#83371a');
+  elfEars(ctx, PALE, { len: 60, tip: 41 });
+  // Jerkin, collar up.
+  fill(ctx, 'M16 160 C20 134 40 120 62 114 L101 114 C122 119 140 134 144 160Z', '#6d7a56');
+  fill(ctx, 'M101 114 C122 119 140 134 144 160 L104 160 C106 142 104 126 96 114Z', '#4c573c');
+  stroke(ctx, 'M81 134 L81 160', '#333b28', 2);
+  for (const y of [142, 152]) stroke(ctx, `M76 ${y - 3} L86 ${y + 3} M86 ${y - 3} L76 ${y + 3}`, '#c9a86c', 1.5);
+  // Half a cape: the other half is still on a branch somewhere.
+  fill(ctx, 'M10 160 C12 136 30 120 58 112 L70 122 C58 134 54 146 56 160Z', tc.main);
+  fill(ctx, 'M38 160 C38 144 46 130 62 118 L70 122 C58 134 54 146 56 160Z', tc.dark);
+  stroke(ctx, 'M16 160 C18 142 30 128 50 119', tc.light, 1.8);
+  // Quiver strap.
+  fill(ctx, 'M112 116 L121 120 L66 160 L52 160Z', '#6b4527');
+  stroke(ctx, 'M114 118 L58 159', '#a07042', 1.4);
+  fill(ctx, 'M68 88 L94 88 L97 116 L65 116Z', PALE.dark);
+  // The scarf is wound twice and still trails.
+  fill(ctx, 'M55 105 C66 113 94 113 106 104 C112 112 110 122 102 126 C88 132 70 132 59 126 C51 121 50 112 55 105Z', tc.main);
+  fill(ctx, 'M90 111 C97 110 102 107 106 104 C112 112 110 122 102 126 C97 128 92 129.4 87 130 C92 124 92 118 90 111Z', tc.dark);
+  stroke(ctx, 'M55 106 C66 114 94 114 105 105 M55 117 C68 123 92 123 107 115', tc.light, 1.7);
+  fill(ctx, 'M92 124 L106 121 L114 150 L105 146 L99 153Z', tc.main);
+  fill(ctx, 'M100 122.4 L106 121 L114 150 L105 146Z', tc.dark);
+  const head = skull({ w: 22.5, jaw: 13, chin: 101, tip: 5, top: 36 });
+  flesh(ctx, head, PALE.tone, PALE.dark, PALE.light);
+  stroke(ctx, head, PALE.line, 1.5);
+  blob(ctx, 62, 82, 5, 3.2, 'rgba(226,110,80,0.32)');
+  blob(ctx, 96, 82, 4.2, 3, 'rgba(206,90,64,0.28)');
+  freckled(ctx, 79, 'rgba(176,92,48,0.85)');
+  // One look, and the gnat reconsiders.
+  elfEyes(ctx, 70.4, { iris: '#6c9a3c', open: 0.98, heavy: 0.2, look: 1.8, lid: '#4a2412' });
+  brow(ctx, 58, 58.6, 77.4, 66, 0.6, 4, '#9c4420');
+  brow(ctx, 104.6, 58, 85.6, 66, 0.6, 4, '#83371a');
+  stroke(ctx, 'M79.6 64.6 L79 60.6 M83.6 64.6 L84.4 60.8', 'rgba(150,80,50,0.7)', 1.1);
+  nose(ctx, { x: 81.4, top: 67, tip: 81.6, w: 4.4, dark: '#cf9a74', light: '#fff0de' });
+  // Mouth pulled to one side.
+  stroke(ctx, 'M73 92.6 C78 91 85 90.4 93 90.6', '#8a3a2c', 2.2);
+  stroke(ctx, 'M93.6 88.4 C95 89.8 95.2 91.6 94.4 93', '#a8573f', 1.3);
+  stroke(ctx, 'M78 96.4 C81 95.4 85 95.4 87.6 96.4', 'rgba(176,96,70,0.7)', 1.6);
+  // Hair she cuts herself, with a hunting knife.
+  const mop = new Path2D('M58.6 94 L54 88 L51 91 L52.6 70 L49 60 L43 54 L51 45 L43 35 L54.6 34 L52 19 L64 25.6 L69 9 L78 20.6 L90 8 L92.6 22 L106 15 L104.6 29.6 L117 30 L109 42 L117 52 L110 60 L108.4 72 L110.6 92 L106.4 88 L102.6 94 L102.6 74 L100 58 L95 61 L94 51 L85 59.6 L82 49.6 L73 60.4 L70 51.6 L61 60 L59 74Z');
+  fill(ctx, mop, '#d2662f');
+  within(ctx, mop, () => {
+    fill(ctx, 'M92 6 C98 26 96 42 88 50 L96 62 L98 96 L124 96 L122 6Z', '#a3451f');
+    for (const d of ['M66 14 C62 28 60 40 62 56', 'M54 24 C56 34 56 44 57 56', 'M78 24 C72 34 70 42 72 54', 'M47 37 C52 42 54 48 55 58', 'M88 14 C84 26 82 38 83 50']) stroke(ctx, d, '#f08b4c', 2);
+    for (const d of ['M102 20 C98 32 96 42 97 56', 'M113 33 C106 40 103 48 103 60']) stroke(ctx, d, '#7f3214', 1.8);
+  });
+  stroke(ctx, mop, 'rgba(70,24,8,0.8)', 1.4);
+  // The leaf behind her ear has been there since Tuesday.
+  leafy(ctx, 56, 66, 34, 28, 6.4, '#a8d062', '#6f9a45', '#4a6d33');
+}
+
+function forager(ctx, tc) {
+  backdrop(ctx, '#66683c', '#22230f');
+  // The basket on her back, full to the brim.
+  fill(ctx, 'M4 160 L10 108 L62 108 L58 160Z', '#a87a40');
+  for (let r = 0; r < 5; r++) for (let k = 0; k < 6; k++) fill(ctx, `M${8 + k * 9 - r * 0.6 + (r % 2) * 3} ${112 + r * 10} h7 v7 h-7Z`, (r + k) % 2 ? '#c99a58' : '#8a5f30');
+  for (const [x, y, r] of [[15, 104, 6], [26, 99, 7], [38, 103, 6.4], [20, 94, 5.4]]) {
+    blob(ctx, x, y, r, r, '#b22e34');
+    blob(ctx, x - r * 0.3, y - r * 0.35, r * 0.34, r * 0.28, '#f3a0a0');
+  }
+  fill(ctx, 'M42 107 L43 97 L51 97 L52 107Z', '#efe2c6');
+  fill(ctx, 'M34 98 C36 86 58 86 60 98Z', '#c8793a');
+  for (const [x, y] of [[42, 94], [50, 91.6], [55, 95]]) blob(ctx, x, y, 1.7, 1.3, '#f6e6c8');
+  fill(ctx, 'M6 112 L8 105 L64 105 L64 112Z', '#d9ae6a');
+  stroke(ctx, 'M8 105.6 L64 105.6', '#6b4520', 1.3);
+  // Hair down her back.
+  fill(ctx, 'M54 54 C46 84 48 104 42 122 L120 122 C112 104 114 84 107 54Z', '#5d3a20');
+  elfEars(ctx, TAN, { len: 63, tip: 56 });
+  // Linen shirt, apron, and a neckerchief.
+  fill(ctx, 'M18 160 C22 134 42 120 62 114 L101 114 C122 119 138 134 142 160Z', '#efe3c6');
+  fill(ctx, 'M101 114 C122 119 138 134 142 160 L106 160 C108 142 106 126 96 114Z', '#c9b88f');
+  stroke(ctx, 'M32 160 C33 146 37 138 44 130 M127 160 C126 148 123 140 117 132', 'rgba(110,84,48,0.6)', 1.6);
+  fill(ctx, 'M56 160 L60 128 L100 128 L106 160Z', '#6f9a45');
+  fill(ctx, 'M88 128 L100 128 L106 160 L90 160Z', '#527635');
+  leafy(ctx, 78, 157, 78, 138, 4.4, '#b7da78', '#8fbb55', '#4a6d33');
+  for (const x of ['M60 129 L52 116', 'M100 129 L110 117']) stroke(ctx, x, '#7a5230', 5);
+  fill(ctx, 'M68 88 L94 88 L97 116 L65 116Z', TAN.dark);
+  fill(ctx, 'M57 107 C68 117 92 117 104 106 L106 117 C96 127 66 127 56 118Z', tc.main);
+  fill(ctx, 'M92 114 C97 112.4 101 110 104 106 L106 117 C101 122 94 124.4 86 125Z', tc.dark);
+  fill(ctx, 'M76 122 L85 122 L93 140 L82 137 L74 143Z', tc.main);
+  fill(ctx, 'M81 122 L85 122 L93 140 L82 137Z', tc.dark);
+  stroke(ctx, 'M57 107.6 C68 117.4 92 117.4 104 106.6', tc.light, 1.7);
+  const head = skull({ w: 24, jaw: 15, chin: 101, tip: 6, top: 36 });
+  flesh(ctx, head, TAN.tone, TAN.dark, TAN.light);
+  stroke(ctx, head, TAN.line, 1.5);
+  blob(ctx, 61.6, 82.6, 5.6, 3.8, 'rgba(224,92,70,0.36)');
+  blob(ctx, 97, 82.6, 4.8, 3.6, 'rgba(202,76,58,0.32)');
+  elfEyes(ctx, 70.4, { iris: '#5f8a3a', open: 1.24, look: 0.8, lid: '#4a2a1a' });
+  brow(ctx, 59, 60.6, 76, 61.6, 3.6, 3, '#5d3a20');
+  brow(ctx, 103, 60, 87, 61.6, 3.6, 3, '#4d2f19');
+  nose(ctx, { x: 81.6, top: 67, tip: 82, w: 5.2, dark: '#b9815a', light: '#f7d3ac' });
+  // A smile with a gap in it, and juice at the corner.
+  fill(ctx, 'M69.6 88 C76 91 88 91 95 87 C93 98.6 73.6 99.6 69.6 88Z', '#7c2f28');
+  fill(ctx, 'M71.4 89 C77 91.2 88 91.2 93.4 88.2 C92 92.6 74 93.4 71.4 89Z', '#fbf6ea');
+  stroke(ctx, 'M82.4 90.6 L82.4 93', '#7c2f28', 1.5);
+  stroke(ctx, 'M68.6 87 C76 91 88 91 96 86', '#6b2620', 1.5);
+  stroke(ctx, 'M66.8 85 C66.4 87 67 88.6 68.4 89.6 M97.6 83.8 C98.6 85.6 98 87.4 96.8 88.4', 'rgba(140,70,50,0.6)', 1.2);
+  blob(ctx, 95.4, 92, 1.9, 2.3, '#a02a3a');
+  // Two plaits in front.
+  for (const [x, a, b] of [[51, '#7a4e2c', '#a06f42'], [109, '#5d3a20', '#7a4e2c']]) {
+    for (let k = 0; k < 6; k++) blob(ctx, x + (k % 2 ? 1.8 : -1.8), 82 + k * 8.4, 5.6, 5.8, k % 2 ? a : b, k % 2 ? 0.5 : -0.5);
+    fill(ctx, `M${x - 4.6} 128 h9.2 v5 h-9.2Z`, tc.main);
+    fill(ctx, `M${x - 4} 133 h8 l-2 11 h-3Z`, a);
+  }
+  fill(ctx, 'M57 72 C54 50 62 40 80 40 C99 40 107 50 104.6 72 C102 60 96 54 84 53 C74 53 62 58 57 72Z', '#6d4426');
+  // A straw hat that wants to be a sunflower.
+  const petal = (x0, y0, x1, y1, w, c) => leafy(ctx, x0, y0, x1, y1, w, c[0], c[1], '#94692a');
+  const LIT = ['#f2d483', '#d9b254'];
+  const DIM = ['#cfa64c', '#b0873a'];
+  for (const [x0, x1, y1] of [[70, 58, -2], [92, 102, -2], [81, 80, -8]]) petal(x0, 44, x1, y1, 8, DIM);
+  fill(ctx, 'M55 58 L54 40 C54 18 66 10 80 10 C96 10 107 18 107 40 L106 58Z', '#e3bf66');
+  fill(ctx, 'M88 10.6 C100 13 107 22 107 40 L106 58 L92 58 C95 34 94 20 88 10.6Z', '#b88e3e');
+  for (const d of ['M61 32 C62 24 66 18 73 13', 'M74 30 C74 24 76 17 79 11', 'M88 30 C89 24 88 18 86 12', 'M100 32 C99 24 96 18 92 14']) stroke(ctx, d, 'rgba(140,96,34,0.6)', 1.2);
+  fill(ctx, 'M54 34 C68 27 94 27 107 34 L107.4 44 C94 37 68 37 53.6 44Z', tc.main);
+  fill(ctx, 'M93 29.4 C98 30.4 103 32 107 34 L107.4 44 C103 41.8 98 40 93 39Z', tc.dark);
+  for (const [x0, y0, x1, y1, w] of [[62, 57, 9, 42, 11], [98, 57, 151, 42, 11], [63, 56, 24, 20, 11], [97, 56, 136, 20, 11]]) petal(x0, y0, x1, y1, w, x1 < 80 ? LIT : DIM);
+  for (const [x0, x1, y1] of [[66, 46, 30], [95, 115, 30], [73, 65, 34], [89, 97, 34], [81, 81, 37]]) petal(x0, 58, x1, y1, 8, x1 < 90 ? LIT : DIM);
+  fill(ctx, 'M56 57 C66 51 96 51 105 57 C96 62 66 62 56 57Z', '#d9b254');
+  stroke(ctx, 'M56 57.6 C66 62 96 62 105 57.6', 'rgba(94,62,20,0.8)', 1.5);
+}
+
+function briar(ctx, tc) {
+  backdrop(ctx, '#4d6473', '#18222a');
+  elfEars(ctx, PALE, { len: 66, tip: 46 });
+  // Tabard between shoulders of silver leaves.
+  fill(ctx, 'M30 160 C32 134 46 120 62 114 L101 114 C116 120 130 134 132 160Z', '#6f9a45');
+  fill(ctx, 'M56 160 L60 116 L101 116 L106 160Z', tc.main);
+  fill(ctx, 'M88 116 L101 116 L106 160 L91 160Z', tc.dark);
+  leafy(ctx, 82, 158, 82, 132, 6, '#f2e8cf', '#d8c9a4', tc.dark);
+  for (const s of [-1, 1]) {
+    ctx.save();
+    ctx.translate(81, 0);
+    ctx.scale(s, 1);
+    const c = s < 0 ? ['#e9eff1', '#b4c0c6'] : ['#a3b0b7', '#7d8b93'];
+    for (const [x0, y0, x1, y1, w] of [[24, 124, 72, 164, 11], [22, 120, 69, 148, 10], [20, 116, 58, 131, 8]]) {
+      leafy(ctx, x0, y0, x1, y1, w, c[0], c[1], '#5f6d75');
+    }
+    ctx.restore();
+  }
+  fill(ctx, 'M67 88 L95 88 L98 118 L64 118Z', PALE.dark);
+  fill(ctx, 'M58 106 C68 115 94 115 104 105 L106 117 C94 126 68 126 57 118Z', '#d5dee2');
+  fill(ctx, 'M90 112 C96 110.6 101 108.4 104 105 L106 117 C100 121.6 94 123.6 86 124.2Z', '#8f9da5');
+  stroke(ctx, 'M58 106.6 C68 115.4 94 115.4 104 105.6', '#ffffff', 1.5);
+  const head = skull({ w: 23, jaw: 15.5, chin: 102, tip: 6, top: 36 });
+  flesh(ctx, head, PALE.tone, PALE.dark, PALE.light);
+  stroke(ctx, head, PALE.line, 1.5);
+  blob(ctx, 63, 83, 4.6, 3.2, 'rgba(226,110,80,0.3)');
+  freckled(ctx, 80, 'rgba(178,100,58,0.75)');
+  elfEyes(ctx, 71, { iris: '#4f8fae', open: 1.08, heavy: 0.06, look: 0.8, lid: '#4a2412' });
+  brow(ctx, 59, 62.4, 76.6, 64.2, 1.6, 3.4, '#a44c24');
+  brow(ctx, 103, 62, 86.6, 64.2, 1.6, 3.4, '#8a3d1c');
+  nose(ctx, { x: 81.6, top: 67, tip: 83, w: 4.8, dark: '#cf9a74', light: '#fff0de' });
+  lips(ctx, 73, 92.4, 92, 91, 1, PALE);
+  // Someone once got past her. He still limps.
+  stroke(ctx, 'M91.6 77 L97.4 85.6', '#fbe0cc', 1.8);
+  stroke(ctx, 'M92.6 76.6 L98.2 85', 'rgba(160,84,62,0.7)', 0.8);
+  // An open helm like a folded leaf, with room for the ears.
+  fill(ctx, 'M56 66 C50 42 60 20 81 4 C102 20 112 42 106 66 C103 58 97 53.6 90 52 L81 60 L72 52 C65 53.6 59 58 56 66Z', '#ccd6da');
+  fill(ctx, 'M81 4 C102 20 112 42 106 66 C103 58 97 53.6 90 52 L81 60Z', '#93a1a9');
+  fill(ctx, 'M81 4 C68 20 62 36 62 55.6 C59.4 58 57.4 61.6 56 66 C50 42 60 20 81 4Z', '#f1f5f6');
+  for (const [x0, y0, x1, y1, x2, y2] of [[81, 46, 70, 42, 60, 48], [81, 34, 70, 30, 59, 36], [81, 22, 74, 20, 66, 25]]) {
+    stroke(ctx, `M${x0} ${y0} Q${x1} ${y1} ${x2} ${y2}`, '#8494a0', 1.5);
+    stroke(ctx, `M${x0} ${y0} Q${162 - x1} ${y1} ${162 - x2} ${y2}`, '#64737d', 1.5);
+  }
+  stroke(ctx, 'M81 5 L81 59', '#5f6d75', 3);
+  stroke(ctx, 'M80.4 8 L80.4 57', '#f8fbfb', 1.2);
+  stroke(ctx, 'M56 66 C59 58 65 53.6 72 52 L81 60 L90 52 C97 53.6 103 58 106 66', '#5f6d75', 1.8);
+  // Cheek guards.
+  leafy(ctx, 58, 60, 65, 101, 5, '#c3ced3', '#eef3f5', '#7d8b93');
+  leafy(ctx, 104, 60, 97, 101, 5, '#93a1a9', '#77868e', '#5f6d75');
+  // Her plume is a leaf in the color of her side.
+  leafy(ctx, 81, 8, 118, 2, 6, tc.main, tc.dark, tc.light);
+  // The braid she is so proud of.
+  for (let k = 0; k < 8; k++) {
+    const x = 108 - Math.sin(k * 0.36) * 9;
+    const y = 88 + k * 8.4;
+    blob(ctx, x + (k % 2 ? 3 : -3), y, 7.2, 6.6, k % 2 ? '#a44c24' : '#d2702f', k % 2 ? 0.6 : -0.6);
+    stroke(ctx, `M${x + (k % 2 ? 6 : -6)} ${y - 3} Q${x} ${y + 1} ${x + (k % 2 ? -2 : 2)} ${y + 4}`, k % 2 ? '#7f3516' : '#f09a5c', 1.2);
+  }
+  // Shield up, always.
+  fill(ctx, 'M-8 172 C-10 138 8 116 30 104 C50 118 60 142 52 172Z', '#5f6d75');
+  fill(ctx, 'M-5 172 C-6 140 10 120 30 108 C47 121 56 143 49 172Z', '#e9eff1');
+  fill(ctx, 'M-1 172 C-2 144 12 126 29.6 114 L25 172Z', tc.main);
+  fill(ctx, 'M29.6 114 C43 126 51 145 45 172 L25 172Z', tc.dark);
+  stroke(ctx, 'M30 110 L25 172', '#f2e8cf', 3);
+  for (const [y, w] of [[128, 9], [140, 15], [152, 19]]) stroke(ctx, `M${29 - (y - 114) * 0.08} ${y + 6} L${28 - w} ${y - 2} M${29 - (y - 114) * 0.08} ${y + 6} L${27 + w} ${y - 2}`, '#f2e8cf', 1.8);
+}
+
 // An old sea chart with a compass rose.
 function narrator(ctx) {
   ctx.fillStyle = '#15110c';
@@ -852,16 +1189,17 @@ function narrator(ctx) {
   stroke(ctx, sheet, 'rgba(60,34,12,0.8)', 1.4);
 }
 
-const PORTRAITS = { thorne, wren, gorra, mog, regent, narrator, peasant, footman, peon, grunt };
-const ORCS = new Set(['gorra', 'mog', 'peon', 'grunt']);
+const PORTRAITS = { thorne, wren, gorra, mog, regent, narrator, peasant, footman, peon, grunt, ilsabet, nettle, forager, briar };
+// Whose colors they wear if nobody says otherwise. The rest wear blue.
+const OWNERS = { gorra: 1, mog: 1, peon: 1, grunt: 1, ilsabet: 2, nettle: 2, forager: 2, briar: 2 };
 
 export const PORTRAIT_NAMES = Object.keys(PORTRAITS);
 
 /**
  * Paints a portrait `size` pixels square at the canvas origin. `owner` picks
- * the team colour; humans default to blue and orcs to red.
+ * the team colour; humans default to blue, orcs to red and elves to purple.
  */
-export function drawPortrait(ctx, who, size, owner = ORCS.has(who) ? 1 : 0) {
+export function drawPortrait(ctx, who, size, owner = OWNERS[who] ?? 0) {
   const paint = PORTRAITS[who] || narrator;
   ctx.save();
   ctx.beginPath();

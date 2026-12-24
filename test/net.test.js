@@ -459,11 +459,14 @@ test('the lobby: seats, computer players, chat and refusals', async (t) => {
   a.link.send({ t: 'start' }); // both on team 0
   await until('a refusal', () => a.errors.length);
   assert.match(a.errors[0], /two sides/);
-  a.link.send({ t: 'seat', i: 2, kind: 'ai', difficulty: 'hard', team: 2 });
+  a.link.send({ t: 'seat', i: 2, kind: 'ai', difficulty: 'hard', team: 2, faction: 'orc' });
+  a.link.send({ t: 'me', faction: 'elf' });
   a.link.send({ t: 'setup', land: 'river', season: 'winter', heroes: true, size: 64, speed: 1.5 });
   a.link.send({ t: 'start' });
   await until('the start', () => a.net && b.net);
   assert.deepEqual(a.net.game.players.map((p) => p.controller), ['human', 'human', 'ai']);
+  assert.equal(b.net.game.players[0].faction, 'elf');
+  assert.equal(b.net.game.players[2].faction, 'orc');
   assert.equal(a.net.game.map.w, 64);
   assert.equal(b.net.game.map.season, 'winter');
   assert.equal(b.net.game.units.filter((u) => u.type === 'champion').length, 3);

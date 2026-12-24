@@ -19,7 +19,7 @@ function suits(type, ground) {
   return dry || (wet && BUILDINGS[type].site === 'shore');
 }
 
-export const newPlayer = (i) => ({ name: `Player ${i + 1}`, faction: i % 2 ? 'orc' : 'human', team: i, controller: i ? 'ai' : 'human', difficulty: 'normal', gold: 500, wood: 250, optional: false });
+export const newPlayer = (i) => ({ name: `Player ${i + 1}`, faction: ['human', 'orc', 'elf'][i % 3], team: i, controller: i ? 'ai' : 'human', difficulty: 'normal', gold: 500, wood: 250, optional: false });
 
 /** A condition or action with sensible first values for every field. */
 export function newPart(kinds, type, regions) {

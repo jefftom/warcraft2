@@ -7,7 +7,7 @@
 // y = 0); a pose function moves the bones of a `Pose` from the game state.
 
 import * as THREE from 'three';
-import { box, cyl, cone, sphere, ico, finish, mix } from './geo.js';
+import { box, cyl, cone, sphere, ico, dodeca, prism, finish, mix } from './geo.js';
 import { SWATCH } from './palette.js';
 
 export const TAU = Math.PI * 2;
@@ -314,6 +314,47 @@ export function orcBones({ hip, hipX, waist, neck, neckZ = 0, shoulder, right = 
   ];
 }
 
+// -- workers: shared parts ----------------------------------------------------------
+
+/** A worker's axe and pick, held in the right fist with the handle pointing forward. */
+export function workTools(k, hand, wood, blade) {
+  const at = { x: hand[0], y: hand[1], z: hand[2] };
+  k.on('axe').local(at, () => {
+    k.m(cyl(0.019, 0.019, 0.46, 5, wood, { z: 0.15, rx: HALF_PI }));
+    k.x(prism([[-0.035, 0.02], [0.04, 0.02], [0.08, -0.12], [-0.065, -0.12]], 0.028, blade, { z: 0.33, ry: HALF_PI }));
+    k.x(box(0.036, 0.055, 0.065, SWATCH.ironDark, { z: 0.33, y: 0.012 }));
+  });
+  k.on('pick').local(at, () => {
+    k.m(cyl(0.019, 0.019, 0.46, 5, wood, { z: 0.15, rx: HALF_PI }));
+    k.x(box(0.036, 0.06, 0.055, SWATCH.ironDark, { z: 0.35 }));
+    k.x(cone(0.027, 0.17, 4, SWATCH.iron, { z: 0.335, y: 0.1, rx: -0.3 }));
+    k.x(cone(0.027, 0.17, 4, SWATCH.iron, { z: 0.335, y: -0.1, rx: Math.PI + 0.3 }));
+  });
+}
+
+/** What a worker carries home on the right shoulder; `sack` and `logs` place them. No sack for those who have a basket. */
+export function workLoads(k, sack = {}, logs = {}) {
+  if (sack) k.on('sack').local(sack, () => {
+    k.m(ico(0.165, 1, COL.burlap, { x: -0.1, y: 0.5, z: -0.2, s: 1 }));
+    k.m(ico(0.12, 0, COL.burlapDark, { x: -0.12, y: 0.4, z: -0.19 }));
+    k.m(rod([-0.11, 0.62, -0.17], [-0.15, 0.72, -0.1], 0.065, 0.04, 6, COL.burlapDark));
+    k.x(dodeca(0.045, SWATCH.gold, { x: -0.06, y: 0.635, z: -0.24 }));
+    k.x(dodeca(0.04, SWATCH.gold, { x: -0.17, y: 0.62, z: -0.25 }));
+    k.x(dodeca(0.035, SWATCH.gold, { x: -0.21, y: 0.56, z: -0.17 }));
+  });
+  k.on('logs').local(logs, () => {
+    for (const [x, y, z, l] of [
+      [-0.25, 0.62, 0.02, 0.5],
+      [-0.17, 0.625, -0.02, 0.52],
+      [-0.21, 0.69, 0.0, 0.47],
+    ]) {
+      k.m(cyl(0.043, 0.043, l, 6, SWATCH.bark, { x, y, z, rx: HALF_PI }));
+      k.m(cyl(0.034, 0.034, l + 0.014, 6, SWATCH.woodLight, { x, y, z, rx: HALF_PI }));
+    }
+    k.m(box(0.19, 0.17, 0.035, COL.leatherDark, { x: -0.21, y: 0.65, z: 0.0 }));
+  });
+}
+
 // ---- posing -----------------------------------------------------------------------
 
 /** Per-bone pose for one unit: euler rotation, translation, scale, and optional aim/orient. */
@@ -443,7 +484,7 @@ export function compose(rig, P) {
 
 export function inCombat(u) {
   const o = u.order;
-  return !u.moving && !!o && (o.type === 'attack' || (o.type === 'hold' && !!o.target));
+  return !u.moving && !u.isAsleep && !!o && (o.type === 'attack' || (o.type === 'hold' && !!o.target));
 }
 
 /** 0..1 as the next blow comes due (the last `lead` seconds of the cooldown). */
@@ -493,4 +534,62 @@ export function humanHit(P, b, u) {
 export function strikeCurve(s, hit = 0.32) {
   const k = clamp01(s / hit);
   return k * k;
+}
+
+/** A worker of any side: carries, chops and digs, and fights with whatever is in the hand. */
+export function posePeasant(P, u, st, clock, dt, layer) {
+  const b = this.b;
+  humanMotion(P, b, u, st, clock, 0.78);
+  const carry = u.carry ? u.carry.type : null;
+  const o = u.order;
+  const woodJob = o && o.type === 'harvest' ? o.res === 'wood' : !!u.lastHarvest && u.lastHarvest.res === 'wood';
+  if (carry !== 'gold') P.hide(b.sack);
+  if (carry !== 'wood') P.hide(b.logs);
+  if (carry || !woodJob) P.hide(b.axe);
+  if (carry || woodJob) P.hide(b.pick);
+  P.rot(b.axe, -0.6, 0, 0);
+  P.rot(b.pick, -0.6, 0, 0);
+  if (carry === 'gold') {
+    P.aim(b.armR, ...this.grip.gold, b.torso);
+    P.rot(b.torso, 0.06, 0, 0);
+  } else if (carry === 'wood') {
+    P.aim(b.armR, ...this.grip.wood, b.torso);
+    P.rot(b.torso, 0.03, 0, -0.04);
+  }
+
+  // Chopping: a two-handed overhead swing every 0.55 s, landing on the beat.
+  const chopping = u.isHammering && !u.isAsleep;
+  st.chop = approach(st.chop, chopping ? 1 : 0, dt * 8);
+  if (st.chop > 0.002) {
+    const c = (u.workAnim % 0.55) / 0.55;
+    const raise = c < 0.62 ? smooth(c / 0.62) : 1 - ((c - 0.62) / 0.38) ** 2;
+    const a = lerp(-1.0, -3.25, raise);
+    const k = st.chop;
+    P.mixRot(b.armR, a, 0, 0.32, k);
+    P.mixRot(b.armL, a + 0.15, 0, -0.32, k);
+    P.rot(b.torso, lerp(0.24, -0.14, raise) * k, 0, 0);
+    P.rot(b.head, lerp(0.15, -0.1, raise) * k, 0, 0);
+    P.move(b.root, 0, -0.022 * (1 - raise) * k, 0);
+    P.rot(b.axe, 0.55 * k, 0, 0);
+    P.rot(b.legL, -0.2 * k, 0, 0.05 * k);
+    P.rot(b.legR, 0.18 * k, 0, -0.05 * k);
+    const beat = Math.floor(u.workAnim / 0.55);
+    if (chopping && beat !== st.beat) {
+      if (st.beat >= 0 && beat > st.beat) layer.chips(st);
+      st.beat = beat;
+    }
+  } else st.beat = -1;
+
+  // Fighting with whatever tool is in hand.
+  const ready = readiness(u, 0.3);
+  if (u.attackAnim > 0) {
+    const s = 1 - u.attackAnim / 0.3;
+    const k = strikeCurve(s);
+    P.mixRot(b.armR, lerp(-3.1, -0.85, k), 0, lerp(-0.1, 0.2, k), 1 - smooth((s - 0.6) / 0.4));
+    P.rot(b.torso, lerp(-0.1, 0.2, k), lerp(-0.2, 0.25, k), 0);
+  } else if (ready > 0) {
+    P.mixRot(b.armR, -3.1, 0, -0.1, ready);
+    P.rot(b.torso, -0.1 * ready, -0.2 * ready, 0);
+  }
+  humanHit(P, b, u);
 }

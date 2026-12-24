@@ -4,42 +4,14 @@
 import { TILE } from './config.js';
 import { clamp } from './util.js';
 import { hash, ellipse, poly, rect, team } from './sprite-kit.js';
+import { disc, haze, ring, sparkle } from './sprites-lights.js';
 import { SHIP_SIZE, drawShipBody } from './sprites-sea.js';
 import { LIFT, boulder, drawTurning } from './sprites-special.js';
-import { drawFallenScout } from './sprites-scouts.js';
+import { FALLEN_SCOUTS } from './sprites-scouts.js';
+import { drawFallenMoth } from './sprites-elf-air.js';
+import { ELF_BUFFS, ELF_EFFECTS, ELF_GROUND, ELF_LOBBED, ELF_MOTES, elfSpark, elfTorpedo } from './sprites-elf-magic.js';
 
 const TAU = Math.PI * 2;
-
-function ring(ctx, x, y, rx, ry, color, width = 1) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
-  ctx.stroke();
-  ctx.lineWidth = 1;
-}
-
-function disc(ctx, x, y, r, color) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(x, y, Math.max(0, r), 0, TAU);
-  ctx.fill();
-}
-
-// A four-pointed glint.
-function sparkle(ctx, x, y, r, color) {
-  poly(ctx, [x, y - r * 1.6, x + r * 0.5, y, x, y + r * 1.6, x - r * 0.5, y], color);
-  poly(ctx, [x - r * 1.2, y, x, y - r * 0.5, x + r * 1.2, y, x, y + r * 0.5], color);
-}
-
-// A round light that fades out towards its edge. `color` is 'r,g,b'.
-function haze(ctx, x, y, r, color, alpha) {
-  if (r <= 0 || alpha <= 0) return;
-  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, `rgba(${color},${alpha})`);
-  g.addColorStop(1, `rgba(${color},0)`);
-  disc(ctx, x, y, r, g);
-}
 
 // ---------------------------------------------------------------------------
 // Projectiles
@@ -108,12 +80,13 @@ const FLAT = {
     disc(ctx, 0, 0, 5, '#5ab4ff');
     disc(ctx, 0, 0, 2.8, '#ffffff');
   },
-  // Runs just under the surface; the other side's is a fish, and not a happy one.
-  torpedo(ctx, p, orc) {
+  // Runs just under the surface; the orcs' is a fish, and not a happy one.
+  torpedo(ctx, p, faction) {
     const flown = Math.hypot(p.x - p.sx, p.y - p.sy);
     for (let k = 1; k < 9; k++) disc(ctx, -8 - k * 5 + (flown % 5), Math.sin(k * 2.1 + flown / 20) * (1 + k * 0.35), 2.6 - k * 0.2, `rgba(236,248,252,${0.62 - k * 0.065})`);
     ellipse(ctx, 0, 0, 13, 5.5, 'rgba(214,238,246,0.28)');
-    if (orc) {
+    if (faction === 'elf') return elfTorpedo(ctx, flown);
+    if (faction === 'orc') {
       for (let k = 0; k < 9; k++) {
         const a = (k / 9) * TAU + flown / 40;
         poly(ctx, [Math.cos(a) * 9, Math.sin(a) * 8, Math.cos(a + 0.3) * 5, Math.sin(a + 0.3) * 4.6, Math.cos(a - 0.3) * 5, Math.sin(a - 0.3) * 4.6], '#e9dfb4');
@@ -131,9 +104,10 @@ const FLAT = {
     poly(ctx, [-7, 0, -11, -4, -9, 0, -11, 4], '#7d5720');
   },
   // A mote from a caster's lantern, or a green one out of a witch's pot.
-  spark(ctx, p, orc) {
+  spark(ctx, p, faction) {
+    if (faction === 'elf') return elfSpark(ctx, p);
     const flown = Math.hypot(p.x - p.sx, p.y - p.sy);
-    const [glow, warm, core] = orc ? ['120,255,80', '150,255,90', '#eaffd0'] : ['255,170,50', '255,200,90', '#fff6d0'];
+    const [glow, warm, core] = faction === 'orc' ? ['120,255,80', '150,255,90', '#eaffd0'] : ['255,170,50', '255,200,90', '#fff6d0'];
     haze(ctx, 0, 0, 13, glow, 0.6);
     for (let k = 6; k > 0; k--) disc(ctx, -k * 4.4, Math.sin(flown / 8 + k * 1.3) * 2.2 * (k / 6), 3 - k * 0.38, `rgba(${warm},${0.7 - k * 0.09})`);
     disc(ctx, 0, 0, 3.9, `rgb(${warm})`);
@@ -143,8 +117,10 @@ const FLAT = {
   },
 };
 
-// Lobbed shot: how high it goes for its range, and its picture.
+// Lobbed shot: how high it goes for its range, how high up it starts (8 if it
+// doesn't say) and its picture.
 const LOBBED = {
+  ...ELF_LOBBED,
   rock: {
     peak: (range) => Math.min(120, 24 + range * 0.42),
     draw(ctx, x, y, p, k) {
@@ -165,9 +141,9 @@ const LOBBED = {
 
 /**
  * Draws any projectile but shells and axes. `from` and `to` are the heights it
- * leaves and lands at, `orc` says which side shot it.
+ * leaves and lands at, `faction` says which side shot it.
  */
-export function drawProjectile(ctx, p, from = 0, to = 0, orc = false) {
+export function drawProjectile(ctx, p, from = 0, to = 0, faction = 'human') {
   const k = progress(p);
   const lob = LOBBED[p.kind];
   if (lob) {
@@ -181,7 +157,7 @@ export function drawProjectile(ctx, p, from = 0, to = 0, orc = false) {
       const gy = p.sy + dy * f + (dx / range) * side;
       const up = 4 * f * (1 - f) * lob.peak(range);
       ellipse(ctx, gx, gy + 14 * (1 - f), 6 - up * 0.02, 3 - up * 0.01, `rgba(0,0,0,${0.36 - up * 0.001})`);
-      lob.draw(ctx, gx, gy - up - 8 * (1 - f), p, f);
+      lob.draw(ctx, gx, gy - up - (lob.start ?? 8) * (1 - f), p, f);
     }
     return;
   }
@@ -192,7 +168,7 @@ export function drawProjectile(ctx, p, from = 0, to = 0, orc = false) {
   ctx.save();
   ctx.translate(p.x, p.y - lift);
   ctx.rotate(angle);
-  (FLAT[p.kind] || FLAT.bolt)(ctx, p, orc);
+  (FLAT[p.kind] || FLAT.bolt)(ctx, p, faction);
   ctx.restore();
 }
 
@@ -200,6 +176,8 @@ export function drawProjectile(ctx, p, from = 0, to = 0, orc = false) {
 // Passing effects. Each gets the effect and how far through its life it is.
 
 const EFFECTS = {
+  ...ELF_EFFECTS,
+
   splash(ctx, e, k) {
     const s = e.size || 1;
     for (const [d, w] of [[1, 1], [0.6, 1.4]]) ring(ctx, e.x, e.y + 3, (8 + 26 * k) * s * d, (5 + 16 * k) * s * d, `rgba(232,246,250,${0.7 * (1 - k)})`, w + 1.4 * (1 - k));
@@ -601,6 +579,8 @@ function bogBubble(ctx, x, y, r, t, alpha = 1) {
 
 // The parts of a spell that lie on the ground, under everybody's feet.
 const GROUND = {
+  ...ELF_GROUND,
+
   mire(ctx, e) {
     const grown = 1 - (1 - clamp(e.t / 0.7, 0, 1)) ** 3;
     const left = clamp(e.life - e.t, 0, 1);
@@ -723,7 +703,12 @@ function plank(ctx, x, y, l, a, color, alpha) {
   ctx.restore();
 }
 
+// What a ship and a catapult of each side are built of.
+const PLANKS = { human: ['#8a5f37', '#6b4623', '#a87c48'], orc: ['#6a4a2c', '#7d5a38', '#4f3820'], elf: ['#8a6a44', '#9cc45a', '#e6e8e4'] };
+const TIMBER = { human: ['#9a6f42', '#6b4623', '#b08850'], orc: PLANKS.orc, elf: ['#8a6a44', '#5c452c', '#dcb984'] };
+
 function sinkingShip(ctx, e, faction) {
+  const planks = PLANKS[faction] || PLANKS.human;
   const DOWN = 5;
   const [len] = SHIP_SIZE[e.unitType];
   const t = e.t;
@@ -761,7 +746,7 @@ function sinkingShip(ctx, e, faction) {
     const a = i * 0.85 + hash(i * 3) * 1.4;
     const d = (8 + 20 * hash(i * 7 + 1)) * out + t * 0.5;
     const bob = Math.sin(t * 1.8 + i) * 1.1;
-    plank(ctx, e.x + Math.cos(a) * d * 1.2, e.y + 4 + Math.sin(a) * d * 0.7 + bob, 8 + hash(i) * 9, a * 2 + Math.sin(t * 0.6 + i) * 0.15, ['#8a5f37', '#6b4623', '#a87c48'][i % 3], out * fade);
+    plank(ctx, e.x + Math.cos(a) * d * 1.2, e.y + 4 + Math.sin(a) * d * 0.7 + bob, 8 + hash(i) * 9, a * 2 + Math.sin(t * 0.6 + i) * 0.15, planks[i % 3], out * fade);
   }
   if (t > DOWN && fade > 0) {
     for (let i = 0; i < 3; i++) {
@@ -787,10 +772,32 @@ export function drawFalling(ctx, e, faction, time) {
   return true;
 }
 
+const FALLEN_FLYERS = {
+  human(ctx, tc) {
+    poly(ctx, [-4, 0, -25, -8, -22, 0, -26, 6, -8, 6], '#4a3219');
+    poly(ctx, [2, 1, 20, -10, 20, -2, 26, 3, 6, 6], '#6b4825');
+    ellipse(ctx, 0, 1, 10, 5, '#7b5632');
+    rect(ctx, -4, -3, 7, 7, tc.dark);
+    ellipse(ctx, 12, 4, 4, 3.4, '#e4dcc8');
+    poly(ctx, [15, 3, 20, 5, 15, 6], '#c98f1c');
+  },
+  orc(ctx, tc) {
+    poly(ctx, [-4, 0, -26, -9, -20, 2, -24, 8, -8, 6], tc.dark);
+    poly(ctx, [2, 1, 20, -12, 18, -1, 26, 4, 6, 7], tc.main);
+    ellipse(ctx, 0, 1, 11, 5, '#3b6350');
+    ellipse(ctx, 14, 5, 5, 3.4, '#3b6350');
+    poly(ctx, [15, 3, 13, -4, 18, 2], '#f1e8cf');
+  },
+  elf: drawFallenMoth,
+};
+
+// Feathers, scales or dust from the wings, as 'r,g,b'.
+const PLUMAGE = { human: '143,103,60', orc: '74,122,94', elf: '239,227,198' };
+
 function fallenFlyer(ctx, e, faction, wet) {
   const t = e.t - 0.75;
   if (t < 0) return;
-  const orc = faction === 'orc';
+  const plumage = PLUMAGE[faction] || PLUMAGE.human;
   const tc = team(e.owner);
   if (wet) {
     if (t < 1.4) EFFECTS.splash(ctx, { x: e.x, y: e.y, size: 1.1 }, t / 1.4);
@@ -798,7 +805,7 @@ function fallenFlyer(ctx, e, faction, wet) {
     for (let i = 0; i < 7; i++) {
       const a = i * 0.9;
       const d = 6 + 12 * hash(i * 5) + t * 0.7;
-      ellipse(ctx, e.x + Math.cos(a) * d, e.y + 3 + Math.sin(a) * d * 0.6 + Math.sin(t * 2 + i), 3.4, 1.3, orc ? `rgba(74,122,94,${fade})` : `rgba(143,103,60,${fade})`);
+      ellipse(ctx, e.x + Math.cos(a) * d, e.y + 3 + Math.sin(a) * d * 0.6 + Math.sin(t * 2 + i), 3.4, 1.3, `rgba(${plumage},${fade})`);
     }
     return;
   }
@@ -808,27 +815,14 @@ function fallenFlyer(ctx, e, faction, wet) {
   ctx.translate(e.x, e.y + 5);
   ctx.scale(e.facing || 1, 1);
   if (e.unitType === 'scout') {
-    drawFallenScout(ctx, tc, orc);
+    (FALLEN_SCOUTS[faction] || FALLEN_SCOUTS.human)(ctx, tc);
     ctx.restore();
     return;
   }
   if (t < 0.5) for (let i = 0; i < 6; i++) disc(ctx, (i - 2.5) * 9 * (0.6 + t), 4 - t * 6, 5 + t * 8, `rgba(180,160,120,${0.5 * (1 - t * 2)})`);
   ellipse(ctx, 0, 2, 20, 8, 'rgba(40,20,10,0.35)');
-  if (orc) {
-    poly(ctx, [-4, 0, -26, -9, -20, 2, -24, 8, -8, 6], tc.dark);
-    poly(ctx, [2, 1, 20, -12, 18, -1, 26, 4, 6, 7], tc.main);
-    ellipse(ctx, 0, 1, 11, 5, '#3b6350');
-    ellipse(ctx, 14, 5, 5, 3.4, '#3b6350');
-    poly(ctx, [15, 3, 13, -4, 18, 2], '#f1e8cf');
-  } else {
-    poly(ctx, [-4, 0, -25, -8, -22, 0, -26, 6, -8, 6], '#4a3219');
-    poly(ctx, [2, 1, 20, -10, 20, -2, 26, 3, 6, 6], '#6b4825');
-    ellipse(ctx, 0, 1, 10, 5, '#7b5632');
-    rect(ctx, -4, -3, 7, 7, tc.dark);
-    ellipse(ctx, 12, 4, 4, 3.4, '#e4dcc8');
-    poly(ctx, [15, 3, 20, 5, 15, 6], '#c98f1c');
-  }
-  for (let i = 0; i < 5; i++) ellipse(ctx, -20 + i * 10, 9 + hash(i) * 4, 2.6, 1, orc ? '#4a7a5e' : '#8f673c');
+  (FALLEN_FLYERS[faction] || FALLEN_FLYERS.human)(ctx, tc);
+  for (let i = 0; i < 5; i++) ellipse(ctx, -20 + i * 10, 9 + hash(i) * 4, 2.6, 1, `rgb(${plumage})`);
   ctx.restore();
 }
 
@@ -839,7 +833,7 @@ function wreckedCatapult(ctx, e, faction) {
   ctx.save();
   ctx.globalAlpha = fade;
   ellipse(ctx, e.x, e.y + 7, 20 * out, 8 * out, 'rgba(30,20,10,0.4)');
-  const woods = faction === 'orc' ? ['#6a4a2c', '#7d5a38', '#4f3820'] : ['#9a6f42', '#6b4623', '#b08850'];
+  const woods = TIMBER[faction] || TIMBER.human;
   for (let i = 0; i < 11; i++) {
     const a = i * 0.62 + hash(i * 3) * 1.2;
     const d = (6 + 14 * hash(i * 7 + 1)) * out;
@@ -897,13 +891,14 @@ function puddle(ctx, u, x, y, r, time) {
 }
 
 /**
- * The ring under someone protected by Stand Fast or stirred by a War Cry, or
- * the bog under someone in a Mire. A duck shows for itself.
+ * The ring under someone protected by Stand Fast or stirred by a War Cry, the
+ * bog under someone in a Mire, or a sign of the elves. A duck shows for itself.
  */
 export function drawBuff(ctx, u, x, y, r, time) {
   if (u.buff.kind === 'duck') return;
-  if (u.buff.kind === 'mire') {
-    puddle(ctx, u, x, y, r, time);
+  const sign = u.buff.kind === 'mire' ? puddle : ELF_BUFFS[u.buff.kind];
+  if (sign) {
+    sign(ctx, u, x, y, r, time);
     return;
   }
   const guard = u.buff.kind === 'guard';
@@ -934,6 +929,10 @@ export function drawBuffMotes(ctx, u, x, y, r, time) {
       const a = k * 1.35 + (u.id || 0);
       bogBubble(ctx, x + Math.cos(a) * r * 1.05, y + 7 + Math.sin(a) * r * 0.42, 2.6 + (k % 2), (time * 0.55 + k * 0.23) % 1);
     }
+    return;
+  }
+  if (ELF_MOTES[u.buff.kind]) {
+    ELF_MOTES[u.buff.kind](ctx, u, x, y, r, time);
     return;
   }
   const guard = u.buff.kind === 'guard';

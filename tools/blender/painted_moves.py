@@ -31,8 +31,10 @@ class Moves:
         self.pose = Poser(arm)
         self.gear = spec['gear']
         self.H = spec['height']
-        self.P = {k: Vector(spec[k]) * self.H for k in ('shoulder', 'elbow', 'fist', 'ankle')}
+        self.P = {k: Vector(spec[k]) * self.H for k in ('shoulder', 'elbow', 'fist', 'ankle') if k in spec}
         self.k = self.H / 1.1  # the clips were drawn at this height
+        self.step = spec.get('step', 0.187)
+        self.cape = spec.get('cape')
         self.reach = (self.P['shoulder'] - self.P['elbow']).length + (self.P['elbow'] - self.P['fist']).length
 
     def out(self, x, y, z):
@@ -61,6 +63,30 @@ class Moves:
         s = RIGHT if n == 'R' else -RIGHT
         self.pose.limb(f'arm.{n}', f'fore.{n}', self.pose.at('torso', (x * s, y, z)), pole=(0.6 * s, 0.8, -0.2))
 
+    def drape(self, back, hem, sway=0.0):
+        """A cape swings back from the shoulders, or a coat from the hips; it never swings into the back."""
+        up = self.pose.carried(self.cape['on']).to_3x3() @ Vector((0, 0, 1))
+        lean = math.degrees(math.atan2(-up.y, up.z))
+        flow = self.cape.get('flow', 1.0)
+        self.turn('cape', back * flow + max(0.0, -lean), 0, sway * flow)
+        self.turn('hem', hem * flow, 0, sway * flow * 0.7)
+
+    def draped(self, name, clip):
+        """The clip with the cape in it, if there is one."""
+        def swing(pose, u):
+            clip(pose, u)
+            if name == 'Idle':
+                self.drape(1.5 + 1.2 * wave(u), 1 + 1.5 * wave(u, -0.15), 1.5 * wave(u, 0.3))
+            elif name == 'Walk':
+                self.drape(15 + 2.5 * math.cos(4 * math.pi * u), 8 + 5 * math.cos(4 * math.pi * u - 1.3), 3 * wave(u))
+            else:
+                self.drape(
+                    tween(u, (0, 2), (0.34, 1), (0.5, 11), (0.64, 16), (0.82, 6), (1, 2)),
+                    tween(u, (0, 1), (0.36, 0), (0.54, 8), (0.68, 15), (0.88, 3), (1, 1)),
+                    tween(u, (0, 0), (0.34, 5), (0.56, -7), (0.75, -4), (1, 0)))
+
+        return swing if self.cape else clip
+
     # ---- whole bodies, but for the arms ----
 
     def stand(self, u, lean=7):
@@ -78,7 +104,7 @@ class Moves:
         k = self.k
         c, s = math.cos(2 * math.pi * u), math.sin(2 * math.pi * u)
         self.turn('hips', 0, 3 * s, -9 * c, move=(0.018 * s * k, 0, (-0.035 + 0.014 * math.cos(4 * math.pi * u + math.pi)) * k))
-        step = 0.187
+        step = self.step
         for n, q in (('L', u), ('R', (u + 0.5) % 1)):
             # First half: the foot stands and slides back; second half: it swings forward.
             if q < 0.5:
@@ -143,6 +169,48 @@ def fighter_clips(m, held):
         hand('L', *tween(
             u, (0, loose), (0.36, out(0.31, -0.61, -0.06)), (0.54, out(0.45, 0.09, -0.34)),
             (0.7, out(0.45, 0.06, -0.36)), (1, loose)))
+
+    return {'Idle': (2.4, idle), 'Walk': (0.95, walk), 'Attack': (0.8, attack)}
+
+
+def spear_clips(m):
+    """For a spear in the right hand and a shield on the other arm: she thrusts."""
+    out, turn, hand, leg, k = m.out, m.turn, m.hand, m.leg, m.k
+    beside = out(0.42, -0.34, -0.60)
+    low, back, far = out(0.34, 0.12, -0.50), out(0.36, 0.50, -0.30), out(-0.10, -0.94, -0.06)
+    loose, guard = out(0.15, -0.52, -0.38), out(-0.16, -0.80, -0.16)  # the arm with the shield
+
+    def cover(rx, ry, rz):
+        m.aim('shield', (rx, ry, rz))
+
+    def idle(_, u):
+        s, b = m.stand(u, lean=4)
+        hand('R', beside[0], beside[1] + 0.004 * s, beside[2] + 0.008 * b)
+        m.hold(4 + s, -3 - b, 0)
+        hand('L', loose[0], loose[1] + 0.01 * s, loose[2] + 0.01 * b)
+        cover(-4 + b, 0, -22 + 3 * s)
+
+    def walk(_, u):
+        c, s = m.stride(u, lean=9)
+        hand('R', beside[0], beside[1] + (0.02 + 0.06 * c) * k, beside[2] + (0.05 + 0.02 * abs(s)) * k)
+        m.hold(34 + 4 * c, -5, 0)
+        hand('L', loose[0], loose[1] - 0.05 * c * k, loose[2] + 0.02 * abs(c) * k)
+        cover(-2, 0, -24 + 5 * c)
+
+    def attack(_, u):
+        # The left foot ahead; the spear comes from the hip, with the whole body behind it.
+        lean = tween(u, (0, 9), (0.34, 2, 'out'), (0.5, 24, 'in'), (0.66, 22), (1, 9))
+        yaw = tween(u, (0, -20), (0.34, -38, 'out'), (0.5, 30, 'in'), (0.66, 28), (1, -20))
+        ahead = tween(u, (0, 0), (0.34, 0.05), (0.5, -0.09, 'in'), (0.66, -0.085), (1, 0))
+        turn('hips', 0, 0, yaw * 0.3, move=(0, ahead * k, tween(u, (0, -0.045), (0.34, -0.04), (0.5, -0.075, 'in'), (0.66, -0.07), (1, -0.045)) * k))
+        leg('L', tween(u, (0, -0.11), (0.36, -0.11), (0.5, -0.19), (0.7, -0.19), (1, -0.11)), tween(u, (0.36, 0), (0.43, 0.035), (0.5, 0)))
+        leg('R', 0.11, 0, tween(u, (0.36, 0), (0.5, 22), (0.66, 22), (1, 0)), 26)
+        turn('torso', lean, 0, yaw)
+        turn('head', -lean * 0.75, 0, -yaw * 1.2)
+        hand('R', *tween(u, (0, low), (0.35, back, 'out'), (0.5, far, 'in'), (0.64, far), (1, low)))
+        m.hold(*tween(u, (0, (80, 0, 0)), (0.35, (86, 0, 0), 'out'), (0.5, (93, 0, 0), 'in'), (0.64, (93, 0, 0)), (1, (80, 0, 0))))
+        hand('L', *tween(u, (0, guard), (0.35, guard), (0.5, out(0.34, -0.46, -0.20)), (0.66, out(0.34, -0.46, -0.22)), (1, guard)))
+        cover(*tween(u, (0, (-6, 0, -8)), (0.35, (-8, 0, -4)), (0.5, (0, 0, -46)), (0.66, (0, 0, -46)), (1, (-6, 0, -8))))
 
     return {'Idle': (2.4, idle), 'Walk': (0.95, walk), 'Attack': (0.8, attack)}
 
@@ -273,6 +341,162 @@ def worker_clips(m, held):
     return {**clips, 'Work': (0.55, work), 'Haul': (0.95, haul), 'Load': (2.4, stand)}
 
 
+def gunner_clips(m):
+    """For a long gun: sloped over the right shoulder, brought down and fired with both hands, loaded again."""
+    pose, out, turn, hand, H = m.pose, m.out, m.turn, m.hand, m.H
+    chest = (0.150 * H, -0.165 * H, 0.60 * H)
+
+    def idle(_, u):
+        s, b = m.stand(u, lean=2)
+        hand('R', chest[0], chest[1] + 0.003 * s, chest[2] + 0.006 * b)
+        m.hold(-38 + s, 6, 0)
+        hand('L', *out(0.30, -0.04 + 0.02 * s, -0.90 + 0.02 * b))
+
+    def walk(_, u):
+        c, s = m.stride(u, lean=6, sway=0.7)
+        hand('R', chest[0], chest[1] + 0.012 * c * m.k, chest[2] + 0.012 * abs(s) * m.k)
+        m.hold(-38 + 2 * c, 6, 0)
+        hand('L', *out(0.28, -0.08 - 0.42 * c, -0.86 + 0.08 * abs(c)))
+
+    def attack(_, u):
+        up = tween(u, (0, 0), (0.27, 1), (0.52, 1), (0.66, 0), (1, 0))  # at the shoulder
+        kick = tween(u, (0.37, 0), (0.41, 1, 'out'), (0.56, 0))
+        load = tween(u, (0.62, 0), (0.72, 1), (0.88, 1), (1, 0))
+        ram = tween(u, (0.70, 0), (0.76, 1), (0.82, 0), (0.88, 1), (0.94, 0))
+        turn('hips', 0, 0, 26, move=(0, 0.02 * kick * m.k, (-0.035 + 0.01 * up) * m.k))
+        m.leg('L', -0.12, 0, 0, 6)
+        m.leg('R', 0.10, 0, 0, 48)
+        turn('torso', 5 + 5 * up - 9 * kick + 3 * load, 0, 24 + 4 * up)
+        turn('head', 3 * up + 8 * load, 7 * up, -48 - 6 * up)
+        shoulder = pose.at('torso', side(m.P['shoulder'], RIGHT))
+        low, high = Vector((-0.015 * RIGHT, -0.13, -0.225)), Vector((-0.045 * RIGHT, -0.20, 0.020))
+        at = low.lerp(high, up) + Vector((0, 0.04 * kick, 0.012 * kick)) + Vector((-0.04 * RIGHT, -0.05, -0.03)) * load
+        pose.limb('arm.R', 'fore.R', shoulder + at * H, pole=(RIGHT, 0.5, -0.6 + 0.5 * up))
+        m.hold(84 + 5 * up - 11 * kick - 46 * load, 0, -6 * (1 - up))
+        fore = pose.at('weapon', pose.head['weapon'] + Vector((0, -0.23 - 0.10 * load - 0.10 * ram, -0.022)) * H)
+        pose.limb('arm.L', 'fore.L', fore, pole=(-RIGHT * 0.5, 0.2, -1))
+
+    return {'Idle': (2.4, idle), 'Walk': (0.95, walk), 'Attack': (1.2, attack)}
+
+
+def great_clips(m):
+    """For a great axe that takes both hands."""
+    pose, turn, H = m.pose, m.turn, m.H
+
+    def both(at, rx, ry, rz=0, gap=0.20):
+        """The right hand at `at` before the chest, the left one further down the shaft."""
+        pose.limb('arm.R', 'fore.R', pose.at('torso', Vector((at[0] * RIGHT, at[1], at[2])) * H), pole=(RIGHT * 0.9, 0.5, -0.4))
+        m.hold(rx, ry, rz)
+        pose.limb('arm.L', 'fore.L', pose.at('weapon', pose.head['weapon'] + Vector((0, gap * H, 0))), pole=(-RIGHT * 0.9, 0.5, -0.4))
+
+    ready = (0.13, -0.27, 0.60)
+
+    def idle(_, u):
+        s, b = m.stand(u, lean=6)
+        both((ready[0], ready[1], ready[2] + 0.006 * b), 14 + s, 44 - b)
+
+    def walk(_, u):
+        c, s = m.stride(u, lean=11, sway=0.6)
+        both((ready[0], ready[1] + 0.012 * c, ready[2] + 0.014 * abs(s)), 16 + 3 * c, 42 - 3 * c)
+
+    def attack(_, u):
+        lean = tween(u, (0, 8), (0.34, -14, 'out'), (0.52, 34, 'in'), (0.70, 31), (1, 8))
+        yaw = tween(u, (0, 0), (0.34, -30, 'out'), (0.52, 20, 'in'), (0.70, 20), (1, 0))
+        ahead = tween(u, (0, 0), (0.34, 0.05), (0.52, -0.08, 'in'), (0.70, -0.08), (1, 0))
+        turn('hips', 0, 0, yaw * 0.35, move=(0, ahead * m.k, tween(u, (0, -0.03), (0.34, -0.005), (0.52, -0.09, 'in'), (0.70, -0.085), (1, -0.03)) * m.k))
+        m.leg('L', tween(u, (0, -0.03), (0.34, -0.06), (0.5, -0.16), (0.74, -0.16), (1, -0.03)), tween(u, (0.34, 0), (0.42, 0.05), (0.5, 0)))
+        m.leg('R', tween(u, (0, 0.03), (0.34, 0.08), (0.8, 0.08), (1, 0.03)), 0, tween(u, (0.36, 0), (0.52, 14), (0.70, 14), (1, 0)), 14)
+        turn('torso', lean, 0, yaw)
+        turn('head', -lean * 0.7, 0, -yaw * 1.1)
+        at = tween(
+            u, (0, ready), (0.18, (0.14, -0.27, 0.86)), (0.36, (0.10, -0.03, 1.03), 'out'), (0.45, (0.05, -0.30, 0.92), 'in'),
+            (0.54, (0.0, -0.34, 0.56), 'line'), (0.70, (-0.01, -0.335, 0.53)), (1, ready))
+        rx, ry = tween(u, (0, (14, 44)), (0.18, (-16, 24)), (0.36, (-58, 12), 'out'), (0.45, (28, 4), 'in'), (0.54, (104, 0), 'line'), (0.70, (110, 0)), (1, (14, 44)))
+        both(at, rx, ry, 0, tween(u, (0, 0.20), (0.36, 0.16), (0.70, 0.18), (1, 0.20)))
+
+    return {'Idle': (2.4, idle), 'Walk': (1.0, walk), 'Attack': (0.9, attack)}
+
+
+def staff_clips(m):
+    """For someone old who leans on a staff, lifts it and hurls what gathers at its end."""
+    pose, out, turn, hand, H = m.pose, m.out, m.turn, m.hand, m.H
+    staff = m.gear['weapon']
+    held = (0.5 + staff['grip']) * staff['size']  # so high is the hand when the staff stands on the ground
+    spot = Vector((0.315 * RIGHT, -0.20, held + 0.004)) * H
+
+    def lean_on(at, rx, ry=0.0):
+        pose.limb('arm.R', 'fore.R', at, pole=(RIGHT * 0.8, 0.8, -0.3))
+        m.hold(rx, ry, 0)
+
+    def idle(_, u):
+        s, b = m.stand(u, lean=8)
+        lean_on(spot, 1.5 * s, 2)
+        hand('L', *out(0.20, -0.42 + 0.015 * s, -0.60 + 0.02 * b))
+
+    def walk(_, u):
+        c, _s = m.stride(u, lean=13, sway=0.5)
+        lift = max(0.0, math.sin(2 * math.pi * (u - 0.5)))  # it stands while the left foot does
+        lean_on(spot + Vector((0, -0.03 + 0.03 * c, 0.035 * lift)) * H, -13 * c, 2)
+        hand('L', *out(0.30, -0.30 - 0.22 * c, -0.58 + 0.05 * abs(c)))
+
+    def attack(_, u):
+        lean = tween(u, (0, 8), (0.34, -10, 'out'), (0.50, 24, 'in'), (0.68, 21), (1, 8))
+        yaw = tween(u, (0, 0), (0.34, -14, 'out'), (0.50, 16, 'in'), (0.68, 15), (1, 0))
+        turn('hips', 0, 0, yaw * 0.3, move=(0, tween(u, (0, 0), (0.34, 0.03), (0.50, -0.05, 'in'), (0.68, -0.05), (1, 0)) * m.k, tween(u, (0, -0.02), (0.34, 0), (0.50, -0.05, 'in'), (0.68, -0.045), (1, -0.02)) * m.k))
+        m.leg('L', tween(u, (0, -0.02), (0.36, -0.02), (0.5, -0.09), (0.72, -0.09), (1, -0.02)), tween(u, (0.36, 0), (0.43, 0.03), (0.5, 0)))
+        m.leg('R', 0.04)
+        turn('torso', lean, 0, yaw)
+        turn('head', -lean * 0.6, 0, -yaw)
+        rest = pose.carried('torso').inverted() @ spot
+        raised, thrust = Vector((0.30 * RIGHT, -0.20, 0.90)) * H, Vector((0.16 * RIGHT, -0.43, 0.74)) * H
+        at = Vector(tween(u, (0, tuple(rest)), (0.32, tuple(raised), 'out'), (0.37, tuple(raised)), (0.49, tuple(thrust), 'in'), (0.66, tuple(thrust)), (1, tuple(rest))))
+        lean_on(pose.at('torso', at), tween(u, (0, 0), (0.32, -16, 'out'), (0.37, -16), (0.49, 52, 'in'), (0.66, 50), (1, 0)), 2)
+        low, up, far = out(0.20, -0.42, -0.60), out(0.42, -0.42, 0.62), out(0.24, -0.88, 0.02)
+        hand('L', *tween(u, (0, low), (0.32, up, 'out'), (0.37, up), (0.50, far, 'in'), (0.66, far), (1, low)))
+
+    return {'Idle': (2.8, idle), 'Walk': (1.05, walk), 'Attack': (1.0, attack)}
+
+
+def blade_clips(m):
+    """For a long sword and no shield: it stands before her while she waits, and sweeps when she strikes."""
+    pose, out, turn, hand, H = m.pose, m.out, m.turn, m.hand, m.H
+    sword = m.gear['weapon']
+    held = (0.5 - sword['grip']) * sword['size']  # so high is the hand when the sword stands on its point
+    low, loose = out(0.32, -0.34, -0.66), out(0.30, -0.06, -0.88)
+
+    def idle(_, u):
+        s, b = m.stand(u, lean=1)
+        at = Vector((0.0, -0.235, held + 0.012)) * H
+        pose.limb('arm.R', 'fore.R', at, pole=(RIGHT, 0.4, -0.3))
+        m.hold(180, 0, 0)
+        pose.limb('arm.L', 'fore.L', at + Vector((-0.012 * RIGHT, -0.005, 0.045)) * H, pole=(-RIGHT, 0.4, -0.3))
+
+    def walk(_, u):
+        c, s = m.stride(u, lean=5, sway=0.7)
+        hand('R', low[0], low[1] + 0.05 * c * m.k, low[2] + 0.015 * abs(s) * m.k)
+        m.hold(119 - 4 * c, 0, 8)
+        hand('L', loose[0], loose[1] - 0.10 * c * m.k, loose[2] + 0.03 * abs(c) * m.k)
+
+    def attack(_, u):
+        # One long cut from the right, with a step into it.
+        yaw = tween(u, (0, -6), (0.34, -52, 'out'), (0.52, 44, 'in'), (0.68, 46), (1, -6))
+        lean = tween(u, (0, 5), (0.34, 0), (0.52, 17, 'in'), (0.68, 15), (1, 5))
+        turn('hips', 0, 0, yaw * 0.4, move=(0, tween(u, (0, 0), (0.34, 0.05), (0.52, -0.07, 'in'), (0.68, -0.07), (1, 0)) * m.k, tween(u, (0, -0.03), (0.34, -0.03), (0.52, -0.065, 'in'), (0.68, -0.06), (1, -0.03)) * m.k))
+        m.leg('L', tween(u, (0, -0.03), (0.34, -0.03), (0.5, -0.15), (0.72, -0.15), (1, -0.03)), tween(u, (0.34, 0), (0.42, 0.035), (0.5, 0)))
+        m.leg('R', tween(u, (0, 0.03), (0.34, 0.08), (0.8, 0.08), (1, 0.03)), 0, tween(u, (0.36, 0), (0.52, 16), (0.68, 16), (1, 0)), 16)
+        turn('torso', lean, 0, yaw)
+        turn('head', -lean * 0.7, 0, -yaw * 1.25)
+        hand('R', *tween(
+            u, (0, low), (0.18, out(0.62, -0.10, 0.10)), (0.36, out(0.62, 0.30, 0.34), 'out'), (0.45, out(0.30, -0.80, 0.16), 'in'),
+            (0.54, out(-0.52, -0.72, -0.10), 'line'), (0.68, out(-0.62, -0.60, -0.16)), (1, low)))
+        m.hold(*tween(
+            u, (0, (112, 0, 10)), (0.18, (70, 60, 70)), (0.36, (72, 88, 128), 'out'), (0.45, (92, 88, 40), 'in'),
+            (0.54, (98, 88, -62), 'line'), (0.68, (100, 84, -80)), (1, (112, 0, 10))))
+        hand('L', *tween(u, (0, loose), (0.34, out(0.30, -0.72, 0.02)), (0.52, out(0.60, 0.25, -0.30)), (0.70, out(0.60, 0.22, -0.34)), (1, loose)))
+
+    return {'Idle': (2.8, idle), 'Walk': (0.95, walk), 'Attack': (0.85, attack)}
+
+
 def clips_of(arm, spec):
     """Bakes a figure's clips: { name: action }."""
     m = Moves(arm, spec)
@@ -280,10 +504,15 @@ def clips_of(arm, spec):
     sets = {
         'axe': lambda: fighter_clips(m, (8, -10, 80)),
         'sword': lambda: fighter_clips(m, (12, -14, 72)),
+        'spear': lambda: spear_clips(m),
         'throw': lambda: thrower_clips(m, (8, -10, 80)),
         'bow': lambda: archer_clips(m),
         'work': lambda: worker_clips(m, (14, -10, 70)),
+        'gun': lambda: gunner_clips(m),
+        'great': lambda: great_clips(m),
+        'staff': lambda: staff_clips(m),
+        'blade': lambda: blade_clips(m),
     }
-    clips = {name: m.pose.clip(name, seconds, fn) for name, (seconds, fn) in sets[kind]().items()}
+    clips = {name: m.pose.clip(name, seconds, m.draped(name, fn)) for name, (seconds, fn) in sets[kind]().items()}
     m.pose.relax()
     return clips

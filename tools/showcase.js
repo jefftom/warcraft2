@@ -270,7 +270,7 @@ if (focus === 'warband' || focus === 'siege') {
   }
 }
 
-const sea = SEA_PRESETS[focus] ? seaScene(focus, params) : MAGIC_PRESETS[focus] ? magicScene(focus) : POWDER_PRESETS[focus] ? powderScene(focus, params) : SEASON_PRESETS[focus] ? seasonScene(params) : ELF_PRESETS[focus] ? elfScene(focus) : null;
+const sea = SEA_PRESETS[focus] ? seaScene(focus, params) : MAGIC_PRESETS[focus] ? magicScene(focus) : POWDER_PRESETS[focus] ? powderScene(focus, params) : SEASON_PRESETS[focus] ? seasonScene(params) : ELF_PRESETS[focus] ? elfScene(focus, params) : null;
 if (sea) {
   game = sea.game;
   walkers.length = 0;

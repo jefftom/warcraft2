@@ -424,6 +424,98 @@ function drawGlyph(ctx, type, S, owner) {
         dot(x - d * 0.35, y - d * 0.35, d * 0.28, '#f0ffd0');
       }
       break;
+    case 'bark':
+      // A shield that grew by itself, and hasn't stopped.
+      path('M24 46Q6 38 6 19L7 9L14 12L24 8L34 12L41 9L42 19Q42 38 24 46Z', '#4a3420');
+      path('M24 42.6Q9.4 36 9.4 19L10 13.4L14.6 15.4L24 11.6L33.4 15.4L38 13.4L38.6 19Q38.6 36 24 42.6Z', '#9a7347');
+      path('M27 12.8L33.4 15.4L38 13.4L38.6 19Q38.6 36 24 42.6Q31 30 27 12.8Z', '#76542f');
+      for (const pts of [[14, 19, 13.4, 26, 16, 33], [19.6, 17, 18.8, 23], [19.4, 35, 21.6, 39], [29.4, 18, 30, 26, 28.4, 33], [34.6, 19, 34, 26]]) line(pts, '#4a3420', 1.7);
+      for (const [r, color] of [[5, '#4a3420'], [3.4, '#c79a63'], [1.5, '#4a3420']]) dot(23, 28.5, r, color, r * 1.25);
+      line([24, 13, 25, 6], '#4a6d33', 2.4);
+      path('M25 7Q28 -2 42 1Q38 11 25 7Z', '#9cd05a');
+      path('M25 7Q18 -2 8 2Q12 11 25 7Z', '#6f9a45');
+      line([26, 6.4, 36, 3.4], '#4a6d33', 1.2);
+      break;
+    case 'lullaby':
+      // Two notes, and what comes of them.
+      dot(22, 28, 20, 'rgba(150,130,240,0.28)');
+      for (const [d, color] of [[1.4, '#463a94'], [0, '#e6dfff']]) {
+        line([15 + d, 36 + d, 15 + d, 16 + d, 30 + d, 12 + d, 30 + d, 32 + d], color, 2.8);
+        path(`M${13.8 + d} ${13.6 + d}L${31.2 + d} ${9 + d}V${16.4 + d}L${13.8 + d} ${21 + d}Z`, color);
+        dot(10.8 + d, 37 + d, 5.6, color, 4.4);
+        dot(25.8 + d, 33 + d, 5.6, color, 4.4);
+      }
+      for (const [x, y, r] of [[37, 25, 3], [42, 14.6, 4]]) {
+        line([x - r, y - r, x + r, y - r, x - r, y + r, x + r, y + r], '#463a94', r * 0.6 + 2.4);
+        line([x - r, y - r, x + r, y - r, x - r, y + r, x + r, y + r], '#ffe7a0', r * 0.6);
+      }
+      glint(7, 14, 5, '#ffe7a0');
+      glint(38, 41, 4, '#ffe7a0');
+      break;
+    case 'hush': {
+      // A finger on her lips, and half of her gone already.
+      const head = () => {
+        path('M13 20L1 9Q3 24 13 29ZM35 20L47 9Q45 24 35 29Z', '#dba67c');
+        path('M11 20Q11 5 24 5Q37 5 37 20Q37 31 30 37Q24 41 18 37Q11 31 11 20Z', '#f3cfae');
+        path('M10 24Q6 3 24 3Q42 3 38 24Q36 14 24 13Q12 14 10 24Z', '#6fa35a');
+        for (const x of [18, 30]) dot(x, 22, 2.2, '#2a1f14', 3);
+      };
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, 24, 48);
+      ctx.clip();
+      head();
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = 0.36;
+      ctx.beginPath();
+      ctx.rect(24, 0, 24, 48);
+      ctx.clip();
+      head();
+      ctx.restore();
+      ctx.setLineDash([2.6, 4]);
+      line([25, 3.4, 33, 5.4, 37.6, 12, 38, 17, 46.6, 9.4, 45, 20, 37, 28, 34, 34, 28, 38.6], '#eafbe2', 1.9);
+      ctx.setLineDash([]);
+      line([24, 43, 24, 30], '#7a4c2c', 8);
+      line([24, 43, 24, 30], '#ffe3c8', 5.4);
+      line([22.6, 30, 25.4, 30], '#ffffff', 1.6);
+      for (const [x, y, d] of [[8, 41, 1], [40, 40, -1], [42, 30, 1]]) path(`M${x - 7} ${y + 4 * d}Q${x - 2} ${y - 6} ${x + 7} ${y - 4 * d}Q${x + 2} ${y + 6} ${x - 7} ${y + 4 * d}Z`, d > 0 ? '#9cc45a' : '#6f9a45');
+      break;
+    }
+    case 'bloom': {
+      dot(24, 40, 21, 'rgba(130,200,90,0.5)', 6);
+      path('M24 44Q10 44 5 33Q18 30 24 44Z', '#6fae45');
+      path('M24 44Q38 44 43 33Q30 30 24 44Z', '#4f8a34');
+      line([24, 44, 24, 26], '#3f7030', 3);
+      const petals = (x, y, r, light, dark) => {
+        for (let k = 0; k < 5; k++) {
+          const a = -Math.PI / 2 + (k / 5) * Math.PI * 2;
+          dot(x + Math.cos(a) * r * 0.62, y + Math.sin(a) * r * 0.62, r * 0.54, k > 0 && k < 3 ? dark : light);
+        }
+        dot(x, y, r * 0.36, '#ffd75a');
+        dot(x - r * 0.1, y - r * 0.12, r * 0.16, '#fff6cf');
+      };
+      petals(24, 18, 16, '#ffb3c4', '#ea839b');
+      petals(8, 38, 6, '#fff3dc', '#e8d5ae');
+      petals(41, 39, 6, '#cfb6f4', '#a888dc');
+      glint(42, 9, 6, '#d6ff9a');
+      glint(6, 14, 5, '#d6ff9a');
+      break;
+    }
+    case 'volley':
+      dot(24, 40, 21, 'rgba(255,214,120,0.32)', 6);
+      ctx.strokeStyle = '#ffd97a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(24, 40, 20, 5.6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // It only ever rains needles on other people.
+      for (const [x, y] of [[36, 31], [16, 30], [43, 41], [26, 40], [9, 41]]) {
+        line([x - 8.4, y - 23, x, y], '#a97a45', 2.4);
+        path(`M${x + 1.6} ${y + 4}L${x - 4.4} ${y - 4.4}L${x + 1.6} ${y - 6.6}Z`, '#eef3f6');
+        for (const k of [0, 1]) line([x - 11 + k * 1.4, y - 21.4 + k * 4, x - 8.4 + k * 1.4, y - 23 + k * 4, x - 5.2 + k * 1.4, y - 23.6 + k * 4], k ? '#f4efe2' : team, 2.8);
+      }
+      break;
     case 'cancel':
       line([14, 14, 34, 34], '#ff5040', 6);
       line([34, 14, 14, 34], '#ff5040', 6);

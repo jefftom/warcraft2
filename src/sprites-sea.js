@@ -4,6 +4,7 @@
 
 import { hash, ellipse, poly, rect, shade, beastSkull, attackCurve, ORC_SKIN, IVORY, SKIN } from './sprite-kit.js';
 import { DIVERS, depthOf, stirWater, throughWater } from './sprites-deep.js';
+import { ELF_SHIPS } from './sprites-elf-sea.js';
 
 export const TILT = 0.72; // how far the view is tipped: depth on the ground looks this much shorter
 const SAIL = '#f0e7d0';
@@ -42,7 +43,7 @@ export const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) 
  * `bands` paint strips of the side: [from, to, colour], 0 at the water, 1 at
  * the rail. `ports` are gun ports: [station index, how far to the next, height].
  */
-function hull(ctx, P, st, { side, deck, rail, bands = [], ports = null, seams = 2, sunk = 0 }) {
+export function hull(ctx, P, st, { side, deck, rail, bands = [], ports = null, seams = 2, sunk = 0 }) {
   const top = (i, d) => P(st[i][0], st[i][1] * d, st[i][2] - sunk);
   const low = (i, d) => P(st[i][3], st[i][4] * d, 0);
   const wall = (i, d) => {
@@ -162,7 +163,7 @@ function mast(ctx, P, l, h, w = 2) {
   pole(ctx, P(l - 0.4, 0, 3), P(l - 0.4, 0, h), w * 0.35, '#8a6540');
 }
 
-function pennant(ctx, P, l, h, tc, time, len = 11) {
+export function pennant(ctx, P, l, h, tc, time, len = 11) {
   const [x, y] = P(l, 0, h);
   // It streams ahead of the ship, whose sails catch the same wind.
   const dx = P.c * 0.85 + (Math.abs(P.c) < 0.35 ? 0.6 : 0);
@@ -215,11 +216,14 @@ function barrels(ctx, P, l, h) {
   barrel(ctx, x, y);
 }
 
+/** Where `n` passengers sit around `l`, the farthest first. */
+export function seats(P, n, l) {
+  return CARGO_SEATS.slice(0, n).map(([a, b]) => [a + l, b]).sort((p, q) => P.depth(...p) - P.depth(...q));
+}
+
 // Passengers, seen from the shoulders up.
 function heads(ctx, P, n, h, l, orc, tc) {
-  const seats = CARGO_SEATS.slice(0, n).map(([a, b]) => [a + l, b]);
-  seats.sort((p, q) => P.depth(...p) - P.depth(...q));
-  for (const [a, b] of seats) {
+  for (const [a, b] of seats(P, n, l)) {
     const [x, y] = P(a, b, h);
     ellipse(ctx, x, y - 1, 3.6, 2.8, tc.main);
     ellipse(ctx, x, y - 4.6, 2.7, 2.7, orc ? ORC_SKIN : SKIN);
@@ -730,6 +734,7 @@ function drawIronjaw(ctx, u, tc, P, time) {
 const SHIPS = {
   human: { tanker: drawTanker, transport: drawFerry, destroyer: drawFrigate, battleship: drawShipOfTheLine, diver: DIVERS.human },
   orc: { tanker: drawTarBarge, transport: drawWarRaft, destroyer: drawLongship, battleship: drawIronjaw, diver: DIVERS.orc },
+  elf: ELF_SHIPS,
 };
 
 // Length and half beam at the waterline, for shadows, wakes and rings.

@@ -81,6 +81,27 @@ Every layer must:
 - cast and receive shadows where it makes sense (`castShadow`, `receiveShadow`);
 - clean up GPU resources in `dispose()`.
 
+### The elves
+
+The third side has files of its own, all named `elf-…`:
+
+| File | Holds |
+| --- | --- |
+| `elf-building-kit.js` | living trunks, roots, petal roofs, big leaves, round doors, lanterns |
+| `elf-buildings.js`, `elf-war-buildings.js`, `elf-sea-buildings.js` | their town, with what the hall and the tower grow into; the halls for engines, moths and songs; what stands at the water |
+| `elf-unit-kit.js` | slim bodies, ears, hair, bows |
+| `elf-units.js`, `elf-engines.js`, `elf-air-units.js`, `elf-ships.js`, `elf-heroes.js` | their units, merged into `RIGS` in `units.js` like everybody's |
+| `elf-spells.js` | their spells, shots and bursts |
+| `elf-unit-spells.js` | what their songs do to the looks of anybody of any side: `dozing` (sleep) and `hushable` (half gone: every other pixel is left out). How far a unit is hushed travels in the red of its instance color |
+
+`brick/` has the same: `elf-town-kit.js`, `elf-town.js`, `elf-harbour.js`, `elf-unit-kit.js`,
+`elf-units.js`, `elf-unit-stag.js`, `elf-unit-flyers.js`, `elf-engines.js`, `elf-ships.js`,
+`elf-heroes.js` and `elf-spells.js`; `elf-unit-list.js` says which figure draws which unit.
+
+What makes them elves in every look: living wood, leaves and flowers instead of planks and
+stone, the team colour on petals and leaves, and ears that can be seen from above. Ask for a
+side by its name (`faction === 'elf'`, or a table by faction), never `orc or else human`.
+
 ## The brick style and the bedroom
 
 `{ style: 'brick' }` swaps every layer for its namesake in `brick/`. `room: true` with
@@ -107,7 +128,8 @@ it (the View menu's Bedroom) keeps the bricks but plays on a bedroom floor:
 
 In the brick style, `powder.js` and `divers.js` hold the barrows and the boats under
 water. `rigged.js` makes one skinned mesh out of a figure's hinged parts, for units
-there can be a crowd of.
+there can be a crowd of. A boat may be made that way as well: with a `rig` and a `pose` in its
+model (`ships.js`) or a `move` (`divers.js`), like the elves' birds and their nautilus.
 
 In a crowd (over 40 figures), from high up and on low quality, `thin.js` puts a thinner
 version in place of every figure: corners that lie close together, look the same way and have
@@ -234,7 +256,11 @@ siegeworks`, `shots, magic, wrecks`. They take `&move=1` (ships under way),
 `&select=1`, `&burn=1` and `&progress=0.5` (for `harbourbuild`).
 `tools/showcase-powder.js` adds `powder, powderclose, powderrun, powderblast` (a blast
 every seven seconds; `&spell=1` adds barrows under spells) and `divers, diversclose,
-torpedoes`, which also take `&select=1`. Every preset takes
+torpedoes`, which also take `&select=1`.
+`tools/showcase-elf.js` shows the elves beside humans and orcs: `elves, elvesclose, elfheroes,
+elfwork, elfriders, elfridersclose, elfsky`, the town (`elftown`, six closer looks from
+`elftown1` to `elftown6`, `elfbuild` half built, `elfhedge`), `elfspells, elfbuffs, elfshots`,
+`elffleet, elffleetclose, elfharbour`. Every preset takes
 `&place=<building>` for the placement preview and `&x=&z=&d=` to move the camera.
 Pass such parameters with `--query "move=1&select=1"`. For a custom scene, put a page under
 `.shots/` (gitignored) and shoot it with `--url /.shots/<dir>/<page>.html`. The tool prints console errors and renderer stats (draw calls,

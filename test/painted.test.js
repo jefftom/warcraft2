@@ -14,7 +14,12 @@ test('every painted figure in the list has its file, and no file is left over', 
 for (const name of listed) {
   test(`${name} is what the game expects, and light enough for an army`, () => {
     const file = readFileSync(new URL(name, DIR));
-    assert.ok(file.length < 850 * 1024, `${Math.round(file.length / 1024)} KB`);
+    // A mount and its rider are two in one.
+    const rides = new RegExp(`${name.replace('.', '\\.')}'[^}]*mount: true`).test(code);
+    // There is one of each hero, so they may be finer.
+    const hero = new RegExp(`(champion|captain)': \\{\\s*path: '[\\w/]*/${name.replace('.', '\\.')}'`).test(code);
+    assert.equal(hero, /_(champion|captain)\.glb$/.test(name));
+    assert.ok(file.length < (rides || hero ? 960 : 850) * 1024, `${Math.round(file.length / 1024)} KB`);
     const gltf = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
     const node = (n) => gltf.nodes.find((x) => x.name === n);
     // Workers carry tools and loads, and have clips for both.
@@ -24,8 +29,8 @@ for (const name of listed) {
     const triangles = (n) => gltf.accessors[gltf.meshes[node(n).mesh].primitives[0].indices].count / 3;
     for (const n of ['Full', 'Light']) assert.equal(gltf.meshes[node(n).mesh].primitives.length, 1, `${n}: one material, so one draw call`);
     assert.deepEqual(gltf.skins[node('Full').skin].joints, gltf.skins[node('Light').skin].joints);
-    assert.ok(triangles('Full') <= 9000, `${triangles('Full')} triangles`);
-    assert.ok(triangles('Light') <= 2600, `${triangles('Light')} triangles in the light one`);
+    assert.ok(triangles('Full') <= (rides ? 10800 : 9000), `${triangles('Full')} triangles`);
+    assert.ok(triangles('Light') <= (hero ? 4000 : rides ? 3000 : 2600), `${triangles('Light')} triangles in the light one`);
     assert.equal(gltf.images.length, 1);
   });
 }

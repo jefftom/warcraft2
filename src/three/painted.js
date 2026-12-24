@@ -14,22 +14,46 @@
 import * as THREE from 'three';
 import { loadModel } from './assets.js';
 import { InstanceBatch } from './batch.js';
+import { dozing, hushable } from './elf-unit-spells.js';
 import { teamColors } from './palette.js';
 import { approach, clamp01, inCombat, lerp, readiness, smooth } from './unit-kit.js';
 
 /**
- * `stride`: tiles covered by one round of the Walk clip. `lift`: how much brighter than its texture.
+ * `stride`: tiles covered by one round of the Walk clip. `lift`: how much brighter than its texture,
+ * `vivid`: how much stronger its colors.
  * `lead`: seconds before a blow or a shot in which it is made ready, `after`: seconds from then on
  * until the fighter stands as before; both together must be less than the cooldown.
  * `works`: has tools and loads, of which one at most is seen, and the clips Work, Haul and Load.
+ * `mount`: someone in the saddle; Walk is a gallop that kicks up dust.
+ * `muzzle`: where a gun smokes when it is fired. `sparks`: where what is in the bottle shows, while it
+ * hangs there, once it is held up and as it is thrown. Both are [x, y, z] in front of someone who faces +Z.
  */
 const MODELS = {
   'human:peasant': { path: 'assets/models/painted/human_peasant.glb', stride: 0.61, lift: 1.4, works: true },
   'human:footman': { path: 'assets/models/painted/human_footman.glb', stride: 0.63, lift: 1.4 },
   'human:archer': { path: 'assets/models/painted/human_archer.glb', stride: 0.62, lift: 1.4, lead: 0.45, after: 0.62 },
+  'human:knight': { path: 'assets/models/painted/human_knight.glb', stride: 1.7, lift: 1.25, vivid: 0.9, after: 0.5, mount: true },
+  'human:champion': { path: 'assets/models/painted/human_champion.glb', stride: 0.8, lift: 1.3 },
+  'human:captain': { path: 'assets/models/painted/human_captain.glb', stride: 0.79, lift: 1.4, lead: 0.4, after: 0.62, muzzle: [-0.04, 0.88, 0.86] },
   'orc:peasant': { path: 'assets/models/painted/orc_peon.glb', stride: 0.59, lift: 1.4, works: true },
   'orc:footman': { path: 'assets/models/painted/orc_grunt.glb', stride: 0.67, lift: 1.4 },
   'orc:archer': { path: 'assets/models/painted/orc_axe_thrower.glb', stride: 0.68, lift: 1.4, lead: 0.5, after: 0.65 },
+  'orc:knight': { path: 'assets/models/painted/orc_wolf_rider.glb', stride: 1.9, lift: 1.4, after: 0.5, mount: true },
+  'orc:champion': { path: 'assets/models/painted/orc_champion.glb', stride: 0.82, lift: 1.4, after: 0.5 },
+  'orc:captain': {
+    path: 'assets/models/painted/orc_captain.glb',
+    stride: 0.56,
+    lift: 1.4,
+    lead: 0.55,
+    after: 0.6,
+    sparks: { rest: [-0.35, 0.73, 0.4], raised: [-0.3, 1.24, 0.33], thrown: [-0.36, 0.72, 0.85] },
+  },
+  'elf:peasant': { path: 'assets/models/painted/elf_forager.glb', stride: 0.63, lift: 1.4, works: true },
+  'elf:footman': { path: 'assets/models/painted/elf_briar_guard.glb', stride: 0.71, lift: 1.2 },
+  'elf:archer': { path: 'assets/models/painted/elf_longbow.glb', stride: 0.65, lift: 1.4, lead: 0.45, after: 0.62 },
+  'elf:knight': { path: 'assets/models/painted/elf_stag_rider.glb', stride: 2, lift: 1.3, vivid: 1, after: 0.5, mount: true },
+  'elf:champion': { path: 'assets/models/painted/elf_champion.glb', stride: 0.87, lift: 1.2 },
+  'elf:captain': { path: 'assets/models/painted/elf_captain.glb', stride: 0.77, lift: 1.4, lead: 0.45, after: 0.62 },
 };
 const LEAD = 0.38;
 const AFTER = 0.4;
@@ -80,7 +104,7 @@ function geometryOf(mesh) {
 }
 
 /** A copy of the texture with everything red, which is the cloth, in a team's color. */
-function dyed(image, color) {
+function dyed(image, color, vivid) {
   const canvas = document.createElement('canvas');
   canvas.width = image.width;
   canvas.height = image.height;
@@ -94,7 +118,7 @@ function dyed(image, color) {
     const red = d[i];
     const much = red < 24 ? 0 : clamp01((red - 1.9 * Math.max(d[i + 1], d[i + 2])) / (red * 0.25 + 1));
     const gray = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
-    for (let c = 0; c < 3; c++) d[i + c] = gray + (d[i + c] - gray) * VIVID;
+    for (let c = 0; c < 3; c++) d[i + c] = gray + (d[i + c] - gray) * vivid;
     if (!much) continue;
     const light = Math.min(1.25, red / 180);
     for (let c = 0; c < 3; c++) d[i + c] = lerp(d[i + c], Math.min(255, team[c] * light + Math.max(0, light - 1) * 90), much);
@@ -114,6 +138,9 @@ class PaintedModel {
     const full = scene.getObjectByName('Full');
     const light = scene.getObjectByName('Light');
     this.bones = full.skeleton.bones.length;
+    this.head = full.skeleton.bones.findIndex((b) => b.name === 'head');
+    // The joint the head turns about, in the space of the mesh.
+    this.neck = new THREE.Vector3().setFromMatrixPosition(view.copy(full.bindMatrix).premultiply(full.skeleton.boneInverses[this.head]).invert());
     this.tools = spec.works ? TOOLS.map((name) => full.skeleton.bones.findIndex((b) => b.name === name)) : [];
     if (this.tools.includes(-1)) throw new Error('a tool or a load is missing');
     // Both meshes are on one skeleton, and their bones have to come in the same order.
@@ -128,7 +155,7 @@ class PaintedModel {
 
   map(owner) {
     const { main } = teamColors(owner);
-    if (!this.maps.has(main)) this.maps.set(main, dyed(this.image, main));
+    if (!this.maps.has(main)) this.maps.set(main, dyed(this.image, main, this.vivid ?? VIVID));
     return this.maps.get(main);
   }
 
@@ -142,6 +169,21 @@ class PaintedModel {
     const b = (f - from) * share;
     const a = share - b;
     for (let i = 0, p = from * size, q = p + size; i < size; i++) out[o + i] += data[p + i] * a + data[q + i] * b;
+  }
+
+  /** Drops the head by `angle` onto the chest, whatever the pose. */
+  nod(out, o, angle) {
+    const h = o + this.head * 12;
+    const { x, y, z } = this.neck;
+    const [py, pz] = [4, 8].map((r) => out[h + r] * x + out[h + r + 1] * y + out[h + r + 2] * z + out[h + r + 3]);
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    for (let i = 0; i < 4; i++) {
+      const up = out[h + 4 + i] - (i === 3 ? py : 0);
+      const on = out[h + 8 + i] - (i === 3 ? pz : 0);
+      out[h + 4 + i] = c * up - s * on + (i === 3 ? py : 0);
+      out[h + 8 + i] = s * up + c * on + (i === 3 ? pz : 0);
+    }
   }
 
   /** Leaves only one tool or load in view, or none. */
@@ -255,7 +297,10 @@ export class PaintedBatch extends InstanceBatch {
       };
       return material;
     };
-    this.material = paint('units-painted', (shader) => inject(shader, this.uniforms, true));
+    this.material = paint('units-painted', (shader) => {
+      inject(shader, this.uniforms, true);
+      hushable(shader);
+    });
     this.stillMaterial = paint('units-painted-still');
     this.depth = new THREE.MeshDepthMaterial();
     this.depth.onBeforeCompile = (shader) => inject(shader, this.uniforms, false);
@@ -298,18 +343,35 @@ export class PaintedBatch extends InstanceBatch {
 
   /** Keeps up with what a unit does, seen or not. */
   follow(u, st, dt) {
-    const { after = AFTER, works } = this.model;
+    const { after = AFTER, works, mount, stride, muzzle, sparks } = this.model;
     st.guard = approach(st.guard, inCombat(u) ? 1 : 0, dt * 7);
+    st.nod = dozing(u, st, dt);
     if (st.fired) st.swing = 0;
     else if (st.swing !== undefined) st.swing += dt;
     if (st.swing > STRIKE_TIME + after) st.swing = undefined;
+    if (mount) {
+      const beat = st.walk > 0.5 ? Math.floor((u.walkAnim / stride + st.seed) * 2) : -1; // the hind legs, then the front ones
+      if (st.beat >= 0 && beat > st.beat) this.layer.dust(st, beat & 1 ? 0.085 : -0.085);
+      st.beat = beat;
+    }
+    if (muzzle && st.fired) this.layer.gunSmoke(st, ...muzzle, 0, 0.62);
+    if (sparks) this.sparkle(u, st, dt);
     if (!works) return;
-    const chopping = !!u.isHammering;
+    const chopping = u.isHammering && !u.isAsleep;
     st.chop = approach(st.chop, chopping ? 1 : 0, dt * 8);
     st.load = approach(st.load ?? 0, u.carry ? 1 : 0, dt * 8);
     const beat = chopping ? Math.floor(u.workAnim / CHOP) : -1;
     if (st.beat >= 0 && beat > st.beat) this.layer.chips(st);
     st.beat = beat;
+  }
+
+  /** Lightning in a bottle: now and then at rest, more while it is held up, and a burst when it is thrown. */
+  sparkle(u, st, dt) {
+    const { rest, raised, thrown } = this.model.sparks;
+    const ready = st.guard * readiness(u, this.model.lead);
+    if (st.fired) for (let i = 0; i < 7; i++) this.layer.motes(st, ...thrown, 0.55, 0.88, 1);
+    else if (dt > 0 && Math.random() < ready * 0.5) this.layer.motes(st, ...raised, 0.35, 0.8, 1);
+    else if (dt > 0 && st.guard < 0.5 && Math.random() < dt * 2.2) this.layer.motes(st, ...rest, 0.3, 0.75, 1);
   }
 
   /** The tool or the load a worker is seen with. */
@@ -342,6 +404,7 @@ export class PaintedBatch extends InstanceBatch {
       model.add(out, o, 'Haul', round, st.walk * rest * load);
       model.add(out, o, 'Load', breath, (1 - st.walk) * rest * load);
     }
+    if (st.nod) model.nod(out, o, (0.6 + 0.05 * Math.sin(clock * 1.15 + st.seed * 6)) * st.nod);
     if (model.works) model.show(out, o, this.toolOf(u));
   }
 

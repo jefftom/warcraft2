@@ -1276,8 +1276,8 @@ export class Game {
     const { radius, walls } = u.def.bomb;
     const stats = this.attackStats(u);
     const { x, y, tx, ty, id, owner } = u;
-    this.addEffect({ type: 'explosion', x, y, size: radius * 1.4, life: 1.2 });
-    this.addEffect({ type: 'blast', kind: 'keg', x, y, size: radius + 0.4, life: 0.8 });
+    this.addEffect({ type: 'explosion', kind: 'keg', x, y, size: radius * 1.4, owner, life: 1.2 });
+    this.addEffect({ type: 'blast', kind: 'keg', x, y, size: radius + 0.4, owner, life: 0.8 });
     this.emit({ type: 'sound', name: 'keg', x, y, owner });
     u.blown = true;
     this.kill(u);

@@ -372,8 +372,8 @@ function drawDeepAngler(ctx, u, tc, P, time) {
   puff(ctx, u, P, 28);
 }
 
-// Water spat out along with a torpedo.
-function puff(ctx, u, P, l) {
+/** Water spat out along with a torpedo. */
+export function puff(ctx, u, P, l) {
   if (!(u.attackAnim > 0)) return;
   const k = 1 - u.attackAnim / 0.3;
   for (let i = 0; i < 5; i++) {

@@ -68,6 +68,22 @@ const SCENES = {
       return { game, at: [at[0] - 1, at[1] + 1], zoom: -240 };
     },
   },
+  // Orcs come upon a town of the elves.
+  elves: {
+    looks: ['3d', 'brick'],
+    make() {
+      const game = new Game({ seed: 11, players: [ai('elf'), ai('orc')], revealMap: true });
+      run(game, 420);
+      const h = hall(game, PLAYER);
+      const at = [h.x + 13, h.y + 4];
+      const own = troop(game, PLAYER, many({ knight: 3, footman: 7, archer: 7, caster: 2, champion: 1 }), at[0] - 2, at[1], [at[0] + 3, at[1] + 1]);
+      troop(game, PLAYER, many({ flyer: 2 }), at[0] - 3, at[1] - 3, [at[0] + 3, at[1] - 1]);
+      troop(game, ENEMY, many({ knight: 3, footman: 9, archer: 5 }), at[0] + 4, at[1] + 2, at, 5);
+      for (const u of own) if (u.type === 'caster') u.mana = 200;
+      run(game, 2);
+      return { game, at: [at[0] - 2, at[1] + 1], zoom: -240 };
+    },
+  },
   // Two fleets meet off an island harbor.
   sea: {
     looks: ['3d'],

@@ -364,7 +364,7 @@ function mog(tc) {
   };
 }
 
-const HEROES = { human: { champion: thorne, captain: wren }, orc: { champion: gorra, captain: mog }, elf: { champion: thorne, captain: wren } };
+const HEROES = { human: { champion: thorne, captain: wren }, orc: { champion: gorra, captain: mog } };
 export const isHero = (type) => type in HEROES.human;
 
 const cache = new Map();
@@ -433,7 +433,7 @@ export class HeroFigure {
     this.legs[0].rotation.x = step * 0.6;
     this.legs[1].rotation.x = -step * 0.6;
     this.body.position.y = walking ? Math.abs(Math.cos(ph)) * 0.035 : Math.sin(clock * 1.8 + u.id) * 0.006;
-    this.body.rotation.x = m.lean + (u.flash > 0 ? -0.14 : 0) + (walking ? 0.06 : 0);
+    this.body.rotation.x = m.lean + (u.flash > 0 ? -0.14 : 0) + (u.buff?.kind === 'sleep' ? 0.2 : 0) + (walking ? 0.06 : 0);
     // Cloaks lift with speed and flutter; a blow sends them flying.
     this.sway += ((walking ? 0.5 : 0.1) + (busy ? 0.25 : 0) - this.sway) * Math.min(1, dt * 5);
     this.cape.rotation.x = this.sway + Math.sin(clock * (walking ? 9 : 2) + u.id) * (walking ? 0.09 : 0.03);

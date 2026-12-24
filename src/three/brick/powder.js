@@ -209,10 +209,11 @@ function kegRoller(tc) {
   };
 }
 
+const CARTS = { human: powderBarrow, orc: kegRoller };
 const cache = new Map();
 export function powderModel(faction, owner) {
   const key = `${faction}:${owner}`;
-  if (!cache.has(key)) cache.set(key, (faction === 'orc' ? kegRoller : powderBarrow)(teamColors(owner)));
+  if (!cache.has(key)) cache.set(key, CARTS[faction](teamColors(owner)));
   return cache.get(key);
 }
 

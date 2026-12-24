@@ -64,6 +64,10 @@ export const SPEAKERS = {
   footman: 'Sergeant',
   peon: 'Peon',
   grunt: 'Grunt',
+  ilsabet: 'Queen Ilsabet Larkspur',
+  nettle: 'Nettle Quickwood',
+  forager: 'Forager',
+  briar: 'Briar Guard',
   narrator: '',
 };
 

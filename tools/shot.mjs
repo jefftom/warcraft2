@@ -87,11 +87,11 @@ try {
   } else if (args.page === 'game') {
     const view = args.view || '3d';
     await shoot(`${base}/index.html`, `game-title-${view}`, async (page) => {
-      await page.evaluate((v) => localStorage.setItem('ironvale.settings', JSON.stringify({ view: v })), view);
+      await page.evaluate((v) => localStorage.setItem('ironvale.settings', JSON.stringify({ view: v, foe: 'orc' })), view);
       await page.reload();
     });
     await shoot(`${base}/index.html`, `game-start-${view}`, async (page) => {
-      await page.evaluate((v) => localStorage.setItem('ironvale.settings', JSON.stringify({ view: v })), view);
+      await page.evaluate((v) => localStorage.setItem('ironvale.settings', JSON.stringify({ view: v, foe: 'orc' })), view);
       await page.reload();
       await page.waitForTimeout(1500);
       await page.click('#btn-start');

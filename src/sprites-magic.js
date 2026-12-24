@@ -6,6 +6,8 @@ import {
   logWall, tusk, stake, hideRoof, clanBanner, beastSkull, brazier, attackCurve,
   SKIN, ORC_SKIN, ORC_SHADE, IVORY,
 } from './sprite-kit.js';
+import { ELF_KEEP } from './sprites-elf-town.js';
+import { risingNotes } from './sprites-elf-magic.js';
 
 const TAU = Math.PI * 2;
 
@@ -412,20 +414,24 @@ export const MAGIC_UNITS = {
 };
 
 /** A caster lying down: drawn upright, the caller tips it over. */
-export function drawFallenCaster(ctx, orc, tc) {
-  poly(ctx, [-6, -6, 5, -6, 9, 11, 4, 9, 0, 12, -4, 9, -9, 11], orc ? '#4b5a2b' : '#d8cdae');
-  poly(ctx, [-6, -7, 5, -7, 7, 0, 0, 2, -8, 0], orc ? '#74863c' : tc.main);
-  if (orc) poly(ctx, [-7, -6, -4, -7, 6, 3, 4, 6], tc.main);
-  ellipse(ctx, 0.6, -10.4, 5, 5, orc ? '#83a04d' : '#b89c80');
-  if (orc) {
+export const FALLEN_CASTERS = {
+  human(ctx, tc) {
+    poly(ctx, [-6, -6, 5, -6, 9, 11, 4, 9, 0, 12, -4, 9, -9, 11], '#d8cdae');
+    poly(ctx, [-6, -7, 5, -7, 7, 0, 0, 2, -8, 0], tc.main);
+    ellipse(ctx, 0.6, -10.4, 5, 5, '#b89c80');
+    poly(ctx, [-6, -6, -7, -14, 0, -17, 3, -14, -2, -11, -2, -6], '#d8cdae');
+  },
+  orc(ctx, tc) {
+    poly(ctx, [-6, -6, 5, -6, 9, 11, 4, 9, 0, 12, -4, 9, -9, 11], '#4b5a2b');
+    poly(ctx, [-6, -7, 5, -7, 7, 0, 0, 2, -8, 0], '#74863c');
+    poly(ctx, [-7, -6, -4, -7, 6, 3, 4, 6], tc.main);
+    ellipse(ctx, 0.6, -10.4, 5, 5, '#83a04d');
     // The hat has rolled off.
     ellipse(ctx, 2, -19, 9, 2.6, '#2a1f30');
     poly(ctx, [-5, -19, 1, -30, 8, -19], '#3b2c40');
     rect(ctx, -4, -21.4, 11, 2.6, tc.main);
-  } else {
-    poly(ctx, [-6, -6, -7, -14, 0, -17, 3, -14, -2, -11, -2, -6], '#d8cdae');
-  }
-}
+  },
+};
 
 /** What is left of a brawler: a heap, with the skull on top. */
 export function drawBoneHeap(ctx, e, tc) {
@@ -638,7 +644,7 @@ function stronghold(ctx, S, tc) {
 }
 
 // The keep that a town hall turns into.
-export const KEEPS = { human: keep, orc: stronghold };
+export const KEEPS = { human: keep, orc: stronghold, elf: ELF_KEEP };
 
 function bottle(ctx, x, y, h, color) {
   const w = h * 0.6;
@@ -827,31 +833,45 @@ function cauldron(ctx, x, y) {
 
 export const SANCTUMS = { human: lampHouse, orc: witchHut };
 
+// Their light: where, how far it shines, in which color, and what rises in it.
+const SHINES = {
+  human: {
+    at: [48, -10, 34],
+    color: AMBER,
+    motes(ctx, gx, gy, time, busy) {
+      for (let k = 0; k < (busy ? 6 : 3); k++) {
+        const t = (time * 0.4 + hash(k * 7)) % 1;
+        const a = k * 2.1 + time * 0.5;
+        ellipse(ctx, gx + Math.cos(a) * 20, gy + 10 - t * 34, 1.5, 1.5, `rgba(255,232,150,${Math.sin(Math.PI * t)})`);
+      }
+    },
+  },
+  orc: {
+    at: [66, 63, 22],
+    color: GREEN,
+    motes(ctx, gx, gy, time, busy) {
+      // Bubbles in the cauldron, and a wisp of green steam.
+      for (let k = 0; k < 4; k++) {
+        const t = (time * (busy ? 1.4 : 0.8) + k / 4) % 1;
+        const d = 1 + 2.6 * Math.sin(Math.PI * t);
+        ellipse(ctx, gx - 9 + k * 6, gy - d * 0.5, d, d, `rgba(200,255,140,${0.9 * (1 - t)})`);
+      }
+      for (let k = 0; k < 4; k++) {
+        const t = (time * 0.35 + k / 4) % 1;
+        ellipse(ctx, gx + Math.sin(t * 5 + k * 2) * 5, gy - 4 - t * 42, 4 + t * 7, 4 + t * 7, `rgba(140,220,100,${0.34 * (1 - t)})`);
+      }
+    },
+  },
+  elf: { at: [48, 52, 30], color: AMBER, motes: risingNotes },
+};
+
 /** The light of a casters' hall at (x, y). It is livelier while somebody is in training. */
 export function drawShine(ctx, b, x, y, time) {
   const busy = b.queue.length > 0;
   const beat = (0.5 + 0.5 * Math.sin(time * (busy ? 4.4 : 1.7) + b.id)) * (busy ? 1.5 : 1);
-  const orc = b.faction === 'orc';
-  const [gx, gy, r] = orc ? [x + 66, y + 63, 22] : [x + 48, y - 10, 34];
-  glow(ctx, gx, gy, r * (1 + 0.12 * beat), orc ? GREEN : AMBER, 0.35 + 0.65 * beat);
-  if (orc) {
-    // Bubbles in the cauldron, and a wisp of green steam.
-    for (let k = 0; k < 4; k++) {
-      const t = (time * (busy ? 1.4 : 0.8) + k / 4) % 1;
-      const d = 1 + 2.6 * Math.sin(Math.PI * t);
-      ellipse(ctx, gx - 9 + k * 6, gy - d * 0.5, d, d, `rgba(200,255,140,${0.9 * (1 - t)})`);
-    }
-    for (let k = 0; k < 4; k++) {
-      const t = (time * 0.35 + k / 4) % 1;
-      ellipse(ctx, gx + Math.sin(t * 5 + k * 2) * 5, gy - 4 - t * 42, 4 + t * 7, 4 + t * 7, `rgba(140,220,100,${0.34 * (1 - t)})`);
-    }
-    return;
-  }
-  for (let k = 0; k < (busy ? 6 : 3); k++) {
-    const t = (time * 0.4 + hash(k * 7)) % 1;
-    const a = k * 2.1 + time * 0.5;
-    ellipse(ctx, gx + Math.cos(a) * 20, gy + 10 - t * 34, 1.5, 1.5, `rgba(255,232,150,${Math.sin(Math.PI * t)})`);
-  }
+  const { at: [gx, gy, r], color, motes } = SHINES[b.faction] || SHINES.human;
+  glow(ctx, x + gx, y + gy, r * (1 + 0.12 * beat), color, 0.35 + 0.65 * beat);
+  motes(ctx, x + gx, y + gy, time, busy);
 }
 
 /** Where a stronghold's beacons burn, in pixels from its corner. */

@@ -23,6 +23,7 @@ import {
 import { drawTileBase, drawTileProp, drawTree, lookOf } from './sprites-land.js';
 import { LIFT, drawFlyerShadow } from './sprites-special.js';
 import { drawBubbles } from './sprites-works.js';
+import { drawPump } from './sprites-elf-works.js';
 import { drawCritter } from './sprites-critters.js';
 import { herdOf } from './critters.js';
 import { drawAim, drawBuff, drawBuffMotes, drawEffect, drawFalling, drawGroundEffect, drawProjectile, drawStar } from './sprites-effects.js';
@@ -42,11 +43,13 @@ const isShip = (e) => e.kind === 'unit' && e.def.moves === 'sea';
 const SMOKE = {
   human: { blacksmith: [[72, -36, 4]], foundry: [[71, -42, 6]], oilplatform: [[88, -14, 3]] },
   orc: { blacksmith: [[72, -36, 4]], foundry: [[47, -36, 7]], oilplatform: [[82, 62, 3.5]] },
+  elf: { blacksmith: [[69, -15, 3.4]], foundry: [[79, -27, 3]] },
 };
-// Fires that flicker: where, and how big.
+// Fires that flicker: where, how big, and in which color if it isn't that of fire.
 const GLOW = {
   human: { foundry: [27, 80, 13], oilplatform: [88, -6, 7] },
   orc: { foundry: [47, 80, 17], oilplatform: [82, 70, 7] },
+  elf: { blacksmith: [38, 80, 13, '150,220,255'], foundry: [48, 46, 30], oilplatform: [82, 6, 8] },
 };
 
 export class Renderer {
@@ -374,7 +377,7 @@ export class Renderer {
         drawThrownAxe(ctx, p);
         ctx.restore();
       } else if (p.kind === 'shell') drawShell(ctx, p);
-      else drawProjectile(ctx, p, ...this.heightsOf(p), game.players[p.owner]?.faction === 'orc');
+      else drawProjectile(ctx, p, ...this.heightsOf(p), game.players[p.owner]?.faction);
     }
 
     // Air effects.
@@ -388,6 +391,9 @@ export class Renderer {
           const a = i * 1.57 + e.x;
           ctx.fillRect(e.x + Math.cos(a) * k * 8 - 1, e.y + Math.sin(a) * k * 8 - 1, 2, 2);
         }
+      } else if (e.kind === 'keg' && game.players[e.owner]?.faction === 'elf') {
+        // Their carts hold a puffball, which bursts without a flame.
+        if (e.type === 'blast') drawBlast(ctx, { ...e, kind: 'puffball' });
       } else if (e.type === 'explosion') {
         const r = e.size * TILE * 0.5 * (0.4 + k);
         ctx.fillStyle = `rgba(255,140,40,${0.7 * (1 - k)})`;
@@ -617,16 +623,17 @@ export class Renderer {
       ctx.fillRect(x + 4, y + 4, b.size * TILE - 8, b.size * TILE - 8);
       ctx.restore();
     }
-    const own = b.faction === 'orc' ? 'orc' : 'human';
+    const own = GLOW[b.faction] ? b.faction : 'human';
     const glow = GLOW[own][b.type];
     if (glow) {
       const f = 0.75 + 0.25 * Math.sin(time * 9 + b.id) * Math.sin(time * 5.3);
-      ctx.fillStyle = `rgba(255,190,80,${0.22 * f})`;
+      ctx.fillStyle = `rgba(${glow[3] || '255,190,80'},${0.22 * f})`;
       ctx.beginPath();
       ctx.arc(x + glow[0], y + glow[1], glow[2] * (1 + 0.25 * f), 0, Math.PI * 2);
       ctx.fill();
-      if (b.type === 'oilplatform') drawFire(ctx, x + glow[0], y + glow[1] + 3, time + b.id, 0.55);
+      if (b.type === 'oilplatform' && own !== 'elf') drawFire(ctx, x + glow[0], y + glow[1] + 3, time + b.id, 0.55);
     }
+    if (b.type === 'oilplatform' && own === 'elf') drawPump(ctx, x, y, TEAM_COLORS[b.owner], time + b.id);
     for (const [sx, sy, r] of SMOKE[own][b.type] || []) {
       for (let k = 0; k < 4; k++) {
         const ph = (time * 0.4 + k / 4) % 1;

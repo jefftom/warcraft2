@@ -394,6 +394,312 @@ UNITS = {
         ],
         'ready': [(40.85, 44.20, 'Got a keg! Got a match! Got a plan? No.')],
     },
+    'elf_peasant': {
+        'select': [
+            (0.16, 1.28, "Basket's ready!"),
+            (2.73, 5.08, 'Shh, the berries are listening.'),
+            (6.01, 7.25, 'What are we growing?'),
+            (7.95, 10.03, 'Mushrooms or lumber?'),
+        ],
+        'ack': [
+            (11.02, 11.96, 'Off I skip!'),
+            (12.67, 14.35, 'Watering can in hand!'),
+            (15.04, 16.13, 'Right away, petal.'),
+            (16.82, 18.09, 'Mind the seedlings!'),
+        ],
+        'attack': [
+            (18.79, 20.04, "I'll prune them!"),
+            (20.79, 22.61, 'Get off my flower bed!'),
+            (23.39, 26.57, "It's a very small hatchet, but it's angry!"),
+        ],
+        'annoyed': [
+            (27.34, 29.02, "You're standing in the parsley."),
+            (29.82, 32.35, "My ears click off. Don't try it."),
+            (33.08, 36.41, 'That tickles. Everything tickles.'),
+        ],
+        'done': [(37.19, 39.30, 'All grown! Give it some water.')],
+        'ready': [(40.04, 42.72, "Fresh as a daisy! Where's my basket?")],
+    },
+    'elf_footman': {
+        'select': [
+            (0.16, 0.98, 'Briars up.'),
+            (2.42, 3.49, 'Thorns out.'),
+            (4.66, 5.86, 'The hedge holds.'),
+            (6.86, 7.83, 'Point me somewhere.'),
+        ],
+        'ack': [
+            (8.91, 10.11, 'Quick and straight.'),
+            (11.15, 12.39, 'Spears forward.'),
+            (13.32, 14.87, 'As the briar grows.'),
+            (15.86, 16.45, 'Moving.'),
+        ],
+        'attack': [(17.50, 18.83, 'Pointy end first!'), (19.86, 21.13, 'For the Evergreen!'), (22.02, 23.21, 'Mind the thorns!')],
+        'annoyed': [
+            (24.12, 26.89, 'Every rose has me standing in front of it.'),
+            (27.77, 30.73, 'My spear is taller than you. Think about that.'),
+            (31.61, 33.70, 'Stop rustling my leaves.'),
+        ],
+        'ready': [(34.29, 36.96, 'Briar Guard. Freshly sharpened.')],
+    },
+    'elf_archer': {
+        'select': [
+            (0.24, 1.12, 'I saw you coming.'),
+            (2.06, 4.14, 'Three hundred paces. Easy.'),
+            (5.09, 6.17, 'Wind from the west.'),
+            (6.82, 8.31, 'Yes? Quietly.'),
+        ],
+        'ack': [
+            (9.04, 10.39, 'Not a twig will snap.'),
+            (11.21, 12.37, 'Long strides.'),
+            (12.99, 13.71, 'Already gone.'),
+            (14.43, 15.02, 'As you like.'),
+        ],
+        'attack': [
+            (15.65, 17.38, 'Breathe in. Let go.'),
+            (18.09, 19.46, "They'll never know who."),
+            (20.10, 21.91, 'One arrow. One problem.'),
+        ],
+        'annoyed': [
+            (22.45, 25.45, 'I can hit an acorn from here. You are bigger.'),
+            (26.05, 29.45, 'The bow is taller than I am. Yes. Very funny.'),
+            (30.00, 31.56, "You're breathing on my bowstring."),
+        ],
+        'ready': [(32.06, 35.04, 'Longbow strung. I only need to see it once.')],
+    },
+    'elf_knight': {
+        'select': [
+            (0.14, 1.79, 'He only steers when he wants to.'),
+            (2.60, 3.65, 'Mind the antlers!'),
+            (4.39, 5.32, "Saddle's warm!"),
+            (6.12, 7.20, "Where's the fun, then?"),
+        ],
+        'ack': [
+            (7.91, 8.39, 'Hup, hup!'),
+            (9.20, 10.01, 'Over the hedge!'),
+            (10.72, 11.89, 'Hold on to your ears!'),
+            (12.50, 13.26, 'Race you there!'),
+        ],
+        'attack': [
+            (13.90, 14.99, 'Antlers down!'),
+            (15.55, 16.62, 'Straight through them!'),
+            (17.21, 19.36, 'Here comes the forest!'),
+        ],
+        'annoyed': [
+            (19.91, 22.07, 'Somebody hung a hat on him this morning.'),
+            (22.76, 25.55, "He's not a reindeer. He's very sore about it."),
+            (26.18, 28.86, "The antlers clip off. He's sore about that, too."),
+        ],
+        'ready': [(29.45, 32.48, 'One stag, one rider, no brakes!')],
+    },
+    'elf_catapult': {
+        'select': [
+            (0.16, 1.47, 'Big acorn, pet!'),
+            (2.44, 3.76, "She's bent right back!"),
+            (4.87, 5.79, 'Who wants a tree?'),
+            (6.55, 7.25, "Cup's full!"),
+        ],
+        'ack': [
+            (8.01, 9.18, 'Rolling along!'),
+            (9.95, 10.96, 'Logs are turning!'),
+            (11.74, 12.79, 'Mind your toes, pet!'),
+            (13.54, 15.06, 'Slow and sappy!'),
+        ],
+        'attack': [(16.14, 17.41, 'Let her spring!'), (18.18, 19.18, "Nut's away!"), (19.95, 21.17, 'Plant that in your roof!')],
+        'annoyed': [
+            (22.09, 25.09, 'Squirrels follow us everywhere. Everywhere!'),
+            (25.86, 28.22, "In a hundred years, that'll be a lovely oak."),
+            (29.04, 31.70, "Don't sit in the cup, pet. We lost Basil that way."),
+        ],
+        'ready': [(32.67, 35.44, "Acorn Slinger's here! Duck when it creaks!")],
+    },
+    'elf_barrow': {
+        'select': [
+            (0.24, 1.53, 'Nobody breathe in.'),
+            (3.10, 5.75, "It's quivering. Why is it quivering?"),
+            (6.67, 8.06, "Arm's length, everybody!"),
+            (8.82, 10.31, 'Yes? Whisper it.'),
+        ],
+        'ack': [
+            (11.30, 13.04, 'Very, very smoothly.'),
+            (14.00, 15.74, 'Was that a bump? Was that a bump?'),
+            (16.54, 17.52, 'Holding my breath!'),
+            (18.39, 19.41, 'Wheeling the thing.'),
+        ],
+        'attack': [
+            (20.20, 22.14, "It's going! It's going!"),
+            (22.75, 24.07, 'Cover your noses!'),
+            (24.82, 27.59, "I picked it myself, and I'm sorry!"),
+        ],
+        'annoyed': [
+            (28.25, 31.18, "Don't poke it! Poke me instead! Ow."),
+            (32.08, 35.24, 'They asked if I like mushrooms. I said yes.'),
+            (36.09, 38.49, 'If I sneeze, we all move house.'),
+        ],
+        'ready': [(39.33, 42.88, 'One puffball, extra ripe. Oh dear.')],
+    },
+    'elf_scout': {
+        'select': [
+            (0.16, 0.98, 'Make a wish!'),
+            (2.23, 3.87, "Everything's so little!"),
+            (4.96, 7.23, 'Floating! Still floating!'),
+            (8.20, 9.49, 'Hello, treetops!'),
+        ],
+        'ack': [
+            (10.35, 11.42, 'If the wind says so!'),
+            (12.34, 13.32, 'Fluff away!'),
+            (14.19, 16.14, 'Whee! But slowly!'),
+            (17.09, 18.12, 'Drifting over!'),
+        ],
+        'attack': [
+            (19.09, 20.29, 'I could tickle them!'),
+            (21.10, 22.96, "Me? I'm a seed!"),
+            (23.88, 25.63, "I'll land on them. Softly!"),
+        ],
+        'annoyed': [
+            (26.65, 29.50, "Don't blow! Whatever you do, don't blow!"),
+            (30.34, 33.07, 'Somebody made a wish on me. Very rude.'),
+            (33.98, 36.16, 'What goes up comes down as a lawn.'),
+        ],
+        'ready': [(37.16, 39.76, 'Picked, puffed, and off I go!')],
+    },
+    'elf_flyer': {
+        'select': [
+            (0.08, 2.54, "Shh. She's resting her wings."),
+            (3.72, 6.61, 'Soft wings, sharp arrows.'),
+            (7.70, 8.70, 'We like lamps.'),
+            (9.69, 10.60, 'Yes, little one?'),
+        ],
+        'ack': [
+            (11.49, 12.56, 'Flutter, flutter.'),
+            (13.66, 14.96, 'Towards the light.'),
+            (16.12, 17.64, 'Quiet as dust.'),
+            (18.45, 19.29, 'Up we go.'),
+        ],
+        'attack': [(19.82, 21.04, 'From the dark!'), (21.52, 22.64, 'Down, my lovely!'), (23.11, 24.36, 'They left a light on!')],
+        'annoyed': [
+            (24.88, 27.26, 'She ate my coat. I forgave her.'),
+            (27.77, 30.98, "Not a butterfly. We don't say butterfly."),
+            (31.53, 34.66, "Please dim that lantern, or we'll be here all night."),
+        ],
+        'ready': [(35.23, 38.08, "She's out of her cocoon. Mind the knitwear.")],
+    },
+    'elf_caster': {
+        'select': [
+            (0.08, 1.14, 'Any requests?'),
+            (2.85, 4.70, "I'm in tune. Are you?"),
+            (6.50, 7.88, 'The strings are warm.'),
+            (9.35, 10.16, 'Hum it for me.'),
+        ],
+        'ack': [
+            (11.51, 12.24, 'On the beat.'),
+            (13.51, 15.01, 'Softly, softly.'),
+            (16.73, 18.28, 'I know the way by heart.'),
+            (19.50, 21.27, 'Walking in three-four time.'),
+        ],
+        'attack': [
+            (22.70, 24.34, "This one's a lullaby."),
+            (25.83, 27.55, 'Sleep well, darlings!'),
+            (28.74, 30.84, 'And now, the loud bit!'),
+        ],
+        'annoyed': [
+            (32.08, 35.68, "No, I don't know that one. Nobody knows that one."),
+            (37.05, 39.95, 'One string is a rubber band. Guess which.'),
+            (41.09, 43.56, 'Shh. You clapped between the verses.'),
+        ],
+        'ready': [(44.80, 47.52, "The harp's tuned. Let's have some quiet.")],
+    },
+    'elf_sailor': {
+        'select': [
+            (0.08, 1.50, "The leaf's afloat!"),
+            (2.99, 4.57, "She's greener than she looks."),
+            (5.79, 6.74, "Where's the current?"),
+            (8.08, 9.81, 'Dry feet, happy crew.'),
+        ],
+        'ack': [
+            (10.80, 12.26, 'Downstream we go!'),
+            (13.21, 14.11, 'Pushing off!'),
+            (14.93, 16.14, 'With the ripples!'),
+            (17.06, 18.30, 'Catching a breeze!'),
+        ],
+        'attack': [
+            (19.34, 21.27, 'Lanterns lit! Throw them!'),
+            (22.37, 23.63, 'Swans first!'),
+            (24.79, 26.11, 'Make some waves!'),
+        ],
+        'annoyed': [
+            (27.31, 29.48, "It's a leaf. Of course it rocks."),
+            (30.67, 32.91, "There's a frog in the bow. He outranks me."),
+            (33.91, 36.75, "No, the swan doesn't talk. She judges."),
+        ],
+        'ready': [(37.71, 40.16, 'Fresh off the willow! Is that a leak?')],
+    },
+    'elf_champion': {
+        'select': [
+            (0.08, 1.83, 'The Evergreen listens.'),
+            (2.62, 3.50, 'You may speak.'),
+            (4.64, 7.58, 'I am older than this hill. Go on.'),
+            (8.36, 9.05, 'Yes, dear?'),
+        ],
+        'ack': [
+            (10.02, 11.46, 'As the root goes.'),
+            (12.46, 15.11, 'I shall walk. The flowers will follow.'),
+            (15.93, 16.53, 'Gladly.'),
+            (17.26, 18.61, 'With grace, please.'),
+        ],
+        'attack': [
+            (19.43, 21.18, 'The forest says no!'),
+            (21.75, 23.33, 'Weeds, all of them!'),
+            (24.04, 25.73, 'For root and blossom!'),
+        ],
+        'annoyed': [
+            (26.55, 28.77, 'A queen is not a doorbell.'),
+            (29.60, 34.08, 'The crown is real twigs. It itches. You will tell nobody.'),
+            (34.91, 38.62, 'I have outlived four kingdoms and a great many fingers.'),
+        ],
+        'cast': [(39.38, 42.16, 'Bloom! All of you, bloom!')],
+    },
+    'elf_captain': {
+        'select': [
+            (0.20, 0.85, 'What.'),
+            (2.71, 5.58, 'Nettle. Like the plant. Yes.'),
+            (6.60, 7.41, 'Make it quick.'),
+            (8.49, 10.05, 'I was counting arrows.'),
+        ],
+        'ack': [
+            (11.05, 12.30, 'Fine.'),
+            (13.32, 14.69, 'I was going there anyway.'),
+            (15.60, 16.59, 'Try to keep up.'),
+            (17.54, 20.60, "Don't follow me. All right, follow me."),
+        ],
+        'attack': [
+            (21.59, 23.21, 'This is going to sting!'),
+            (24.13, 25.14, 'Hold still!'),
+            (26.00, 27.54, "Oh, now you've done it!"),
+        ],
+        'annoyed': [
+            (28.50, 30.34, "I sting. It's in the name."),
+            (31.43, 34.23, 'Forty-one arrows. One of them is yours.'),
+            (35.10, 37.55, "There's a leaf in my hair. It lives there."),
+        ],
+        'cast': [(38.23, 40.56, "Heads down! It's raining needles!")],
+    },
+    'elf_herald': {
+        'townAttacked': [(0.16, 1.66, 'Our grove is under attack!')],
+        'troopsAttacked': [(3.00, 4.84, 'Our people are under attack!')],
+        'built': [(5.51, 6.70, 'It has taken root.')],
+        'researched': [(7.92, 10.11, 'The old songs teach us something new.')],
+        'needGold': [(11.26, 12.70, 'We need more gold.')],
+        'needWood': [(13.65, 14.93, 'We need more lumber.')],
+        'needFood': [(16.05, 17.84, 'We need more berry gardens.')],
+        'mineEmpty': [(18.94, 20.80, 'Our gold mine has run dry.')],
+        'victory': [(21.98, 24.58, 'The Evergreen stands. Victory!')],
+        'defeat': [(25.78, 28.25, 'The leaves have fallen. We are beaten.')],
+        'wave': [(29.43, 30.66, 'More of them are coming!')],
+        'start': [(31.75, 34.45, 'The Evergreen wakes. Lead us well.')],
+        'needOil': [(35.66, 36.80, 'We need more oil.')],
+        'rigEmpty': [(37.96, 39.66, 'Our reed pump has run dry.')],
+        'flood': [(40.77, 42.40, 'The water is rising!')],
+    },
     'human_herald': {
         'needOil': [(0.00, 1.32, 'We need more oil.')],
         'rigEmpty': [(3.20, 5.31, 'Our oil platform has run dry.')],
@@ -429,6 +735,11 @@ EFFECTS = {
     'spark': (0.45, 0.35, (1, 2, 3)),
     'keg': (2.60, 0.98, (1, 2, 3)),
     'torpedo': (1.20, 0.60, (1, 2, 3)),
+    'bark': (1.40, 0.65, (1, 2)),
+    'lullaby': (2.60, 0.60, (1, 2)),
+    'hush': (2.20, 0.60, (1, 2)),
+    'bloom': (2.60, 0.75, (1, 2)),
+    'volley': (1.70, 0.85, (1, 2)),
 }
 # Campaign speakers who pause longer inside a line than between two of them.
 SPLITS = {
@@ -438,7 +749,7 @@ SPLITS = {
 
 AMBIENCE = {'sea': 'sea_1'}
 LANDS = ('winter', 'wastes')
-MUSIC = ('sea', 'story')
+MUSIC = ('sea', 'story', 'elf')
 
 
 def script():

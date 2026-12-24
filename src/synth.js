@@ -138,6 +138,24 @@ export class Synth {
         this.noise(0.08, { vol: 0.35 * v, freq: 900, q: 3 });
         this.tone(180, 0.06, { type: 'square', vol: 0.08 * v });
         break;
+      case 'bark':
+        this.noise(0.06, { vol: 0.25 * v, freq: 900, q: 4 });
+        this.noise(0.06, { vol: 0.25 * v, freq: 1100, q: 4, delay: 0.09 });
+        this.tone(190, 0.16, { type: 'triangle', vol: 0.25 * v, slide: -60, delay: 0.18 });
+        break;
+      case 'lullaby':
+        [988, 784, 659, 523].forEach((f, i) => this.tone(f, 0.45, { type: 'sine', vol: 0.12 * v, delay: i * 0.16 }));
+        break;
+      case 'hush':
+        this.noise(0.45, { vol: 0.2 * v, freq: 3200, q: 0.8 });
+        this.noise(0.3, { vol: 0.12 * v, freq: 900, q: 0.8, delay: 0.3 });
+        break;
+      case 'bloom':
+        [523, 659, 784, 988, 1175].forEach((f, i) => this.tone(f, 0.3, { type: 'triangle', vol: 0.12 * v, delay: i * 0.07 }));
+        break;
+      case 'volley':
+        for (let i = 0; i < 6; i++) this.noise(0.06, { vol: 0.22 * v, freq: 1500 + i * 130, q: 2, delay: i * 0.09 });
+        break;
       case 'treefall':
         this.noise(0.5, { vol: 0.3 * v, freq: 300, q: 0.8, type: 'lowpass' });
         break;

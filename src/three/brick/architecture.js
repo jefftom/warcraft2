@@ -1,7 +1,8 @@
 // Brick building designs, human and orc. Each design is an ordered list of
 // pieces, foundation first and roof last (see Site in site.js). The buildings
 // for ships, flyers and heavy guns are in harbour.js, the spellcasters' in
-// sanctum.js. See BrickBuildingLayer.
+// sanctum.js, all of the elves' in elf-town.js and elf-harbour.js. See
+// BrickBuildingLayer.
 
 import { teamColors } from '../palette.js';
 import { hash } from '../geo.js';
@@ -10,6 +11,8 @@ import { Site, hut, mixed, palisade, skull } from './site.js';
 import { horn } from './shipkit.js';
 import * as harbour from './harbour.js';
 import * as sanctum from './sanctum.js';
+import { town as glade } from './elf-town.js';
+import { outskirts } from './elf-harbour.js';
 import { piggyBank } from './bedroom-mine.js';
 
 // ---- humans -----------------------------------------------------------------
@@ -653,8 +656,8 @@ function orcWall(tc) {
 const DESIGNS = {
   human: { wall: humanWall, townhall: humanTownhall, barracks: humanBarracks, lumbermill: humanLumbermill, blacksmith: humanBlacksmith, tower: humanTower, ...harbour.human, ...sanctum.human },
   orc: { wall: orcWall, townhall: orcTownhall, farm: orcFarm, barracks: orcBarracks, lumbermill: orcLumbermill, blacksmith: orcBlacksmith, tower: orcTower, ...harbour.orc, ...sanctum.orc },
+  elf: { ...glade, ...outskirts },
 };
-DESIGNS.elf = { ...DESIGNS.human, farm: orcFarm };
 // The same whoever owns them.
 const COMMON = { goldmine, piggybank: piggyBank, cannon, belltower: harbour.belltower, oilpatch: harbour.oilpatch };
 

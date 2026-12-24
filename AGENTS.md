@@ -25,6 +25,7 @@ node tools/shot.mjs --page game --view 3d    # headless screenshots into .shots/
 node tools/shot.mjs --focus brickarmies --style brick  # or --style bedroom
 node tools/shot.mjs --focus island,fleet,heroes      # scenes from tools/showcase-sea.js
 node tools/shot.mjs --focus casters,keeps,spells,guntowers,walls  # scenes from tools/showcase-magic.js
+node tools/shot.mjs --focus elves,elftown,elffleet,elfspells      # scenes from tools/showcase-elf.js
 ```
 
 The two tools in `tools/` need Playwright with Chromium
@@ -76,7 +77,7 @@ input, views or the controller; screenshots after visual changes.
   controller's own methods. On other pages, `pad.js` sends the events a mouse would:
   whatever can be clicked works with it, but a list (`<select>`) can't be opened.
 - All balance data lives in `src/config.js`. `UNITS` and `BUILDINGS` are the human
-  side; `FACTIONS.orc` lists what differs. Use `game.defs(owner)` or `unit.def`.
+  side; `FACTIONS.orc` and `FACTIONS.elf` list what differs. Use `game.defs(owner)` or `unit.def`.
 - The classic 2D renderer (`src/renderer.js`) and the 3D renderer
   (`src/three/index.js`) implement the same view interface; `src/controller.js`
   talks only to `this.view`. A new view must implement the whole interface.
@@ -95,11 +96,11 @@ input, views or the controller; screenshots after visual changes.
 | Bedroom | `src/three/brick/bedroom*.js` | In the View menu: the brick style plus `room: true`. Same figures and buildings; ground, woods, rocks, mines and surroundings differ |
 | Classic 2D | `src/renderer.js`, `src/sprites*.js`, `src/water2d.js` | View option and WebGL fallback |
 
-All of them draw both factions and every unit and building. A new type needs a look
+All of them draw all three sides and every unit and building. A new type needs a look
 in each of them, a portrait (`src/portraits.js`) and an icon in the command card,
-which is drawn from the 2D sprites. In the brick style each side's worker, foot
-soldier, ranged soldier and rider are glTF models from Blender. In the standard 3D
-style both sides' workers, foot soldiers and ranged soldiers are painted figures from Tripo
+which is drawn from the 2D sprites. In the brick style the humans' and orcs' worker,
+foot soldier, ranged soldier and rider are glTF models from Blender. In the standard 3D
+style all three sides' workers, foot soldiers, ranged soldiers, riders and heroes are painted figures from Tripo
 (see below). Everything else is built in code.
 
 ### Figure models (`src/three/brick/figures.js`)
@@ -126,6 +127,11 @@ with big armies (the goal is Steam).
 - Workers also have `Work` (one swing of 0.55 s), `Haul` and `Load` (walking and standing with a
   load), and four bones, `weapon` (the axe), `pick`, `sack` and `logs`, of which the game shows
   one at most (`toolOf`, `show`).
+- Riders (`mount` in `MODELS`) are one figure with their mount, so they may have about 10,500 and
+  3,000 triangles. Their Walk is a gallop. The bone `head` is the rider's: it nods in sleep.
+- Heroes come one at a time, so their light mesh may have up to 4,000 triangles. `muzzle` and `sparks` in
+  `MODELS` say where a gun smokes and where the storm-caller's bottle glows; measure both again
+  if the Attack clip changes.
 - Whatever is strongly red in the texture is cloth and gets the team's color. So keep red
   for the cloth, and off the skin, the leather and the metal.
 - The first 36% of `Attack` is shown while a blow or a shot comes due (the last `lead` seconds of
@@ -177,6 +183,17 @@ preview with `cells` has more than one spot, which every view must draw.
 In missions, heroes are placed and nobody can train them. With `game.heroes` (a choice for quick
 and network battles), each side starts with its champion and `townhall.trains` counts for heroes
 too. So ask `game.trains(b)`, never `b.def.trains`, for what a building can train.
+
+## The three sides
+
+- Code that lists the sides asks `Object.keys(FACTIONS)`; nothing may assume that there are two.
+  `skirmish()` gives the opponents different sides, and `foe` picks the first one's.
+- The campaign knows humans and orcs only. The elves are for battles, network games, the battle
+  of the day and maps from the editor. They are mostly women, as the owner wants it.
+- `def.mends` is what a building heals by itself per second (the elves' are alive).
+- `hush` hides units on land: ask `game.makesOut(owner, e)`, as for boats under water. A sleeper
+  (`isAsleep`) does nothing until it is hurt. `help.js` writes the help in each side's own words.
+- A new kind of sound or speaker is checked by `test/voices.test.js`.
 
 ## Powder
 
@@ -263,10 +280,18 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
   mesh, skeleton, soft weights and clips. Then `node tools/blender/pack.mjs <file>`
   shrinks the numbers in the file. Another figure needs an entry in `FIGURES` (where its
   joints are, measured on front and side views of the model); `clips` there names one of the sets
-  in `painted_moves.py`: axe, sword, bow, throw or work. Look at the poses with `--sheet`.
+  in `painted_moves.py`: axe, sword, spear, bow, throw, work, gun, great (an axe for two hands), staff or
+  blade (a long sword, no shield). Look at the poses with `--sheet`.
   Figures are right-handed (−X in Blender). What they carry is one model with its parts
-  side by side, told apart by `gear`; both workers share theirs. A bow gets its string there.
+  side by side, told apart by `gear`; the human's and the orc's worker share theirs. A bow gets
+  its string there. `turn` and `cut` straighten a part and take off what Tripo added to it.
+  A `cape` (or the skirts of a coat) gets two bones of its own, and every clip swings them (`drape`); `own`
+  gives a box of points to a bone where the automatic weights go wrong (a beard, a pauldron, a flap).
   Where Blender's automatic weights fail on a mesh, they are taken from a sealed copy of it.
+- `painted_riders.py` is the part of it for figures with a `mount`: a skeleton with four legs and
+  someone in the saddle, which points belong to whom (`settle`), and their clips. How a mount
+  runs and how its rider holds the weapon are numbers in `ways`. The three share one model
+  of their weapons (`shared`: each takes its own from it).
 - Conventions: Blender is Z-up and figures face −Y; the glTF export turns that
   into Y-up facing +Z, which the game expects. `import bpy` must come before
   `bmesh` and `mathutils`. Budget is about 7–9k triangles and under 500 KB
@@ -274,11 +299,15 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
 
 ## Next steps
 
-1. **Painted figures for the rest of the standard 3D style.** Workers, foot soldiers and
-   ranged soldiers of both sides are done; next would be the riders, then the heroes and the rest.
+1. **Painted figures for the rest of the standard 3D style.** Workers, foot soldiers,
+   ranged soldiers, riders and heroes of all three sides are done; next would be the casters,
+   then the rest.
    What worked: a concept picture of the figure from the front, empty-handed, arms a little
    away from the body (`assets/source/concept/`); Tripo's other three views of
-   it; a model from the four views; the weapon (and the shield beside it) as a model of its own. Tripo copies what it
+   it; a model from the four views; the weapon (and the shield beside it) as a model of its own. A
+   feather or hat must not touch the edge of the picture. For the riders one picture showed an
+   exact side view and front view side by side, and a second one the back; mirrored, the side view is
+   the fourth. Tripo's own views of an animal don't fit together. Tripo copies what it
    is shown: our own reference sheets only gave us our own toy grunt back. Each model costs
    the owner credits (about 40 with its texture), so ask before making more.
 2. An idea the owner has raised: a Steam release. The desktop program (`desktop/`),

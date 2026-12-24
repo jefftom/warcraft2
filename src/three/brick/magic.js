@@ -300,7 +300,7 @@ export function boneHeap(owner) {
 
 // ---- the figure ------------------------------------------------------------------------------
 
-const CASTERS = { human: lamplighter, orc: bogWitch, elf: lamplighter };
+const CASTERS = { human: lamplighter, orc: bogWitch };
 export const isMagic = (type) => type === 'caster' || type === 'bones';
 
 const cache = new Map();
