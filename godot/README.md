@@ -20,6 +20,8 @@ Not coming along, unless somebody misses them: the brick, bedroom and flat looks
 
 ## Run it
 
+On Windows, `setup-windows.cmd` fetches all that is needed into `F:\KingdomsOfPlastic`. `AGENTS.md` is the handover note.
+
 You need Godot 4.6 **with .NET** and the .NET 8 SDK.
 
 ```sh
