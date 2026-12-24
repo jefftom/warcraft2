@@ -8,11 +8,18 @@ Play a story campaign for either side, a skirmish on a fresh map against up to
 three computer opponents or with an ally against two, special maps, maps you made yourself, or a game with
 friends over the network. Every game is kept as a replay.
 
+![Two fleets meet off an island harbor](docs/sea.jpg)
+
 The battlefield can be drawn in four ways, chosen on the title screen or in the
 settings, even in the middle of a game: a
 stylised low-poly 3D view, the same in toy bricks, the bricks on the floor of a
 child's bedroom, and a classic top-down 2D
-view, which is also used when WebGL isn't available.
+view, which is also used when WebGL isn't available. This is the same moment in each of them:
+
+| | |
+| --- | --- |
+| ![The 3D view](docs/siege-3d.jpg) | ![The toy bricks](docs/siege-brick.jpg) |
+| ![The bricks on a bedroom floor](docs/siege-bedroom.jpg) | ![The classic view](docs/siege-2d.jpg) |
 
 ## Play
 
@@ -211,6 +218,8 @@ Three maps come with their own rules: **Cannon Run**, a race under cannon fire,
 **Last Stand**, twelve minutes of raiders to hold off, and **The Long Night**, thirty
 waves against a snowy valley, on three levels. Few see the dawn there, so the game
 remembers how many waves you held off. All take one to four players.
+
+![A gate of The Long Night](docs/night.jpg)
 
 The map editor, on the title screen, can make more of the same. Paint the land, place
 units and buildings for up to four players, mark regions, and add triggers that say

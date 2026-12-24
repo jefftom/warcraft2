@@ -20,6 +20,7 @@ npm run build        # dist/ironvale.html, one self-contained file (dist/ is git
 node tools/check3d.mjs                       # scripted 3D interaction checks; exits 1 on failure
 node tools/check3d.mjs --view brick --part interact   # one style (3d, brick, bedroom), one half (interact or switch)
 node tools/playthrough.mjs h2,l3 easy,hard 1,2,3     # plays missions from the player's seat: won or lost, and when
+node tools/pictures.mjs                      # takes the README's pictures again (docs/)
 node tools/shot.mjs --page game --view 3d    # headless screenshots into .shots/
 node tools/shot.mjs --focus brickarmies --style brick  # or --style bedroom
 node tools/shot.mjs --focus island,fleet,heroes      # scenes from tools/showcase-sea.js
