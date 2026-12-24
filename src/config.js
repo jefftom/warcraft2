@@ -755,9 +755,9 @@ for (const [id, f] of Object.entries(FACTIONS)) {
 export const defsOf = (faction) => merged[faction] || merged.human;
 
 export const DIFFICULTY = {
-  easy: { label: 'Easy', think: 1.6, workers: 7, firstWave: 420, wave: 4, waveGrowth: 1, gatherBonus: 1.0, menders: 0 },
-  normal: { label: 'Normal', think: 1.0, workers: 10, firstWave: 300, wave: 5, waveGrowth: 2, gatherBonus: 1.0, menders: 2 },
-  hard: { label: 'Hard', think: 0.6, workers: 13, firstWave: 210, wave: 6, waveGrowth: 2, gatherBonus: 1.25, menders: 4 },
+  easy: { label: 'Easy', think: 1.6, workers: 7, firstWave: 420, wave: 4, waveGrowth: 1, gatherBonus: 1.0, menders: 0, settlers: 0, expand: Infinity },
+  normal: { label: 'Normal', think: 1.0, workers: 10, firstWave: 300, wave: 5, waveGrowth: 2, gatherBonus: 1.0, menders: 2, settlers: 5, expand: 900 },
+  hard: { label: 'Hard', think: 0.6, workers: 13, firstWave: 210, wave: 6, waveGrowth: 2, gatherBonus: 1.25, menders: 4, settlers: 9, expand: 720 },
 };
 
 // What a difficulty does to a campaign mission: it shifts the computer players'

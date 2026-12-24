@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
 import { PLAYER, ENEMY } from '../src/config.js';
-import { run, checkOccupancy } from './helpers.js';
+import { run, runUntil, checkOccupancy } from './helpers.js';
 
 test('the AI builds an economy and an army', () => {
   const g = new Game({ seed: 5, difficulty: 'normal' });
@@ -28,4 +28,31 @@ test('AI versus AI plays long games without breaking invariants', () => {
     const fights = g.players[PLAYER].stats.kills + g.players[ENEMY].stats.kills;
     assert.ok(fights > 0, `seed ${seed}: the armies met (${fights} kills)`);
   }
+});
+
+test('a computer player mends its town, but the easy one does not', () => {
+  for (const [difficulty, mends] of [['easy', false], ['normal', true], ['hard', true]]) {
+    const g = new Game({ seed: 5, players: ['human', 'orc'].map((faction) => ({ faction, controller: 'ai', difficulty })) });
+    g.players[PLAYER].gold = 2000;
+    const hall = g.buildings.find((b) => b.owner === PLAYER && b.type === 'townhall');
+    hall.hp = hall.maxHp / 2;
+    run(g, 30);
+    assert.equal(hall.hp > hall.maxHp / 2, mends, difficulty);
+  }
+});
+
+test('a computer player settles at the next mine before its own runs dry, and shares out the miners', () => {
+  const g = new Game({ seed: 5, players: ['human', 'orc'].map((faction) => ({ faction, controller: 'ai', difficulty: 'hard' })) });
+  const hall = g.buildings.find((b) => b.owner === PLAYER && b.type === 'townhall');
+  for (const u of g.units.filter((u) => u.owner === ENEMY)) g.kill(u); // nobody disturbs them
+  run(g, 240);
+  Object.assign(g.players[PLAYER], { gold: 3000, wood: 3000 });
+  const c = g.centerTile(hall);
+  const first = g.nearestMine(c.x, c.y);
+  first.gold = 3000;
+  const halls = () => g.buildings.filter((b) => b.owner === PLAYER && b.type === 'townhall' && b.complete);
+  assert.ok(runUntil(g, () => halls().length === 2, 300), 'a second town hall');
+  const at = (m) => g.units.filter((u) => u.owner === PLAYER && u.order?.type === 'harvest' && u.order.mine === m.id).length;
+  const second = g.buildings.filter((b) => b.type === 'goldmine' && b !== first).sort((a, b) => at(b) - at(a))[0];
+  assert.ok(runUntil(g, () => at(second) >= 3, 90), 'miners at the second mine');
 });

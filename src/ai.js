@@ -80,7 +80,8 @@ export class AIController {
     const buildings = g.buildings.filter((b) => !b.dead && b.owner === owner);
     const halls = buildings.filter((b) => b.type === 'townhall' && !b.constructing);
     if (halls.length) this.home = g.centerTile(halls[0]);
-    const ctx = { units, workers, army, buildings, halls };
+    const ctx = { units, workers, army, buildings, halls, mines: [] };
+    ctx.mines = this.activeMines(ctx);
     this.overseas = !this.canWalkToEnemy();
 
     this.manageConstruction(ctx);
@@ -158,6 +159,8 @@ export class AIController {
         wood++;
       }
     }
+    this.shareMines(ctx);
+    const far = ctx.mines.length ? null : this.farMine(ctx);
     for (const u of ctx.workers) {
       if (!u.isIdle()) continue;
       if (u.carry) {
@@ -165,7 +168,7 @@ export class AIController {
         continue;
       }
       const wantWood = wood < Math.ceil((gold + wood + 1) * woodShare);
-      const mine = this.pickMine(ctx);
+      const mine = this.pickMine(ctx) || far;
       if (!wantWood && mine) {
         g.commandHarvestGold([u], mine);
         gold++;
@@ -182,28 +185,76 @@ export class AIController {
     }
   }
 
-  pickMine(ctx) {
+  /** The mines our town halls stand next to, the one with the shortest way first. */
+  activeMines(ctx) {
     const g = this.game;
-    let best = null;
-    let bestD = Infinity;
+    const found = new Map();
     for (const hall of ctx.halls) {
       const c = g.centerTile(hall);
       const m = g.nearestMine(c.x, c.y, 14, { moves: 'land', tx: c.x, ty: c.y });
-      if (!m) continue;
-      const d = rectRectDist(hall.rect(), m.rect());
-      if (d < bestD) {
-        bestD = d;
+      const d = m && rectRectDist(hall.rect(), m.rect());
+      if (m && !(found.get(m) <= d)) found.set(m, d);
+    }
+    return [...found].sort((a, b) => a[1] - b[1] || a[0].id - b[0].id).map(([m]) => m);
+  }
+
+  minersAt(ctx, mine) {
+    return ctx.workers.filter((u) => u.order?.type === 'harvest' && u.order.mine === mine.id);
+  }
+
+  /** The mine with the fewest hands. */
+  pickMine(ctx) {
+    let best = null;
+    let fewest = Infinity;
+    for (const m of ctx.mines) {
+      const n = this.minersAt(ctx, m).length;
+      if (n < fewest) {
+        fewest = n;
         best = m;
       }
     }
     return best;
   }
 
+  // A second mine needs miners too: they move over one at a time.
+  shareMines(ctx) {
+    if (ctx.mines.length < 2) return;
+    const crews = ctx.mines.map((m) => ({ m, crew: this.minersAt(ctx, m) })).sort((a, b) => a.crew.length - b.crew.length || a.m.id - b.m.id);
+    const [few] = crews;
+    const many = crews.at(-1);
+    if (many.crew.length - few.crew.length < 3) return;
+    const mover = many.crew.find((u) => !u.hidden && !u.carry);
+    if (mover) this.game.commandHarvestGold([mover], few.m);
+  }
+
+  /** With no mine next door, a long way to one beats having no gold at all. */
+  farMine(ctx) {
+    const g = this.game;
+    let best = null;
+    let bestD = Infinity;
+    if (!ctx.halls.length) return null;
+    for (const b of g.buildings) {
+      if (b.dead || b.type !== 'goldmine' || b.gold <= 0 || !g.canReach(this.walker, b.rect()) || this.isGuarded(b)) continue;
+      const d = rectDist(this.home.x, this.home.y, b.rect());
+      if (d < bestD) {
+        bestD = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  /** Whether an enemy has settled there. */
+  isGuarded(place) {
+    return this.game.buildings.some((b) => !b.dead && this.game.isHostile(this, b) && rectRectDist(b.rect(), place.rect()) < 10);
+  }
+
   manageProduction(ctx) {
     const g = this.game;
     const p = g.players[this.owner];
     const queuedWorkers = ctx.halls.reduce((n, h) => n + h.queue.filter((q) => q.type === 'peasant').length, 0);
-    if (ctx.workers.length + queuedWorkers < this.cfg.workers) {
+    const settlers = ctx.mines.length > 1 ? this.cfg.settlers : 0;
+    if (ctx.workers.length + queuedWorkers < this.cfg.workers + settlers) {
       const hall = ctx.halls.find((h) => h.queue.length === 0);
       if (hall) g.train(hall, 'peasant');
     }
@@ -321,7 +372,7 @@ export class AIController {
     if (n('tower') < towers && t > 200 && g.requirementsMet(this.owner, ['lumbermill'])) {
       return { type: 'tower', priority: false, near: this.rally };
     }
-    if (barracksCount < 2 && this.cfg.label !== 'Easy' && t > 280 && p.gold > 350) {
+    if (barracksCount < (ctx.mines.length > 1 ? 3 : 2) && this.cfg.label !== 'Easy' && t > 280 && p.gold > 350) {
       return { type: 'barracks', priority: false };
     }
     if (n('sanctum') === 0 && ctx.army.length >= 6 && g.requirementsMet(this.owner, ['keep'])) return { type: 'sanctum', priority: true };
@@ -329,9 +380,12 @@ export class AIController {
       if (n('foundry') === 0 && p.gold > 350) return { type: 'foundry', priority: false };
       if (n('roost') === 0 && t > 600 && p.gold > 450 && g.requirementsMet(this.owner, ['foundry'])) return { type: 'roost', priority: false };
     }
-    // Expand once the home mine is running low.
-    const mine = this.pickMine(ctx);
-    if ((!mine || mine.gold < 2500) && n('townhall') < 2 && t > 300) {
+    // Another mine, before the gold runs out; the ambitious don't wait for that.
+    const left = ctx.mines.reduce((sum, m) => sum + m.gold, 0);
+    const halls = n('townhall');
+    const settling = halls - ctx.halls.length;
+    const eager = t > this.cfg.expand && ctx.mines.length < 2 && ctx.army.length >= 6;
+    if ((left < 3500 || eager) && !settling && halls < 6 && t > 300) {
       const next = this.findExpansionMine(ctx);
       if (next) return { type: 'townhall', priority: true, near: g.centerTile(next) };
     }
@@ -344,7 +398,7 @@ export class AIController {
     let bestD = Infinity;
     for (const b of g.buildings) {
       if (b.dead || b.type !== 'goldmine' || b.gold < 3000 || !g.canReach(this.walker, b.rect())) continue;
-      if (ctx.halls.some((h) => rectRectDist(h.rect(), b.rect()) < 10)) continue;
+      if (ctx.halls.some((h) => rectRectDist(h.rect(), b.rect()) < 10) || this.isGuarded(b)) continue;
       const d = rectDist(this.home.x, this.home.y, b.rect());
       if (d < bestD) {
         bestD = d;
