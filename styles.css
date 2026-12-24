@@ -285,7 +285,8 @@ button {
   height: 30px;
 }
 
-.multi {
+.multi,
+.cargo {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: 4px;
@@ -375,6 +376,19 @@ button.cmd img {
   pointer-events: none;
 }
 
+/* Drains away while a hero's ability recovers. */
+.cooling {
+  position: absolute;
+  inset: auto 0 0;
+  background: rgba(230, 184, 79, 0.28);
+  border-top: 1px solid var(--gold);
+  pointer-events: none;
+}
+
+button.cmd:not(.disabled) .cooling {
+  display: none;
+}
+
 button.cmd kbd {
   position: absolute;
   right: 3px;
@@ -434,6 +448,12 @@ button.cmd kbd {
   background:
     radial-gradient(circle at 50% 50%, #e3c08a 0 3px, #9b6b3c 3px 5px, transparent 5px),
     linear-gradient(180deg, #7a5230, #5a3a1e);
+}
+
+.g-oil {
+  border-radius: 2px 60% 55% 55%;
+  transform: rotate(45deg) scale(0.85);
+  background: radial-gradient(circle at 60% 60%, #9fb4c9, #3b4552 40%, #14181e);
 }
 
 .g-food {
@@ -556,6 +576,7 @@ button.cmd kbd {
 
 .c-gold,
 .c-wood,
+.c-oil,
 .c-food {
   display: inline-flex;
   align-items: center;
@@ -571,12 +592,17 @@ button.cmd kbd {
   color: var(--lumber);
 }
 
+.c-oil {
+  color: #9fb4c9;
+}
+
 .c-food {
   color: #d9c77a;
 }
 
 .c-gold::before,
 .c-wood::before,
+.c-oil::before,
 .c-food::before {
   content: '';
   width: 9px;
@@ -661,16 +687,20 @@ button.cmd kbd {
 
 .options {
   display: grid;
-  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 24px;
   margin-bottom: 20px;
 }
 
 .opt {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  display: grid;
+  gap: 5px;
+}
+
+.opt .seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
 }
 
 .opt-label {
@@ -958,6 +988,164 @@ button.cmd kbd {
   font-variant-numeric: tabular-nums;
 }
 
+/* Conversations in the campaign. */
+#talk {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  width: min(calc(100% - 32px), 640px);
+  padding: 12px 18px 12px 12px;
+  background: linear-gradient(180deg, rgba(58, 43, 30, 0.96), rgba(29, 22, 16, 0.96));
+  border: 1px solid var(--brass);
+  border-radius: 4px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  animation: rise 220ms ease-out both;
+  translate: 0 0;
+}
+
+#talk-face {
+  width: 88px;
+  height: 88px;
+  border: 2px solid var(--brass);
+  border-radius: 3px;
+  background: #0d0a07;
+}
+
+#talk b {
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+  line-height: 1;
+  color: var(--gold);
+}
+
+#talk p {
+  margin: 4px 0 0;
+  font-size: var(--step-1);
+  line-height: 1.35;
+}
+
+/* With a conversation open, the tooltip moves up out of its way. */
+#talk:not([hidden]) ~ #tooltip {
+  bottom: 140px;
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.side {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.side header {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.side header canvas {
+  width: 72px;
+  height: 72px;
+  border: 2px solid var(--brass);
+  border-radius: 3px;
+}
+
+.side h3,
+#screen-brief h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  line-height: 1;
+  color: var(--gold);
+}
+
+.side p {
+  margin: 4px 0 0;
+  color: var(--ash);
+  font-size: var(--step--1);
+}
+
+.side ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side li button {
+  display: grid;
+  grid-template-columns: 1.4em minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 8px 12px;
+  text-align: left;
+  background: var(--oak-deep);
+  border: 1px solid var(--brass-dim);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.side li button:not(:disabled):hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.side li button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.side li button.next {
+  border-color: var(--gold);
+}
+
+.side li small {
+  color: var(--ash);
+}
+
+.brief {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  margin: 12px 0 16px;
+}
+
+.brief canvas {
+  width: 100%;
+  border: 2px solid var(--brass);
+  border-radius: 3px;
+  background: #1c3a52;
+}
+
+.brief p {
+  margin: 0;
+  font-size: var(--step-1);
+}
+
+.goals {
+  margin: 6px 0 16px;
+  padding-left: 20px;
+}
+
+.goals li::marker {
+  color: var(--gold);
+}
+
 #chat {
   position: absolute;
   left: 50%;
@@ -1136,7 +1324,10 @@ button.cmd kbd {
     align-items: start;
   }
 
-  .stack.row {
+  .stack.row,
+  .options,
+  .sides,
+  .brief {
     grid-template-columns: 1fr;
   }
 }

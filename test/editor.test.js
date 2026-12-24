@@ -78,11 +78,39 @@ test('every kind of condition and action has a form that passes the check', () =
 
 test('a random battlefield can be saved and played', () => {
   for (const n of [2, 3, 4]) {
-    const { scenario, problems } = checkScenario(EditorDoc.random(64, n, 9));
+    const { scenario, problems } = checkScenario(EditorDoc.random(64, n, 'mainland', 9));
     assert.deepEqual(problems, []);
     const g = new Game({ scenario, seed: 1 });
     assert.equal(g.units.length, 3 * n);
     for (let i = 0; i < 600; i++) g.update(1 / 60);
     assert.equal(g.winner, null);
   }
+});
+
+test('ships, platforms and shipyards each go only where they can stand', () => {
+  const d = new EditorDoc(EditorDoc.blank(32));
+  for (let y = 0; y < 32; y++) for (let x = 16; x < 32; x++) d.setTile(x, y, T.WATER);
+  assert.equal(d.canPlace('footman', 20, 5), false);
+  assert.ok(d.place('footman', 0, 3, 3));
+  assert.equal(d.canPlace('destroyer', 5, 5), false);
+  assert.ok(d.place('destroyer', 0, 20, 5));
+  assert.ok(d.place('flyer', 0, 24, 5));
+  assert.equal(d.canPlace('shipyard', 5, 10), false, 'inland');
+  assert.equal(d.canPlace('shipyard', 22, 10), false, 'out at sea');
+  assert.ok(d.place('shipyard', 0, 14, 10));
+  assert.equal(d.canPlace('oilpatch', 5, 20), false);
+  assert.equal(d.place('oilpatch', 0, 22, 20).owner, -1);
+  d.setTile(20, 5, T.GRASS);
+  assert.equal(d.get(20, 5), T.WATER, 'a ship keeps its water');
+  const { problems } = d.check();
+  assert.deepEqual(problems.filter((p) => !/loses? at once/.test(p)), []);
+});
+
+test('random islands can be saved and played', () => {
+  const { scenario, problems } = checkScenario(EditorDoc.random(96, 2, 'islands', 4));
+  assert.deepEqual(problems, []);
+  assert.ok(scenario.entities.some((e) => e.type === 'oilpatch' && e.oil > 0));
+  const g = new Game({ scenario, seed: 1 });
+  for (let i = 0; i < 600; i++) g.update(1 / 60);
+  assert.equal(g.winner, null);
 });

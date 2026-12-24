@@ -24,6 +24,7 @@
     <header id="topbar">
       <div class="res" title="Gold"><span class="glyph g-gold" aria-hidden="true"></span><b id="gold">0</b></div>
       <div class="res" title="Lumber"><span class="glyph g-wood" aria-hidden="true"></span><b id="wood">0</b></div>
+      <div class="res" title="Oil" hidden><span class="glyph g-oil" aria-hidden="true"></span><b id="oil">0</b></div>
       <div class="res" title="Food used / food available"><span class="glyph g-food" aria-hidden="true"></span><b id="food">0/0</b></div>
       <div class="spacer"></div>
       <div id="clock" class="clock" title="Game time">0:00</div>
@@ -34,17 +35,21 @@
       <canvas id="game" aria-label="Battlefield"></canvas>
       <div id="objective" aria-live="polite" hidden></div>
       <div id="messages" aria-live="polite"></div>
+      <div id="talk" role="button" tabindex="-1" aria-live="polite" title="Click for the next line" hidden>
+        <canvas id="talk-face" width="176" height="176" aria-hidden="true"></canvas>
+        <div><b id="talk-name"></b><p id="talk-text"></p></div>
+      </div>
       <div id="tooltip" role="tooltip" hidden></div>
       <form id="chat" hidden><label for="chat-text">Say</label><input id="chat-text" type="text" maxlength="200" autocomplete="off"></form>
     </div>
   </section>
 
   <div id="overlay">
-    <div id="screen-title" class="screen">
+    <div id="screen-title" class="screen wide">
       <div class="sheet">
         <p class="eyebrow">A real-time strategy game</p>
         <h1>Kingdoms of Plastic</h1>
-        <p class="lede">Mine gold, fell the forests, raise your town, then march on the enemy before they march on you.</p>
+        <p class="lede">Mine gold, raise your town, launch your ships, and take the war to the enemy before they bring it to you.</p>
         <div class="options">
           <div class="opt">
             <span class="opt-label" id="lbl-faction">You play</span>
@@ -59,6 +64,13 @@
               <button type="button" data-v="1">One</button>
               <button type="button" data-v="2">Two</button>
               <button type="button" data-v="3">Three</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="lbl-map">Map</span>
+            <div class="seg" role="radiogroup" aria-labelledby="lbl-map" data-setting="map">
+              <button type="button" data-v="mainland">Mainland</button>
+              <button type="button" data-v="islands">Islands</button>
             </div>
           </div>
           <div class="opt">
@@ -89,6 +101,7 @@
         <button id="btn-start" class="primary" type="button">March to war</button>
         <div class="stack pair">
           <button id="btn-continue" class="wide" type="button" hidden>Continue</button>
+          <button id="btn-campaign" class="wide" type="button">Campaign</button>
           <button id="btn-maps" type="button">Special maps</button>
           <button id="btn-online" type="button">Play with friends</button>
           <button id="btn-load" type="button">Load a game</button>
@@ -109,6 +122,7 @@
     <div id="screen-pause" class="screen" hidden>
       <div class="sheet">
         <h2 id="pause-title">Paused</h2>
+        <ul id="pause-goals" class="goals" hidden></ul>
         <div class="stack">
           <button id="btn-resume" class="primary" type="button">Resume</button>
           <button id="btn-save" type="button">Save this game</button>
@@ -133,6 +147,32 @@
         <ul id="saves-list" class="rows"></ul>
         <p id="saves-note" class="note-line" role="status"></p>
         <div class="stack"><button class="btn-back" type="button">Back</button></div>
+      </div>
+    </div>
+
+    <div id="screen-campaign" class="screen wide" hidden>
+      <div class="sheet">
+        <h2>Campaign</h2>
+        <p class="lede">Two peoples, one rising sea. Play the story from both shores, in either order.</p>
+        <div id="campaign-sides" class="sides"></div>
+        <div class="stack"><button class="btn-back" type="button">Back</button></div>
+      </div>
+    </div>
+
+    <div id="screen-brief" class="screen wide" hidden>
+      <div class="sheet">
+        <p class="eyebrow" id="brief-eyebrow"></p>
+        <h2 id="brief-title"></h2>
+        <div class="brief">
+          <canvas id="brief-map" width="220" height="220" aria-label="Map of the area"></canvas>
+          <p id="brief-text"></p>
+        </div>
+        <h3 id="brief-orders">Your orders</h3>
+        <ul id="brief-goals" class="goals"></ul>
+        <div class="stack pair">
+          <button id="btn-brief-back" type="button">All missions</button>
+          <button id="btn-brief-start" class="primary" type="button">Begin</button>
+        </div>
       </div>
     </div>
 
@@ -191,6 +231,7 @@
         <p class="lede" id="end-text"></p>
         <div class="table-wrap"><table id="end-stats"></table></div>
         <div class="stack row">
+          <button id="btn-next" class="primary" type="button" hidden>Next mission</button>
           <button id="btn-again" class="primary" type="button">Play again</button>
           <button id="btn-title" type="button">Title screen</button>
           <button id="btn-watch" type="button" hidden>Keep watching</button>

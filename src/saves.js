@@ -6,7 +6,7 @@ import { loadGame, saveGame } from './save.js';
 const PREFIX = 'ironvale.save.';
 export const SLOTS = ['1', '2', '3', '4', '5'];
 
-/** { slot, when, label, time } for each saved game, newest first. */
+/** { slot, when, label, time, mission } for each saved game, newest first. */
 export function listSaves() {
   const out = [];
   try {
@@ -24,9 +24,9 @@ export function listSaves() {
 }
 
 /** Returns false if the browser refused, for example because storage is full. */
-export function writeSave(slot, game, label) {
+export function writeSave(slot, game, label, mission) {
   try {
-    localStorage.setItem(PREFIX + slot, `${JSON.stringify({ when: Date.now(), label, time: game.time })}\n${JSON.stringify(saveGame(game))}`);
+    localStorage.setItem(PREFIX + slot, `${JSON.stringify({ when: Date.now(), label, time: game.time, mission })}\n${JSON.stringify(saveGame(game))}`);
     return true;
   } catch {
     return false;

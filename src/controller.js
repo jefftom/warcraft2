@@ -1,12 +1,16 @@
 // Player input: camera, selection, control groups, the command card and
 // turning clicks into game commands.
 
-import { TILE, NEUTRAL, BUILD_MENU } from './config.js';
+import { TILE, NEUTRAL, BUILD_MENU, BUILD_MENU_2 } from './config.js';
 import { refuseCommand } from './commands.js';
 import { isEntityVisible } from './visibility.js';
 
 const SCROLL_SPEED = 900;
 const EDGE = 10;
+
+// What a right-click turns into -> the colour of the marker where it lands.
+const MARKS = { attack: '#ff5040', harvest: '#ffd84a', board: '#6ad0ff', unload: '#6ad0ff' };
+const GO = '#5aff6a';
 
 export class Controller {
   // `view` is the active renderer: it owns the camera and knows how to pick
@@ -63,7 +67,7 @@ export class Controller {
 
   // The first unit of the group answers for all of them.
   answer(units, attack = false) {
-    if (units.length) this.audio.ordered(this.faction, units[0], attack);
+    if (units.length) this.audio.ordered(units[0], attack);
     else this.audio.play('ack');
   }
 
@@ -160,7 +164,7 @@ export class Controller {
     if (!own.length) return;
     // Workers only speak for a mixed group if there is nobody else.
     const speaker = own.find((e) => e.isMilitary) || own[0];
-    if (speaker.kind === 'unit') this.audio.selected(this.faction, speaker);
+    if (speaker.kind === 'unit') this.audio.selected(speaker);
     else this.audio.play('select');
   }
 
@@ -357,14 +361,14 @@ export class Controller {
     if (units.length) {
       const what = g.smartKind(units, tx, ty, target);
       this.order({ t: 'smart', ids: units.map((u) => u.id), x: tx, y: ty, target: target ? target.id : 0 });
-      const color = what === 'attack' ? '#ff5040' : what === 'harvest' ? '#ffd84a' : '#5aff6a';
+      const color = MARKS[what] || GO;
       this.addMarker(target ? (target.kind === 'building' ? target.px : target.x) : wx, target ? (target.kind === 'building' ? target.py : target.y) : wy, color);
       this.answer(units, what === 'attack');
       return;
     }
     if (sel.length === 1 && sel[0].kind === 'building' && sel[0].owner === this.me && sel[0].def.trains) {
       this.order({ t: 'rally', id: sel[0].id, x: tx, y: ty, target: target ? target.id : 0 });
-      this.addMarker(wx, wy, '#5aff6a');
+      this.addMarker(wx, wy, GO);
       this.audio.play('ack');
     }
   }
@@ -386,7 +390,7 @@ export class Controller {
     const ids = units.map((u) => u.id);
     const at = { x: tx, y: ty, target: target ? target.id : 0 };
     const { cmd } = this.mode;
-    let color = '#5aff6a';
+    let color = GO;
     if (cmd === 'move') {
       if (target && target.owner !== NEUTRAL && target !== units[0]) this.order({ t: 'follow', ids, ...at });
       else this.order({ t: 'move', ids, ...at });
@@ -395,13 +399,24 @@ export class Controller {
       if (target && g.isHostile({ owner: this.me }, target)) this.order({ t: 'attack', ids, ...at });
       else this.order({ t: 'move', ids, ...at, attack: true });
     } else if (cmd === 'harvest') {
-      color = '#ffd84a';
+      color = MARKS.harvest;
       if (target && target.type === 'goldmine') this.order({ t: 'gold', ids, ...at });
+      else if (target && target.type === 'oilplatform' && target.owner === this.me) this.order({ t: 'oil', ids, ...at });
       else if (g.map.isTree(tx, ty)) this.order({ t: 'wood', ids, ...at });
       else {
-        this.say('Target a gold mine or trees.');
+        this.say(units.some((u) => u.isWorker) ? 'Target a gold mine or trees.' : 'Target one of your oil platforms.');
         return;
       }
+    } else if (cmd === 'unload') {
+      color = MARKS.unload;
+      this.order({ t: 'unload', ids, ...at });
+    } else if (cmd === 'cast') {
+      color = '#c79bff';
+      const hero = units.find((u) => u.def.ability && !(u.recharge > 0));
+      if (hero) this.cast(hero, tx, ty);
+      this.addMarker(wx, wy, color);
+      this.mode = null;
+      return;
     } else if (cmd === 'rally') {
       const b = this.selected()[0];
       if (b && b.kind === 'building') this.order({ t: 'rally', id: b.id, ...at });
@@ -409,6 +424,11 @@ export class Controller {
     this.addMarker(wx, wy, color);
     this.answer(units, cmd === 'attack');
     if (!keep) this.mode = null;
+  }
+
+  cast(hero, x, y) {
+    this.order({ t: 'cast', ids: [hero.id], x, y });
+    this.audio.casts(hero);
   }
 
   // ---- placement ---------------------------------------------------------------
@@ -419,26 +439,39 @@ export class Controller {
     const def = this.defs.buildings[this.mode.btype];
     const w = this.view.screenToWorld(this.mouse.x, this.mouse.y);
     if (!w) return null;
-    const x = Math.floor(w.x / TILE) - Math.floor((def.size - 1) / 2);
-    const y = Math.floor(w.y / TILE) - Math.floor((def.size - 1) / 2);
-    const builder = this.ownSelectedUnits().find((u) => u.isWorker);
-    return {
-      type: this.mode.btype,
-      x,
-      y,
-      tileOk: (tx, ty) => {
-        if (!g.map.inBounds(tx, ty) || !g.fog.isExplored(tx, ty)) return false;
-        if (!g.map.isBuildable(tx, ty) || g.buildingAt(tx, ty)) return false;
-        const u = g.unitAt(tx, ty);
-        return !u || u === builder || u.owner === this.me;
-      },
+    let x = Math.floor(w.x / TILE) - Math.floor((def.size - 1) / 2);
+    let y = Math.floor(w.y / TILE) - Math.floor((def.size - 1) / 2);
+    const builder = this.ownSelectedUnits().find((u) => this.canBuild(u, this.mode.btype));
+    const seen = (tx, ty) => g.map.inBounds(tx, ty) && g.fog.isExplored(tx, ty);
+    if (def.site === 'oil') {
+      // Platforms sit exactly on a patch, so jump to one that is close.
+      const patch = g.buildings.find((b) => b.type === 'oilpatch' && !b.dead && Math.abs(b.x - x) <= 2 && Math.abs(b.y - y) <= 2 && seen(b.x + 1, b.y + 1));
+      if (patch) ({ x, y } = patch);
+      return { type: this.mode.btype, x, y, tileOk: () => !!patch };
+    }
+    const clear = (tx, ty) => {
+      if (!seen(tx, ty) || g.buildingAt(tx, ty)) return false;
+      const u = g.unitAt(tx, ty);
+      return !u || u === builder || u.owner === this.me;
     };
+    if (def.site === 'shore') {
+      // A shipyard needs its place as a whole: every tile shows the same answer
+      // unless something stands in the way.
+      const at = g.canPlace(this.mode.btype, this.me, x, y, builder);
+      const coast = at.ok || at.reason !== 'site';
+      return { type: this.mode.btype, x, y, tileOk: (tx, ty) => coast && clear(tx, ty) && (g.map.isSea(tx, ty) || g.map.isBuildable(tx, ty)) };
+    }
+    return { type: this.mode.btype, x, y, tileOk: (tx, ty) => clear(tx, ty) && g.map.isBuildable(tx, ty) };
+  }
+
+  // Tankers build platforms, workers everything else.
+  canBuild(u, type) {
+    return this.defs.buildings[type].site === 'oil' ? u.isTanker : u.isWorker;
   }
 
   tryPlace(keep) {
-    const g = this.game;
     const pl = this.placementPreview();
-    const workers = this.ownSelectedUnits().filter((u) => u.isWorker);
+    const workers = this.ownSelectedUnits().filter((u) => this.canBuild(u, this.mode.btype));
     if (!pl || !workers.length) {
       this.mode = null;
       return;
@@ -450,7 +483,7 @@ export class Controller {
     const builder = workers.find((u) => !(u.order && u.order.type === 'build')) || workers[0];
     if (this.order({ t: 'build', ids: [builder.id], type: pl.type, x: pl.x, y: pl.y })) {
       this.answer([builder]);
-      this.addMarker((pl.x + size / 2) * TILE, (pl.y + size / 2) * TILE, '#5aff6a');
+      this.addMarker((pl.x + size / 2) * TILE, (pl.y + size / 2) * TILE, GO);
       if (!keep) {
         this.mode = null;
         this.menu = 'main';
@@ -584,73 +617,120 @@ export class Controller {
       this.mode = { type: 'target', cmd };
     };
 
+    const { locked } = g.players[this.me];
+    const glyph = (type) => ({ kind: 'glyph', type });
+    const place = (type) => {
+      const def = this.defs.buildings[type];
+      const missing = g.missingRequirements(this.me, def.requires);
+      return {
+        id: `build-${type}`,
+        hotkey: def.hotkey,
+        label: `Build ${def.name}`,
+        icon: { kind: 'building', type },
+        cost: def.cost,
+        desc: def.desc,
+        enabled: missing.length === 0,
+        reason: missing.length ? `Requires: ${missing.map((m) => this.defs.buildings[m].name).join(', ')}.` : '',
+        action: () => {
+          this.mode = { type: 'place', btype: type };
+        },
+      };
+    };
+
     if (units.length) {
       const workers = units.filter((u) => u.isWorker);
-      if (this.menu === 'build' && workers.length) {
-        for (const type of BUILD_MENU) {
-          const def = this.defs.buildings[type];
-          const missing = g.missingRequirements(this.me, def.requires);
-          cmds.push({
-            id: `build-${type}`,
-            hotkey: def.hotkey,
-            label: `Build ${def.name}`,
-            icon: { kind: 'building', type },
-            cost: def.cost,
-            desc: def.desc,
-            enabled: missing.length === 0,
-            reason: missing.length ? `Requires: ${missing.map((m) => this.defs.buildings[m].name).join(', ')}.` : '',
-            action: () => {
-              this.mode = { type: 'place', btype: type };
-            },
-          });
-        }
-        cmds.push({ id: 'back', hotkey: 'X', label: 'Back', icon: { kind: 'glyph', type: 'back' }, enabled: true, action: () => (this.menu = 'main'), slot: 8 });
+      const tankers = units.filter((u) => u.isTanker);
+      const haulers = [...workers, ...tankers];
+      const pages = { build: BUILD_MENU, build2: BUILD_MENU_2 };
+      if (pages[this.menu] && workers.length) {
+        for (const type of pages[this.menu]) if (!locked.includes(type)) cmds.push(place(type));
+        cmds.push({ id: 'back', hotkey: 'X', label: 'Back', icon: glyph('back'), enabled: true, action: () => (this.menu = 'main'), slot: 8 });
         return cmds;
       }
-      cmds.push({ id: 'move', hotkey: 'M', label: 'Move', icon: { kind: 'glyph', type: 'move' }, enabled: true, action: target('move') });
+      cmds.push({ id: 'move', hotkey: 'M', label: 'Move', icon: glyph('move'), enabled: true, action: target('move') });
       cmds.push({
         id: 'stop',
         hotkey: 'S',
         label: 'Stop',
-        icon: { kind: 'glyph', type: 'stop' },
+        icon: glyph('stop'),
         enabled: true,
         action: () => {
           this.order({ t: 'stop', ids });
           this.answer(units);
         },
       });
-      cmds.push({ id: 'attack', hotkey: 'A', label: 'Attack', icon: { kind: 'glyph', type: 'attack' }, enabled: true, action: target('attack'), desc: 'Attack a target, or attack-move to a location, fighting enemies along the way.' });
-      if (units.some((u) => !u.isWorker)) {
+      const armed = units.filter((u) => u.canAttack());
+      if (armed.length) {
+        cmds.push({ id: 'attack', hotkey: 'A', label: 'Attack', icon: glyph('attack'), enabled: true, action: target('attack'), desc: 'Attack a target, or attack-move to a location, fighting enemies along the way.' });
+      }
+      const soldiers = armed.filter((u) => !u.isWorker);
+      if (soldiers.length) {
         cmds.push({
           id: 'hold',
           hotkey: 'H',
           label: 'Hold Position',
-          icon: { kind: 'glyph', type: 'hold' },
+          icon: glyph('hold'),
           enabled: true,
           action: () => {
-            const soldiers = units.filter((u) => !u.isWorker);
             this.order({ t: 'hold', ids: soldiers.map((u) => u.id) });
             this.answer(soldiers);
           },
         });
       }
-      if (workers.length) {
-        cmds.push({ id: 'harvest', hotkey: 'G', label: 'Harvest', icon: { kind: 'glyph', type: 'harvest' }, enabled: true, action: target('harvest'), desc: 'Mine gold or chop lumber.' });
-        const carrying = workers.some((u) => u.carry);
+      // With several heroes picked, each press uses the next one who is ready.
+      const heroes = units.filter((u) => u.def.ability);
+      if (heroes.length) {
+        const hero = heroes.find((u) => !(u.recharge > 0)) || heroes.reduce((a, b) => (b.recharge < a.recharge ? b : a));
+        const { ability } = hero.def;
+        const aimed = ability.range !== undefined;
+        cmds.push({
+          id: `cast-${ability.id}`,
+          mode: 'cast',
+          hotkey: ability.hotkey,
+          label: ability.name,
+          icon: glyph(ability.id),
+          desc: `${ability.desc} Ready again after ${ability.cooldown} seconds.`,
+          enabled: !(hero.recharge > 0),
+          reason: `${ability.name} is not ready yet.`,
+          cooling: () => Math.max(0, hero.recharge || 0) / ability.cooldown,
+          action: aimed ? target('cast') : () => this.cast(hero, hero.tx, hero.ty),
+        });
+      }
+      const ferries = units.filter((u) => u.isTransport);
+      if (ferries.length) {
+        cmds.push({
+          id: 'unload',
+          hotkey: 'U',
+          label: 'Land Passengers',
+          icon: glyph('unload'),
+          enabled: ferries.some((u) => u.cargo.length),
+          reason: 'Nobody is on board.',
+          action: target('unload'),
+          desc: 'Click the shore where everyone should get off. You can also right-click it.',
+        });
+      }
+      if (haulers.length) {
+        const goods = workers.length ? 'Mine gold or chop lumber.' : 'Fetch oil from one of your platforms.';
+        cmds.push({ id: 'harvest', hotkey: 'G', label: 'Harvest', icon: glyph('harvest'), enabled: true, action: target('harvest'), desc: goods });
         cmds.push({
           id: 'return',
           hotkey: 'R',
           label: 'Return Goods',
-          icon: { kind: 'glyph', type: 'return' },
-          enabled: carrying,
+          icon: glyph('return'),
+          enabled: haulers.some((u) => u.carry),
           reason: 'Not carrying anything.',
           action: () => {
-            this.order({ t: 'return', ids: workers.map((u) => u.id) });
-            this.answer(workers);
+            this.order({ t: 'return', ids: haulers.map((u) => u.id) });
+            this.answer(haulers);
           },
         });
-        cmds.push({ id: 'build', hotkey: 'B', label: 'Build Structure', icon: { kind: 'glyph', type: 'build' }, enabled: true, action: () => (this.menu = 'build') });
       }
+      if (workers.length) {
+        cmds.push({ id: 'build', hotkey: 'B', label: 'Build Structure', icon: glyph('build'), enabled: true, action: () => (this.menu = 'build') });
+        if (BUILD_MENU_2.some((t) => !locked.includes(t))) {
+          cmds.push({ id: 'build2', hotkey: 'V', label: 'Build Advanced Structure', icon: glyph('build2'), enabled: true, action: () => (this.menu = 'build2'), desc: 'Shipyards, foundries and lofts.' });
+        }
+      } else if (tankers.length && !locked.includes('oilplatform')) cmds.push(place('oilplatform'));
       return cmds;
     }
 
@@ -661,7 +741,7 @@ export class Controller {
         id: 'cancel-build',
         hotkey: 'X',
         label: 'Cancel Construction',
-        icon: { kind: 'glyph', type: 'cancel' },
+        icon: glyph('cancel'),
         desc: 'Refunds 75% of the cost.',
         enabled: true,
         action: () => this.order({ t: 'abort', id: b.id }),
@@ -670,19 +750,22 @@ export class Controller {
       return cmds;
     }
     for (const type of b.def.trains || []) {
+      if (locked.includes(type)) continue;
       const def = this.defs.units[type];
       const missing = g.missingRequirements(this.me, def.requires);
       cmds.push({
         id: `train-${type}`,
         hotkey: def.hotkey,
-        label: `Train ${def.name}`,
+        label: `${def.moves === 'sea' ? 'Build' : 'Train'} ${def.name}`,
         icon: { kind: 'unit', type },
         cost: { ...def.cost, food: def.food },
         desc: def.desc,
         enabled: missing.length === 0,
         reason: missing.length ? `Requires: ${missing.map((m) => this.defs.buildings[m].name).join(', ')}.` : '',
         action: () => {
-          if (this.order({ t: 'train', id: b.id, type })) this.audio.play('ack');
+          if (!this.order({ t: 'train', id: b.id, type })) return;
+          this.audio.play('ack');
+          this.audio.loadVoices(this.faction, [type]);
         },
       });
     }
@@ -696,7 +779,7 @@ export class Controller {
         id: `research-${type}`,
         hotkey: def.hotkey,
         label: `${def.name} ${maxed ? '(complete)' : level + 1}`,
-        icon: { kind: 'glyph', type: type === 'weapons' ? 'upWeapons' : 'upArmor' },
+        icon: glyph(type === 'weapons' ? 'upWeapons' : 'upArmor'),
         cost: maxed ? null : { gold: cost.gold, wood: cost.wood },
         desc: def.desc,
         enabled: !maxed && !p.researching[type],
@@ -707,14 +790,14 @@ export class Controller {
       });
     }
     if (b.def.trains) {
-      cmds.push({ id: 'rally', hotkey: 'Y', label: 'Set Rally Point', icon: { kind: 'glyph', type: 'rally' }, enabled: true, action: target('rally'), desc: 'New units will head here. You can also right-click.', slot: 6 });
+      cmds.push({ id: 'rally', hotkey: 'Y', label: 'Set Rally Point', icon: glyph('rally'), enabled: true, action: target('rally'), desc: 'New units will head here. You can also right-click.', slot: 6 });
     }
     if (b.queue.length) {
       cmds.push({
         id: 'cancel-queue',
         hotkey: 'X',
         label: 'Cancel Last',
-        icon: { kind: 'glyph', type: 'cancel' },
+        icon: glyph('cancel'),
         desc: 'Cancel the last item in the queue for a full refund.',
         enabled: true,
         action: () => this.order({ t: 'cancel', id: b.id }),

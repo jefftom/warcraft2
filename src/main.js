@@ -1,7 +1,7 @@
 // Entry point: owns the game loop, the screens and the session lifecycle.
 
 import { Game } from './game.js';
-import { STEP, TILE, DIFFICULTY, FACTIONS, TEAM_COLORS } from './config.js';
+import { STEP, T, TILE, DIFFICULTY, FACTIONS, TEAM_COLORS } from './config.js';
 import { Renderer, Minimap } from './renderer.js';
 import { Controller } from './controller.js';
 import { UI } from './ui.js';
@@ -12,6 +12,8 @@ import { SLOTS, listSaves, readSave, removeSave, writeSave } from './saves.js';
 import { checkScenario } from './scenario.js';
 import { allMaps, forgetMap, keepMap } from './maps.js';
 import { Lobby } from './lobby.js';
+import { CampaignPages, Conversation, markDone, missionLabel, missionMap, nextMission } from './campaign/screens.js';
+import { findMission } from './campaign/story.js';
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -26,11 +28,12 @@ const els = {
   objective: $('objective'),
   gold: $('gold'),
   wood: $('wood'),
+  oil: $('oil'),
   food: $('food'),
   clock: $('clock'),
   overlay: $('overlay'),
 };
-const SCREENS = ['title', 'pause', 'saves', 'maps', 'online', 'room', 'end'];
+const SCREENS = ['title', 'campaign', 'brief', 'pause', 'saves', 'maps', 'online', 'room', 'end'];
 const screens = Object.fromEntries(SCREENS.map((n) => [n, $(`screen-${n}`)]));
 
 const HELP_HTML = `
@@ -54,14 +57,27 @@ const HELP_HTML = `
 <li>Right-click the gold mine or the forest edge with your workers selected. They carry 10 gold or lumber per trip back to the town hall.</li>
 <li>Every unit eats 1 food. Each Farm (Hog Pen for the orcs) feeds 4 more.</li>
 <li>A Barracks (War Camp) trains fighters. A Lumber Mill (Saw Pit) unlocks archers or axe throwers and towers. A Blacksmith (War Forge) unlocks riders and upgrades.</li>
+<li>A Foundry (Slag Works) builds catapults, and with a Blacksmith you can raise a loft for flyers.</li>
 <li>Humans are better armored and outrange the orcs. Orcs hit harder and ride faster.</li>
 <li>The computer attacks in waves: the first comes around minute 7 on Easy, 5 on Normal and 3½ on Hard. Destroy every enemy building and unit to win.</li>
+</ul>
+<h3>At sea</h3>
+<ul>
+<li>Build a Shipyard (Keel Yard) where land meets water. Workers find it under Build Advanced Structure.</li>
+<li>Ships need oil. Right-click an oil patch with a tanker to build a platform there; it then ferries the oil home.</li>
+<li>Right-click a ferry with your troops to board it. Then right-click any shore with the ferry to land them, or click a passenger in the panel to put just that one ashore.</li>
+<li>Destroyers are quick and can hit flyers. Battleships outrange towers and flatten coasts.</li>
+</ul>
+<h3>Heroes</h3>
+<ul>
+<li>Heroes in the campaign heal on their own and have a special ability on F. Most missions are lost if they fall.</li>
+<li>Click a conversation to skip to the next line.</li>
 </ul>`;
 document.querySelectorAll('.help-body').forEach((el) => {
   el.innerHTML = HELP_HTML;
 });
 
-const ERROR_RE = /^(Not enough|Can't|Requires|The |Too close|You must|Something|Already|Food limit|Target)/;
+const ERROR_RE = /^(Not |No |Can't|Requires|The |That |There is|Too close|You must|Something|Already|Food limit|Target)/;
 const AUTOSAVE_EVERY = 60; // seconds of play
 
 const audio = new Audio();
@@ -79,7 +95,7 @@ let Renderer3D = null;
 let renderer3dError = null;
 
 function loadSettings() {
-  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', opponents: 1 };
+  const fallback = { difficulty: 'normal', speed: 1, view: '3d', faction: 'human', opponents: 1, map: 'mainland' };
   try {
     const s = JSON.parse(localStorage.getItem('ironvale.settings') || '{}');
     return {
@@ -88,6 +104,7 @@ function loadSettings() {
       view: ['brick', '3d', '2d'].includes(s.view) ? s.view : fallback.view,
       faction: FACTIONS[s.faction] ? s.faction : fallback.faction,
       opponents: [1, 2, 3].includes(s.opponents) ? s.opponents : fallback.opponents,
+      map: ['mainland', 'islands'].includes(s.map) ? s.map : fallback.map,
     };
   } catch {
     return fallback;
@@ -152,10 +169,13 @@ function makeRenderer(game) {
   return new Renderer(freshCanvas(), game);
 }
 
+const isCoast = (map) => map.tiles.reduce((n, t) => n + (t === T.WATER), 0) > map.tiles.length * 0.3;
+
 /**
  * Puts a game on screen.
  * @param {{demo?: boolean, net?: NetGame, again?: () => void, label?: string}} opts
- *   `again` starts another game of the same kind; `label` names it in saved games.
+ *   `again` starts another game of the same kind; `label` names it in saved games;
+ *   `mission` is the campaign mission being played.
  */
 function createSession(game, opts = {}) {
   if (session) session.dispose();
@@ -178,6 +198,7 @@ function createSession(game, opts = {}) {
     ui,
     me: game.localPlayer,
     faction: game.players[game.localPlayer].faction,
+    tune: isCoast(game.map) ? 'sea' : null, // music and sounds of the coast
     heat: 0,
     lastSaved: game.time,
     dispose() {
@@ -187,6 +208,7 @@ function createSession(game, opts = {}) {
     },
   };
   els.messages.textContent = '';
+  talk.clear();
   acc = 0;
   resize();
 }
@@ -203,7 +225,7 @@ function startDemo() {
   state = 'title';
   els.app.classList.add('attract');
   showScreen('title');
-  audio.ambience(false);
+  audio.ambience(null);
   audio.music('title');
 }
 
@@ -213,9 +235,11 @@ function play(game, opts) {
   state = 'playing';
   els.app.classList.remove('attract');
   showScreen(null);
-  audio.loadVoices(session.faction);
-  audio.ambience(true);
-  audio.music(session.faction);
+  const own = game.units.filter((u) => u.owner === session.me);
+  audio.loadVoices(session.faction, [...new Set(own.map((u) => u.type))]);
+  audio.loadStory(game.triggers ? game.triggers.recordings() : []);
+  audio.ambience(session.tune || 'meadow');
+  audio.music(session.tune || session.faction);
   els.canvas.focus?.();
 }
 
@@ -226,11 +250,13 @@ function startGame() {
     const faction = i % 2 ? settings.faction : other[settings.faction];
     players.push({ name: settings.opponents === 1 ? 'Enemy' : undefined, faction, controller: 'ai', difficulty: settings.difficulty });
   }
-  const game = new Game({ difficulty: settings.difficulty, players, mapSize: settings.opponents > 1 ? 96 : 80 });
-  const label = `${FACTIONS[settings.faction].name} against ${settings.opponents === 1 ? 'one enemy' : `${settings.opponents} enemies`}, ${DIFFICULTY[settings.difficulty].label.toLowerCase()}`;
+  const islands = settings.map === 'islands';
+  const game = new Game({ difficulty: settings.difficulty, players, map: settings.map, mapSize: islands || settings.opponents > 1 ? 96 : 80 });
+  const label = `${islands ? 'Islands, ' : ''}${FACTIONS[settings.faction].name} against ${settings.opponents === 1 ? 'one enemy' : `${settings.opponents} enemies`}, ${DIFFICULTY[settings.difficulty].label.toLowerCase()}`;
   play(game, { again: startGame, label });
   const { units, buildings } = game.defs(0);
-  session.ui.message(`Put your ${units.peasant.name}s to work, then build ${buildings.farm.name}s and a ${buildings.barracks.name}.`);
+  const first = islands ? `a ${buildings.barracks.name} and a ${buildings.shipyard.name} on the coast` : `a ${buildings.barracks.name}`;
+  session.ui.message(`Put your ${units.peasant.name}s to work, then build ${buildings.farm.name}s, ${first}.`);
   setTimeout(() => audio.herald(session.faction, 'start'), 900);
 }
 
@@ -241,6 +267,21 @@ function startMap(scenario, testing = false) {
   play(new Game({ scenario, players, localPlayer: me }), { again: () => startMap(scenario, testing), label: scenario.name, testing });
 }
 
+// The difficulty chosen on the title screen shifts the one a mission was made for.
+const SHIFT = { easy: -1, normal: 0, hard: 1 };
+
+function startMission(id) {
+  const { scenario } = checkScenario(missionMap(id));
+  const levels = Object.keys(DIFFICULTY);
+  const me = scenario.players.findIndex((p) => p.controller === 'human');
+  const players = scenario.players.map((p) => {
+    if (p.controller !== 'ai') return {};
+    const level = levels.indexOf(p.difficulty) + SHIFT[settings.difficulty];
+    return { difficulty: levels[Math.max(0, Math.min(levels.length - 1, level))] };
+  });
+  play(new Game({ scenario, players, localPlayer: me, difficulty: settings.difficulty }), { again: () => startMission(id), label: missionLabel(id), mission: id });
+}
+
 function resumeSave(slot) {
   let game;
   try {
@@ -249,8 +290,8 @@ function resumeSave(slot) {
     note('saves-note', err.message, true);
     return;
   }
-  const { label } = listSaves().find((s) => s.slot === slot) || {};
-  play(game, { again: startGame, label });
+  const { label, mission } = listSaves().find((s) => s.slot === slot) || {};
+  play(game, { again: findMission(mission) ? () => startMission(mission) : startGame, label, mission });
   session.ui.message('Game loaded.');
 }
 
@@ -258,7 +299,7 @@ function autosave() {
   if (!session || session.demo || session.net || session.testing || session.game.winner !== null) return;
   if (session.game.time - session.lastSaved < 5) return;
   session.lastSaved = session.game.time;
-  writeSave('auto', session.game, session.label);
+  writeSave('auto', session.game, session.label, session.mission);
 }
 
 // ---- network games ----------------------------------------------------------
@@ -330,6 +371,21 @@ $('chat-text').addEventListener('blur', () => {
   chat.hidden = true;
 });
 
+// ---- the campaign ---------------------------------------------------------------
+
+const talk = new Conversation(audio);
+const campaign = new CampaignPages({
+  audio,
+  show: (name) => showScreen(name),
+  begin: startMission,
+});
+
+function openCampaign() {
+  audio.unlock();
+  if (state !== 'title') startDemo();
+  campaign.list();
+}
+
 // ---- screens ------------------------------------------------------------------
 
 function showScreen(name) {
@@ -345,7 +401,10 @@ function showScreen(name) {
   btn?.focus({ preventScroll: true });
 }
 
-const home = () => showScreen(state === 'title' ? 'title' : 'pause');
+function home() {
+  showScreen(state === 'title' ? 'title' : 'pause');
+  if (state === 'title') audio.music('title');
+}
 
 function note(id, text, bad = false) {
   $(id).textContent = text;
@@ -361,7 +420,10 @@ function togglePause() {
     $('btn-save').hidden = !!net;
     $('btn-pause-load').hidden = !!net;
     $('btn-restart').textContent = session.again === startGame ? 'Restart on a new map' : 'Start again';
-    $('btn-quit').textContent = net ? 'Leave the game' : session.testing ? 'Back to the editor' : 'Quit to title';
+    $('btn-quit').textContent = net ? 'Leave the game' : session.testing ? 'Back to the editor' : session.mission ? 'Leave the mission' : 'Quit to title';
+    const goals = session.mission ? findMission(session.mission).mission.goals : [];
+    $('pause-goals').hidden = !goals.length;
+    $('pause-goals').replaceChildren(...goals.map((textContent) => Object.assign(document.createElement('li'), { textContent })));
     autosave();
     showScreen('pause');
   } else if (state === 'paused') {
@@ -400,7 +462,7 @@ function showSaves(saving) {
           [
             s ? 'Overwrite' : 'Save',
             () => {
-              const ok = writeSave(slot, session.game, session.label);
+              const ok = writeSave(slot, session.game, session.label, session.mission);
               if (ok) showSaves(true);
               note('saves-note', ok ? 'Saved.' : 'The browser has no room for this game. Delete an old one first.', !ok);
             },
@@ -492,21 +554,28 @@ const LOSE_TEXT = 'Your last stronghold has fallen. Enemy banners fly over the l
 
 function endGame(won) {
   const g = session.game;
-  const { net, faction } = session;
+  const { net, faction, mission } = session;
   state = 'over';
+  talk.clear();
+  if (won && mission) markDone(mission);
   removeSave('auto');
   audio.sting(won ? 'victory' : 'defeat');
-  audio.ambience(false);
+  audio.ambience(null);
   setTimeout(() => audio.herald(faction, won ? 'victory' : 'defeat'), 1200);
   $('end-eyebrow').textContent = `${session.label || 'Battle'} · ${formatTime(g.time)}`;
   $('end-title').textContent = won ? 'Victory' : 'Defeat';
   $('end-text').textContent = g.elimination ? (won ? WIN_TEXT : LOSE_TEXT) : g.triggers.status(session.me).text;
   $('btn-again').hidden = !!net;
-  $('btn-title').textContent = session.testing ? 'Back to the editor' : 'Title screen';
+  $('btn-again').textContent = mission && !won ? 'Try again' : 'Play again';
+  $('btn-again').classList.toggle('primary', !(won && mission));
+  $('btn-next').hidden = !(won && mission);
+  if (mission) $('btn-next').textContent = nextMission(mission) ? 'Next mission' : 'How it ends';
+  $('btn-title').textContent = session.testing ? 'Back to the editor' : mission ? 'All missions' : 'Title screen';
   $('btn-watch').hidden = !net || g.winner !== null;
   const rows = [
     ['Gold mined', 'goldMined'],
     ['Lumber harvested', 'woodHarvested'],
+    ['Oil pumped', 'oilPumped'],
     ['Units trained', 'unitsTrained'],
     ['Units lost', 'unitsLost'],
     ['Enemies slain', 'kills'],
@@ -520,7 +589,7 @@ function endGame(won) {
   cells(head, 'th', ['', ...played.map((p) => (p.id === session.me ? 'You' : p.name))]);
   played.forEach((p, i) => (head.children[i + 1].style.color = TEAM_COLORS[p.id].light));
   const body = table.createTBody();
-  for (const [label, key] of rows) cells(body.insertRow(), 'td', [label, ...played.map((p) => p.stats[key])]);
+  for (const [label, key] of rows) if (played.some((p) => p.stats[key])) cells(body.insertRow(), 'td', [label, ...played.map((p) => p.stats[key])]);
   $('end-stats').replaceChildren(...table.children);
   showScreen('end');
 }
@@ -528,6 +597,14 @@ function endGame(won) {
 const on = (id, fn) => $(id).addEventListener('click', fn);
 on('btn-start', startGame);
 on('btn-continue', () => resumeSave(listSaves()[0].slot));
+on('btn-campaign', openCampaign);
+on('btn-next', () => {
+  const { mission } = session;
+  startDemo();
+  const next = nextMission(mission);
+  if (next) campaign.brief(next);
+  else campaign.finale(findMission(mission).campaign);
+});
 on('btn-maps', showMaps);
 on('btn-online', () => {
   audio.unlock();
@@ -543,6 +620,7 @@ on('btn-again', () => (session.again || startGame)());
 function leaveGame() {
   if (session.testing) return openEditor();
   autosave();
+  if (session.mission) return openCampaign();
   startDemo();
 }
 on('btn-quit', leaveGame);
@@ -616,6 +694,8 @@ function handleEvents() {
     } else if (e.type === 'alert' && e.owner === me) {
       audio.play('alert', 0.6);
       controller.alerts.push({ x: e.x, y: e.y, t: 0 });
+    } else if (e.type === 'talk' && e.owner === me) {
+      talk.add(e);
     } else if (e.type === 'look' && e.owner === me) {
       session.renderer.centerOn(e.x, e.y);
       // With a single unit to command, have it ready.
@@ -633,13 +713,14 @@ function playPositional(e) {
   const { game, me, faction } = session;
   const mine = e.owner === me;
   if (mine && e.name === 'ready') {
-    audio.say(`${faction}_${e.unit}`, 'ready', { volume: 0.9 }) || audio.play('ready', 0.5);
+    audio.trained({ faction, type: e.unit });
     return;
   }
   if (e.x === undefined) {
     if (mine) audio.play(e.name);
     return;
   }
+  if (e.name === 'flood') audio.herald(faction, 'flood');
   if (e.name === 'hit' || e.name === 'hitBuilding') session.heat += near(e) ? 1 : 0;
   if (!game.fog.isVisible(Math.floor(e.x / TILE), Math.floor(e.y / TILE))) return;
   if (session.renderer.isOnScreen(e.x, e.y, 160)) audio.play(e.name);
@@ -661,7 +742,7 @@ function scoreMusic(dt) {
   session.heat = Math.max(0, Math.min(30, session.heat - dt * 1.2));
   const { heat, faction } = session;
   if (heat > 8) audio.music('battle');
-  else if (heat === 0) audio.music(faction);
+  else if (heat === 0) audio.music(session.tune || faction);
 }
 
 // ---- layout and loop ----------------------------------------------------------
@@ -753,11 +834,13 @@ function frame(now) {
     ui.update();
     showObjective();
     if (state === 'playing') {
+      talk.update(dt);
       scoreMusic(dt);
       if (game.time - session.lastSaved > AUTOSAVE_EVERY) autosave();
     }
   }
-  if (ending) {
+  // Let people finish what they are saying before the curtain falls.
+  if (ending && !talk.busy) {
     const e = ending;
     ending = null;
     if (e === 'demo') startDemo();

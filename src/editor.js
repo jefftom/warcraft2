@@ -8,7 +8,7 @@ import { Minimap, Renderer } from './renderer.js';
 import { drawBuildingIcon, drawUnitIcon } from './sprites.js';
 import { EditorDoc, newPart } from './editor-doc.js';
 import { SIZES, checkScenario } from './scenario.js';
-import { ACTIONS, CONDITIONS, OPS } from './triggers.js';
+import { ACTIONS, CONDITIONS, OPS, SPEAKERS } from './triggers.js';
 import { keepMap } from './maps.js';
 import { clamp } from './util.js';
 
@@ -187,7 +187,7 @@ export class Editor {
     ctx.scale(2, 2);
     const faction = this.doc.players[owner]?.faction || 'human';
     if (UNITS[type]) drawUnitIcon(ctx, type, owner, 40, faction);
-    else drawBuildingIcon(ctx, type, type === 'goldmine' ? NEUTRAL : owner, 40, faction);
+    else drawBuildingIcon(ctx, type, BUILDINGS[type].neutral ? NEUTRAL : owner, 40, faction);
     return c;
   }
 
@@ -351,15 +351,16 @@ export class Editor {
   // ---- panels -------------------------------------------------------------------
 
   entityPanel(e) {
-    const mine = e.type === 'goldmine';
+    const wild = !!BUILDINGS[e.type]?.neutral;
     return [
       el(
         'div.ed-card.picked',
         {},
         el('h3', { textContent: this.nameOf(e.type, e.owner) }),
-        !mine && this.choiceField('Belongs to', e, 'owner', this.playerOptions(), { num: true, redraw: true }),
-        mine && this.numberField('Gold', e, 'gold', 10, 1000000),
-        !mine && this.flagField('Cannot be hurt', e, 'invincible'),
+        !wild && this.choiceField('Belongs to', e, 'owner', this.playerOptions(), { num: true, redraw: true }),
+        e.type === 'goldmine' && this.numberField('Gold', e, 'gold', 10, 1000000),
+        e.oil !== undefined && this.numberField('Oil', e, 'oil', 10, 1000000),
+        !wild && this.flagField('Cannot be hurt', e, 'invincible'),
         UNITS[e.type] && this.flagField('Holds its ground', e, 'hold'),
         UNITS[e.type] && this.flagField('Never fights', e, 'peaceful'),
         button('Remove', () => this.removePicked()),
@@ -418,6 +419,7 @@ export class Editor {
       el('p.ed-note', { textContent: 'Or begin with a finished battlefield, with a town hall, workers and gold for everyone. It needs at least 64 × 64 tiles.' }),
       pick('Players', 'players', [[2, 'Two'], [3, 'Three'], [4, 'Four']]),
       button('Random battlefield', () => start(EditorDoc.random(Math.max(64, want.size), want.players))),
+      button('Random islands', () => start(EditorDoc.random(Math.max(96, want.size), want.players, 'islands'))),
     ];
   }
 
@@ -439,6 +441,7 @@ export class Editor {
           this.choiceField('Team', p, 'team', Array.from({ length: MAX_PLAYERS }, (_, t) => [t, `Team ${t + 1}`]), { num: true }),
           this.numberField('Gold', p, 'gold', 0, 100000),
           this.numberField('Lumber', p, 'wood', 0, 100000),
+          this.numberField('Oil', p, 'oil', 0, 100000),
         );
         card.style.borderLeftColor = TEAM_COLORS[i].main;
         return card;
@@ -537,13 +540,16 @@ export class Editor {
   }
 
   partField(part, key, kind) {
-    const labels = { owner: 'Player', what: 'Of what', unit: 'Kind of unit', op: 'Compared', count: 'Number', region: 'In region', goto: 'To region', name: 'Counter', text: 'Text', to: 'For', seconds: 'Seconds', gold: 'Gold', wood: 'Lumber', attack: 'Attack on the way', peaceful: 'Never fights' };
+    const labels = { owner: 'Player', what: 'Of what', unit: 'Kind of unit', op: 'Compared', count: 'Number', region: 'In region', goto: 'To region', name: 'Counter', text: 'Text', to: 'For', seconds: 'Seconds', percent: 'Health (%)', gold: 'Gold', wood: 'Lumber', oil: 'Oil', who: 'Speaker', clip: 'Recording (campaign only)', attack: 'Attack on the way', peaceful: 'Never fights' };
     const label = labels[key] || key;
     const units = Object.keys(UNITS).map((k) => [k, UNITS[k].name]);
     if (kind === 'number') return this.numberField(label, part, key, -1e6, 1e6);
     if (kind === 'text') return this.textField(label, part, key, { max: 300, area: true });
     if (kind === 'name') return this.textField(label, part, key, { max: 40 });
     if (kind === 'flag') return this.flagField(label, part, key);
+    if (kind === 'clip') return part[key] ? this.textField(label, part, key, { max: 40 }) : '';
+    if (kind === 'res') return this.choiceField(label, part, key, [['gold', 'Gold'], ['wood', 'Lumber'], ['oil', 'Oil']]);
+    if (kind === 'who') return this.choiceField(label, part, key, Object.entries(SPEAKERS).map(([k, name]) => [k, name || 'Nobody in sight']));
     if (kind === 'op') return this.choiceField(label, part, key, Object.keys(OPS).map((o) => [o, OP_NAMES[o] || o]));
     if (kind === 'owner') return this.choiceField(label, part, key, [['me', 'The trigger\'s player'], ...this.playerOptions()], { num: true });
     if (kind === 'to') return this.choiceField(label, part, key, [['all', 'Everyone'], ['me', 'The trigger\'s player'], ...this.playerOptions()], { num: true });
@@ -626,6 +632,7 @@ export class Editor {
     game.buildings = [];
     game.entities.clear();
     game.unitGrid.fill(0);
+    game.airGrid.fill(0);
     game.buildingGrid.fill(0);
     this.ids = new Map();
     for (const e of doc.entities) {
@@ -798,7 +805,7 @@ export class Editor {
     const { tool, hover } = this;
     if (hover && tool.kind === 'place' && BUILDINGS[tool.type]) {
       this.game.localPlayer = this.owner;
-      frame.placement = { type: tool.type, ...this.corner(tool.type, hover), tileOk: (x, y) => doc.tileFree(x, y) };
+      frame.placement = { type: tool.type, ...this.corner(tool.type, hover), tileOk: (x, y) => doc.tileFree(tool.type, x, y) };
     }
     view.render(frame);
     this.game.localPlayer = 0;
@@ -833,7 +840,7 @@ export class Editor {
     } else if (hover && doc.inside(hover.x, hover.y)) {
       const n = tool.kind === 'ground' && this.brush !== 'fill' ? this.brush : 1;
       const back = Math.floor((n - 1) / 2);
-      const bad = tool.kind === 'place' && UNITS[tool.type] && !doc.tileFree(hover.x, hover.y);
+      const bad = tool.kind === 'place' && UNITS[tool.type] && !doc.tileFree(tool.type, hover.x, hover.y);
       if (tool.kind !== 'place' || UNITS[tool.type]) {
         ctx.strokeStyle = tool.kind === 'erase' || bad ? '#ff6a55' : '#fff';
         ctx.strokeRect((hover.x - back) * TILE, (hover.y - back) * TILE, n * TILE, n * TILE);

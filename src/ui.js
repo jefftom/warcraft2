@@ -5,6 +5,8 @@ import { TEAM_COLORS } from './config.js';
 import { drawUnitIcon, drawBuildingIcon, makeCanvas } from './sprites.js';
 import { formatTime } from './util.js';
 
+const GOODS = { gold: 'gold', wood: 'lumber', oil: 'oil' };
+
 const iconCache = new Map();
 
 function iconURL(icon, owner, size, faction = 'human') {
@@ -129,6 +131,86 @@ function drawGlyph(ctx, type, S, owner) {
       ctx.fillRect(-11, -5, 22, 10);
       ctx.restore();
       break;
+    case 'build2':
+      // An anchor.
+      line([24, 14, 24, 40], steel, 4);
+      line([16, 20, 32, 20], steel, 4);
+      ctx.strokeStyle = steel;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(24, 27, 13, 0.25, Math.PI - 0.25);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(24, 10, 4, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'unload':
+      ctx.fillStyle = '#2f6f9f';
+      ctx.fillRect(4, 36, 22, 6);
+      ctx.fillStyle = '#cdb06a';
+      ctx.beginPath();
+      ctx.moveTo(24, 42);
+      ctx.lineTo(32, 30);
+      ctx.lineTo(45, 30);
+      ctx.lineTo(45, 42);
+      ctx.fill();
+      line([8, 26, 14, 14, 28, 12, 35, 20], '#5aff6a', 4);
+      line([27, 21, 36, 22, 37, 13], '#5aff6a', 4);
+      break;
+    case 'guard':
+      shield(24, 22, 1.25, team);
+      line([24, 14, 24, 30], '#fff2b0', 4);
+      line([17, 21, 31, 21], '#fff2b0', 4);
+      break;
+    case 'warcry':
+      // A war horn, blown.
+      ctx.fillStyle = '#e2d3ae';
+      ctx.beginPath();
+      ctx.moveTo(8, 32);
+      ctx.quadraticCurveTo(22, 34, 30, 14);
+      ctx.lineTo(39, 24);
+      ctx.quadraticCurveTo(26, 42, 10, 37);
+      ctx.fill();
+      line([20, 28, 26, 35], team, 4);
+      for (const [r, w] of [[8, 3], [14, 3]]) {
+        ctx.strokeStyle = '#ffb14a';
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.arc(34, 18, r, -1.3, 0.2);
+        ctx.stroke();
+      }
+      break;
+    case 'powder':
+      ctx.fillStyle = wood;
+      ctx.fillRect(13, 18, 22, 22);
+      ctx.fillStyle = steel;
+      ctx.fillRect(12, 21, 24, 3);
+      ctx.fillRect(12, 33, 24, 3);
+      line([24, 18, 27, 11, 33, 10], '#e8e2d0', 2.5);
+      ctx.fillStyle = '#ffcf4a';
+      ctx.beginPath();
+      ctx.arc(35, 9, 5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'storm':
+      ctx.fillStyle = '#8fa0b4';
+      for (const [x, y, r] of [[15, 17, 8], [25, 13, 10], [34, 18, 7]]) {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillRect(12, 16, 25, 9);
+      ctx.fillStyle = '#ffe14a';
+      ctx.beginPath();
+      ctx.moveTo(26, 22);
+      ctx.lineTo(16, 35);
+      ctx.lineTo(23, 35);
+      ctx.lineTo(19, 46);
+      ctx.lineTo(33, 31);
+      ctx.lineTo(26, 31);
+      ctx.lineTo(31, 22);
+      ctx.fill();
+      break;
     case 'cancel':
       line([14, 14, 34, 34], '#ff5040', 6);
       line([34, 14, 14, 34], '#ff5040', 6);
@@ -165,6 +247,7 @@ function costHTML(cost) {
   const parts = [];
   if (cost.gold) parts.push(`<span class="c-gold">${cost.gold}</span>`);
   if (cost.wood) parts.push(`<span class="c-wood">${cost.wood}</span>`);
+  if (cost.oil) parts.push(`<span class="c-oil">${cost.oil}</span>`);
   if (cost.food) parts.push(`<span class="c-food">${cost.food}</span>`);
   return parts.join(' ');
 }
@@ -183,6 +266,7 @@ export class UI {
     this.infoSig = null;
     this.cmdSig = null;
     this.cmdList = [];
+    this.cooling = [];
     this.lastTop = '';
     this.messageTimer = 0;
     this.dyn = [];
@@ -245,18 +329,22 @@ export class UI {
   update() {
     const g = this.game;
     const p = g.players[this.me];
-    const top = `${p.gold}|${p.wood}|${p.food}|${p.foodCap}|${Math.floor(g.time)}`;
+    const top = `${p.gold}|${p.wood}|${p.oil}|${p.food}|${p.foodCap}|${Math.floor(g.time)}`;
     if (top !== this.lastTop) {
       this.lastTop = top;
       this.els.gold.textContent = p.gold;
       this.els.wood.textContent = p.wood;
+      // Oil only matters where there is some.
+      this.els.oil.textContent = p.oil;
+      this.els.oil.parentElement.hidden = !p.oil && !g.buildings.some((b) => b.oil > 0);
       this.els.food.textContent = `${p.food}/${p.foodCap}`;
-      this.els.food.classList.toggle('warn', p.food >= p.foodCap);
+      this.els.food.classList.toggle('warn', p.food >= p.foodCap && p.food > 0);
       this.els.clock.textContent = formatTime(g.time);
     }
     this.updateInfo();
     this.updateCommands();
     for (const d of this.dyn) d();
+    for (const c of this.cooling) c();
   }
 
   updateCommands() {
@@ -283,11 +371,15 @@ export class UI {
         continue;
       }
       const c = cmds[i];
-      const active = this.ctl.mode && ((this.ctl.mode.cmd && c.id === this.ctl.mode.cmd) || (this.ctl.mode.btype && c.id === `build-${this.ctl.mode.btype}`));
+      const active = this.ctl.mode && ((this.ctl.mode.cmd && (c.mode || c.id) === this.ctl.mode.cmd) || (this.ctl.mode.btype && c.id === `build-${this.ctl.mode.btype}`));
       html += `<button class="cmd${c.enabled ? '' : ' disabled'}${active ? ' active' : ''}" data-i="${i}" aria-label="${esc(c.label)} (${esc(c.hotkey)})">
-        <img src="${iconURL(c.icon, this.me, 48, this.faction)}" alt="" draggable="false"><kbd>${esc(c.hotkey)}</kbd></button>`;
+        <img src="${iconURL(c.icon, this.me, 48, this.faction)}" alt="" draggable="false"><kbd>${esc(c.hotkey)}</kbd>${c.cooling ? '<i class="cooling"></i>' : ''}</button>`;
     }
     this.els.commands.innerHTML = html;
+    this.cooling = [...this.els.commands.querySelectorAll('.cooling')].map((el) => () => {
+      const { cooling } = this.cmdList[+el.parentElement.dataset.i] || {};
+      if (cooling) el.style.height = `${cooling() * 100}%`;
+    });
     if (!this.els.tooltip.hidden) this.hideTooltip();
   }
 
@@ -297,9 +389,9 @@ export class UI {
     let sig = sel.map((e) => `${e.id}:${Math.ceil((e.hp / e.maxHp) * 20)}`).join(',');
     if (sel.length === 1) {
       const e = sel[0];
-      if (e.kind === 'unit') sig += `|${e.carry ? e.carry.type : ''}|${e.order ? e.order.type : ''}`;
+      if (e.kind === 'unit') sig += `|${e.carry ? e.carry.type : ''}|${e.order ? e.order.type : ''}|${e.cargo.map((id) => `${id}:${Math.ceil(g.get(id)?.hp)}`)}|${e.buff?.kind}`;
       else {
-        sig += `|${e.constructing}|${e.queue.map((q) => q.type).join(',')}|${e.gold}|${e.hp}`;
+        sig += `|${e.constructing}|${e.queue.map((q) => q.type).join(',')}|${e.gold}|${e.oil}|${e.hp}`;
         if (e.def.research) sig += `|${JSON.stringify(g.players[e.owner].upgrades)}`;
       }
     }
@@ -326,31 +418,49 @@ export class UI {
     const e = sel[0];
     const pct = Math.max(0, e.hp / e.maxHp);
     const iconKind = e.kind === 'unit' ? 'unit' : 'building';
-    const owner = e.owner === this.me ? 'Yours' : e.owner < 0 ? 'Neutral' : this.ownerName(e.owner);
+    const whose = e.owner === this.me ? 'Yours' : e.owner < 0 ? 'Neutral' : this.ownerName(e.owner);
+    const owner = e.def.hero ? `Hero · ${whose}` : whose;
     let html = `<div class="single">
       <div class="portrait ${g.isAlly(e.owner, this.me) ? 'own' : e.owner < 0 ? 'neutral' : 'foe'}"><img src="${iconURL({ kind: iconKind, type: e.type }, e.owner, 56, e.faction)}" alt=""></div>
       <div class="ident"><div class="name">${esc(e.def.name)}</div><div class="owner">${esc(owner)}</div>`;
-    if (e.type !== 'goldmine') {
+    if (!e.def.neutral) {
       html += `<div class="hp"><span class="bar"><i style="width:${pct * 100}%;background:${hpColor(pct)}"></i></span><span class="hpt">${Math.max(0, Math.ceil(e.hp))} / ${e.maxHp}</span></div>`;
     }
     html += '</div></div>';
 
     if (e.kind === 'unit') {
       const stats = g.attackStats(e);
+      const fights = e.canAttack()
+        ? `<dt>Damage</dt><dd>${Math.ceil((stats.damage + stats.pierce) / 2)}–${stats.damage + stats.pierce}</dd>
+        <dt>Range</dt><dd>${e.def.range}</dd>`
+        : '';
       html += `<dl class="stats">
         <dt>Armor</dt><dd>${g.armorOf(e)}</dd>
-        <dt>Damage</dt><dd>${Math.ceil((stats.damage + stats.pierce) / 2)}–${stats.damage + stats.pierce}</dd>
-        <dt>Range</dt><dd>${e.def.range}</dd>
+        ${fights}
         <dt>Sight</dt><dd>${e.def.sight}</dd>
         <dt>Speed</dt><dd>${e.def.speed}</dd>
       </dl>`;
-      if (e.carry) html += `<div class="carry">Carrying ${e.carry.amount} ${e.carry.type === 'gold' ? 'gold' : 'lumber'}</div>`;
+      if (e.carry) html += `<div class="carry">Carrying ${e.carry.amount} ${GOODS[e.carry.type]}</div>`;
+      if (e.buff) html += `<div class="carry">${e.buff.kind === 'guard' ? 'Standing fast: half damage' : 'Fired up: faster attacks'}</div>`;
+      if (e.isTransport && e.owner === this.me) {
+        html += `<div class="progress-label">On board: ${e.cargo.length} of ${e.def.cargo}</div><div class="cargo">`;
+        for (const id of e.cargo) {
+          const u = g.get(id);
+          if (!u) continue;
+          const left = Math.max(0, u.hp / u.maxHp);
+          html += `<button class="mini" data-off="${id}" title="Put ${esc(u.def.name)} ashore" aria-label="Put ${esc(u.def.name)} ashore"><img src="${iconURL({ kind: 'unit', type: u.type }, u.owner, 40, u.faction)}" alt="">
+            <span class="bar"><i style="width:${left * 100}%;background:${hpColor(left)}"></i></span></button>`;
+        }
+        html += '</div>';
+      }
       el.innerHTML = html;
       return;
     }
 
-    if (e.type === 'goldmine') {
-      html += `<div class="note">${esc(g.defs(this.me).buildings.goldmine.desc)}</div><div class="note">Gold remaining: <b class="c-gold">${e.gold}</b></div>`;
+    if (e.def.neutral) {
+      const { desc } = g.defs(this.me).buildings[e.type];
+      const left = e.type === 'goldmine' ? `Gold remaining: <b class="c-gold">${e.gold}</b>` : e.oil > 0 ? `Oil remaining: <b class="c-oil">${e.oil}</b>` : '';
+      html += `<div class="note">${esc(desc)}</div><div class="note">${left}</div>`;
       el.innerHTML = html;
       return;
     }
@@ -365,7 +475,8 @@ export class UI {
       return;
     }
     if (e.def.food) html += `<div class="note">Provides ${e.def.food} food.</div>`;
-    if (e.def.depot && e.owner === this.me) html += `<div class="note">Accepts ${e.def.depot.map((d) => (d === 'gold' ? 'gold' : 'lumber')).join(' and ')}.</div>`;
+    if (e.def.depot && e.owner === this.me) html += `<div class="note">Accepts ${e.def.depot.map((d) => GOODS[d]).join(' and ')}.</div>`;
+    if (e.oil > 0) html += `<div class="note">Oil remaining: <b class="c-oil">${e.oil}</b></div>`;
     if (e.def.attack) html += `<div class="note">Damage ${e.def.attack.damage + e.def.attack.pierce} · Range ${e.def.attack.range}</div>`;
     if (e.def.research && e.owner === this.me) {
       const up = g.players[this.me].upgrades;
@@ -374,7 +485,8 @@ export class UI {
     }
     if (e.queue.length && e.owner === this.me) {
       const first = e.queue[0];
-      const label = first.kind === 'unit' ? `Training ${g.defs(this.me).units[first.type].name}` : `Researching ${g.defs(this.me).research[first.type].name}`;
+      const made = first.kind === 'unit' && g.defs(this.me).units[first.type];
+      const label = made ? `${made.moves === 'sea' ? 'Building' : 'Training'} ${made.name}` : `Researching ${g.defs(this.me).research[first.type].name}`;
       html += `<div class="progress-label">${esc(label)}</div><div class="progress"><i data-dyn="queue"></i></div><div class="queue">`;
       e.queue.forEach((q, i) => {
         const icon = q.kind === 'unit' ? { kind: 'unit', type: q.type } : { kind: 'glyph', type: q.type === 'weapons' ? 'upWeapons' : 'upArmor' };
@@ -402,6 +514,12 @@ export class UI {
 
   onInfoClick(e) {
     const g = this.game;
+    const off = e.target.closest('button[data-off]');
+    if (off) {
+      const [ship] = this.ctl.selected();
+      if (ship?.isTransport) this.ctl.order({ t: 'unload', ids: [ship.id], x: ship.tx, y: ship.ty, only: +off.dataset.off });
+      return;
+    }
     const mini = e.target.closest('button.mini');
     if (mini) {
       const ent = g.get(+mini.dataset.id);

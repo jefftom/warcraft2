@@ -1,7 +1,7 @@
 // The map being edited: plain data with undo, no screen. The editor's page
 // (editor.js) draws it and turns clicks into calls to this class.
 
-import { BUILDINGS, MINE_GOLD, NEUTRAL, T, UNITS } from './config.js';
+import { BUILDINGS, MINE_GOLD, NEUTRAL, PATCH_OIL, T, UNITS } from './config.js';
 import { Game } from './game.js';
 import { packBytes, unpackBytes } from './pack.js';
 import { SCENARIO_FORMAT, checkScenario } from './scenario.js';
@@ -10,15 +10,25 @@ import { ACTIONS, CONDITIONS } from './triggers.js';
 const UNDO_STEPS = 80;
 const WALKABLE = [T.GRASS, T.DIRT, T.STUMP];
 
+// The ground that each kind of thing can stand on.
+function suits(type, ground) {
+  const wet = ground === T.WATER;
+  const dry = WALKABLE.includes(ground);
+  if (UNITS[type]) return { sea: wet, air: true }[UNITS[type].moves] ?? dry;
+  if (type === 'oilpatch' || BUILDINGS[type].site === 'oil') return wet;
+  return dry || (wet && BUILDINGS[type].site === 'shore');
+}
+
 export const newPlayer = (i) => ({ name: `Player ${i + 1}`, faction: i % 2 ? 'orc' : 'human', team: i, controller: i ? 'ai' : 'human', difficulty: 'normal', gold: 500, wood: 250, optional: false });
 
 /** A condition or action with sensible first values for every field. */
 export function newPart(kinds, type, regions) {
   const first = {
-    number: 1, text: '', name: 'counter', flag: false, op: '>=', owner: 0, to: 'all', unit: 'footman', type: 'any', region: regions[0]?.name || '',
+    number: 1, text: '', name: 'counter', flag: false, op: '>=', owner: 0, to: 'all', unit: 'footman', type: 'any', res: 'gold', who: 'narrator', clip: '', region: regions[0]?.name || '',
   };
+  const usual = { seconds: 10, percent: 50 };
   const out = { type };
-  for (const [key, kind] of Object.entries(kinds[type].fields)) out[key] = key === 'seconds' ? 10 : first[kind];
+  for (const [key, kind] of Object.entries(kinds[type].fields)) out[key] = usual[key] ?? first[kind];
   return out;
 }
 
@@ -47,11 +57,11 @@ export class EditorDoc {
   }
 
   /** The kind of map the game makes for a quick battle, ready to change. */
-  static random(size, players, seed = Math.floor(Math.random() * 2 ** 31)) {
+  static random(size, players, map = 'mainland', seed = Math.floor(Math.random() * 2 ** 31)) {
     const list = Array.from({ length: players }, (_, i) => newPlayer(i));
-    const g = new Game({ seed, mapSize: size, players: list.map((p) => ({ ...p, controller: 'idle' })) });
+    const g = new Game({ seed, map, mapSize: size, players: list.map((p) => ({ ...p, controller: 'idle' })) });
     const entities = [
-      ...g.buildings.map((b) => ({ type: b.type, owner: b.owner, x: b.x, y: b.y, ...(b.type === 'goldmine' ? { gold: b.gold } : {}) })),
+      ...g.buildings.map((b) => ({ type: b.type, owner: b.owner, x: b.x, y: b.y, ...(b.type === 'goldmine' ? { gold: b.gold } : b.oil ? { oil: b.oil } : {}) })),
       ...g.units.map((u) => ({ type: u.type, owner: u.owner, x: u.tx, y: u.ty })),
     ];
     return { ...EditorDoc.blank(size), players: list, tiles: packBytes(g.map.tiles), entities };
@@ -114,10 +124,11 @@ export class EditorDoc {
     return this.tiles[y * this.size + x];
   }
 
-  /** Changes one tile, unless something stands there that needs firm ground. */
+  /** Changes one tile, unless something stands there that needs the ground as it is. */
   setTile(x, y, type) {
     if (!this.inside(x, y) || this.get(x, y) === type) return;
-    if (!WALKABLE.includes(type) && this.entityAt(x, y)) return;
+    const e = this.entityAt(x, y);
+    if (e && !suits(e.type, type)) return;
     this.tiles[y * this.size + x] = type;
   }
 
@@ -174,22 +185,30 @@ export class EditorDoc {
     });
   }
 
-  tileFree(x, y, except = null) {
-    if (!this.inside(x, y) || !WALKABLE.includes(this.get(x, y))) return false;
+  /** Whether this tile could be part of the place where such a unit or building stands. */
+  tileFree(type, x, y, except = null) {
+    if (!this.inside(x, y) || !suits(type, this.get(x, y))) return false;
     const e = this.entityAt(x, y);
     return !e || e === except;
   }
 
   canPlace(type, x, y, except = null) {
     const s = this.sizeOf(type);
-    for (let ty = y; ty < y + s; ty++) for (let tx = x; tx < x + s; tx++) if (!this.tileFree(tx, ty, except)) return false;
-    return true;
+    let wet = 0;
+    for (let ty = y; ty < y + s; ty++) {
+      for (let tx = x; tx < x + s; tx++) {
+        if (!this.tileFree(type, tx, ty, except)) return false;
+        if (this.get(tx, ty) === T.WATER) wet++;
+      }
+    }
+    return BUILDINGS[type]?.site !== 'shore' || (wet > 0 && wet < s * s);
   }
 
   place(type, owner, x, y) {
     if (!this.canPlace(type, x, y)) return null;
-    const e = { type, owner: type === 'goldmine' ? NEUTRAL : owner, x, y };
+    const e = { type, owner: BUILDINGS[type]?.neutral ? NEUTRAL : owner, x, y };
     if (type === 'goldmine') e.gold = MINE_GOLD;
+    if (type === 'oilpatch' || type === 'oilplatform') e.oil = PATCH_OIL;
     this.entities.push(e);
     return e;
   }

@@ -2,7 +2,7 @@
 // seats, and the chat.
 
 import { DIFFICULTY, FACTIONS, TEAM_COLORS } from './config.js';
-import { MAP_SIZES } from './protocol.js';
+import { LANDS, MAP_SIZES } from './protocol.js';
 import { Link } from './net.js';
 import { allMaps } from './maps.js';
 import { checkScenario } from './scenario.js';
@@ -139,8 +139,8 @@ export class Lobby {
     this.note('room-note', '');
 
     const maps = allMaps();
-    const current = setup.map ? maps.find((x) => x.name === setup.map.name)?.id || 'other' : 'random';
-    const mapOptions = [['random', 'Random map'], ...maps.map((x) => [x.id, x.name])];
+    const current = setup.map ? maps.find((x) => x.name === setup.map.name)?.id || 'other' : setup.land;
+    const mapOptions = [['mainland', 'Random mainland'], ['islands', 'Random islands'], ...maps.map((x) => [x.id, x.name])];
     if (current === 'other') mapOptions.push(['other', setup.map.name]);
     const field = (label, control) => el('label', {}, label, control);
     $('room-setup').replaceChildren(
@@ -181,7 +181,7 @@ export class Lobby {
   pickMap(id, maps) {
     if (id === 'other') return;
     let scenario = null;
-    if (id !== 'random') {
+    if (!LANDS.includes(id)) {
       try {
         ({ scenario } = checkScenario(maps.find((m) => m.id === id).make()));
       } catch (err) {
@@ -189,6 +189,6 @@ export class Lobby {
         return;
       }
     }
-    this.link.send({ t: 'setup', scenario });
+    this.link.send({ t: 'setup', scenario, ...(scenario ? {} : { land: id, size: id === 'islands' ? 96 : 80 }) });
   }
 }
