@@ -1747,6 +1747,15 @@ button.text:hover,
   font-size: var(--step--1);
 }
 
+/* As many maps as fit: the last one is easily missed below the edge. */
+#maps-list {
+  max-height: max(46vh, calc(100vh - 290px));
+}
+
+#title-back {
+  margin: 14px 0 0;
+}
+
 .help-body table {
   width: 100%;
   border-collapse: collapse;
