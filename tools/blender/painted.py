@@ -47,6 +47,19 @@ WORK = dict(
 #   pack     what is on the back: further back than, lower than (and again, if it has steps)
 #   tail     long hair down the back: further back than, higher than, and up to where it goes to
 #            the left at its end and for each unit further up
+#   ahead    the model is moved back by this much first: Tripo centers a figure together with its cape
+#   cape     a cape or the skirts of a coat, with two bones of its own. `on`: the bone that it hangs
+#            from, `top` and `y`: where; `mid`: where the second bone begins, `end`: the hem. It is
+#            all that is further back than `back` or further out than `wide`, both given as (height,
+#            distance) from the top down, but nothing `beside` that: there are the arms; with `red`
+#            only what has the color of the cloth. `arm`: further out than the first (all of it from
+#            the second on) and higher than the third, it goes with the arm by the fourth. `flow`:
+#            how freely it swings
+#   gown     a skirt under that cape: `top`, `back` and `wide` as above; it swings with the cape
+#   hair     long hair that lies on the cape: further `back` than, below `top` and above `end`
+#   own      boxes (left, right, front, back, bottom, top; x as seen from the front) that go with one
+#            bone, or with a first one at their top and a second one at their bottom
+#   step     half a step's length, 0.187 for most
 #   gear     what it carries, a second model with its parts side by side. `at`: where the
 #            middle of a part is (left to right, 0 to 1), `size`: its height in the end,
 #            `grip`: how far above or below its middle it is held, in its own height,
@@ -141,6 +154,76 @@ FIGURES = {
             bow=dict(at=(0, 0.6), size=1.02, grip=-0.07, off=-0.078, turn=180, cut=[
                 (0.924, 1, 0, 1, 0.10, 0.92), (0.44, 1, 0, 1, 0.40, 0.48), (0, 0.21, 0, 1, 0.40, 0.48)]),  # its stiff string and some sticks
             arrow=dict(at=(0.6, 1), size=0.58),
+        ), clips='bow',
+    ),
+    'human_champion': dict(  # Marshal Thorne
+        height=1.2, faces=7500, weapon_faces=900, light=2400, shared=True, ahead=0.07,
+        hips=0.50, neck=0.845, face=-0.05, shoulder=(0.145, 0.0, 0.785), elbow=(0.23, 0.0, 0.625), wrist=(0.274, -0.045, 0.525), fist=(0.28, -0.06, 0.47),
+        hip=(0.075, 0.0, 0.47), knee=(0.133, -0.01, 0.30), ankle=(0.142, 0.03, 0.075), toe=(0.16, -0.09, 0.02),
+        plate=(0.115, 0.70, 0.87), helmet=(0.075, 0.855), cloth=(0.075, 0.50, -0.083, 1),
+        cape=dict(on='torso', top=0.82, y=0.05, mid=0.47, end=0.13, back=[(0.88, 0.01), (0.80, 0.065), (0.70, 0.075), (0.45, 0.088), (0.10, 0.10)], red=True),
+        gear=dict(weapon=dict(at=(0, 0.2), size=0.68, grip=-0.38), shield=dict(at=(0.25, 0.45), size=0.45, grip=0, back=0.6)), clips='sword',
+    ),
+    'human_captain': dict(  # Wren
+        height=1.17, faces=7600, weapon_faces=900, light=2400, shared=True, ahead=0.0,
+        hips=0.53, neck=0.795, face=-0.05, shoulder=(0.12, 0.005, 0.74), elbow=(0.183, 0.0, 0.627), wrist=(0.224, -0.005, 0.518), fist=(0.25, -0.013, 0.464),
+        hip=(0.07, 0.0, 0.49), knee=(0.10, -0.008, 0.286), ankle=(0.142, 0.02, 0.073), toe=(0.17, -0.10, 0.02),
+        helmet=(0.17, 0.835),
+        cape=dict(on='hips', top=0.565, y=0.03, mid=0.36, end=0.14,
+                  back=[(0.55, 0.05), (0.45, 0.062), (0.30, 0.075), (0.10, 0.085)], wide=[(0.55, 0.10), (0.45, 0.13), (0.30, 0.147), (0.25, 0.168), (0.10, 0.17)],
+                  beside=[(0.57, 0.12), (0.50, 0.145), (0.46, 0.18), (0.42, 0.21), (0.10, 0.4)]),
+        own=[
+            ((-0.095, -0.02, -0.2, -0.05, 0.66, 0.80), 'head', 'torso'),  # the braid
+            ((-0.2, 0.2, 0.0, 0.2, 0.76, 0.835), 'torso'),  # the collar
+            ((0.07, 0.14, -0.2, -0.055, 0.41, 0.57), 'hips'),  # the spyglass
+        ],
+        gear=dict(weapon=dict(at=(0, 0.2), size=0.84, grip=-0.20, off=-0.0155, flip=True)), clips='gun',
+    ),
+    'orc_champion': dict(  # Gorra
+        height=1.22, faces=7700, weapon_faces=700, light=2400, shared=True, ahead=0.03,
+        hips=0.50, neck=0.80, face=-0.06, shoulder=(0.17, 0.013, 0.74), elbow=(0.246, 0.02, 0.60), wrist=(0.29, -0.01, 0.48), fist=(0.31, -0.015, 0.42),
+        hip=(0.09, 0.0, 0.45), knee=(0.14, 0.0, 0.30), ankle=(0.187, 0.025, 0.085), toe=(0.20, -0.10, 0.02),
+        helmet=(0.115, 0.80), cloth=(0.073, 0.50, -0.08, 0.105, 0.14),
+        own=[
+            ((-0.2, -0.02, 0.10, 0.3, 0.60, 0.90), 'head', 'torso'),  # the braid
+        ],
+        gear=dict(weapon=dict(at=(0.5, 0.7), size=0.88, grip=0.0, off=0.028)), clips='great',
+    ),
+    'orc_captain': dict(  # Old Mog
+        height=1.1, faces=7800, weapon_faces=900, light=4000, shared=True, ahead=-0.02, step=0.14,
+        hips=0.46, neck=0.745, face=-0.10, shoulder=(0.19, 0.0, 0.725), elbow=(0.305, -0.03, 0.555), wrist=(0.36, -0.07, 0.473), fist=(0.37, -0.105, 0.386),
+        hip=(0.10, 0.0, 0.42), knee=(0.16, 0.0, 0.255), ankle=(0.16, 0.005, 0.08), toe=(0.20, -0.15, 0.02),
+        cloth=(0.08, 0.50, -0.155, 1, 0.1),
+        cape=dict(on='torso', top=0.68, y=0.05, mid=0.42, end=0.13, flow=0.6, back=[(0.72, 0.10), (0.60, 0.075), (0.50, 0.06), (0.30, 0.055), (0.20, 0.065), (0.10, 0.08)]),
+        own=[
+            ((-0.18, 0.25, -0.3, 0.2, 0.845, 1.1), 'head'),
+            ((-0.125, 0.125, -0.3, -0.10, 0.50, 0.80), 'head', 'torso'),  # the beard
+        ],
+        gear=dict(weapon=dict(at=(0.25, 0.5), size=1.12, grip=-0.07, off=0.085)), clips='staff',
+    ),
+    'elf_champion': dict(  # Queen Ilsabet
+        height=1.3, faces=8000, weapon_faces=500, light=2500, shared=True, ahead=0.065,
+        hips=0.53, neck=0.835, face=-0.06, shoulder=(0.105, 0.02, 0.75), elbow=(0.155, 0.0, 0.627), wrist=(0.228, -0.025, 0.505), fist=(0.224, -0.02, 0.46),
+        hip=(0.065, 0.0, 0.49), knee=(0.087, -0.01, 0.30), ankle=(0.125, 0.02, 0.075), toe=(0.137, -0.085, 0.02),
+        plate=(0.09, 0.705, 0.815), helmet=(0.12, 0.84), cloth=(0.045, 0.54, -0.055, 1, 0.22),
+        cape=dict(on='torso', top=0.76, y=0.05, mid=0.42, end=0.06, red=True, arm=(0.10, 0.18, 0.50, 0.6),
+                  back=[(0.80, 0.0), (0.72, -0.03), (0.60, 0.0), (0.45, 0.04), (0.10, 0.06)]),
+        hair=dict(top=0.84, end=0.54, back=[(0.85, 0.05), (0.75, 0.08), (0.65, 0.095), (0.55, 0.11)]),
+        gown=dict(top=0.53, back=[(0.55, 0.05), (0.05, 0.055)], wide=[(0.55, 0.10), (0.42, 0.137), (0.30, 0.145), (0.05, 0.16)],
+                  beside=[(0.55, 0.13), (0.50, 0.15), (0.42, 0.18), (0.38, 0.4)]),
+        gear=dict(weapon=dict(at=(0.8, 1), size=0.70, grip=-0.38)), clips='blade',
+    ),
+    'elf_captain': dict(  # Nettle
+        height=1.13, faces=7600, weapon_faces=1000, light=2400, shared=True, ahead=0.02,
+        hips=0.52, neck=0.785, face=-0.06, shoulder=(0.115, 0.0, 0.745), elbow=(0.174, -0.01, 0.605), wrist=(0.215, -0.045, 0.505), fist=(0.215, -0.06, 0.445),
+        hip=(0.07, 0.0, 0.46), knee=(0.10, 0.01, 0.30), ankle=(0.146, 0.025, 0.075), toe=(0.17, -0.075, 0.02),
+        helmet=(0.17, 0.815),
+        cape=dict(on='torso', top=0.72, y=0.05, mid=0.54, end=0.36, red=True, arm=(0.10, 0.16, 0.45, 0.6), flow=1.2, back=[(0.75, 0.03), (0.50, 0.03), (0.35, 0.045)]),
+        own=[((-0.2, -0.07, 0.06, 0.3, 0.64, 0.87), 'torso')],  # the quiver
+        gear=dict(
+            bow=dict(at=(0.65, 0.72), size=0.86, grip=0.0, off=-0.031, cut=[
+                (0, 0.27, 0, 1, 0.42, 0.475), (0.50, 1, 0, 1, 0.42, 0.485), (0.66, 0.80, 0, 1, 0.36, 0.54), (0.68, 1, 0, 1, 0.115, 0.27), (0.79, 0.84, 0, 1, 0.74, 0.885), (0, 0.615, 0, 1, 0, 0.105)]),
+            arrow=dict(at=(0.86, 1), size=0.50),
         ), clips='bow',
     ),
     'human_knight': dict(
@@ -365,7 +448,7 @@ def lower(name, body, weapon=None):
     spec = FIGURES[name]
     new_scene()
     front = Matrix.Rotation(math.radians(-90), 4, 'Z')  # Tripo's models face +X in Blender
-    highs = [load(body, Matrix.Translation((0, 0, 0.5)) @ front)]
+    highs = [load(body, Matrix.Translation((0, spec.get('ahead', 0), 0.5)) @ front)]
     lows = [lowered(highs[0], 60000, spec['faces'])]
     if weapon:
         highs.append(load(weapon, front))
@@ -465,6 +548,14 @@ def bones_of(spec):
         elif 'spot' in how:
             parent, at = 'torso', up(side(how['spot'], RIGHT))
         bones.append((part, at, (at[0], at[1] - 0.15, at[2]), parent))
+    if 'cape' in spec:
+        how = spec['cape']
+        high, low = np.array(how['back']).T if 'back' in how else ((0, 1), (0, 0))
+        y, z = (np.interp([how['mid'], how['end']], high[::-1], low[::-1]) + 0.03) * H, (how['mid'] * H, how['end'] * H)
+        bones += [
+            ('cape', (0, how['y'] * H, how['top'] * H), (0, y[0], z[0]), how['on']),
+            ('hem', (0, y[0], z[0]), (0, y[1], z[1]), 'cape'),
+        ]
     return bones
 
 
@@ -484,7 +575,7 @@ def soft_weights(obj, arm, order):
 def heat(body, arm, gear, carried, order):
     """Soft weights for the figure without what it carries: an array [point][bone]."""
     for b in arm.data.bones:
-        b.use_deform = b.name not in ('root', 'string', *gear)
+        b.use_deform = b.name not in ('root', 'string', 'cape', 'hem', *gear)
     work = body.copy()
     work.data = body.data.copy()
     bpy.context.scene.collection.objects.link(work)
@@ -542,6 +633,48 @@ def tints(obj):
     return out
 
 
+def hang(w, x, y, z, tint, own, spec, of):
+    """Gives a cape, a coat or a gown to the two bones made for it."""
+    red = (tint[:, 0] > 1.7 * np.maximum(tint[:, 1], tint[:, 2])) & (tint[:, 0] > 0.08)
+    line = lambda pairs: np.interp(z, *np.array(sorted(pairs)).T)
+    cape = spec['cape']
+    sheet = np.zeros((len(z), 2))  # how a sheet hanging down behind is shared by the two
+    below = riders.smooth((cape['mid'] + 0.09 - z) / 0.18)
+    sheet[:, 0], sheet[:, 1] = 1 - below, below
+
+    def beyond(how):
+        out = y > line(how['back']) if 'back' in how else np.zeros(len(z), dtype=bool)
+        if 'wide' in how:
+            out |= np.abs(x) > line(how['wide'])
+        return out & (np.abs(x) < line(how['beside'])) if 'beside' in how else out
+
+    def give(where, on, much):
+        w[where] = 0
+        w[where, of(on)] = (1 - much)[where]
+        for j, name in enumerate(('cape', 'hem')):
+            w[where, of(name)] = (sheet[:, j] * much)[where]
+
+    if 'gown' in spec:
+        top = spec['gown']['top']
+        give(own & (z < top) & (z > cape['end'] - 0.03) & beyond(spec['gown']) & ~red, 'hips', riders.smooth((top - z) / 0.3))
+    where = own & (z < cape['top'] + 0.05) & (z > cape['end'] - 0.03) & beyond(cape) & (red | (not cape.get('red')))
+    give(where, cape['on'], riders.smooth((cape['top'] - z) / cape.get('soft', 0.12)))
+    if 'hair' in spec:
+        how = spec['hair']
+        hair = own & (z < how['top']) & (z > how['end']) & beyond(how) & ~red
+        give(hair, cape['on'], riders.smooth((cape['top'] - z) / cape.get('soft', 0.12)))
+        much = riders.smooth((z - how['top'] + 0.15) / 0.15)
+        w[hair] *= (1 - much[hair])[:, None]
+        w[hair, of('head')] += much[hair]
+    if 'arm' in cape:
+        near, far, low, most = cape['arm']
+        for s, n in ((-RIGHT, 'L'), (RIGHT, 'R')):
+            some = where & (x * s > 0)
+            much = np.clip((x * s - near) / (far - near), 0, 1) * np.clip((z - low) / 0.15, 0, 1) * most
+            w[some] *= (1 - much[some])[:, None]
+            w[some, of(f'arm.{n}')] += much[some]
+
+
 def weigh(body, arm, spec, gear, order):
     weapon = np.any(list(gear.values()), axis=0)  # everything that is carried
     w = heat(body, arm, gear, weapon, order)
@@ -586,6 +719,15 @@ def weigh(body, arm, spec, gear, order):
         w[flap, of('leg.R')] = (give * right)[flap]
         w[flap, of('leg.L')] = (give * (1 - right))[flap]
         w[flap, of('hips')] = (1 - give)[flap]
+    if 'cape' in spec:
+        hang(w, x, y, z, tints(body), ~weapon, spec, of)
+    for box, upper, *lower in spec.get('own', ()):
+        inside = (x > box[0]) & (x < box[1]) & (y > box[2]) & (y < box[3]) & (z > box[4]) & (z < box[5]) & ~weapon
+        much = riders.smooth((z - box[4]) / (box[5] - box[4])) if lower else np.ones(len(z))
+        w[inside] = 0
+        w[inside, of(upper)] = much[inside]
+        if lower:
+            w[inside, of(lower[0])] += 1 - much[inside]
     for name, where in gear.items():
         stiff(where, **{name: 1})
     # Four bones a point at most, and no crumbs.
@@ -718,6 +860,11 @@ SHOWN = {  # rows of (clip, time) for the contact sheet; the last one is drawn w
     'fight': [[('Idle', 0), ('Walk', 0), ('Walk', 0.25), ('Walk', 0.5), ('Attack', 0.2), ('Attack', 0.36), ('Attack', 0.46), ('Attack', 0.56)]],
     'bow': [[('Attack', 0), ('Attack', 0.15), ('Attack', 0.36), ('Attack', 0.42), ('Attack', 0.56), ('Attack', 0.77), ('Idle', 0), ('Walk', 0.25)]],
     'throw': [[('Attack', 0), ('Attack', 0.2), ('Attack', 0.36), ('Attack', 0.42), ('Attack', 0.52), ('Attack', 0.7), ('Idle', 0), ('Walk', 0.25)]],
+    'hero': [
+        [('Idle', 0), ('Idle', 0.5), ('Walk', 0), ('Walk', 0.125), ('Walk', 0.25), ('Walk', 0.5), ('Walk', 0.625), ('Walk', 0.75)],
+        [('Idle', 0), ('Walk', 0), ('Walk', 0.125), ('Walk', 0.25), ('Walk', 0.5), ('Attack', 0.2), ('Attack', 0.46), ('Attack', 0.6)],  # from behind
+        [('Attack', 0), ('Attack', 0.2), ('Attack', 0.36), ('Attack', 0.42), ('Attack', 0.5), ('Attack', 0.62), ('Attack', 0.78), ('Attack', 0.9)],
+    ],
     'ride': [
         [('Walk', i / 8) for i in range(8)],
         [('Idle', 0), ('Idle', 0.5), ('Attack', 0), ('Attack', 0.2), ('Attack', 0.36), ('Attack', 0.46), ('Attack', 0.56), ('Attack', 0.8)],
@@ -741,11 +888,16 @@ def contact_sheet(arm, body, light, clips, spec, out, cell=330):
     sun.rotation_euler = (math.radians(45), 0, math.radians(-30))
     cam = bpy.data.objects.new('camera', bpy.data.cameras.new('camera'))
     mounted = 'mount' in spec
-    cam.data.type, cam.data.ortho_scale = 'ORTHO', 2.3 if mounted else 1.6
-    beside = math.radians(65 if mounted else 35)
-    d = Vector((math.sin(beside), -math.cos(beside), 0.25 if mounted else 0.45)).normalized()
-    cam.location = Vector((0, -0.05, 0.75 if mounted else 0.6)) + d * 6
-    cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
+    hero = 'cape' in spec or spec['clips'] in ('gun', 'great', 'staff', 'blade')
+    cam.data.type, cam.data.ortho_scale = 'ORTHO', 2.3 if mounted else 2.0 if hero else 1.6
+
+    def look(beside):
+        beside = math.radians(beside)
+        d = Vector((math.sin(beside), -math.cos(beside), 0.25 if mounted else 0.45)).normalized()
+        cam.location = Vector((0, -0.05, 0.75 if mounted else 0.6)) + d * 6
+        cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
+
+    look(65 if mounted else 35)
     for o in (sun, cam):
         scene.collection.objects.link(o)
     scene.camera = cam
@@ -761,9 +913,11 @@ def contact_sheet(arm, body, light, clips, spec, out, cell=330):
                 mask.vertex_group, mask.invert_vertex_group = part, True
                 masks.append(mask)
     rows = []
-    poses = SHOWN.get(spec['clips'], SHOWN['fight'])
+    poses = SHOWN['hero'] if hero else SHOWN.get(spec['clips'], SHOWN['fight'])
     for shown, hidden, row_of in [(body, light, r) for r in poses] + [(light, body, poses[-1])]:
         shown.hide_render, hidden.hide_render = False, True
+        if hero:
+            look(215 if row_of is poses[1] else -35)
         row = []
         for clip, at in row_of:
             seen = ('sack' if at != 0.25 else 'logs') if clip in ('Haul', 'Load') else 'weapon' if clip == 'Work' else 'pick'

@@ -16,7 +16,10 @@ for (const name of listed) {
     const file = readFileSync(new URL(name, DIR));
     // A mount and its rider are two in one.
     const rides = new RegExp(`${name.replace('.', '\\.')}'[^}]*mount: true`).test(code);
-    assert.ok(file.length < (rides ? 950 : 850) * 1024, `${Math.round(file.length / 1024)} KB`);
+    // There is one of each hero, so they may be finer.
+    const hero = new RegExp(`(champion|captain)': \\{\\s*path: '[\\w/]*/${name.replace('.', '\\.')}'`).test(code);
+    assert.equal(hero, /_(champion|captain)\.glb$/.test(name));
+    assert.ok(file.length < (rides || hero ? 960 : 850) * 1024, `${Math.round(file.length / 1024)} KB`);
     const gltf = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
     const node = (n) => gltf.nodes.find((x) => x.name === n);
     // Workers carry tools and loads, and have clips for both.
@@ -27,7 +30,7 @@ for (const name of listed) {
     for (const n of ['Full', 'Light']) assert.equal(gltf.meshes[node(n).mesh].primitives.length, 1, `${n}: one material, so one draw call`);
     assert.deepEqual(gltf.skins[node('Full').skin].joints, gltf.skins[node('Light').skin].joints);
     assert.ok(triangles('Full') <= (rides ? 10800 : 9000), `${triangles('Full')} triangles`);
-    assert.ok(triangles('Light') <= (rides ? 3000 : 2600), `${triangles('Light')} triangles in the light one`);
+    assert.ok(triangles('Light') <= (hero ? 4000 : rides ? 3000 : 2600), `${triangles('Light')} triangles in the light one`);
     assert.equal(gltf.images.length, 1);
   });
 }

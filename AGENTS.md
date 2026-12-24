@@ -100,7 +100,7 @@ All of them draw all three sides and every unit and building. A new type needs a
 in each of them, a portrait (`src/portraits.js`) and an icon in the command card,
 which is drawn from the 2D sprites. In the brick style the humans' and orcs' worker,
 foot soldier, ranged soldier and rider are glTF models from Blender. In the standard 3D
-style all three sides' workers, foot soldiers, ranged soldiers and riders are painted figures from Tripo
+style all three sides' workers, foot soldiers, ranged soldiers, riders and heroes are painted figures from Tripo
 (see below). Everything else is built in code.
 
 ### Figure models (`src/three/brick/figures.js`)
@@ -129,6 +129,9 @@ with big armies (the goal is Steam).
   one at most (`toolOf`, `show`).
 - Riders (`mount` in `MODELS`) are one figure with their mount, so they may have about 10,500 and
   3,000 triangles. Their Walk is a gallop. The bone `head` is the rider's: it nods in sleep.
+- Heroes come one at a time, so their light mesh may have up to 4,000 triangles. `muzzle` and `sparks` in
+  `MODELS` say where a gun smokes and where the storm-caller's bottle glows; measure both again
+  if the Attack clip changes.
 - Whatever is strongly red in the texture is cloth and gets the team's color. So keep red
   for the cloth, and off the skin, the leather and the metal.
 - The first 36% of `Attack` is shown while a blow or a shot comes due (the last `lead` seconds of
@@ -277,10 +280,13 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
   mesh, skeleton, soft weights and clips. Then `node tools/blender/pack.mjs <file>`
   shrinks the numbers in the file. Another figure needs an entry in `FIGURES` (where its
   joints are, measured on front and side views of the model); `clips` there names one of the sets
-  in `painted_moves.py`: axe, sword, spear, bow, throw or work. Look at the poses with `--sheet`.
+  in `painted_moves.py`: axe, sword, spear, bow, throw, work, gun, great (an axe for two hands), staff or
+  blade (a long sword, no shield). Look at the poses with `--sheet`.
   Figures are right-handed (−X in Blender). What they carry is one model with its parts
   side by side, told apart by `gear`; the human's and the orc's worker share theirs. A bow gets
   its string there. `turn` and `cut` straighten a part and take off what Tripo added to it.
+  A `cape` (or the skirts of a coat) gets two bones of its own, and every clip swings them (`drape`); `own`
+  gives a box of points to a bone where the automatic weights go wrong (a beard, a pauldron, a flap).
   Where Blender's automatic weights fail on a mesh, they are taken from a sealed copy of it.
 - `painted_riders.py` is the part of it for figures with a `mount`: a skeleton with four legs and
   someone in the saddle, which points belong to whom (`settle`), and their clips. How a mount
@@ -294,8 +300,8 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
 ## Next steps
 
 1. **Painted figures for the rest of the standard 3D style.** Workers, foot soldiers,
-   ranged soldiers and riders of all three sides are done; next would be the heroes, then the
-   casters and the rest.
+   ranged soldiers, riders and heroes of all three sides are done; next would be the casters,
+   then the rest.
    What worked: a concept picture of the figure from the front, empty-handed, arms a little
    away from the body (`assets/source/concept/`); Tripo's other three views of
    it; a model from the four views; the weapon (and the shield beside it) as a model of its own. A

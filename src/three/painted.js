@@ -25,20 +25,35 @@ import { approach, clamp01, inCombat, lerp, readiness, smooth } from './unit-kit
  * until the fighter stands as before; both together must be less than the cooldown.
  * `works`: has tools and loads, of which one at most is seen, and the clips Work, Haul and Load.
  * `mount`: someone in the saddle; Walk is a gallop that kicks up dust.
+ * `muzzle`: where a gun smokes when it is fired. `sparks`: where what is in the bottle shows, while it
+ * hangs there, once it is held up and as it is thrown. Both are [x, y, z] in front of someone who faces +Z.
  */
 const MODELS = {
   'human:peasant': { path: 'assets/models/painted/human_peasant.glb', stride: 0.61, lift: 1.4, works: true },
   'human:footman': { path: 'assets/models/painted/human_footman.glb', stride: 0.63, lift: 1.4 },
   'human:archer': { path: 'assets/models/painted/human_archer.glb', stride: 0.62, lift: 1.4, lead: 0.45, after: 0.62 },
   'human:knight': { path: 'assets/models/painted/human_knight.glb', stride: 1.7, lift: 1.25, vivid: 0.9, after: 0.5, mount: true },
+  'human:champion': { path: 'assets/models/painted/human_champion.glb', stride: 0.8, lift: 1.3 },
+  'human:captain': { path: 'assets/models/painted/human_captain.glb', stride: 0.79, lift: 1.4, lead: 0.4, after: 0.62, muzzle: [-0.04, 0.88, 0.86] },
   'orc:peasant': { path: 'assets/models/painted/orc_peon.glb', stride: 0.59, lift: 1.4, works: true },
   'orc:footman': { path: 'assets/models/painted/orc_grunt.glb', stride: 0.67, lift: 1.4 },
   'orc:archer': { path: 'assets/models/painted/orc_axe_thrower.glb', stride: 0.68, lift: 1.4, lead: 0.5, after: 0.65 },
   'orc:knight': { path: 'assets/models/painted/orc_wolf_rider.glb', stride: 1.9, lift: 1.4, after: 0.5, mount: true },
+  'orc:champion': { path: 'assets/models/painted/orc_champion.glb', stride: 0.82, lift: 1.4, after: 0.5 },
+  'orc:captain': {
+    path: 'assets/models/painted/orc_captain.glb',
+    stride: 0.56,
+    lift: 1.4,
+    lead: 0.55,
+    after: 0.6,
+    sparks: { rest: [-0.35, 0.73, 0.4], raised: [-0.3, 1.24, 0.33], thrown: [-0.36, 0.72, 0.85] },
+  },
   'elf:peasant': { path: 'assets/models/painted/elf_forager.glb', stride: 0.63, lift: 1.4, works: true },
   'elf:footman': { path: 'assets/models/painted/elf_briar_guard.glb', stride: 0.71, lift: 1.2 },
   'elf:archer': { path: 'assets/models/painted/elf_longbow.glb', stride: 0.65, lift: 1.4, lead: 0.45, after: 0.62 },
   'elf:knight': { path: 'assets/models/painted/elf_stag_rider.glb', stride: 2, lift: 1.3, vivid: 1, after: 0.5, mount: true },
+  'elf:champion': { path: 'assets/models/painted/elf_champion.glb', stride: 0.87, lift: 1.2 },
+  'elf:captain': { path: 'assets/models/painted/elf_captain.glb', stride: 0.77, lift: 1.4, lead: 0.45, after: 0.62 },
 };
 const LEAD = 0.38;
 const AFTER = 0.4;
@@ -328,7 +343,7 @@ export class PaintedBatch extends InstanceBatch {
 
   /** Keeps up with what a unit does, seen or not. */
   follow(u, st, dt) {
-    const { after = AFTER, works, mount, stride } = this.model;
+    const { after = AFTER, works, mount, stride, muzzle, sparks } = this.model;
     st.guard = approach(st.guard, inCombat(u) ? 1 : 0, dt * 7);
     st.nod = dozing(u, st, dt);
     if (st.fired) st.swing = 0;
@@ -339,6 +354,8 @@ export class PaintedBatch extends InstanceBatch {
       if (st.beat >= 0 && beat > st.beat) this.layer.dust(st, beat & 1 ? 0.085 : -0.085);
       st.beat = beat;
     }
+    if (muzzle && st.fired) this.layer.gunSmoke(st, ...muzzle, 0, 0.62);
+    if (sparks) this.sparkle(u, st, dt);
     if (!works) return;
     const chopping = u.isHammering && !u.isAsleep;
     st.chop = approach(st.chop, chopping ? 1 : 0, dt * 8);
@@ -346,6 +363,15 @@ export class PaintedBatch extends InstanceBatch {
     const beat = chopping ? Math.floor(u.workAnim / CHOP) : -1;
     if (st.beat >= 0 && beat > st.beat) this.layer.chips(st);
     st.beat = beat;
+  }
+
+  /** Lightning in a bottle: now and then at rest, more while it is held up, and a burst when it is thrown. */
+  sparkle(u, st, dt) {
+    const { rest, raised, thrown } = this.model.sparks;
+    const ready = st.guard * readiness(u, this.model.lead);
+    if (st.fired) for (let i = 0; i < 7; i++) this.layer.motes(st, ...thrown, 0.55, 0.88, 1);
+    else if (dt > 0 && Math.random() < ready * 0.5) this.layer.motes(st, ...raised, 0.35, 0.8, 1);
+    else if (dt > 0 && st.guard < 0.5 && Math.random() < dt * 2.2) this.layer.motes(st, ...rest, 0.3, 0.75, 1);
   }
 
   /** The tool or the load a worker is seen with. */
