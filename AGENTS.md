@@ -5,19 +5,22 @@ JavaScript ES modules, three.js for the 3D view, no framework. Player-facing
 docs are in `README.md`; the 3D renderer's architecture and art rules are in
 `src/three/README.md`. Read both before changing rendering code.
 
-Work happens on `claude/funny-meitner-73avif`, which is currently the repo's
-default and only branch.
+The repo's default branch is `claude/funny-meitner-73avif`; work happens on
+branches that are merged into it by pull request.
 
 ## Commands
 
 ```sh
-npm install          # three.js and esbuild
-npm start            # http://localhost:8080
+npm install          # three.js, ws and esbuild
+npm start            # http://localhost:8080, with the relay for network games
+npm run relay        # the relay alone, on port 8081
 npm test             # node:test suites in test/ (headless AI-vs-AI games included)
 npm run build        # dist/ironvale.html, one self-contained file (dist/ is gitignored)
 node tools/check3d.mjs                       # scripted 3D interaction checks; exits 1 on failure
+node tools/check3d.mjs --view brick --part interact   # one style, one half (interact or switch)
 node tools/shot.mjs --page game --view 3d    # headless screenshots into .shots/
 node tools/shot.mjs --focus brickarmies --style brick
+node tools/shot.mjs --focus island,fleet,heroes      # scenes from tools/showcase-sea.js
 ```
 
 The two tools in `tools/` need Playwright with Chromium
@@ -32,10 +35,24 @@ input, views or the controller; screenshots after visual changes.
 ## Ground rules
 
 - The simulation (`src/game.js`, `unit.js`, `building.js`, `ai.js`, `map.js`,
-  `pathfinding.js`, `fog.js`) is deterministic, runs at a fixed 60 ticks per
-  second and never touches the DOM. Keep it that way: tests and future
-  lockstep multiplayer depend on it.
-- All balance data lives in `src/config.js`.
+  `islands.js`, `pathfinding.js`, `fog.js`, `scenario.js`, `triggers.js`,
+  `commands.js`) is deterministic, runs at a fixed 60 ticks per second and never
+  touches the DOM. Network games (lockstep) and saves depend on it. So no
+  `Math.random`, no clock, no locale, and no `Math.hypot`, `sin`, `cos` or `pow`,
+  whose last digits differ between browsers: use `length2` and `sq` from `util.js`.
+- Players' orders reach the simulation only through `game.issue(player, command)`
+  (`src/commands.js`), which checks them: they may come from another computer.
+- Units, buildings and players are saved and sent to other computers as JSON, whole
+  (`src/save.js`). Keep only plain data on them, and refer to other units by id,
+  never by reference. The AI and the triggers list what they save in their own
+  `save()`; new state there has to be added to it. The tests compare checksums
+  after loading.
+- Anything that changes the rules or the messages means raising `PROTOCOL` in
+  `src/protocol.js`, so that old and new versions refuse to play each other.
+- Text from other players or from map files is untrusted: put it on the page
+  with `textContent`, never `innerHTML`.
+- All balance data lives in `src/config.js`. `UNITS` and `BUILDINGS` are the human
+  side; `FACTIONS.orc` lists what differs. Use `game.defs(owner)` or `unit.def`.
 - The classic 2D renderer (`src/renderer.js`) and the 3D renderer
   (`src/three/index.js`) implement the same view interface; `src/controller.js`
   talks only to `this.view`. A new view must implement the whole interface.
@@ -50,13 +67,14 @@ input, views or the controller; screenshots after visual changes.
 | Style | Where | Status |
 | --- | --- | --- |
 | Standard 3D | `src/three/` | Default in the game |
-| Classic 2D | `src/renderer.js`, `src/sprites.js` | Title-screen option and WebGL fallback |
-| Brick (toy plastic) | `src/three/brick/` | Prototype: `Renderer3D(canvas, game, stage, { style: 'brick', assetBase })`, reachable only through `tools/showcase.html?style=brick&focus=brickarmies`, not yet in the game's View menu |
+| Bricks (toy plastic) | `src/three/brick/` | In the View menu: `Renderer3D(canvas, game, stage, { style: 'brick', assetBase })` |
+| Classic 2D | `src/renderer.js`, `src/sprites*.js`, `src/water2d.js` | View option and WebGL fallback |
 
-In the brick style the player fields humans and the enemy fields orcs
-(`factionOf` in `src/three/brick/figures.js`). Footmen use glTF models from
-Blender; other units still use the code-built figures in `brick/units.js`.
-Only the farm has a brick building model so far (`brick/buildings.js`).
+All three draw both factions and every unit and building. A new type needs a look
+in each of them, a portrait (`src/portraits.js`) and an icon in the command card,
+which is drawn from the 2D sprites. In the brick style each side's worker, foot
+soldier, ranged soldier and rider are glTF models from Blender; everything else
+is built in code.
 
 ### Figure models (`src/three/brick/figures.js`)
 
@@ -67,6 +85,32 @@ Only the farm has a brick building model so far (`brick/buildings.js`).
 - Clips must be named `Idle`, `Walk` and `Attack`. Attack is played once per
   swing and stretched to 0.42 s; Walk speed follows the unit's speed.
 
+## The sea
+
+- `def.moves` is `'sea'`, `'air'` or missing (land). Ask `game.isPassable(x, y, moves)`
+  and `game.unitAt(x, y, moves)`; flyers have a grid of their own.
+- `map.region(x, y)` numbers connected land and water. Trees count as land there;
+  use `game.onFoot(x, y)` for ground that can really be walked to.
+- Passengers are units with `hidden` set whose ids are in `ship.cargo`.
+- The `flood` trigger turns land into water while the game runs: views must handle
+  tiles in `map.dirty` that change to `T.WATER`.
+
+## Campaign and special maps
+
+- A mission is a scenario (`src/scenario.js` documents the format) built by a
+  function in `src/campaign/humans.js` or `orcs.js`. The words are in
+  `campaign/story.js`; each line's key is also the name of its recording.
+- `src/triggers.js` lists every condition and action. The editor builds its forms
+  from the same tables, so a new action needs a `label` and `fields`.
+- `test/campaign-*.test.js` hold what must stay true of each mission. If you change
+  balance, check that the missions can still be won.
+
+## Sound
+
+Recordings are in `assets/audio/`, made with ElevenLabs; `src/audio-manifest.js` is
+generated by `tools/audio/cut.py`. Every sound also needs a stand-in in
+`src/synth.js`. The lines must stay our own: don't quote other games.
+
 ## Blender pipeline (`tools/blender/`)
 
 Scripts run headless, either with Blender 5.x
@@ -74,9 +118,11 @@ Scripts run headless, either with Blender 5.x
 or with the `bpy==5.0.1` pip package, which needs Python 3.11
 (`python tools/blender/figures.py --out assets/models --renders .shots/blender`).
 
-- `figures.py` models, rigs, animates and exports `human_footman.glb` and
-  `orc_grunt.glb`, and can render preview images. Models are built from
-  primitives; each part is rigidly bound to one bone through a vertex group.
+- `figures.py` exports the eight figures in `assets/models/` (`--only` picks some)
+  and can render preview images. `bodies.py` holds the footman and the grunt,
+  `workers.py`, `ranged.py` and `riders.py` the rest, `kit.py` the shared tools.
+  Models are built from primitives; each part is rigidly bound to one bone
+  through a vertex group.
 - `reference_sheets.py` renders front, left, back, right and three-quarter
   views of each figure in its rest pose into `assets/source/reference/`, as
   input for image-to-3D tools.
@@ -97,14 +143,8 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
    `assets/models/`. Textured models need a team-colour mask: the current
    swap in `figures.js` only reads vertex colours. Compare the result with the
    current grunt in `tools/showcase.html?style=brick&focus=brickarmies`.
-2. Remaining human/orc pairs: peasant/peon, archer/axe thrower, knight/wolf
-   rider.
-3. Brick models for the other buildings, and orc-style buildings for the
-   enemy.
-4. Add Brick to the title screen's View option (`index.html`, `src/main.js`).
-5. Ideas the owner has raised: a kid's-bedroom battlefield, a map editor with
-   triggers and custom modes like Cannon Run, and a Steam release (desktop
-   wrapper, controller support, achievements).
+2. Ideas the owner has raised: a kid's-bedroom battlefield, and a Steam release
+   (desktop wrapper, controller support, achievements).
 
 ## Gotchas
 
@@ -113,3 +153,8 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
   `src/three/post.js` and the brick branch of `Renderer3D`.
 - Peasants inside a mine, depot or construction site have `u.hidden` set.
   Views must not draw them, and tests that click units must account for it.
+- `node --test test/` doesn't work; use `npm test`.
+- Browser checks in software rendering draw a frame in seconds, and a slow frame
+  advances the game by 0.1 s at most. To move a game forward in a script, call
+  `__ironvale.session.game.update(1 / 60)` in a loop. `__ironvale.startMission('h3')`
+  opens a mission.

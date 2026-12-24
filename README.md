@@ -1,28 +1,28 @@
 # Kingdoms of Plastic
 
-A real-time strategy game for the browser in the spirit of Warcraft II. Mine
-gold, chop lumber, build a town and an army, and destroy the computer
-opponent's base before it destroys yours.
+A real-time strategy game for the browser in the spirit of the classics of the
+nineties. Mine gold, chop lumber, pump oil, build a town, an army and a fleet,
+and take the enemy's base before they take yours.
 
-The battlefield is drawn in 3D with [three.js](https://threejs.org): stylised
-low-poly models, real-time shadows, animated water and swaying forests. A
-classic top-down 2D view is one click away on the title screen, and is used
-automatically when WebGL isn't available. Sound and most art are generated in
-code; a toy-brick style in progress uses soldier models built by Blender
-scripts (`tools/blender/`).
+Play a story campaign for either side, a skirmish on a fresh map against up to
+three computer opponents, special maps, maps you made yourself, or a game with
+friends over the network.
+
+The battlefield can be drawn in three ways, chosen on the title screen: a
+stylised low-poly 3D view, the same in toy bricks, and a classic top-down 2D
+view, which is also used when WebGL isn't available.
 
 ## Play
 
 ```sh
-npm install        # three.js, plus esbuild for the single-file build
+npm install        # three.js, the network library, and esbuild for the build
 npm start          # serves the game at http://localhost:8080
 ```
 
-Or build a single self-contained file (three.js included) you can open straight
-from disk:
+Or build a single self-contained file you can open straight from disk:
 
 ```sh
-npm run build      # writes dist/ironvale.html
+npm run build      # writes dist/ironvale.html (about 26 MB, sound included)
 ```
 
 ### Controls
@@ -30,37 +30,126 @@ npm run build      # writes dist/ironvale.html
 | Input | Action |
 | --- | --- |
 | Click / drag | Select a unit, or box-select a group |
-| Right-click | Smart command: move, attack, mine, chop or deliver goods |
+| Right-click | Smart command: move, attack, mine, chop, pump, deliver, board or land |
 | Shift + click | Add or remove a unit from the selection |
 | Double-click / Ctrl + click | Select all units of that type on screen |
 | Ctrl + 1–9, then 1–9 | Save and recall control groups (press twice to jump to the group) |
 | Arrow keys, screen edges | Scroll the map |
-| Mouse wheel, + / − | Zoom (3D view); the wheel scrolls in the classic view |
+| Mouse wheel, + / − | Zoom (3D views); the wheel scrolls in the classic view |
 | Minimap | Click to look, right-click to send the selection |
 | Space | Center on the selection |
+| Enter | Write to the others in a network game |
 | Esc | Cancel the current order, or open the menu |
 
-Every button on the command card shows its hotkey. With a Town Hall or
-Barracks selected, right-clicking the map sets a rally point.
+Every button on the command card shows its hotkey. With a building that trains
+units selected, right-clicking the map sets a rally point.
 
-## What's in this first version
+## What's in the game
 
-- **Economy:** Peasants mine gold (they enter the mine, like the original) and
-  chop trees, which run out and become stumps. Food comes from Town Halls and
-  Farms.
-- **Buildings:** Town Hall, Farm, Barracks, Lumber Mill, Blacksmith and Guard
-  Tower, with a tech tree: Archers and Towers need a Lumber Mill, and Knights
-  need a Blacksmith.
-- **Units:** Peasant, Footman, Archer and Knight. Damage uses armor and piercing
-  damage, as Warcraft II does.
-- **Upgrades:** two levels each of weapon and armor research at the Blacksmith.
-- **Computer opponent** (Easy, Normal, Hard): it gathers resources, follows a build
-  order, expands when its mine runs low, defends its base and attacks in waves
-  that grow over time.
-- **Maps:** a new map every game. Maps are generated from a seed and are
-  point-symmetric, so both sides start on equal terms.
-- Fog of war, minimap, control groups, rally points, training queues,
-  construction, attack-move and hold position.
+### The campaign
+
+Ten missions, five for each side, with briefings, spoken conversations and
+heroes who have to survive. The two stories cross: they tell of the same war
+from both beaches.
+
+- **The Shore Guard** (humans): Marshal Edda Thorne guards a quiet coast, until
+  the sea starts sending her visitors. Captain Wren Halloway, a smuggler, has the
+  ships she needs.
+- **The Drowned Clans** (orcs): Warlord Gorra Splitoak wakes up one morning, and
+  the sea is in her kitchen. Old Mog the Storm-Caller has an idea about that.
+
+Progress is kept in the browser. The difficulty on the title screen applies to
+the missions too.
+
+### The two sides
+
+| Role | Humans | Orcs |
+| --- | --- | --- |
+| Worker | Peasant | Peon |
+| Foot soldier | Footman | Grunt |
+| Ranged | Archer | Axe Thrower |
+| Rider | Knight | Wolf Rider |
+| Siege engine | Catapult | Rock Lobber |
+| Flyer | Eagle Rider | Drake |
+| Oil | Oil Tanker | Tar Barge |
+| Carries troops | Ferry | War Raft |
+| Light warship | Frigate | Longship |
+| Heavy warship | Ship of the Line | Ironjaw |
+| Heroes (campaign) | Marshal Thorne, Captain Halloway | Warlord Gorra, Old Mog |
+
+Humans are better armored and outrange the orcs; orcs hit harder and ride
+faster. Each hero has a special ability on F and recovers slowly when left alone.
+
+### Land and sea
+
+- **Economy:** workers mine gold and chop trees, which run out. Tankers build
+  platforms on oil patches and bring the oil home. Farms and town halls feed
+  the army.
+- **Buildings:** town hall, farm, barracks, lumber mill, blacksmith, tower,
+  shipyard, foundry and a loft for flyers, with a tech tree and two levels each
+  of weapon and armor research.
+- **Maps:** a new map every game, on a mainland or on islands, for two to four
+  players. Everyone starts on equal terms.
+- **Computer opponents** (Easy, Normal, Hard) gather, build, expand, defend, and
+  attack in growing waves. On islands they build a fleet and land their army.
+- Fog of war, control groups, rally points, training queues, attack-move, hold
+  position, and spoken replies from your units.
+
+### Saving
+
+Save from the menu (Esc) into one of several slots; the game also saves by
+itself every minute and offers **Continue** on the title screen. Saves are kept in the
+browser, on the device they were made on. Network games can't be saved.
+
+### Special maps and the map editor
+
+Two maps come with their own rules: **Cannon Run**, a race under cannon fire, and
+**Last Stand**, waves of raiders to hold off. Both take one to four players.
+
+The map editor, on the title screen, can make more of the same. Paint the land, place
+units and buildings for up to four players, mark regions, and add triggers that say
+*when this happens, do that*: spawn a wave, show an objective, open a gate, sink a beach,
+let somebody talk, win or lose. Test the map right from the editor, and save it to a
+file to share it. Maps you keep appear next to the built-in ones and can be
+played with friends.
+
+## Playing together
+
+Up to four people can play over the network, with computer opponents in the
+other seats if you like.
+
+**On the same network**
+
+1. One person runs `npm start`. It prints an address such as
+   `http://192.168.1.20:8080` for the others.
+2. Everyone opens that address in a browser and clicks **Play with friends**.
+3. One person clicks **Host a game** and tells the others the four-letter code.
+   They type it in and click **Join with code**.
+4. The host picks the map, the seats and the teams, and starts the game.
+
+**From anywhere**
+
+Run the server on a machine the others can reach, either all of it
+(`npm start`) or only the meeting point:
+
+```sh
+npm run relay      # listens on port 8081; set PORT to change it
+```
+
+Players then enter its address in the **Server** field, for example
+`ws://example.com:8081/play`. A page opened over `https` can only talk to a server
+with a certificate (`wss://…`), so put the relay behind a web server that has one.
+
+The relay runs no game itself. It keeps the rooms and passes orders along; every
+browser computes the same game from the same orders, and they compare notes to
+make sure. All players need the same version of the game. If somebody leaves,
+the computer takes over for them.
+
+## Sound
+
+The voices, effects and music were made with ElevenLabs for this game; the
+lines are our own (see `assets/audio/README.md`). Whatever has no recording, or
+can't be loaded, is synthesized in the browser instead.
 
 ## Project layout
 
@@ -70,29 +159,38 @@ src/
   config.js              all unit, building, research and balance data
   game.js                simulation core (no DOM; runs headless in tests)
   unit.js, building.js   unit and building behaviour
+  commands.js            every order a player can give, checked in one place
   pathfinding.js         grid A* toward rectangles within a given range
-  map.js                 seeded, symmetric map generator
+  map.js, islands.js     seeded map generators
   ai.js                  computer opponent
-  fog.js                 fog of war
-  renderer.js, sprites.js  classic 2D view; all art is procedural
-  three/                 3D view (three.js): camera rig, terrain, models,
-                         effects, fog-of-war shader; see src/three/README.md
-  visibility.js          what the player may see, shared by both views
+  fog.js, visibility.js  fog of war, and what the player may see
+  scenario.js, triggers.js   maps with their own rules
+  maps.js, maps/         the special maps
+  campaign/              the ten missions, their story and their screens
+  save.js, saves.js      game state to data and back; save slots
+  net.js, protocol.js, lobby.js   network games
+  editor.js, editor-doc.js        map editor
+  renderer.js, sprites*.js, water2d.js, portraits.js   classic 2D view; all drawn in code
+  three/                 3D view; see src/three/README.md
+  three/brick/           the toy-brick style
   controller.js, ui.js   input, selection, command card and side panel
-  audio.js               synthesized sound effects (Web Audio)
+  audio.js, synth.js     recorded sound, and synthesized stand-ins
   main.js                game loop, screens and session handling
-scripts/                 dev server and single-file build (esbuild)
-tools/                   3D showcase scene and headless screenshot tool
-test/                    node:test suites (pathfinding, rules, AI soak tests)
+server/relay.js          meeting point for network games
+assets/                  recorded sound, and soldier models built with Blender
+scripts/                 local server and single-file build
+tools/                   showcase scenes, screenshots, 3D checks, Blender and sound scripts
+test/                    node:test suites
 ```
 
-Both views implement the same small view interface (picking, box selection,
+All views implement the same small interface (picking, box selection,
 screen-to-world conversion, camera moves), so input handling doesn't care
 which one is active.
 
 The simulation runs at a fixed 60 ticks per second and is deterministic for a
-given seed. It never touches the DOM, which is what lets the tests run full
-AI-versus-AI games in a couple of seconds.
+given seed. It never touches the DOM. That is what makes network games and
+saves work, and lets the tests play full computer-versus-computer games in a
+couple of seconds.
 
 ## Tests
 
@@ -102,10 +200,7 @@ npm test
 
 ## Ideas for later
 
-- A second faction with its own units and art
-- Ships, oil and sea maps
+- A battlefield in a child's bedroom, for the brick style
 - Spellcasters (healing, slow, summons)
-- Campaign missions and a map editor
-- Saving and loading
-- Multiplayer (the deterministic lockstep simulation is a good foundation)
-- Camera rotation and a free-look mode in the 3D view
+- Camera rotation in the 3D views
+- A desktop version with controller support and achievements
