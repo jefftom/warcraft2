@@ -8,7 +8,7 @@ other games are included, and the lines are our own.
 | --- | --- |
 | `voice_<faction>_<unit>.mp3` | Every line of one speaker, one after another. The crews of all ships share `sailor`; `champion` and `captain` are the heroes |
 | `effects.mp3` | All short effects, and the meadow and sea ambience at the end |
-| `music_<track>.mp3` | One track each: title, human, orc, battle, sea, story, victory, defeat |
+| `music_<track>.mp3` | One track each: title, human, orc, elf, battle, sea, story, victory, defeat |
 | `land_<season>.mp3` | The quiet sound of the surroundings in winter and in the wasteland |
 | `story/<line>.mp3` | One line of the campaign each, named after its key in `src/campaign/story.js` |
 

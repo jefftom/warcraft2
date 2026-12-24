@@ -23,7 +23,12 @@ cuts only the campaign's recordings that are in that folder, and leaves the rest
 of the manifest as it is (a file named after a line, such as story/h2_2.mp3, holds just that one); --units does the same for the voices of units, given
 the folder that holds their files. With --lands it is winter.mp3 and wastes.mp3, the quiet
 sound of the surroundings in those seasons. With --animals it is one file for each animal
-with several calls in it; story.py says where they are.
+with several calls in it; story.py says where they are. With --music it is one file for each
+new track (elf.mp3).
+
+  python tools/audio/cut.py --effects path/to/pack.mp3 path/to/recordings
+
+cuts only the short effects, all of them, from the pack and from the folder's fx/.
 """
 
 import json
@@ -267,6 +272,20 @@ def main(pack, folder=None):
     for speaker, parts in sources.items():
         cut_voice(speaker, parts, manifest)
 
+    cut_effects(mono, folder, manifest)
+
+    tracks = {name: stereo[int(a * RATE):int((a + n) * RATE)] for name, (a, n) in MUSIC.items()}
+    if folder:
+        tracks |= {name: decode(os.path.join(folder, 'music', f'{name}.mp3'), 2) for name in story.MUSIC}
+    for name, x in tracks.items():
+        cut_music(name, x, manifest)
+
+    if folder:
+        cut_story(folder, manifest)
+    write(manifest)
+
+
+def cut_effects(mono, folder, manifest):
     clips = []
     for name, (first, length, peak, takes) in EFFECTS.items():
         for take in takes:
@@ -285,18 +304,12 @@ def main(pack, folder=None):
     manifest['effects'] = table
     print(f'effects: {len(clips)} clips, {len(x) / RATE:.1f} s')
 
-    tracks = {name: stereo[int(a * RATE):int((a + n) * RATE)] for name, (a, n) in MUSIC.items()}
-    if folder:
-        tracks |= {name: decode(os.path.join(folder, 'music', f'{name}.mp3'), 2) for name in story.MUSIC}
-    for name, x in tracks.items():
-        x = track(x)
-        encode(x, os.path.join(OUT, f'music_{name}.mp3'), 44100, '96k')
-        manifest['music'][name] = round(len(x) / RATE, 2)
-        print(f'music {name}: {len(x) / RATE:.1f} s')
 
-    if folder:
-        cut_story(folder, manifest)
-    write(manifest)
+def cut_music(name, x, manifest):
+    x = track(x)
+    encode(x, os.path.join(OUT, f'music_{name}.mp3'), 44100, '96k')
+    manifest['music'][name] = round(len(x) / RATE, 2)
+    print(f'music {name}: {len(x) / RATE:.1f} s')
 
 
 def cut_voice(speaker, parts, manifest):
@@ -375,6 +388,21 @@ def add_lands(folder):
     write(manifest)
 
 
+def add_effects(pack, folder):
+    manifest = read()
+    cut_effects(decode(pack, 1), folder, manifest)
+    write(manifest)
+
+
+def add_music(folder):
+    manifest = read()
+    for name in story.MUSIC:
+        file = os.path.join(folder, f'{name}.mp3')
+        if os.path.exists(file):
+            cut_music(name, decode(file, 2), manifest)
+    write(manifest)
+
+
 def add_animals(folder):
     """The calls of the animals, all in one small file."""
     manifest = read()
@@ -414,5 +442,9 @@ if __name__ == '__main__':
         add_lands(sys.argv[2])
     elif sys.argv[1] == '--animals':
         add_animals(sys.argv[2])
+    elif sys.argv[1] == '--effects':
+        add_effects(*sys.argv[2:4])
+    elif sys.argv[1] == '--music':
+        add_music(sys.argv[2])
     else:
         main(*sys.argv[1:3])

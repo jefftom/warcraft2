@@ -751,6 +751,380 @@ export const AUDIO = {
       "ready": [
         [27.714, 2.635, "Kite is sewn! Throw me off something!"]
       ]
+    },
+    "elf_peasant": {
+      "select": [
+        [0.12, 1.275, "Basket's ready!"],
+        [1.515, 2.49, "Shh, the berries are listening."],
+        [4.125, 1.32, "What are we growing?"],
+        [5.565, 2.175, "Mushrooms or lumber?"]
+      ],
+      "ack": [
+        [7.86, 1.02, "Off I skip!"],
+        [9.0, 1.76, "Watering can in hand!"],
+        [10.88, 1.185, "Right away, petal."],
+        [12.185, 1.365, "Mind the seedlings!"]
+      ],
+      "attack": [
+        [13.67, 1.33, "I'll prune them!"],
+        [15.12, 1.915, "Get off my flower bed!"],
+        [17.155, 3.26, "It's a very small hatchet, but it's angry!"]
+      ],
+      "annoyed": [
+        [20.535, 1.79, "You're standing in the parsley."],
+        [22.445, 2.61, "My ears click off. Don't try it."],
+        [25.175, 3.425, "That tickles. Everything tickles."]
+      ],
+      "done": [
+        [28.72, 2.205, "All grown! Give it some water."]
+      ],
+      "ready": [
+        [31.045, 2.645, "Fresh as a daisy! Where's my basket?"]
+      ]
+    },
+    "elf_footman": {
+      "select": [
+        [0.12, 0.99, "Briars up."],
+        [1.23, 1.225, "Thorns out."],
+        [2.575, 1.295, "The hedge holds."],
+        [3.99, 1.05, "Point me somewhere."]
+      ],
+      "ack": [
+        [5.16, 1.325, "Quick and straight."],
+        [6.605, 1.335, "Spears forward."],
+        [8.06, 1.66, "As the briar grows."],
+        [9.84, 0.775, "Moving."]
+      ],
+      "attack": [
+        [10.735, 1.41, "Pointy end first!"],
+        [12.265, 1.365, "For the Evergreen!"],
+        [13.75, 1.3, "Mind the thorns!"]
+      ],
+      "annoyed": [
+        [15.17, 2.85, "Every rose has me standing in front of it."],
+        [18.14, 3.055, "My spear is taller than you. Think about that."],
+        [21.315, 2.185, "Stop rustling my leaves."]
+      ],
+      "ready": [
+        [23.62, 2.635, "Briar Guard. Freshly sharpened."]
+      ]
+    },
+    "elf_archer": {
+      "select": [
+        [0.12, 1.125, "I saw you coming."],
+        [1.365, 2.16, "Three hundred paces. Easy."],
+        [3.645, 1.175, "Wind from the west."],
+        [4.94, 1.66, "Yes? Quietly."]
+      ],
+      "ack": [
+        [6.72, 1.565, "Not a twig will snap."],
+        [8.405, 1.3, "Long strides."],
+        [9.825, 0.815, "Already gone."],
+        [10.76, 0.685, "As you like."]
+      ],
+      "attack": [
+        [11.565, 1.825, "Breathe in. Let go."],
+        [13.51, 1.51, "They'll never know who."],
+        [15.14, 1.905, "One arrow. One problem."]
+      ],
+      "annoyed": [
+        [17.165, 3.08, "I can hit an acorn from here. You are bigger."],
+        [20.365, 3.48, "The bow is taller than I am. Yes. Very funny."],
+        [23.965, 1.64, "You're breathing on my bowstring."]
+      ],
+      "ready": [
+        [25.725, 2.93, "Longbow strung. I only need to see it once."]
+      ]
+    },
+    "elf_knight": {
+      "select": [
+        [0.12, 1.775, "He only steers when he wants to."],
+        [2.015, 1.16, "Mind the antlers!"],
+        [3.295, 1.055, "Saddle's warm!"],
+        [4.47, 1.175, "Where's the fun, then?"]
+      ],
+      "ack": [
+        [5.765, 0.56, "Hup, hup!"],
+        [6.445, 0.905, "Over the hedge!"],
+        [7.47, 1.265, "Hold on to your ears!"],
+        [8.855, 0.84, "Race you there!"]
+      ],
+      "attack": [
+        [9.815, 1.185, "Antlers down!"],
+        [11.12, 1.15, "Straight through them!"],
+        [12.39, 2.26, "Here comes the forest!"]
+      ],
+      "annoyed": [
+        [14.77, 2.255, "Somebody hung a hat on him this morning."],
+        [17.145, 2.99, "He's not a reindeer. He's very sore about it."],
+        [20.255, 2.775, "The antlers clip off. He's sore about that, too."]
+      ],
+      "ready": [
+        [23.15, 2.98, "One stag, one rider, no brakes!"]
+      ]
+    },
+    "elf_catapult": {
+      "select": [
+        [0.12, 1.495, "Big acorn, pet!"],
+        [1.735, 1.415, "She's bent right back!"],
+        [3.27, 1.0, "Who wants a tree?"],
+        [4.39, 0.78, "Cup's full!"]
+      ],
+      "ack": [
+        [5.29, 1.25, "Rolling along!"],
+        [6.66, 1.12, "Logs are turning!"],
+        [7.9, 1.13, "Mind your toes, pet!"],
+        [9.15, 1.645, "Slow and sappy!"]
+      ],
+      "attack": [
+        [10.915, 1.365, "Let her spring!"],
+        [12.4, 1.11, "Nut's away!"],
+        [13.63, 1.435, "Plant that in your roof!"]
+      ],
+      "annoyed": [
+        [15.185, 3.095, "Squirrels follow us everywhere. Everywhere!"],
+        [18.4, 2.47, "In a hundred years, that'll be a lovely oak."],
+        [20.99, 2.77, "Don't sit in the cup, pet. We lost Basil that way."]
+      ],
+      "ready": [
+        [23.88, 2.72, "Acorn Slinger's here! Duck when it creaks!"]
+      ]
+    },
+    "elf_barrow": {
+      "select": [
+        [0.12, 1.445, "Nobody breathe in."],
+        [1.685, 2.835, "It's quivering. Why is it quivering?"],
+        [4.64, 1.485, "Arm's length, everybody!"],
+        [6.245, 1.63, "Yes? Whisper it."]
+      ],
+      "ack": [
+        [7.995, 1.925, "Very, very smoothly."],
+        [10.04, 1.82, "Was that a bump? Was that a bump?"],
+        [11.98, 1.075, "Holding my breath!"],
+        [13.175, 1.13, "Wheeling the thing."]
+      ],
+      "attack": [
+        [14.425, 2.02, "It's going! It's going!"],
+        [16.565, 1.415, "Cover your noses!"],
+        [18.1, 2.85, "I picked it myself, and I'm sorry!"]
+      ],
+      "annoyed": [
+        [21.07, 3.01, "Don't poke it! Poke me instead! Ow."],
+        [24.2, 3.3, "They asked if I like mushrooms. I said yes."],
+        [27.62, 2.48, "If I sneeze, we all move house."]
+      ],
+      "ready": [
+        [30.22, 3.515, "One puffball, extra ripe. Oh dear."]
+      ]
+    },
+    "elf_scout": {
+      "select": [
+        [0.12, 0.96, "Make a wish!"],
+        [1.2, 1.75, "Everything's so little!"],
+        [3.07, 2.35, "Floating! Still floating!"],
+        [5.54, 1.4, "Hello, treetops!"]
+      ],
+      "ack": [
+        [7.06, 1.15, "If the wind says so!"],
+        [8.33, 1.06, "Fluff away!"],
+        [9.51, 2.045, "Whee! But slowly!"],
+        [11.675, 1.155, "Drifting over!"]
+      ],
+      "attack": [
+        [12.95, 1.295, "I could tickle them!"],
+        [14.365, 1.955, "Me? I'm a seed!"],
+        [16.44, 1.845, "I'll land on them. Softly!"]
+      ],
+      "annoyed": [
+        [18.405, 2.93, "Don't blow! Whatever you do, don't blow!"],
+        [21.455, 2.825, "Somebody made a wish on me. Very rude."],
+        [24.4, 2.26, "What goes up comes down as a lawn."]
+      ],
+      "ready": [
+        [26.78, 2.63, "Picked, puffed, and off I go!"]
+      ]
+    },
+    "elf_flyer": {
+      "select": [
+        [0.12, 2.69, "Shh. She's resting her wings."],
+        [2.93, 3.0, "Soft wings, sharp arrows."],
+        [6.05, 1.125, "We like lamps."],
+        [7.295, 1.065, "Yes, little one?"]
+      ],
+      "ack": [
+        [8.48, 1.33, "Flutter, flutter."],
+        [9.93, 1.5, "Towards the light."],
+        [11.55, 1.615, "Quiet as dust."],
+        [13.285, 0.935, "Up we go."]
+      ],
+      "attack": [
+        [14.34, 1.3, "From the dark!"],
+        [15.76, 1.2, "Down, my lovely!"],
+        [17.08, 1.33, "They left a light on!"]
+      ],
+      "annoyed": [
+        [18.53, 2.49, "She ate my coat. I forgave her."],
+        [21.139, 3.29, "Not a butterfly. We don't say butterfly."],
+        [24.549, 3.225, "Please dim that lantern, or we'll be here all night."]
+      ],
+      "ready": [
+        [27.894, 2.8, "She's out of her cocoon. Mind the knitwear."]
+      ]
+    },
+    "elf_caster": {
+      "select": [
+        [0.12, 1.155, "Any requests?"],
+        [1.395, 1.945, "I'm in tune. Are you?"],
+        [3.46, 1.67, "The strings are warm."],
+        [5.25, 0.905, "Hum it for me."]
+      ],
+      "ack": [
+        [6.275, 0.825, "On the beat."],
+        [7.22, 1.655, "Softly, softly."],
+        [8.995, 1.63, "I know the way by heart."],
+        [10.745, 1.865, "Walking in three-four time."]
+      ],
+      "attack": [
+        [12.73, 1.81, "This one's a lullaby."],
+        [14.66, 1.86, "Sleep well, darlings!"],
+        [16.64, 2.18, "And now, the loud bit!"]
+      ],
+      "annoyed": [
+        [18.94, 3.71, "No, I don't know that one. Nobody knows that one."],
+        [22.77, 3.04, "One string is a rubber band. Guess which."],
+        [25.93, 2.55, "Shh. You clapped between the verses."]
+      ],
+      "ready": [
+        [28.6, 2.685, "The harp's tuned. Let's have some quiet."]
+      ]
+    },
+    "elf_sailor": {
+      "select": [
+        [0.12, 1.5, "The leaf's afloat!"],
+        [1.74, 1.69, "She's greener than she looks."],
+        [3.55, 1.06, "Where's the current?"],
+        [4.73, 1.81, "Dry feet, happy crew."]
+      ],
+      "ack": [
+        [6.66, 1.54, "Downstream we go!"],
+        [8.32, 0.98, "Pushing off!"],
+        [9.42, 1.305, "With the ripples!"],
+        [10.845, 1.335, "Catching a breeze!"]
+      ],
+      "attack": [
+        [12.3, 2.01, "Lanterns lit! Throw them!"],
+        [14.43, 1.34, "Swans first!"],
+        [15.89, 1.4, "Make some waves!"]
+      ],
+      "annoyed": [
+        [17.41, 2.31, "It's a leaf. Of course it rocks."],
+        [19.84, 2.335, "There's a frog in the bow. He outranks me."],
+        [22.295, 2.965, "No, the swan doesn't talk. She judges."]
+      ],
+      "ready": [
+        [25.38, 2.4, "Fresh off the willow! Is that a leak?"]
+      ]
+    },
+    "elf_champion": {
+      "select": [
+        [0.12, 1.875, "The Evergreen listens."],
+        [2.115, 0.975, "You may speak."],
+        [3.21, 3.035, "I am older than this hill. Go on."],
+        [6.365, 0.83, "Yes, dear?"]
+      ],
+      "ack": [
+        [7.315, 1.55, "As the root goes."],
+        [8.985, 2.745, "I shall walk. The flowers will follow."],
+        [11.85, 0.695, "Gladly."],
+        [12.665, 1.43, "With grace, please."]
+      ],
+      "attack": [
+        [14.215, 1.845, "The forest says no!"],
+        [16.18, 1.66, "Weeds, all of them!"],
+        [17.96, 1.8, "For root and blossom!"]
+      ],
+      "annoyed": [
+        [19.88, 2.33, "A queen is not a doorbell."],
+        [22.33, 4.56, "The crown is real twigs. It itches. You will tell nobody."],
+        [27.01, 3.805, "I have outlived four kingdoms and a great many fingers."]
+      ],
+      "cast": [
+        [30.935, 2.73, "Bloom! All of you, bloom!"]
+      ]
+    },
+    "elf_captain": {
+      "select": [
+        [0.12, 0.955, "What."],
+        [1.195, 2.95, "Nettle. Like the plant. Yes."],
+        [4.265, 0.935, "Make it quick."],
+        [5.32, 1.64, "I was counting arrows."]
+      ],
+      "ack": [
+        [7.08, 1.405, "Fine."],
+        [8.605, 1.45, "I was going there anyway."],
+        [10.175, 1.085, "Try to keep up."],
+        [11.38, 3.17, "Don't follow me. All right, follow me."]
+      ],
+      "attack": [
+        [14.67, 1.7, "This is going to sting!"],
+        [16.49, 1.09, "Hold still!"],
+        [17.7, 1.62, "Oh, now you've done it!"]
+      ],
+      "annoyed": [
+        [19.44, 1.935, "I sting. It's in the name."],
+        [21.495, 2.88, "Forty-one arrows. One of them is yours."],
+        [24.495, 2.53, "There's a leaf in my hair. It lives there."]
+      ],
+      "cast": [
+        [27.145, 2.295, "Heads down! It's raining needles!"]
+      ]
+    },
+    "elf_herald": {
+      "townAttacked": [
+        [0.12, 1.655, "Our grove is under attack!"]
+      ],
+      "troopsAttacked": [
+        [1.895, 1.92, "Our people are under attack!"]
+      ],
+      "built": [
+        [3.935, 1.285, "It has taken root."]
+      ],
+      "researched": [
+        [5.34, 2.3, "The old songs teach us something new."]
+      ],
+      "needGold": [
+        [7.76, 1.55, "We need more gold."]
+      ],
+      "needWood": [
+        [9.43, 1.375, "We need more lumber."]
+      ],
+      "needFood": [
+        [10.925, 1.885, "We need more berry gardens."]
+      ],
+      "mineEmpty": [
+        [12.93, 1.955, "Our gold mine has run dry."]
+      ],
+      "victory": [
+        [15.005, 2.68, "The Evergreen stands. Victory!"]
+      ],
+      "defeat": [
+        [17.805, 2.61, "The leaves have fallen. We are beaten."]
+      ],
+      "wave": [
+        [20.535, 1.325, "More of them are coming!"]
+      ],
+      "start": [
+        [21.98, 2.855, "The Evergreen wakes. Lead us well."]
+      ],
+      "needOil": [
+        [24.955, 1.265, "We need more oil."]
+      ],
+      "rigEmpty": [
+        [26.34, 1.81, "Our reed pump has run dry."]
+      ],
+      "flood": [
+        [28.27, 1.58, "The water is rising!"]
+      ]
     }
   },
   "effects": {
@@ -915,8 +1289,28 @@ export const AUDIO = {
       [113.288, 0.889],
       [114.297, 1.05]
     ],
+    "bark": [
+      [115.467, 0.953],
+      [116.54, 1.4]
+    ],
+    "lullaby": [
+      [118.06, 2.6],
+      [120.78, 2.6]
+    ],
+    "hush": [
+      [123.5, 2.2],
+      [125.82, 2.2]
+    ],
+    "bloom": [
+      [128.14, 2.6],
+      [130.86, 1.886]
+    ],
+    "volley": [
+      [132.866, 0.914],
+      [133.9, 1.103]
+    ],
     "sea": [
-      [115.467, 22.8]
+      [135.124, 22.8]
     ]
   },
   "music": {
@@ -927,7 +1321,8 @@ export const AUDIO = {
     "victory": 6.43,
     "defeat": 8.26,
     "sea": 144.86,
-    "story": 71.6
+    "story": 71.6,
+    "elf": 146.82
   },
   "story": {
     "h1_1": 6.06,
