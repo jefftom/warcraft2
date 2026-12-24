@@ -314,8 +314,12 @@ const SCRIPTS = {
     p.note('saving up');
     const { manageProduction } = ai;
     ai.manageConstruction = ai.manageResearch = ai.manageKeep = ai.manageTrade = () => {};
-    ai.manageProduction = (ctx) => ctx.army.length < 8 && p.purse.gold > 300 && manageProduction.call(ai, ctx);
-    p.until(() => p.over, 1800, () => p.careful(camp));
+    ai.manageProduction = (ctx) => (ctx.workers.length < 5 || (ctx.army.length < 8 && p.purse.gold > 300)) && manageProduction.call(ai, ctx);
+    p.until(() => p.over, 1800, () => {
+      p.careful(camp);
+      const [hall] = p.built('townhall');
+      if (hall && p.purse.wood >= 1400 && p.purse.gold < 2000) p.game.issue(YOU, { t: 'trade', id: hall.id, res: 'wood' });
+    });
   },
 
   // Clears the bell first and only then sends for the two heroes.
