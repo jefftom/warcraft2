@@ -126,6 +126,23 @@ test('a worker told to stop finishes the piece at hand and no more', () => {
   assert.equal(g.players[0].gold, 5000 - g.defs(0).buildings.wall.cost.gold);
 });
 
+test('whoever closes a ring around the town is on the inside', () => {
+  for (const from of [-1, 1]) {
+    const { g, x, y } = field();
+    Object.assign(g.players[0], { gold: 5000, wood: 5000 });
+    g.addBuilding('lumbermill', 0, x - 12, y - 6);
+    g.addBuilding('townhall', 0, x - 2, y - 2);
+    const walls = ring(g, 0, x, y, 6);
+    const last = walls.find((b) => b.x === x && b.y === y + 6);
+    g.razeWall(last);
+    run(g, 1);
+    const u = g.addUnit('peasant', 0, x, y + 6 + from);
+    g.issue(0, { t: 'build', ids: [u.id], type: 'wall', x, y: y + 6 });
+    assert.ok(runUntil(g, () => wallAt(g, x, y + 6) && !u.hidden, 30));
+    assert.ok(u.ty < y + 6, `from ${from}: ${u.tx - x}, ${u.ty - y}`);
+  }
+});
+
 test('a line stops where the money or the workers do', () => {
   const { g, x, y, c, crew, at } = mason('human', 1);
   const lay = () => {

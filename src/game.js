@@ -789,6 +789,13 @@ export class Game {
     return true;
   }
 
+  /** A worker steps out of what they have built: in front of it or, from a wall, on the side of the town. */
+  leaveSite(u, b) {
+    const hall = b.def.wall && this.nearestDepot(b.owner, 'gold', b.x, b.y);
+    const at = hall ? this.centerTile(hall) : { x: this.centerTile(b).x, y: b.y + b.size };
+    return this.ejectUnit(u, at.x, at.y);
+  }
+
   /** A unit climbs into a transport. */
   board(u, ship) {
     this.enterBuilding(u, ship);
@@ -886,8 +893,7 @@ export class Game {
     if (!b.def.wall) this.players[b.owner].stats.buildingsBuilt++;
     const u = this.get(b.builder);
     if (u && u.hidden && u.inside === b.id) {
-      const c = this.centerTile(b);
-      if (this.ejectUnit(u, c.x, b.y + b.size)) {
+      if (this.leaveSite(u, b)) {
         u.finishOrder();
         // A tanker starts pumping from the platform it has just finished.
         if (u.isTanker && !u.order) this.commandHarvestOil([u], b);

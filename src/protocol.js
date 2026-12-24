@@ -13,7 +13,7 @@
 // host's game: the next turn carries `back` with the player's number, the host sends
 // the game as it stood when that turn began, and the player goes on from there.
 
-export const PROTOCOL = 24;
+export const PROTOCOL = 25;
 export const TURN_TICKS = 6;
 export const DELAY = 2;
 export const SUM_EVERY = 10; // turns between checksums

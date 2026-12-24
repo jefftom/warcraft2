@@ -621,7 +621,7 @@ export class Unit {
       return;
     }
     if (o && o.type === 'construct') {
-      if (!host.constructing && game.ejectUnit(this, host.x + Math.floor(host.size / 2), host.y + host.size)) this.finishOrder();
+      if (!host.constructing && game.leaveSite(this, host)) this.finishOrder();
       return;
     }
     if (!o || o.type !== 'harvest') {
