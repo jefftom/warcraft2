@@ -236,6 +236,26 @@ test('a crowd marches the whole way instead of giving up behind one another', ()
   assert.ok(far <= 6, `the last one is ${far} tiles away`);
 });
 
+test('a crowd waits its turn at a gate instead of walking around half the world', () => {
+  // A wall with one gap, and a way around it across two causeways and the other shore.
+  const g = strait([...squad(24, 5, 12), at('farm', 1, 44, 24)], {
+    change: (set) => {
+      for (let x = 0; x < 16; x++) if (x !== 7) set(x, 20, T.ROCK);
+      for (let x = 16; x < 32; x++) for (const y of [2, 3, 44, 45]) set(x, y, T.GRASS);
+    },
+  });
+  const men = of(g, 'footman');
+  g.issue(0, { t: 'move', ids: men.map((u) => u.id), x: 7, y: 32 });
+  let east = 0;
+  for (let i = 0; i < 40; i++) {
+    run(g, 1);
+    east = Math.max(east, ...men.map((u) => u.tx));
+  }
+  assert.ok(east < 16, `somebody got to x = ${east}`);
+  assert.ok(men.every((u) => u.ty > 24), 'everybody is through');
+  assert.deepEqual(checkOccupancy(g), []);
+});
+
 for (const players of [2, 3, 4]) {
   test(`random islands for ${players}: everyone has an island, gold, timber, a coast and oil`, () => {
     for (let seed = 1; seed <= 4; seed++) {

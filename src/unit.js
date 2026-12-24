@@ -19,6 +19,9 @@ const MAX_PLANS = 12;
 const ENDLESS = ['harvest', 'patrol', 'hold'];
 const endless = (o) => !!o && (ENDLESS.includes(o.type) || !!o.leash || endless(o.next));
 
+const DETOUR = 6; // tiles somebody walks out of the way to get past others, without a second thought
+const PATIENCE = 2.5; // seconds until they do go a longer way
+
 export class Unit {
   constructor(id, type, owner, tx, ty, faction = 'human') {
     this.id = id;
@@ -833,11 +836,27 @@ export class Unit {
 
     const occ = game.unitAt(next.x, next.y, this.moves);
     if (occ && occ !== this) {
-      this.blockedTime += dt;
+      // Somebody walking past is no reason to give up, even if others follow.
+      if (!occ.moving || this.blockedTime < 1) this.blockedTime += dt;
       if (occ.owner === this.owner && occ.isIdle()) occ.nudge(game, this, null);
       if (this.blockedTime > 0.35 && !occ.moving && this.repathTimer <= 0) {
-        this.avoidUnits = true;
-        this.path = null;
+        // A few steps around those in front are worth it. The long way around the
+        // woods, or through somebody's camp, is not as long as they may move on.
+        const jam = this.jam(game);
+        const around = (jam || this.blockedTime < PATIENCE) && game.findPath(this, rect, range, true);
+        if (around && (!around.reached || around.path.length > this.path.length - this.pathIndex + DETOUR)) {
+          this.repathTimer = 0.4;
+          if (jam) this.blockedTime = 0.36;
+          if (jam === 'ring') this.stepAside(game);
+        } else if (around) {
+          this.path = around.path;
+          this.pathIndex = 0;
+          this.pathFinal = false;
+          this.repathTimer = 0.35;
+        } else {
+          this.avoidUnits = true;
+          this.path = null;
+        }
       }
       return NAV.BLOCKED;
     }
@@ -846,6 +865,39 @@ export class Unit {
     this.startStep(game, next.x, next.y);
     this.advanceStep(game, 0);
     return NAV.MOVING;
+  }
+
+  /**
+   * Who is in front: 'queue' if they are on the way too and will move on, 'ring' if
+   * everybody waits for the next one and the last one for us, null for anybody else.
+   */
+  jam(game) {
+    let u = this;
+    for (let i = 0; i < 40; i++) {
+      const next = u.path?.[u.pathIndex];
+      const front = next && game.unitAt(next.x, next.y, u.moves);
+      if (!front) return next && i > 0 ? 'queue' : null;
+      if (front.moving) return 'queue';
+      if (front === this) return 'ring';
+      if (front.owner !== this.owner) return null;
+      u = front;
+    }
+    return 'queue'; // behind a ring of others
+  }
+
+  /** One step to any free tile, to let others pass. */
+  stepAside(game) {
+    const free = (x, y) => game.isPassable(x, y, this.moves) && !game.unitAt(x, y, this.moves);
+    const spots = [];
+    for (let y = this.ty - 1; y <= this.ty + 1; y++) {
+      for (let x = this.tx - 1; x <= this.tx + 1; x++) {
+        if (free(x, y) && game.isPassable(x, this.ty, this.moves) && game.isPassable(this.tx, y, this.moves)) spots.push({ x, y });
+      }
+    }
+    if (!spots.length) return;
+    this.path = [spots[Math.floor(game.rng() * spots.length)]];
+    this.pathIndex = 0;
+    this.pathFinal = false;
   }
 
   startStep(game, nx, ny) {
