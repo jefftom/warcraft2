@@ -86,6 +86,7 @@ function make() {
     for (let i = 0; i < 2; i++) clan('archer', 32 + i * 14, 29);
     s.region(`camp-${p + 1}`, ...spot(11, 11, 4));
     s.region(`hills-${p + 1}`, ...spot(37, 3, 5));
+    s.region(`march-${p + 1}`, ...spot(25, 1, 30, 20));
     s.region(`yard-${p + 1}`, ...spot(37, 35, 6, 2));
   }
   s.put('townhall', CLANS, mid - 2, mid - 2, { grown: true });
@@ -106,7 +107,8 @@ function make() {
   for (let i = 1; i <= RAIDS; i++) {
     s.trigger(`Raid ${i}`, ['each'], [['time', { seconds: FIRST + (i - 1) * EVERY }]], [
       ...Object.entries(raid(i)).filter(([, count]) => count).map(([unit, count]) => ['spawn', { owner: CLANS, unit, count, region: 'hills-{p}' }]),
-      ['order', { owner: CLANS, unit: 'any', region: 'hills-{p}', goto: 'camp-{p}', attack: true }],
+      // From farther around, since somebody may have built on the spot itself.
+      ['order', { owner: CLANS, unit: 'any', region: 'march-{p}', goto: 'camp-{p}', attack: true }],
       ...(i % 4 === 1 ? [['say', { to: 'me', text: 'Raiders come out of the hills!', cue: 'wave' }]] : []),
     ]);
   }

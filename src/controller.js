@@ -205,7 +205,7 @@ export class Controller {
 
   /** Takes back whatever is going on: an aim, a page of the command card, the selection. */
   stepBack() {
-    if (this.mode) this.mode = null;
+    if (this.mode) this.cancelMode();
     else if (this.menu !== 'main') this.menu = 'main';
     else this.setSelection([]);
   }
@@ -218,7 +218,7 @@ export class Controller {
     });
     if (before !== this.selection.length && this.selection.length === 0) {
       this.menu = 'main';
-      this.mode = null;
+      this.cancelMode();
     }
   }
 
@@ -230,7 +230,7 @@ export class Controller {
       this.selection = ids;
     }
     this.menu = 'main';
-    this.mode = null;
+    this.cancelMode();
     const own = entities.filter((e) => e.owner === this.me);
     if (!own.length) return;
     // Workers only speak for a mixed group if there is nobody else.
@@ -485,6 +485,7 @@ export class Controller {
   /** The next click shows our allies a spot. */
   startPointing() {
     if (this.watching) return;
+    this.cancelMode();
     if (this.friends().length) this.mode = { type: 'target', cmd: 'point' };
     else this.say('There is nobody on your side to show it to.');
   }
@@ -515,7 +516,7 @@ export class Controller {
     if (!g.map.inBounds(tx, ty)) return;
     if (this.mode.cmd === 'point') {
       this.point(wx, wy);
-      if (!keep) this.mode = null;
+      if (!keep) this.cancelMode();
       return;
     }
     const units = this.ownSelectedUnits();
@@ -561,7 +562,7 @@ export class Controller {
       const hero = units.find((u) => u.def.ability && !(u.recharge > 0));
       if (hero) this.cast(hero, tx, ty);
       this.addMarker(wx, wy, color);
-      this.mode = null;
+      this.cancelMode();
       return;
     } else if (cmd.startsWith('spell-')) {
       const id = cmd.slice(6);
@@ -576,7 +577,7 @@ export class Controller {
       this.order({ t: 'cast', ids: [u.id], spell: id, ...at });
       this.addMarker(target && s.target !== 'ground' ? target.x : wx, target && s.target !== 'ground' ? target.y : wy, '#c79bff');
       this.answer([u], s.target !== 'friend');
-      if (!keep) this.mode = null;
+      if (!keep) this.cancelMode();
       return;
     } else if (cmd === 'rally') {
       const b = this.selected()[0];
@@ -584,7 +585,7 @@ export class Controller {
     }
     this.addMarker(wx, wy, color);
     this.answer(units, cmd === 'attack' || cmd === 'blast');
-    if (!keep) this.mode = null;
+    if (!keep) this.cancelMode();
   }
 
   /** The area that the ability or spell being aimed would hit: { x, y, radius } in world units, or null. */
@@ -689,6 +690,7 @@ export class Controller {
   }
 
   tryPlace(keep) {
+    if (!this.mode) return this.cancelMode();
     const pl = this.placementPreview();
     const able = (u) => u.kind === 'unit' && u.owner === this.me && (!u.hidden || this.atWall(u)) && this.canBuild(u, this.mode.btype);
     const workers = this.watching ? [] : this.selected().filter(able);
@@ -712,7 +714,7 @@ export class Controller {
       this.answer([builder]);
       this.addMarker((pl.x + size / 2) * TILE, (pl.y + size / 2) * TILE, SIGNAL.go);
       if (!keep) {
-        this.mode = null;
+        this.cancelMode();
         this.menu = 'main';
       }
     }
@@ -760,7 +762,7 @@ export class Controller {
       return;
     }
     if (key === 'Escape') {
-      if (this.mode) this.mode = null;
+      if (this.mode) this.cancelMode();
       else if (this.menu !== 'main') this.menu = 'main';
       else this.onMenu();
       return;
@@ -938,6 +940,7 @@ export class Controller {
     const ids = units.map((u) => u.id);
     const cmds = [];
     const target = (cmd) => () => {
+      this.cancelMode();
       this.mode = { type: 'target', cmd };
     };
 
@@ -956,6 +959,7 @@ export class Controller {
         enabled: !missing,
         reason: missing,
         action: () => {
+          this.cancelMode();
           this.mode = { type: 'place', btype: type };
         },
       };

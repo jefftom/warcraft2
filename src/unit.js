@@ -344,14 +344,17 @@ export class Unit {
 
   /** No way through to `rect`, for order `o`: turns on the enemy's wall in between, if there is one. */
   breach(game, rect, o) {
-    if (this.moves !== 'land') return false;
+    if (this.moves !== 'land' || this.isBomb || !this.canAttack()) return false;
+    const far = rectDist(this.tx, this.ty, rect);
     let best = null;
     let bestD = Infinity;
     for (const b of game.buildings) {
       if (b.dead || b.invincible || !b.def.wall || !game.isHostile(this, b)) continue;
       const near = rectDist(this.tx, this.ty, b.rect());
       if (near > BREACH || near < (this.def.minRange || 0)) continue;
-      const d = near + rectRectDist(b.rect(), rect);
+      const rest = rectRectDist(b.rect(), rect);
+      if (rest >= far) continue; // not in between
+      const d = near + rest;
       if (d < bestD) {
         bestD = d;
         best = b;
@@ -419,6 +422,8 @@ export class Unit {
     }
     const r = this.navigate(game, dt, tr, range);
     if ((r === NAV.UNREACHABLE || (r === NAV.BLOCKED && this.pathFinal && this.blockedTime > 1)) && !t.def.wall && this.breach(game, tr, o)) return;
+    // A wall out of reach as well: what lies beyond it is given up, or they would come back to it for ever.
+    if (r === NAV.UNREACHABLE && t.def.wall && o.next) this.order = o.next;
     if (r === NAV.UNREACHABLE || (r === NAV.BLOCKED && this.blockedTime > 4)) this.finishOrder();
   }
 

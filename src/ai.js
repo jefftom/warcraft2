@@ -124,6 +124,7 @@ export class AIController {
     this.manageProduction(ctx);
     this.manageResearch(ctx);
     this.manageArmy(ctx);
+    this.manageWalls(ctx);
     this.manageBombs(ctx);
     this.manageRepairs(ctx);
     this.manageTrade(ctx);
@@ -828,6 +829,25 @@ export class AIController {
       this.launch(home);
       g.commandMove(home, target.x, target.y, true);
     }
+  }
+
+  /** Somebody else's walls in our town: whoever is at home takes them down, one after the other, and a few workers help if the mine is walled in. */
+  manageWalls(ctx) {
+    const g = this.game;
+    if (this.underThreat || !ctx.halls.length) return;
+    const walls = g.buildings.filter((b) => b.def.wall && !b.dead && g.isHostile(this, b) && rectDist(this.home.x, this.home.y, b.rect()) <= 14);
+    if (!walls.length) return;
+    const free = (u) => !u.hidden && u.moves === 'land' && !u.isBomb && u.canAttack() && !this.waveIds.has(u.id) && u.order?.type !== 'attack';
+    const crew = ctx.army.filter((u) => free(u) && (u.isIdle() || u.order?.type === 'move')).slice(0, 8);
+    const mine = g.nearestMine(this.home.x, this.home.y, 14);
+    const fence = mine ? walls.filter((b) => rectRectDist(b.rect(), mine.rect()) <= 3) : [];
+    if (crew.length < 3 && fence.length > 3) {
+      const busy = ctx.workers.filter((u) => u.order?.type === 'attack').length;
+      crew.push(...ctx.workers.filter((u) => free(u) && !u.carry && u.order?.type !== 'build' && u.order?.type !== 'construct').slice(0, Math.max(0, 5 - busy)));
+    }
+    const near = (b) => rectDist(this.home.x, this.home.y, b.rect());
+    const first = (fence.length ? fence : walls).reduce((a, b) => (near(b) < near(a) ? b : a));
+    if (crew.length) g.commandAttack(crew, first);
   }
 
   /** Powder barrows go for a crowd close by, or for the nearest building: towers rather than farms. */

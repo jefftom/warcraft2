@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Controller } from '../src/controller.js';
-import { TILE } from '../src/config.js';
+import { T, TILE } from '../src/config.js';
+import { Game } from '../src/game.js';
 import { lineOfTiles } from '../src/util.js';
 import { MAX_PLANS } from '../src/unit.js';
 import { checkOccupancy, field, run, runUntil } from './helpers.js';
@@ -82,6 +83,49 @@ test('dragging lays a line, which the workers share out and raise', () => {
   }
 });
 
+test('a wall that is called off while it is being drawn leaves nothing behind', () => {
+  const ways = {
+    escape: (c) => c.onKeyDown({ key: 'Escape', preventDefault() {} }),
+    'another selection': (c, crew) => c.setSelection(crew),
+    'stepping back': (c) => c.stepBack(),
+  };
+  for (const [name, callOff] of Object.entries(ways)) {
+    const { g, x, y, c, crew, at } = mason();
+    c.mode = { type: 'place', btype: 'wall' };
+    at(x - 4, y);
+    c.startWall();
+    at(x + 4, y);
+    callOff(c, crew);
+    assert.deepEqual([c.mode, c.wallFrom], [null, null], name);
+    c.onMouseUp({ button: 0 });
+    c.tryPlace();
+    assert.equal(g.players[0].gold, 5000);
+    // Another building chosen in the middle of it is not put down by letting go.
+    c.mode = { type: 'place', btype: 'wall' };
+    c.startWall();
+    c.menu = 'build';
+    c.getCommands().find((k) => k.id === 'build-farm').action();
+    c.onMouseUp({ button: 0 });
+    assert.equal(c.mode.btype, 'farm');
+    assert.equal(g.players[0].gold, 5000);
+  }
+});
+
+test('a worker told to stop finishes the piece at hand and no more', () => {
+  const { g, x, y, c, crew, at } = mason('human', 1);
+  c.mode = { type: 'place', btype: 'wall' };
+  at(x - 4, y);
+  c.startWall();
+  at(x + 4, y);
+  c.tryPlace();
+  assert.ok(runUntil(g, () => crew[0].hidden, 20));
+  g.issue(0, { t: 'stop', ids: [crew[0].id] });
+  g.issue(1, { t: 'stop', ids: [crew[0].id] });
+  run(g, 60);
+  assert.equal(g.buildings.filter((b) => b.type === 'wall').length, 1);
+  assert.equal(g.players[0].gold, 5000 - g.defs(0).buildings.wall.cost.gold);
+});
+
 test('a line stops where the money or the workers do', () => {
   const { g, x, y, c, crew, at } = mason('human', 1);
   const lay = () => {
@@ -130,6 +174,52 @@ test('nobody bothers with a wall that is not in the way', () => {
   const u = g.addUnit('footman', 0, x - 1, y);
   g.issue(0, { t: 'attack', ids: [u.id], target: wall.id });
   assert.ok(runUntil(g, () => wall.dead, 120));
+});
+
+test('a wall out of reach does not keep an army busy for ever', () => {
+  const { g, x, y } = field();
+  for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (Math.max(Math.abs(i), Math.abs(j)) === 3) g.map.set(x + i, y + j, T.ROCK);
+  g.addBuilding('wall', 1, x + 5, y);
+  const men = [0, 1, 2].map((i) => g.addUnit('footman', 0, x - 1 + i, y));
+  g.issue(0, { t: 'move', attack: true, ids: men.map((u) => u.id), x: x + 9, y });
+  run(g, 30);
+  assert.ok(men.every((u) => u.isIdle()));
+});
+
+test('walls behind the goal stay, and a powder barrow never goes off at one by itself', () => {
+  const { g, x, y } = field();
+  g.map.set(x, y, T.ROCK);
+  for (let i = -3; i <= 3; i++) g.addBuilding('wall', 1, x + i, y + 4);
+  const u = g.addUnit('footman', 0, x, y - 4);
+  g.issue(0, { t: 'move', attack: true, ids: [u.id], x, y });
+  run(g, 60);
+  assert.equal(g.buildings.filter((b) => b.def.wall && !b.dead).length, 7);
+  const f = field();
+  ring(f.g, 1, f.x, f.y, 3);
+  const barrow = f.g.addUnit('barrow', 0, f.x, f.y + 6);
+  f.g.issue(0, { t: 'move', attack: true, ids: [barrow.id], x: f.x, y: f.y });
+  run(f.g, 30);
+  assert.equal(barrow.dead, false);
+});
+
+test('a computer player whose mine is walled in gets it back', () => {
+  const g = new Game({ seed: 11, players: [{ faction: 'human', controller: 'human' }, { faction: 'orc', controller: 'ai', difficulty: 'normal' }] });
+  run(g, 100);
+  const hall = g.buildings.find((b) => b.owner === 1 && b.type === 'townhall');
+  const mine = g.nearestMine(hall.x, hall.y);
+  for (let j = -1; j <= 3; j++) {
+    for (let i = -1; i <= 3; i++) {
+      const [x, y] = [mine.x + i, mine.y + j];
+      if (Math.max(Math.abs(i - 1), Math.abs(j - 1)) !== 2 || !g.isPassable(x, y)) continue;
+      const u = g.unitAt(x, y);
+      if (u) g.kill(u);
+      g.addBuilding('wall', 0, x, y);
+    }
+  }
+  run(g, 30);
+  const { goldMined } = g.players[1].stats;
+  run(g, 240);
+  assert.ok(g.players[1].stats.goldMined > goldMined + 200, `${g.players[1].stats.goldMined - goldMined}`);
 });
 
 test('walls alone keep nobody in the war', () => {

@@ -105,7 +105,13 @@ const HANDLERS = {
     return isTile(game, c) && game.commandBlast(ownUnits(game, owner, c.ids), c.x, c.y);
   },
   stop(game, owner, c) {
-    game.commandStop(ownUnits(game, owner, c.ids));
+    const units = ownUnits(game, owner, c.ids);
+    game.commandStop(units);
+    // Whoever is inside a building site finishes it, but starts nothing else.
+    for (const id of Array.isArray(c.ids) ? c.ids.slice(0, MAX_UNITS) : []) {
+      const u = game.get(id);
+      if (u?.kind === 'unit' && !u.dead && u.owner === owner && u.hidden && u.order?.type === 'construct') u.dropPlans(game);
+    }
     return true;
   },
   hold(game, owner, c) {
