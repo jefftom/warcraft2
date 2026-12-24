@@ -108,6 +108,11 @@ In the brick style, `powder.js` and `divers.js` hold the barrows and the boats u
 water. `rigged.js` makes one skinned mesh out of a figure's hinged parts, for units
 there can be a crowd of.
 
+In a crowd (over 40 figures), from high up and on low quality, `thin.js` puts a thinner
+version in place of every figure: corners that lie close together, look the same way and have
+the same bone and color become one. It works on any figure with nothing but colors and bones,
+so a new one needs no simpler version of its own.
+
 ## Seasons
 
 `game.map.season` (`summer`, `winter`, `wastes`) never changes during a game, so everything

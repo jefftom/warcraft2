@@ -157,6 +157,8 @@ export class Renderer3D {
         return top;
       },
       visible: (e) => isEntityVisible(game, e),
+      /** From how far away the camera looks, in tiles; on low quality everything counts as far away. */
+      away: () => (this.quality.shadows ? this.rig.distance : Infinity),
       layers: {},
     };
     this.ctx = ctx;

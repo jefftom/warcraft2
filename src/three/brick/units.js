@@ -19,6 +19,7 @@ import { DiverFigure, deepPlastic, diverModel } from './divers.js';
 import { HeroFigure, heroModel, isHero } from './heroes.js';
 import { MagicFigure, isMagic, magicModel } from './magic.js';
 import { DuckFigure } from './duck.js';
+import { thin } from './thin.js';
 import { blobPlate, bubbleDome } from './spells.js';
 
 const MM = 0.025; // world units per millimetre at this scale
@@ -345,6 +346,20 @@ const RINGS = {
   mire: { max: 96, geometry: mireRing, look: 'slimeMat', turn: 0.12 },
 };
 
+const CROWD = 40; // figures
+const HIGH_UP = 34; // tiles between the camera and the ground
+
+/** Swaps the meshes of a figure for thinner ones, or back. */
+function dress(f, thinned) {
+  f.thinned = thinned;
+  f.root.traverse((o) => {
+    if (!o.isMesh) return;
+    const full = o.userData.full || o.geometry;
+    o.geometry = thinned ? thin(full) : full;
+    o.userData.full = full;
+  });
+}
+
 export class BrickUnitLayer {
   constructor(ctx) {
     this.ctx = ctx;
@@ -370,6 +385,7 @@ export class BrickUnitLayer {
     this._m = new THREE.Matrix4();
     this._v = new THREE.Vector3();
     this.figs = new Map();
+    this.thinned = false; // see sync
     // Blender-made figures replace the built-in ones as soon as they load.
     this.assets = {};
     loadFigures(ctx.assetBase || '').then((assets) => {
@@ -446,6 +462,8 @@ export class BrickUnitLayer {
     const dt = Math.min(0.1, frame.dt || 0);
     const seen = new Set();
     for (const mesh of Object.values(this.rings)) mesh.count = 0;
+    // In a crowd, or from high up, nobody sees the finer points of a figure.
+    this.thinned = this.ctx.away() > HIGH_UP || this.figs.size > (this.thinned ? CROWD * 0.8 : CROWD);
     for (const u of game.units) {
       if (!this.ctx.visible(u)) continue;
       seen.add(u.id);
@@ -462,6 +480,7 @@ export class BrickUnitLayer {
         this.figs.set(u.id, f);
         this.group.add(f.root);
       }
+      if (!!f.thinned !== this.thinned) dress(f, this.thinned);
       f.root.position.set(u.x / TILE, this.ctx.baseOf(u), u.y / TILE);
       this.pose(f, u, dt, clock);
       if (u.def?.hero) this.ring('hero', u, 1, 0, 0.03);
