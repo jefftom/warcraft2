@@ -1,0 +1,123 @@
+// Battles must come to an end: nobody stands in the way forever, and computer
+// players neither forget their army nor wait for what will never come.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Game } from '../src/game.js';
+import { ADRIFT, T } from '../src/config.js';
+import { packBytes } from '../src/pack.js';
+import { checkScenario } from '../src/scenario.js';
+import { checkOccupancy, run, runUntil } from './helpers.js';
+
+const SIZE = 48;
+const at = (type, owner, x, y, more = {}) => ({ type, owner, x, y, ...more });
+const of = (g, type, owner = 0) => g.units.filter((u) => u.type === type && u.owner === owner && !u.dead);
+
+/** A map painted by `paint(set)`, on grass or whatever `ground` is. */
+function land(entities, { paint, ground = T.GRASS, players, ...rest } = {}) {
+  const tiles = new Uint8Array(SIZE * SIZE).fill(ground);
+  paint?.((x, y, w, h, type) => {
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) tiles[j * SIZE + i] = type;
+  });
+  const { scenario } = checkScenario({
+    format: 1,
+    name: 'Standoff',
+    size: SIZE,
+    tiles: packBytes(tiles),
+    players: players || [{ controller: 'human' }, { controller: 'idle', faction: 'orc', team: 1 }],
+    entities,
+    reveal: true,
+    ...rest,
+  });
+  return new Game({ scenario, seed: 1 });
+}
+
+test('two groups that meet in a narrow pass get by each other', () => {
+  const west = [0, 1, 2, 3, 4].map((i) => at('footman', 0, 8 + (i % 2), 18 + i));
+  const east = [0, 1, 2, 3, 4].map((i) => at('footman', 0, 38 + (i % 2), 18 + i));
+  const g = land([...west, ...east, at('farm', 1, 2, 44)], { paint: (set) => (set(14, 0, 20, 20, T.ROCK), set(14, 21, 20, 27, T.ROCK)) });
+  const men = of(g, 'footman');
+  const left = men.filter((u) => u.tx < 20);
+  const right = men.filter((u) => u.tx > 20);
+  g.commandMove(left, 40, 20);
+  g.commandMove(right, 6, 20);
+  assert.ok(runUntil(g, () => left.every((u) => u.tx > 33) && right.every((u) => u.tx < 14), 60), men.map((u) => `${u.tx},${u.ty}`).join(' '));
+  assert.deepEqual(checkOccupancy(g), []);
+});
+
+test('a ring of units that wait for each other moves on', () => {
+  // Four men on four tiles, each of whom wants to be where the next one stands.
+  const spots = [[20, 20], [21, 20], [21, 21], [20, 21]];
+  const g = land([...spots.map(([x, y]) => at('footman', 0, x, y)), at('farm', 1, 2, 44)], {
+    ground: T.ROCK,
+    paint: (set) => (set(20, 20, 2, 2, T.GRASS), set(0, 42, 8, 6, T.GRASS)),
+  });
+  const men = spots.map(([x, y]) => g.unitAt(x, y));
+  men.forEach((u, i) => g.commandMove([u], ...spots[(i + 1) % 4]));
+  run(g, 4);
+  assert.deepEqual(men.map((u) => [u.tx, u.ty]), [1, 2, 3, 0].map((i) => spots[i]));
+  assert.deepEqual(checkOccupancy(g), []);
+});
+
+const LAKE = { ground: T.WATER, paint: (set) => (set(0, 0, 16, SIZE, T.GRASS), set(32, 0, 16, SIZE, T.GRASS)) };
+
+test('a fleet without a home gives up after a while', () => {
+  const g = land([at('farm', 0, 4, 4), at('farm', 1, 40, 40), at('destroyer', 1, 24, 24)], LAKE);
+  g.players[0].controller = 'idle';
+  run(g, 2);
+  g.kill(g.buildings.find((b) => b.owner === 1));
+  let told = 0;
+  for (let i = 0; i < 60 * (ADRIFT - 5); i++) {
+    g.update(1 / 60);
+    told += g.events.filter((e) => e.type === 'adrift' && e.owner === 1).length;
+    g.events.length = 0;
+  }
+  assert.equal(told, 1, 'everybody is told, once');
+  assert.equal(g.winner, null);
+  run(g, 10);
+  assert.equal(g.winner, 0);
+});
+
+test('a loaded ferry is not a lost war, nor is a fleet that never had a home', () => {
+  const g = land([at('farm', 0, 4, 4), at('transport', 1, 24, 24, { cargo: ['footman'] }), at('footman', 1, 32, 24)], LAKE);
+  const [ferry] = of(g, 'transport', 1);
+  g.commandBoard(of(g, 'footman', 1), ferry);
+  assert.ok(runUntil(g, () => ferry.cargo.length === 1, 30));
+  run(g, ADRIFT + 10);
+  assert.equal(g.winner, null);
+  g.kill(ferry); // and whoever is aboard
+  run(g, 1);
+  assert.equal(g.winner, 0);
+  const sea = land([at('destroyer', 0, 18, 2), at('destroyer', 1, 30, 44)], LAKE);
+  run(sea, ADRIFT + 10);
+  assert.equal(sea.winner, null);
+});
+
+test('computer players on a cramped island find room for a mill and a shipyard', () => {
+  const g = new Game({ seed: 11, map: 'islands', players: ['human', 'orc'].map((faction) => ({ faction, controller: 'ai', difficulty: 'hard' })) });
+  const yards = () => g.buildings.filter((b) => b.type === 'shipyard').length;
+  assert.ok(runUntil(g, () => yards() === 2, 420), 'both have one');
+});
+
+test('against a flyer over the next island, defenders go to what it is after', () => {
+  const g = land([at('townhall', 0, 8, 20), at('farm', 0, 13, 22), ...[0, 1, 2, 3].map((i) => at('footman', 0, 4 + i, 28)), at('flyer', 1, 20, 23), at('farm', 1, 40, 40)], {
+    ...LAKE,
+    paint: (set) => (LAKE.paint(set), set(19, 22, 3, 3, T.GRASS)),
+  });
+  g.addAI(0, 'hard');
+  of(g, 'flyer', 1)[0].setOrder(g, { type: 'hold' });
+  run(g, 3);
+  const men = of(g, 'footman');
+  assert.ok(men.some((u) => u.order?.type === 'attackMove'), 'they are on the way');
+  for (const { order } of men) if (order?.x !== undefined) assert.equal(g.map.region(order.x, order.y), g.map.region(8, 28), `${order.type} to ${order.x},${order.y}`);
+});
+
+test('with nothing left to earn, a computer player goes all in', () => {
+  const g = land([at('townhall', 0, 8, 8), ...[0, 1, 2, 3, 4].map((i) => at('peasant', 0, 13, 8 + i)), at('footman', 0, 14, 14), at('farm', 1, 40, 40)], {
+    players: [{ controller: 'human', gold: 20, wood: 450 }, { controller: 'idle', faction: 'orc', team: 1 }],
+  });
+  g.addAI(0, 'normal');
+  g.time = 700;
+  run(g, 5);
+  assert.ok(g.players[0].wood < 200, 'the last lumber is sold');
+  assert.ok(runUntil(g, () => g.winner === 0, 400), 'and the farm falls');
+});

@@ -6,6 +6,7 @@ import {
   TEAM_COLORS,
   FACTIONS,
   HISTORY_EVERY,
+  ADRIFT,
   PROJECTILES,
   REPAIR_HP,
   REPAIR_PRICE,
@@ -58,6 +59,8 @@ export class Player {
     this.researching = {};
     this.lastAlert = -100;
     this.lastHit = null;
+    this.ashore = false; // whether there ever was anything on land
+    this.adrift = 0; // when a fleet without a home gives up
     this.stats = {
       goldMined: 0,
       woodHarvested: 0,
@@ -1860,15 +1863,28 @@ export class Game {
 
   checkVictory() {
     if (this.winner !== null) return;
+    if (!this.elimination) return;
     const alive = this.players.map(() => false);
+    const afloat = this.players.map(() => false);
     // Tankers, empty ferries and platforms can't keep a lost war going.
-    for (const u of this.units) if (!u.dead && u.owner >= 0 && !u.isTanker && !(u.isTransport && !u.cargo.length)) alive[u.owner] = true;
+    for (const u of this.units) {
+      if (u.dead || u.owner < 0 || u.isTanker || u.isTransport) continue;
+      (u.moves === 'sea' ? afloat : alive)[u.owner] = true;
+    }
     for (const b of this.buildings) if (!b.dead && b.owner >= 0 && b.def.site !== 'oil') alive[b.owner] = true;
     for (const p of this.players) {
-      if (alive[p.id] || p.defeated) continue;
-      if (this.elimination) this.defeat(p.id);
+      if (p.defeated) continue;
+      if (alive[p.id]) {
+        p.ashore = true;
+        p.adrift = 0;
+      } else if (!afloat[p.id] || (p.adrift && this.time >= p.adrift)) this.defeat(p.id);
+      else if (p.ashore && !p.adrift) {
+        // Warships whose home is gone fight on for a while, but nobody has to hunt the last
+        // one down on a lake of its own. A fleet that never had a home may sail on.
+        p.adrift = this.time + ADRIFT;
+        this.emit({ type: 'adrift', owner: p.id });
+      }
     }
-    if (!this.elimination) return;
     const teams = new Set(this.players.filter((p) => !p.defeated).map((p) => p.team));
     if (teams.size <= 1) this.endGame(teams.size ? [...teams][0] : -1);
   }

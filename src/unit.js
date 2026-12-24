@@ -822,13 +822,8 @@ export class Unit {
       }
     }
 
-    const next = this.path[this.pathIndex];
-    if (
-      Math.abs(next.x - this.tx) > 1 ||
-      Math.abs(next.y - this.ty) > 1 ||
-      !game.isPassable(next.x, next.y, this.moves) ||
-      (next.x !== this.tx && next.y !== this.ty && (!game.isPassable(next.x, this.ty, this.moves) || !game.isPassable(this.tx, next.y, this.moves)))
-    ) {
+    const next = this.nextTile(game);
+    if (!next) {
       this.path = null;
       this.repathTimer = 0;
       return NAV.WAITING;
@@ -843,11 +838,19 @@ export class Unit {
         // A few steps around those in front are worth it. The long way around the
         // woods, or through somebody's camp, is not as long as they may move on.
         const jam = this.jam(game);
+        if (Array.isArray(jam)) {
+          // Nobody can move before the others do: so all move at once.
+          for (const u of jam) {
+            u.blockedTime = 0;
+            u.startStep(game, u.path[u.pathIndex].x, u.path[u.pathIndex].y);
+          }
+          this.advanceStep(game, 0);
+          return NAV.MOVING;
+        }
         const around = (jam || this.blockedTime < PATIENCE) && game.findPath(this, rect, range, true);
         if (around && (!around.reached || around.path.length > this.path.length - this.pathIndex + DETOUR)) {
           this.repathTimer = 0.4;
           if (jam) this.blockedTime = 0.36;
-          if (jam === 'ring') this.stepAside(game);
         } else if (around) {
           this.path = around.path;
           this.pathIndex = 0;
@@ -867,37 +870,31 @@ export class Unit {
     return NAV.MOVING;
   }
 
+  /** The next tile on the way, unless something has been built there since. */
+  nextTile(game) {
+    const next = this.path?.[this.pathIndex];
+    if (!next || Math.abs(next.x - this.tx) > 1 || Math.abs(next.y - this.ty) > 1 || !game.isPassable(next.x, next.y, this.moves)) return null;
+    const straight = next.x === this.tx || next.y === this.ty;
+    return straight || (game.isPassable(next.x, this.ty, this.moves) && game.isPassable(this.tx, next.y, this.moves)) ? next : null;
+  }
+
   /**
-   * Who is in front: 'queue' if they are on the way too and will move on, 'ring' if
-   * everybody waits for the next one and the last one for us, null for anybody else.
+   * Who is in front: 'queue' if they are on the way too and will move on, a list of units
+   * if each waits for the next one and the last for the first, null for anybody else.
    */
   jam(game) {
-    let u = this;
+    const row = [this];
     for (let i = 0; i < 40; i++) {
+      const u = row[i];
       const next = u.path?.[u.pathIndex];
       const front = next && game.unitAt(next.x, next.y, u.moves);
       if (!front) return next && i > 0 ? 'queue' : null;
       if (front.moving) return 'queue';
-      if (front === this) return 'ring';
+      if (front === this) return row.every((v) => v.blockedTime > 0.2 && v.nextTile(game)) ? row : 'queue';
       if (front.owner !== this.owner) return null;
-      u = front;
+      row.push(front);
     }
     return 'queue'; // behind a ring of others
-  }
-
-  /** One step to any free tile, to let others pass. */
-  stepAside(game) {
-    const free = (x, y) => game.isPassable(x, y, this.moves) && !game.unitAt(x, y, this.moves);
-    const spots = [];
-    for (let y = this.ty - 1; y <= this.ty + 1; y++) {
-      for (let x = this.tx - 1; x <= this.tx + 1; x++) {
-        if (free(x, y) && game.isPassable(x, this.ty, this.moves) && game.isPassable(this.tx, y, this.moves)) spots.push({ x, y });
-      }
-    }
-    if (!spots.length) return;
-    this.path = [spots[Math.floor(game.rng() * spots.length)]];
-    this.pathIndex = 0;
-    this.pathFinal = false;
   }
 
   startStep(game, nx, ny) {

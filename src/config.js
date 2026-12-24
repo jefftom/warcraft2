@@ -826,5 +826,6 @@ export const TALE_LEVELS = {
 /** What a map looks like: colors and trees. The rules are the same in all of them. */
 export const SEASONS = { summer: 'Summer', winter: 'Winter', wastes: 'Wasteland' };
 
+export const ADRIFT = 300; // seconds that a fleet fights on when nothing is left ashore
 export const HISTORY_EVERY = 15; // seconds between two points of the graphs on the end screen
 export const START_RESOURCES = { gold: 500, wood: 250, oil: 0 };

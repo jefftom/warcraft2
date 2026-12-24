@@ -101,6 +101,11 @@ export class AIController {
     const ctx = { units, workers, army, buildings, halls, middle, mines: [] };
     ctx.mines = this.activeMines(ctx);
     this.overseas = !this.canWalkToEnemy();
+    ctx.spent = !ctx.mines.length && g.time > 600 && workers.every((u) => u.isIdle() && !u.carry);
+    // Nothing left to earn, to sell or to wait for: the last wave is everybody.
+    const { cost } = g.defs(owner).units.footman;
+    ctx.broke = ctx.spent && !g.canAfford(owner, cost) && !this.goods(ctx) && !units.some((u) => u.isTanker && !u.isIdle());
+    if (ctx.broke) army.push(...workers);
 
     this.manageConstruction(ctx);
     this.manageWorkers(ctx);
@@ -136,14 +141,27 @@ export class AIController {
     const [hall] = ctx.halls;
     const bare = p.wood < 200 && !ctx.workers.some((u) => u.order?.type === 'harvest' && u.order.res === 'wood');
     if (hall && bare && p.gold > TRADE.price.wood * 2.5) return void g.trade(hall, 'wood', true);
+    if (hall && ctx.spent) {
+      const res = this.goods(ctx);
+      if (res) g.trade(hall, res);
+      return;
+    }
     const dry = !ctx.mines.length && !ctx.workers.some((u) => u.order?.type === 'harvest' && u.order.res === 'gold');
     // The last worker is worth any price.
     const alone = !ctx.workers.length && p.gold < g.defs(this.owner).units.peasant.cost.gold;
     if (!hall || p.gold > 600 || (!dry && !alone && this.cfg.label === 'Easy')) return;
-    const keep = alone ? { wood: 0, oil: 0 } : dry ? { wood: 400, oil: this.overseas ? 400 : 0 } : { wood: 1500, oil: 1000 };
+    const keep = alone ? { wood: 0, oil: 0 } : dry ? { wood: 400, oil: this.overseas ? 400 : 0 } : !ctx.mines.length ? { wood: 1000, oil: 600 } : { wood: 1500, oil: 1000 };
     for (const res of ['oil', 'wood']) {
       if (p[res] >= keep[res] + TRADE.lot) return void g.trade(hall, res);
     }
+  }
+
+  /** What could still be turned into gold when there is nothing left to gather. The price of a ferry stays. */
+  goods(ctx) {
+    const g = this.game;
+    const { cost } = g.defs(this.owner).units.transport;
+    const ferry = this.overseas && ctx.buildings.some((b) => b.type === 'shipyard');
+    return ctx.halls.length ? ['oil', 'wood'].find((res) => g.players[this.owner][res] >= TRADE.lot + (ferry ? cost[res] || 0 : 0)) : undefined;
   }
 
   /** Once the fighting is over, a few workers mend what is left. */
@@ -523,6 +541,7 @@ export class AIController {
         lanes.push({ x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
       }
     }
+    let tight = null;
     for (let r = 2; r <= 16; r++) {
       const candidates = [];
       for (let y = near.y - r; y <= near.y + r; y++) {
@@ -541,11 +560,26 @@ export class AIController {
         if (!check.ok && check.reason !== 'units') continue;
         if (lanes.some((l) => rectRectDist(l, rect) === 0)) continue;
         if (mines.some((m) => rectRectDist(m.rect(), rect) < 3)) continue;
-        if (!this.hasMargin(rect) || !this.onFoot(ctx, rect)) continue;
-        return c;
+        const roomy = this.hasMargin(rect);
+        if ((!roomy && (tight || !this.staysOpen(rect))) || !this.onFoot(ctx, rect)) continue;
+        if (roomy) return c;
+        tight = c;
       }
     }
-    return null;
+    return tight;
+  }
+
+  /** Whether a building against the woods or another one closes no path: what is free around it hangs together. */
+  staysOpen({ x, y, w, h }) {
+    const ring = [];
+    for (let i = 0; i <= w; i++) ring.push([x - 1 + i, y - 1]);
+    for (let i = 0; i <= h; i++) ring.push([x + w, y - 1 + i]);
+    for (let i = 0; i <= w; i++) ring.push([x + w - i, y + h]);
+    for (let i = 0; i <= h; i++) ring.push([x - 1, y + h - i]);
+    const free = ring.map(([i, j]) => this.game.isPassable(i, j));
+    let gaps = 0;
+    for (let i = 0; i < free.length; i++) if (free[i] && !free[(i + 1) % free.length]) gaps++;
+    return gaps === 1 && free.filter(Boolean).length > w;
   }
 
   // A one-tile ring of open ground around a building keeps paths from sealing.
@@ -595,6 +629,20 @@ export class AIController {
     return best;
   }
 
+  /** The middle of our building nearest to `e`. */
+  nearestOwn(ctx, e) {
+    let best = null;
+    let bestD = Infinity;
+    for (const b of ctx.buildings) {
+      const d = rectDist(e.tx, e.ty, b.rect());
+      if (d < bestD && !b.def.site) {
+        bestD = d;
+        best = b;
+      }
+    }
+    return best ? this.game.centerTile(best) : this.home;
+  }
+
   /** The nearest enemy to a spot; with `unit`, the nearest one it can get at. */
   pickAttackTarget(from, unit = null) {
     const g = this.game;
@@ -629,9 +677,11 @@ export class AIController {
 
     if (threat) {
       // Everyone not already on a wave rushes home to defend.
-      const defenders = visible.filter((u) => !this.waveIds.has(u.id) || rectDist(u.tx, u.ty, threat.rect()) < 16);
+      const defenders = visible.filter((u) => (!this.waveIds.has(u.id) || rectDist(u.tx, u.ty, threat.rect()) < 16) && (u.moves === 'air' || g.map.region(u.tx, u.ty) === g.map.region(this.home.x, this.home.y)));
       const idle = defenders.filter((u) => !u.order || u.order.type === 'move');
-      g.commandMove(idle, threat.tx, threat.ty, true);
+      // A flyer may hover where nobody can walk to: then they gather below what it is after.
+      const at = g.canReach(this.walker, threat.rect(), 0) ? { x: threat.tx, y: threat.ty } : this.nearestOwn(ctx, threat);
+      g.commandMove(idle, at.x, at.y, true);
       // Desperate times: peasants fight back when there is no army.
       if (defenders.length === 0) {
         const near = ctx.workers.filter((u) => !u.hidden && !u.carry && length2(u.tx - threat.tx, u.ty - threat.ty) < 6);
@@ -645,7 +695,7 @@ export class AIController {
       if (!u || u.dead) this.waveIds.delete(id);
     }
     // A few stragglers don't hold up the next wave for ever.
-    if (this.attacking && this.waveIds.size < 4 && g.time - this.waveSince > 240) this.waveIds.clear();
+    if (this.attacking && g.time - this.waveSince > (this.waveIds.size < 4 ? 240 : 600)) this.waveIds.clear();
     if (this.attacking && this.waveIds.size === 0) {
       this.attacking = false;
       this.wave++;
@@ -723,7 +773,7 @@ export class AIController {
   waveSize(ctx) {
     const size = this.cfg.wave + this.wave * this.cfg.waveGrowth;
     const spent = this.game.players[this.owner].gold < 400 && !this.pickMine(ctx);
-    return Math.min(size, !spent ? 40 : ctx.workers.length > 3 ? 14 : 3);
+    return Math.min(size, !spent ? 40 : ctx.workers.length > 3 && !ctx.broke ? 14 : 3);
   }
 
   // ---- at sea -------------------------------------------------------------

@@ -358,13 +358,13 @@ function o2() {
     [160, { footman: 2 }],
     [250, { footman: 3 }],
     [340, { footman: 3, archer: 1 }],
-    [430, { footman: 4, archer: 2 }],
-    [560, { footman: 4, archer: 2, knight: 1 }],
-    [650, { footman: 5, archer: 3, knight: 1 }],
-    [740, { footman: 6, archer: 3, knight: 2 }],
+    [430, { footman: 4, archer: 1 }],
+    [560, { footman: 4, archer: 2 }],
+    [660, { footman: 5, archer: 2 }],
+    [760, { footman: 5, archer: 3, knight: 1 }],
   ];
   PATROLS.forEach(([seconds, units], i) => s.trigger(`Patrol ${i + 1}`, [], [at(seconds), post], [...patrol(units), ...(i < 2 ? [say('A Shore Guard patrol is on the east road.')] : [])]));
-  s.trigger('More patrols', ['repeat'], [at(820), ['every', { seconds: 100 }], post], patrol({ footman: 6, archer: 3, knight: 2 }));
+  s.trigger('More patrols', ['repeat'], [at(860), ['every', { seconds: 100 }], post], patrol({ footman: 6, archer: 3, knight: 1 }));
   // One landing from the sea. The ferry sets its soldiers down when it reaches the shore.
   s.trigger('Ferry', [], [at(480)], [spawn(BLUE, 'transport', 1, 'ferry route'), send(BLUE, 'ferry route', 'ferry landing', false), say('A blue ferry is coming in from the north-west!')]);
   s.trigger('Landing', [], [here(BLUE, 'transport', 'ferry landing')], [
