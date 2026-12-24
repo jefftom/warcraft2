@@ -5,15 +5,15 @@
 /** line name -> [who says it, what they say] */
 export const LINES = {
   // ---- The Shore Guard ------------------------------------------------------
-  h1_1: ['edda', 'Smoke over Pebble Cove. Shields up, everyone. We walk in together, and we walk out together.'],
+  h1_1: ['thorne', 'Smoke over Pebble Cove. Shields up, everyone. We walk in together, and we walk out together.'],
   h1_2: ['peasant', "Marshal! Orcs came out of the sea on rafts! They didn't want our gold. They took the soup!"],
-  h1_3: ['edda', 'The soup. All right. Get your people back to work. We need a barracks, and we need it before supper.'],
+  h1_3: ['thorne', 'The soup. All right. Get your people back to work. We need a barracks, and we need it before supper.'],
   h1_4: ['footman', 'Found their camp, Marshal. North, past the woods. Tents, rafts, and a great deal of wet washing.'],
-  h1_5: ['edda', "They ran for their rafts instead of fighting. Raiders don't bring washing. Raiders don't bring cradles. Something is wrong out there."],
+  h1_5: ['thorne', "They ran for their rafts instead of fighting. Raiders don't bring washing. Raiders don't bring cradles. Something is wrong out there."],
 
-  h2_1: ['edda', 'The orcs came from the west, over open water. I need someone who knows those currents. Sadly, I know just the person.'],
-  h2_2: ['wren', 'Edda Thorne! Did you bring my hat? No? Then did you at least bring a boat?'],
-  h2_3: ['edda', "Captain Halloway. You're under arrest. You're also hired."],
+  h2_1: ['thorne', 'The orcs came from the west, over open water. I need someone who knows those currents. Sadly, I know just the person.'],
+  h2_2: ['wren', 'Edmund Thorne! Did you bring my hat? No? Then did you at least bring a boat?'],
+  h2_3: ['thorne', "Captain Halloway. You're under arrest. You're also hired."],
   h2_4: ['wren', 'There are orcs between me and my breakfast. Shall we?'],
   h2_5: ['wren', "Here's something for free. I've sailed west for twenty years, and last week three islands weren't there. Not burned. Not taken. Just... sea."],
 
@@ -21,21 +21,21 @@ export const LINES = {
   h3_2: ['gorra', 'Little ships! Go home! We are only passing through, and there are a great many of us!'],
   h3_3: ['wren', "She sounds tired, doesn't she? Right. Guns."],
   h3_4: ['footman', "Their yards are burning, Marshal. There was a sea chart in the harbour hut. It's one of ours."],
-  h3_5: ['edda', "This is the Lord Regent's own seal. He sold the orcs this chart. He sent them to our door."],
+  h3_5: ['thorne', "This is the Lord Regent's own seal. He sold the orcs this chart. He sent them to our door."],
 
-  h4_1: ['edda', 'The whole clan is on Hollow Isle. We land on the south beach, we take the hill, and then I want answers.'],
+  h4_1: ['thorne', 'The whole clan is on Hollow Isle. We land on the south beach, we take the hill, and then I want answers.'],
   h4_2: ['gorra', 'Stop! Stop hitting! Look behind you, you tin-headed goose! Look at the water!'],
   h4_3: ['regent', "Marshal Thorne. Splendid work. You've gathered all of them on one small island. And yourself, which saves me a trip."],
   h4_4: ['regent', 'Everything was in its box once. One bell, one wave, and it will all be tidy again.'],
   h4_5: ['wren', "He's ringing it! He's really ringing it! Everyone to the ships! Orcs too, I'm not fussy!"],
-  h4_6: ['edda', "Hollow Isle is gone. That makes four. Warlord, I owe you an apology. And he owes us an island."],
+  h4_6: ['thorne', "Hollow Isle is gone. That makes four. Warlord, I owe you an apology. And he owes us an island."],
 
-  h5_1: ['edda', 'There it is. The Tidebell. It rings every few minutes, and every time it does, our island gets smaller.'],
+  h5_1: ['thorne', 'There it is. The Tidebell. It rings every few minutes, and every time it does, our island gets smaller.'],
   h5_2: ['gorra', 'My longships take the north. You take the south. First one to the bell gets to break it.'],
   h5_3: ['regent', 'Do you know how many pieces there are out there, Marshal? Tiny, loose pieces, everywhere. Somebody has to put them away.'],
   h5_4: ['wren', 'Here it comes again! Off the beach! Off the beach!'],
   h5_5: ['regent', 'No! Not the bell! It took me thirty years to find all the parts!'],
-  h5_6: ['edda', 'Leave it where it fell. And leave the lid off. We live here.'],
+  h5_6: ['thorne', 'Leave it where it fell. And leave the lid off. We live here.'],
 
   // ---- The Drowned Clans ------------------------------------------------------
   o1_1: ['gorra', "Up! Everybody up! That's not the tide. The tide knocks first."],
@@ -46,7 +46,7 @@ export const LINES = {
 
   o2_1: ['gorra', 'Dry land. Pitch the tents, feed the hogs, and touch nothing that belongs to the blue ones.'],
   o2_2: ['peon', 'Chief? When you say touch... I may have borrowed some soup.'],
-  o2_3: ['edda', 'This is the Shore Guard! Put down the soup and leave this coast!'],
+  o2_3: ['thorne', 'This is the Shore Guard! Put down the soup and leave this coast!'],
   o2_4: ['gorra', 'So much for neighbours. Hold them off. We only need enough for the crossing, and then they can have their beach back.'],
   o2_5: ['gorra', 'Rafts are full. West is water, east is soldiers. We go north. Old Mog will know what rings a sea.'],
 
@@ -57,12 +57,12 @@ export const LINES = {
   o3_5: ['mog', 'It was the Tidebell. The grey lord found it and put it back together. One ring, one island. He has a list, Gorra. We were only the first line.'],
 
   o4_1: ['gorra', 'The blue wall stands between us and the grey harbour. Bring the lobbers. Break stones, not people, if you can manage it.'],
-  o4_2: ['edda', 'You again! This wall has stood for two hundred years!'],
+  o4_2: ['thorne', 'You again! This wall has stood for two hundred years!'],
   o4_3: ['mog', 'Two hundred and none, by the look of it.'],
-  o4_4: ['edda', "Enough! You could have finished me just now. Why didn't you?"],
-  o4_5: ['gorra', 'Because you are in the wrong war, tin lady. So were we.'],
+  o4_4: ['thorne', "Enough! You could have finished me just now. Why didn't you?"],
+  o4_5: ['gorra', 'Because you are in the wrong war, tin man. So were we.'],
   o4_6: ['footman', "Marshal! Grey banners on the east road! They're not here to help! They're shooting at everyone!"],
-  o4_7: ['edda', "Shore Guard! New orders. We're with the orcs."],
+  o4_7: ['thorne', "Shore Guard! New orders. We're with the orcs."],
 
   o5_1: ['mog', "Don't break it! A bell that can call the sea can send it home. Get me up there. I'll have a word."],
   o5_2: ['wren', "Captain Halloway, Shore Guard fleet, more or less. We'll keep the big ships busy. Try not to sink me by mistake."],
@@ -86,14 +86,14 @@ export const LINES = {
   l2_5: ['gorra', 'Birds. They can see us right down to the sand. Bite once, then swim, and never wait to see if it hurt.'],
   l2_6: ['mog', 'That was the last of it. The sea says thank you. It also says he has half a lid already, and that we should hurry.'],
 
-  l3_1: ['edda', "Look up. That dark edge across the sky isn't weather. That's a lid."],
+  l3_1: ['thorne', "Look up. That dark edge across the sky isn't weather. That's a lid."],
   l3_2: ['regent', 'I could not put the pieces away. Very well. I shall simply close the Box, and have some quiet.'],
   l3_3: ['wren', "It hangs on three hinges, and each one is cast in its own foundry. One behind the rocks, one out at sea, and one right under his window. No foundries, no hinges. No hinges, no lid."],
-  l3_4: ['gorra', 'Tin lady! Leave some of it for us!'],
+  l3_4: ['gorra', 'Tin man! Leave some of it for us!'],
   l3_5: ['wren', "One hinge gone! Just listen to it creak!"],
   l3_6: ['mog', 'Two! It flaps like a shutter in a storm. Do you feel that wind, Marshal? That one is mine.'],
   l3_7: ['regent', 'Stop. Please. It is so loud out here. There are so many of you, and no two of you match.'],
-  l3_8: ['edda', "No. We don't. Come down from there, Cassius, before it falls on you. Somebody bring this man some soup."],
+  l3_8: ['thorne', "No. We don't. Come down from there, Cassius, before it falls on you. Somebody bring this man some soup."],
 };
 
 /**
@@ -103,13 +103,13 @@ export const LINES = {
 export const CAMPAIGNS = {
   human: {
     name: 'The Shore Guard',
-    about: 'Marshal Edda Thorne guards a quiet coast, until the sea starts sending her visitors.',
+    about: 'Marshal Edmund Thorne guards a quiet coast, until the sea starts sending him visitors.',
     end: 'With the bell broken, the sea lay down and went to sleep. The Shore Guard kept its wall, and the orcs built their huts right up against the other side of it. There were complaints about the hogs. There were complaints about the soup. And every evening, on the beach at Pebble Cove, two old soldiers sat side by side and watched the tide come in. It always knocked first.',
     missions: [
       {
         id: 'h1',
         title: 'Smoke over Pebble Cove',
-        brief: 'Long ago, everything came out of the Box, and nobody has ever managed to put it all back. So the world is full of islands, and the islands are full of people. On the quietest shore of them all stands the Shore Guard, under Marshal Edda Thorne. Nothing has happened here for eleven years. This morning, there is smoke over Pebble Cove.',
+        brief: 'Long ago, everything came out of the Box, and nobody has ever managed to put it all back. So the world is full of islands, and the islands are full of people. On the quietest shore of them all stands the Shore Guard, under Marshal Edmund Thorne. Nothing has happened here for eleven years. This morning, there is smoke over Pebble Cove.',
         goals: ['Reach the village of Pebble Cove', 'Drive out the raiders', 'Marshal Thorne must survive'],
       },
       {
@@ -127,7 +127,7 @@ export const CAMPAIGNS = {
       {
         id: 'h4',
         title: 'Hollow Isle',
-        brief: 'Every orc raft has gone to one place: Hollow Isle, a green hill in the middle of nowhere, with room for one last stand. The Lord Regent has sent his congratulations, and a promise that his own grey fleet is right behind you. Marshal Thorne reads his letter twice. Then she folds it very small, and orders the boats.',
+        brief: 'Every orc raft has gone to one place: Hollow Isle, a green hill in the middle of nowhere, with room for one last stand. The Lord Regent has sent his congratulations, and a promise that his own grey fleet is right behind you. Marshal Thorne reads the letter twice. Then he folds it very small, and orders the boats.',
         goals: ['Land on Hollow Isle', 'Break the orc camp', 'Both heroes must survive'],
       },
       {
@@ -164,8 +164,8 @@ export const CAMPAIGNS = {
       {
         id: 'o4',
         title: "The Marshal's Wall",
-        brief: "The grey lord's harbour lies at the end of the Long Shore, and the only road runs through a wall. On the wall stands Marshal Thorne of the Shore Guard, who believes that the orcs drowned four islands. Somebody has told her so. Gorra has rock lobbers, a storm-caller and very little patience left. She would still rather talk. First, though, she has to get the Marshal's attention.",
-        goals: ['Break through the wall', 'Defeat Marshal Thorne, but do not kill her', 'Both heroes must survive'],
+        brief: "The grey lord's harbour lies at the end of the Long Shore, and the only road runs through a wall. On the wall stands Marshal Thorne of the Shore Guard, who believes that the orcs drowned four islands. Somebody has told him so. Gorra has rock lobbers, a storm-caller and very little patience left. She would still rather talk. First, though, she has to get the Marshal's attention.",
+        goals: ['Break through the wall', 'Defeat Marshal Thorne, but do not kill him', 'Both heroes must survive'],
       },
       {
         id: 'o5',

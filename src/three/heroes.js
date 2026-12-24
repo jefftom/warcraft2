@@ -34,7 +34,8 @@ import {
 
 const PLATE = '#e3e8ee';
 const PLATE_DARK = '#8e97a3';
-const GREY_HAIR = '#c9ccd0';
+const BROWN_HAIR = '#6b5545';
+const GREY_HAIR = '#a79d92';
 const COAT = '#33435c';
 const COAT_LIGHT = '#4d6282';
 const BRAID = '#8c3f22';
@@ -89,10 +90,14 @@ function buildMarshal(k, tc) {
   k.m(cyl(0.168, 0.172, 0.045, 9, SWATCH.leather, { y: 0.366, sz: 0.94 }));
   k.x(box(0.07, 0.055, 0.03, SWATCH.gold, { y: 0.366, z: 0.162 }), cyl(0.085, 0.15, 0.05, 9, PLATE_DARK, { y: 0.625 }), cyl(0.153, 0.156, 0.016, 9, SWATCH.gold, { y: 0.602 }));
   k.on('head');
-  humanFace(k, 0.725, 0.0, { r: 0.113 });
-  // Short grey hair, parted and swept back.
-  k.m(sphere(0.128, 8, 6, GREY_HAIR, { y: 0.752, z: -0.028, sy: 0.92 }), box(0.12, 0.05, 0.12, mix(GREY_HAIR, '#ffffff', 0.35), { x: 0.045, y: 0.842, z: 0.03, rx: 0.35, rz: -0.35 }), box(0.09, 0.04, 0.11, GREY_HAIR, { x: -0.06, y: 0.84, z: 0.03, rx: 0.35, rz: 0.4 }), box(0.15, 0.07, 0.05, mix(GREY_HAIR, '#000000', 0.18), { y: 0.68, z: -0.125 }));
-  for (const s of [1, -1]) k.m(box(0.03, 0.09, 0.09, mix(GREY_HAIR, '#000000', 0.12), { x: 0.108 * s, y: 0.72, z: 0.015 }), box(0.05, 0.014, 0.016, '#9a9ca0', { x: 0.045 * s, y: 0.765, z: 0.108 }));
+  humanFace(k, 0.725, 0.0, { r: 0.118 });
+  // Cropped brown hair, white at the temples, and a short beard with grey at the chin.
+  k.m(sphere(0.125, 8, 6, BROWN_HAIR, { y: 0.757, z: -0.026, sy: 0.9 }), sphere(0.075, 7, 5, mix(BROWN_HAIR, '#000000', 0.14), { x: 0.02, y: 0.83, z: 0.04, sx: 1.2, sy: 0.5 }));
+  k.m(box(0.15, 0.062, 0.05, BROWN_HAIR, { y: 0.647, z: 0.088 }), box(0.065, 0.07, 0.03, GREY_HAIR, { y: 0.64, z: 0.106 }), box(0.1, 0.022, 0.03, mix(BROWN_HAIR, '#ffffff', 0.14), { y: 0.69, z: 0.112 }));
+  for (const s of [1, -1]) {
+    k.m(box(0.02, 0.05, 0.05, GREY_HAIR, { x: 0.113 * s, y: 0.742, z: 0.012 }), box(0.03, 0.085, 0.1, BROWN_HAIR, { x: 0.1 * s, y: 0.672, z: 0.045 }));
+    k.m(box(0.055, 0.02, 0.018, mix(BROWN_HAIR, '#000000', 0.35), { x: 0.045 * s, y: 0.768, z: 0.11, rz: 0.12 * s }));
+  }
   for (const s of [1, -1]) {
     k.on(s > 0 ? 'armL' : 'armR');
     // Three-tiered shoulder plates with a gold rim.
@@ -164,8 +169,8 @@ function buildCaptain(k, tc) {
   // A brace of pistols across the chest, a spyglass on the hip.
   for (const [x, y, r] of [[-0.05, 0.47, 0.7], [0.055, 0.43, -0.7]]) k.m(box(0.03, 0.11, 0.03, SWATCH.woodDark, { x, y, z: 0.145, rz: r })), k.x(cyl(0.012, 0.012, 0.09, 5, SWATCH.iron, { x: x * 0.2, y: y + 0.035, z: 0.15, rz: r }));
   k.x(cyl(0.022, 0.026, 0.1, 6, SWATCH.goldDark, { x: 0.15, y: 0.34, z: 0.03, rz: 0.15 }), cyl(0.028, 0.028, 0.02, 6, SWATCH.gold, { x: 0.158, y: 0.285, z: 0.03, rz: 0.15 }));
-  k.m(cyl(0.08, 0.115, 0.05, 8, '#f4eedd', { y: 0.595 }));
-  k.m(box(0.06, 0.09, 0.03, '#f4eedd', { y: 0.56, z: 0.11, rx: -0.2 }));
+  k.m(cyl(0.075, 0.115, 0.045, 8, tc.main, { y: 0.582 }));
+  k.m(box(0.055, 0.075, 0.03, tc.light, { y: 0.553, z: 0.11, rx: -0.2 }));
   k.on('head');
   humanFace(k, 0.68, 0.015, { r: 0.104 });
   const hair = '#43271a';

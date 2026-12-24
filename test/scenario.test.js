@@ -67,6 +67,15 @@ test('files that are not maps are refused, odd values are tidied', () => {
   assert.deepEqual(checkScenario(scenario).scenario, scenario);
 });
 
+test('maps and saved games that call the marshal by the old name still show him', () => {
+  const say = (who) => ({ when: [{ type: 'time', seconds: 0 }], then: [{ type: 'talk', to: 'all', who, text: 'Hello.' }] });
+  const { scenario } = checkScenario(map({ triggers: [say('edda'), say('nobody')] }));
+  assert.deepEqual(scenario.triggers.map((t) => t.then[0].who), ['thorne', 'narrator']);
+  const g = start(map({ triggers: [say('thorne')] }));
+  g.triggers.list[0].then[0].who = 'edda'; // as an old save has it
+  assert.deepEqual(run(g, 2).filter((e) => e.type === 'talk').map((e) => e.who), ['thorne']);
+});
+
 test('triggers: once, repeated, per player, counters and texts', () => {
   const g = start(map({
     players: [person, { ...person, name: 'You' }],

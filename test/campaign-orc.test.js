@@ -168,12 +168,12 @@ test('o2: the Marshal shouts and leaves unharmed, and the patrols come by land a
   for (const u of all(g, YOU)) u.invincible = true;
   for (const b of g.buildings) b.invincible = true;
   run(g, 130);
-  const edda = one(g, BLUE, 'champion');
+  const thorne = one(g, BLUE, 'champion');
   const { x, y, w, h } = g.triggers.region('post');
-  assert.ok(edda.tx >= x - 1 && edda.tx <= x + w && edda.ty >= y - 1 && edda.ty <= y + h, `at ${edda.tx}, ${edda.ty}`);
+  assert.ok(thorne.tx >= x - 1 && thorne.tx <= x + w && thorne.ty >= y - 1 && thorne.ty <= y + h, `at ${thorne.tx}, ${thorne.ty}`);
   assert.deepEqual(g.heard, ['o2_1', 'o2_2', 'o2_3', 'o2_4']);
-  g.applyHit(edda, { damage: 9999, pierce: 0 }, 0, YOU);
-  assert.equal(edda.dead, false);
+  g.applyHit(thorne, { damage: 9999, pierce: 0 }, 0, YOU);
+  assert.equal(thorne.dead, false);
   const camp = g.triggers.center('camp');
   let near = 0;
   run(g, 130, () => (near = Math.max(near, all(g, BLUE).filter((u) => Math.hypot(u.tx - camp.x, u.ty - camp.y) < 9).length)));
@@ -253,9 +253,9 @@ function o4toTruce(how) {
   g.kill(g.buildings.find((b) => b.owner === BLUE && b.type === 'barracks'));
   run(g, 1);
   assert.equal(g.isAlly(YOU, BLUE), false);
-  const edda = one(g, BLUE, 'champion');
-  if (how === 'dead') g.kill(edda);
-  else edda.hp = edda.maxHp * 0.45;
+  const thorne = one(g, BLUE, 'champion');
+  if (how === 'dead') g.kill(thorne);
+  else thorne.hp = thorne.maxHp * 0.45;
   run(g, 1);
   assert.equal(g.isAlly(YOU, BLUE), true);
   return g;
@@ -263,8 +263,8 @@ function o4toTruce(how) {
 
 test('o4: a beaten Marshal makes peace, and holding the road together wins', () => {
   const g = o4toTruce('hurt');
-  const edda = one(g, BLUE, 'champion');
-  assert.equal(edda.hp, edda.maxHp);
+  const thorne = one(g, BLUE, 'champion');
+  assert.equal(thorne.hp, thorne.maxHp);
   run(g, 20);
   assert.deepEqual(g.heard, ['o4_1', 'o4_2', 'o4_3', 'o4_4', 'o4_5', 'o4_6', 'o4_7']);
   assert.ok(all(g, YOU).some((u) => u.faction === 'human'), 'the Shore Guard follows Gorra now');
@@ -280,7 +280,7 @@ test('o4: a beaten Marshal makes peace, and holding the road together wins', () 
 test('o4: knocking the Marshal out in one blow still leads to the truce', () => {
   const g = o4toTruce('dead');
   run(g, 1);
-  assert.ok(one(g, BLUE, 'champion'), 'she wakes up in her keep');
+  assert.ok(one(g, BLUE, 'champion'), 'he wakes up in his keep');
   assert.equal(g.winner, null);
   assert.ok(g.heard.includes('o4_4'));
 });

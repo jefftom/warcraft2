@@ -454,7 +454,7 @@ function longLegs(ctx, u, cloth, boots) {
   }
 }
 
-function drawEdda(ctx, u, tc, time) {
+function drawThorne(ctx, u, tc, time) {
   const w = wind(time, u.id) * (u.moving ? 1.6 : 0.8);
   const blow = u.moving ? 4 : 0;
   // Long cape.
@@ -482,20 +482,24 @@ function drawEdda(ctx, u, tc, time) {
   ellipse(ctx, 0.6, -11.6, 5, 5.2, SKIN);
   poly(ctx, [-3, -10, 1, -7, 5, -8.4, 4, -6.8, 0, -6.2, -3, -8], '#cf9c74');
   rect(ctx, 2.4, -12.6, 1.8, 1.8, '#2a1f14');
-  rect(ctx, 1.6, -14, 3.2, 1.1, '#8b8d93');
-  rect(ctx, 3.6, -9.2, 2, 0.9, '#a35c4a');
-  // Short grey hair, swept back.
-  ctx.fillStyle = '#c3c6cc';
+  rect(ctx, 1.4, -14.1, 3.6, 1.4, '#3b2e26');
+  // A short beard, grey at the chin, and a mustache.
+  poly(ctx, [-3.2, -12, -1.6, -10, 1.6, -9.8, 2.6, -10.8, 5.6, -10.6, 5.8, -8, 4.4, -5.6, 1, -5.4, -2.2, -7.4], '#59473a');
+  poly(ctx, [2.6, -8.4, 5.7, -8.6, 4.4, -5.6, 2, -5.5], '#a79d92');
+  rect(ctx, 3.2, -9.3, 2.4, 0.9, '#b9705a');
+  // Cropped brown hair, white at the temple.
+  ctx.fillStyle = '#5a493d';
   ctx.beginPath();
-  ctx.moveTo(4.8, -14.2);
-  ctx.quadraticCurveTo(3.4, -18.4, -1.4, -17.6);
-  ctx.quadraticCurveTo(-6.4, -16.8, -5.4, -10.4);
-  ctx.lineTo(-3.4, -8.4);
-  ctx.lineTo(-2, -12);
-  ctx.lineTo(0, -14.2);
+  ctx.moveTo(4.9, -14.4);
+  ctx.quadraticCurveTo(3.8, -17.9, -0.6, -17.5);
+  ctx.quadraticCurveTo(-5.8, -16.8, -4.9, -10.6);
+  ctx.lineTo(-3, -11);
+  ctx.lineTo(-1.8, -13.6);
+  ctx.lineTo(0.4, -14.8);
   ctx.closePath();
   ctx.fill();
-  poly(ctx, [-1.4, -17.2, 3.4, -16, 0, -15.4, -4, -13.4, -4.6, -15], '#eceef1');
+  poly(ctx, [-4.7, -13.4, -2.4, -13.2, -3, -11, -4.9, -10.6], '#c4bdb4');
+  poly(ctx, [-1, -17, 3.2, -16.2, 0, -16, -3.4, -14.8, -3.6, -15.6], '#8a7563');
   // Sword arm.
   const swing = attackCurve(u);
   ctx.save();
@@ -806,7 +810,7 @@ function drawMog(ctx, u, tc, time) {
   }
 }
 
-const HEROES = { human: { champion: drawEdda, captain: drawWren }, orc: { champion: drawGorra, captain: drawMog } };
+const HEROES = { human: { champion: drawThorne, captain: drawWren }, orc: { champion: drawGorra, captain: drawMog } };
 
 /** How much bigger heroes are drawn than other people. */
 export const HERO_SCALE = 1.3;

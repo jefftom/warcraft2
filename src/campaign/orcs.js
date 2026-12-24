@@ -625,10 +625,10 @@ function o4() {
   ].forEach(([seconds, units], i) => s.trigger(`Sortie ${i + 1}`, [], [at(seconds), gate, quiet], sortie(units)));
   s.trigger('More sorties', ['repeat'], [at(730), ['every', { seconds: 130 }], gate, quiet], sortie({ footman: 5, archer: 3, knight: 2 }));
 
-  s.trigger('The wall breaks', [], [at(1), owns(BLUE, 'barracks', '=', 0), quiet], [talk('o4_3'), goal('Beat Marshal Thorne in a fair fight. Do not worry: nobody is going to kill her.\nBoth heroes must survive.')]);
+  s.trigger('The wall breaks', [], [at(1), owns(BLUE, 'barracks', '=', 0), quiet], [talk('o4_3'), goal('Beat Marshal Thorne in a fair fight. Do not worry: nobody is going to kill him.\nBoth heroes must survive.')]);
 
-  // The truce. If a stray rock knocks her out in one blow, she is carried to the keep and wakes up there.
-  s.trigger('Knocked out', [], [at(1), owns(BLUE, 'champion', '=', 0), quiet], [spawn(BLUE, 'champion', 1, 'keep yard', { peaceful: true }), set('down'), say('They carry the Marshal to her keep. She is alive, and furious.')]);
+  // The truce. If a stray rock knocks him out in one blow, he is carried to the keep and wakes up there.
+  s.trigger('Knocked out', [], [at(1), owns(BLUE, 'champion', '=', 0), quiet], [spawn(BLUE, 'champion', 1, 'keep yard', { peaceful: true }), set('down'), say('They carry the Marshal to his keep. He is alive, and furious.')]);
   const truce = [
     set('truce'),
     ['ally', { owner: BLUE, to: YOU }],

@@ -106,7 +106,7 @@ function nose(ctx, { x = 82, top = 62, tip = 80, w = 5.5, dark, light, hook = 0 
 // ---------------------------------------------------------------------------
 // The people of the story
 
-function edda(ctx, tc) {
+function thorne(ctx, tc) {
   backdrop(ctx, '#46566b', '#1c232e');
   // Cape over both shoulders.
   fill(ctx, 'M4 160 C8 124 28 112 54 108 L106 108 C134 112 152 126 156 160Z', tc.dark);
@@ -134,40 +134,56 @@ function edda(ctx, tc) {
     ctx.restore();
   }
   // Neck and gorget.
-  fill(ctx, 'M64 88 L97 88 L99 118 L62 118Z', '#b9835f');
-  fill(ctx, 'M58 108 C70 116 92 116 103 107 L106 118 C94 128 68 128 55 119Z', '#c9d0d9');
-  fill(ctx, 'M84 114 C92 113 99 110 103 107 L106 118 C100 123 92 125 84 126Z', '#858d99');
-  stroke(ctx, 'M58 108 C70 116 92 116 103 107', '#eef1f5', 1.8);
+  fill(ctx, 'M60 86 L101 86 L104 118 L57 118Z', '#ab7552');
+  fill(ctx, 'M56 107 C70 116 92 116 105 106 L108 118 C94 128 68 128 53 119Z', '#c9d0d9');
+  fill(ctx, 'M84 114 C92 113 99 110 105 106 L108 118 C100 123 92 125 84 126Z', '#858d99');
+  stroke(ctx, 'M56 107 C70 116 92 116 105 106', '#eef1f5', 1.8);
   blob(ctx, 80, 122, 4.6, 4.6, '#8a6a1c');
   blob(ctx, 80, 121.6, 3.6, 3.6, '#f0c84a');
-  // Hair behind the head.
-  fill(ctx, 'M53 70 C48 34 62 20 82 20 C106 20 114 38 108 72 L102 78 L58 78Z', '#8b8f97');
-  const head = skull({ w: 25.5, jaw: 20, chin: 102, tip: 9 });
-  blob(ctx, 54.5, 71, 4, 7.5, '#d49c74');
-  blob(ctx, 106, 71, 3.4, 7, '#b07a55');
-  flesh(ctx, head, '#e4b28a', '#c48d66', '#f3cba8');
+  // Cropped hair behind the head.
+  fill(ctx, 'M53.5 64 C48 36 62 21 82 21 C106 21 113 38 107.5 64 L102 70 L58 70Z', '#3b2f28');
+  const head = skull({ w: 26, jaw: 22.5, chin: 104, tip: 12 });
+  blob(ctx, 54, 71, 4.2, 7.8, '#cf966e');
+  blob(ctx, 106.6, 71, 3.6, 7.2, '#a87250');
+  flesh(ctx, head, '#dfa980', '#bb825b', '#f0c49e');
   stroke(ctx, head, OUTLINE, 1.6);
   // Years of weather.
-  stroke(ctx, 'M66 53 C74 50 86 50 95 53 M69 47.5 C76 45.5 86 45.5 92 47.5', 'rgba(140,88,58,0.5)', 1.1);
-  stroke(ctx, 'M57 74 L52.5 76 M57.5 77 L54 80 M103 74 L107 75.5 M103 77 L106 79.5', 'rgba(140,88,58,0.6)', 1);
-  stroke(ctx, 'M73 82 C68 86 67 89 67.5 92 M92 82 C95 86 95.5 89 95 92', 'rgba(140,84,56,0.65)', 1.4);
-  eye(ctx, 69, 68, { iris: '#6f9cc4', open: 0.86, heavy: 0.15 });
-  eye(ctx, 93, 68, { iris: '#6f9cc4', open: 0.86, heavy: 0.15 });
-  brow(ctx, 59, 62.5, 76.5, 62.8, 3.4, 3.6, '#8d9097');
-  brow(ctx, 103, 62, 87, 62.8, 3.4, 3.6, '#7a7d85');
-  nose(ctx, { x: 81, top: 63, tip: 81, w: 6, dark: '#c08a63', light: '#f5d0ae' });
-  // A half smile, held on one side.
-  stroke(ctx, 'M71 91.5 C76 93.4 84 93.2 92.5 89.4', '#8d4636', 2);
-  fill(ctx, 'M74 93 C79 97 86 96.4 90 92 C85 94.4 79 94.4 74 93Z', '#c37a62');
-  stroke(ctx, 'M92.5 89.4 C94 88.4 94.6 87.4 94.6 86', 'rgba(120,60,42,0.7)', 1.2);
+  stroke(ctx, 'M66 53 C74 50 86 50 95 53 M69 47.5 C76 45.5 86 45.5 92 47.5', 'rgba(128,76,48,0.55)', 1.2);
+  stroke(ctx, 'M57 73 L52.5 75 M57.5 76 L54 79 M103 73 L107 74.5 M103 76 L106 78.5', 'rgba(128,76,48,0.6)', 1);
+  eye(ctx, 69, 68.4, { iris: '#6f9cc4', open: 0.78, heavy: 0.22 });
+  eye(ctx, 93, 68.4, { iris: '#6f9cc4', open: 0.78, heavy: 0.22 });
+  brow(ctx, 57.6, 62.6, 77, 64, 3, 5, '#4a3a30');
+  brow(ctx, 104.4, 62, 86.6, 64, 3, 5, '#3b2e26');
+  stroke(ctx, 'M80 62 L79.4 58.4 M84 62 L84.8 58.6', 'rgba(128,76,48,0.55)', 1.1);
+  nose(ctx, { x: 81, top: 63, tip: 82, w: 7, dark: '#b67f59', light: '#f0c7a2' });
   // Old scar across the cheek.
-  stroke(ctx, 'M60 76 L68 87', '#f6d6c0', 1.9);
-  stroke(ctx, 'M61 75.4 L69 86.4', 'rgba(150,84,66,0.7)', 0.8);
-  // Short hair brushed back.
-  fill(ctx, 'M53.5 66 C51 48 54 28 72 22 C92 15 113 28 110 52 C110 58 108.6 63 106.6 66 C106 54 101 46 94 42 C84 45 70 44 64 40 C59 46 57 56 56.6 66Z', '#bfc3ca');
-  fill(ctx, 'M94 42 C101 46 106 54 106.6 66 C108.6 63 110 58 110 52 C112 36 104 25 92 21.5 C98 28 98 36 94 42Z', '#8f949d');
-  for (const d of ['M64 40 C66 32 72 27 80 25', 'M70 42 C73 35 80 30 90 28', 'M78 43.4 C82 38 89 35 97 35', 'M58 52 C57 42 60 33 67 28']) stroke(ctx, d, '#e6e9ed', 1.8);
-  stroke(ctx, 'M86 43.6 C90 41 96 40 101 42 M66 41.4 C69 35 75 30 84 28', 'rgba(90,96,106,0.7)', 1);
+  stroke(ctx, 'M59.4 74 L67.6 85', '#f3d0b8', 2);
+  stroke(ctx, 'M60.6 73.4 L68.8 84.4', 'rgba(140,74,56,0.7)', 0.9);
+  // A short, full beard, gone grey down the middle.
+  const beard = new Path2D('M53.8 62 C53.4 76 54.6 90 60.6 99 C66 107.4 73 110.6 81.4 110.6 C90 110.6 97.4 107 102.4 98.4 C107 90 107.4 76 106.6 62'
+    + ' C105 70 103.6 78 100.4 82.6 C96.6 87.6 90.6 84.6 82.6 86.2 C75 84.6 68.6 88 64 83 C59.6 78 57.6 70 53.8 62Z');
+  fill(ctx, beard, '#59473a');
+  within(ctx, beard, () => {
+    fill(ctx, 'M92 80 C98 92 92 104 82 112 L112 112 L112 58Z', '#403229');
+    fill(ctx, 'M73 97 C78 99.6 87 99.6 91.6 96.4 C92 104 87.6 110 81.6 111 C76 110 72.6 104 73 97Z', '#a79d92');
+    fill(ctx, 'M86 98.8 C88 98.4 90 97.6 91.6 96.4 C92 104 87.6 110 83 111 C86 107 87 103 86 98.8Z', '#857a70');
+    for (const d of ['M57 74 C58 84 61 92 66 99', 'M61 82 C63 90 67 97 71 103', 'M76.6 101 L78 108.6 M81.4 101.6 L81.6 109.6']) stroke(ctx, d, 'rgba(216,204,190,0.5)', 1.3);
+    stroke(ctx, 'M104 74 C103 84 100 92 95 99 M99.6 84 C98 92 94.6 98 90.6 103', 'rgba(24,16,12,0.4)', 1.3);
+  });
+  stroke(ctx, 'M53.8 62 C53.4 76 54.6 90 60.6 99 C66 107.4 73 110.6 81.4 110.6 C90 110.6 97.4 107 102.4 98.4 C107 90 107.4 76 106.6 62', OUTLINE, 1.5);
+  // The mouth, half smiling, under a mustache.
+  fill(ctx, 'M71.6 92.4 C77 93.6 87 93.6 93.6 91 C91.6 97 76 98.6 71.6 92.4Z', '#b9705a');
+  stroke(ctx, 'M71 92.2 C77 93.8 87 93.4 94.4 90.4', '#5f2c22', 1.9);
+  fill(ctx, 'M82.4 85.4 C77 83.8 70 86.6 66.4 93.6 C71 93.8 78 92.4 82.4 90.2 C87 92.2 94 92.8 98.6 91.8 C95 85.4 88 83.6 82.4 85.4Z', '#6e5a4a');
+  fill(ctx, 'M82.4 85.4 C88 83.6 95 85.4 98.6 91.8 C94 92.8 87 92.2 82.4 90.2Z', '#4c3c31');
+  stroke(ctx, 'M69.6 91.6 C72 88.6 75.4 87 79 87 M95.4 90.2 C93 87.8 90 86.6 87 86.8', 'rgba(216,204,190,0.5)', 1.2);
+  // Short hair brushed back, white at the temples.
+  fill(ctx, 'M53.5 66 C50.6 46 55 28 73 22.4 C92 16 112.6 29 109.6 52 C109.6 58 108.6 63 107 67 C106 56 102 48.6 94.6 44 C85 46 71 45.4 64.4 42 C59 48 57 56 56.6 67Z', '#5a493d');
+  fill(ctx, 'M94.6 44 C102 48.6 106 56 107 67 C108.6 63 109.6 58 109.6 52 C111.6 37 104 26 92 22 C98 29 98.4 37 94.6 44Z', '#3b2f28');
+  fill(ctx, 'M53.5 67 C52.4 58 52.8 50 55.4 43 C58 46 59.4 47 60.6 47.4 C58 53 56.8 60 56.6 68Z', '#c4bdb4');
+  fill(ctx, 'M107 68 C106.2 59 104.4 53 100.8 48.4 C104 47 106.6 46 109.2 46 C110.4 54 109.4 62 107 68Z', '#8d857d');
+  for (const d of ['M66 41 C68 33 73 28 81 25.6', 'M72 43 C75 36 81 31.4 91 29', 'M80 44 C84 39 90 36 98 36']) stroke(ctx, d, '#8a7563', 1.7);
+  stroke(ctx, 'M88 44.6 C92 42 97 41.4 101.6 43.6 M68 42.6 C71 36 76 31 85 29', 'rgba(26,18,14,0.5)', 1);
 }
 
 function wren(ctx, tc) {
@@ -836,7 +852,7 @@ function narrator(ctx) {
   stroke(ctx, sheet, 'rgba(60,34,12,0.8)', 1.4);
 }
 
-const PORTRAITS = { edda, wren, gorra, mog, regent, narrator, peasant, footman, peon, grunt };
+const PORTRAITS = { thorne, wren, gorra, mog, regent, narrator, peasant, footman, peon, grunt };
 const ORCS = new Set(['gorra', 'mog', 'peon', 'grunt']);
 
 export const PORTRAIT_NAMES = Object.keys(PORTRAITS);

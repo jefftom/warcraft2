@@ -195,7 +195,7 @@ function h2() {
   s.once('Ferry built', [owns(YOU, 'transport', '>=', 1)], [
     show('gull-rock'),
     look('gull-rock'),
-    goal('Take Marshal Thorne and her soldiers to Gull Rock in the west, and find Captain Halloway.'),
+    goal('Take Marshal Thorne and his soldiers to Gull Rock in the west, and find Captain Halloway.'),
     say('A Ferry holds six. Send troops to it to board, then send it to a shore to land.'),
   ]);
   s.once('North channel', [within(YOU, 'transport', 'north-channel')], [say('A longship guards the north channel. Better keep to the south!')]);

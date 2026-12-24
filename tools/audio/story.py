@@ -9,6 +9,7 @@ per speaker, effect take and music track:
                              the ones of "Loose Pieces" are in loose_<speaker>;
                              narrator_h, narrator_o and narrator_l hold the
                              briefings and the ending of each story
+    story/<line>.mp3         a single line that was recorded again by itself
     fx/<effect>_<take>.mp3   one take each
     music/<track>.mp3
 
@@ -27,28 +28,28 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 UNITS = {
     'human_champion': {
         'select': [
-            (0.00, 0.80, 'Thorne here.'),
-            (2.64, 3.92, 'The shore holds.'),
-            (5.20, 6.56, 'Speak plainly.'),
-            (7.28, 8.96, "Yes? I'm listening."),
+            (0.00, 0.72, 'Thorne here.'),
+            (2.84, 4.19, 'The shore holds.'),
+            (6.00, 7.15, 'Speak plainly.'),
+            (8.52, 9.76, "Yes? I'm listening."),
         ],
         'ack': [
-            (9.92, 11.60, 'Shields up, moving.'),
-            (12.24, 12.96, 'With me!'),
-            (13.52, 14.27, 'At once.'),
-            (14.96, 16.37, 'Good. We march.'),
+            (10.80, 12.32, 'Shields up, moving.'),
+            (13.32, 13.88, 'With me!'),
+            (14.88, 15.73, 'At once.'),
+            (16.64, 17.99, 'Good. We march.'),
         ],
         'attack': [
-            (16.96, 18.19, 'For the Shore Guard!'),
-            (18.88, 21.08, 'Hold the line, then break theirs!'),
-            (21.80, 22.67, 'No further!'),
+            (18.88, 20.09, 'For the Shore Guard!'),
+            (21.24, 23.36, 'Hold the line, then break theirs!'),
+            (24.32, 25.14, 'No further!'),
         ],
         'annoyed': [
-            (23.58, 25.18, 'I have a wall to run, you know.'),
-            (25.92, 30.48, 'My cape is one solid piece. It does not flow. Ask anyone.'),
-            (31.84, 34.64, 'Eleven quiet years. I miss them.'),
+            (26.24, 28.48, 'I have a wall to run, you know.'),
+            (29.20, 34.32, 'My cape is one solid piece. It does not flow. Ask anyone.'),
+            (35.39, 38.80, 'Eleven quiet years. I miss them.'),
         ],
-        'cast': [(35.52, 38.40, 'Stand fast! Not one step back!')],
+        'cast': [(38.96, 41.68, 'Stand fast! Not one step back!')],
     },
     'human_captain': {
         'select': [

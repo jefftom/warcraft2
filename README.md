@@ -112,9 +112,9 @@ Thirteen missions with briefings, spoken conversations and heroes who have to
 survive. The two long stories, five missions each, cross: they tell of the same
 war from both beaches. The third is short and comes after them.
 
-- **The Shore Guard** (humans): Marshal Edda Thorne guards a quiet coast, until
-  the sea starts sending her visitors. Captain Wren Halloway, a smuggler, has the
-  ships she needs.
+- **The Shore Guard** (humans): Marshal Edmund Thorne guards a quiet coast, until
+  the sea starts sending him visitors. Captain Wren Halloway, a smuggler, has the
+  ships he needs.
 - **The Drowned Clans** (orcs): Warlord Gorra Splitoak wakes up one morning, and
   the sea is in her kitchen. Old Mog the Storm-Caller has an idea about that.
 - **Loose Pieces** (both): somebody is cutting stones for a very large lid. Three

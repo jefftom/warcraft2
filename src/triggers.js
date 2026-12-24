@@ -55,7 +55,7 @@ export const CONDITIONS = {
 
 // Who can speak in a map's conversations; portraits.js draws them.
 export const SPEAKERS = {
-  edda: 'Marshal Edda Thorne',
+  thorne: 'Marshal Edmund Thorne',
   wren: 'Captain Wren Halloway',
   gorra: 'Warlord Gorra Splitoak',
   mog: 'Old Mog',
@@ -67,11 +67,17 @@ export const SPEAKERS = {
   narrator: '',
 };
 
+/** Which speaker a map or a saved game means. The marshal used to go by another name there. */
+export function speaker(who) {
+  if (who === 'edda') return 'thorne';
+  return Object.hasOwn(SPEAKERS, who) ? who : 'narrator';
+}
+
 export const ACTIONS = {
   talk: {
     label: 'Someone speaks',
     fields: { to: 'to', who: 'who', text: 'text', clip: 'clip' },
-    run: (t, a, me) => t.each(a.to, me, (p) => p.controller === 'human' && t.game.emit({ type: 'talk', owner: p.id, who: a.who, text: t.fill(a.text, p.id), clip: a.clip })),
+    run: (t, a, me) => t.each(a.to, me, (p) => p.controller === 'human' && t.game.emit({ type: 'talk', owner: p.id, who: speaker(a.who), text: t.fill(a.text, p.id), clip: a.clip })),
   },
   say: { label: 'Show a message', fields: { to: 'to', text: 'text' }, run: (t, a, me) => t.each(a.to, me, (p) => t.game.message(p.id, t.fill(a.text, p.id))) },
   objective: {

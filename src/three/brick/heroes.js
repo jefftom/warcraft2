@@ -47,10 +47,11 @@ const pauldron = (side, color, rim, r = 0.115) => [
   stud(color, side * 0.02, 0.115, 0, 10),
 ];
 
-// ---- Edda Thorne -------------------------------------------------------------
+// ---- Edmund Thorne -------------------------------------------------------------
 
-function edda(tc) {
-  const hair = '#b9bcc0';
+function thorne(tc) {
+  const hair = '#5e4a3c';
+  const grey = '#b9b4ad';
   const torso = merge([
     // Breastplate, belt and a skirt of steel lames.
     sphere(0.205, STEEL, { y: 0.83, sx: 1.12, sy: 1.02, sz: 0.8 }, 22, 14),
@@ -64,16 +65,18 @@ function edda(tc) {
     rbox(0.17, 0.26, 0.03, tc.main, { y: 0.45, z: 0.225, rx: -0.2 }, 0.01),
     ...[-0.05, 0, 0.05].map((x) => torus(0.025, 0.009, C.white, { x, y: 0.84, z: 0.18 }, Math.PI)),
     rbox(0.15, 0.018, 0.012, C.white, { y: 0.79, z: 0.182 }, 0.004),
-    // Gorget, head and short grey hair.
+    // Gorget, head, cropped brown hair and a short beard with grey in it.
     cyl(0.1, 0.14, 0.07, 16, STEEL_DARK, { y: 1.02 }),
-    sphere(0.115, SKIN, { y: 1.165, sx: 0.98, sy: 1.06 }, 20, 14),
-    sphere(0.122, hair, { y: 1.2, z: -0.022, sy: 0.9, sx: 1.03 }, 20, 12),
-    sphere(0.05, hair, { x: 0.05, y: 1.262, z: 0.06, sx: 1.6, sy: 0.7 }, 12, 8),
-    ...[-1, 1].map((k) => sphere(0.045, hair, { x: k * 0.1, y: 1.15, z: -0.005, sy: 1.4 }, 10, 8)),
+    sphere(0.118, SKIN, { y: 1.165, sx: 1.02, sy: 1.04 }, 20, 14),
+    sphere(0.122, hair, { y: 1.203, z: -0.024, sy: 0.88, sx: 1.02 }, 20, 12),
+    ...[-1, 1].map((k) => sphere(0.034, grey, { x: k * 0.106, y: 1.175, z: 0.0, sy: 1.2 }, 10, 8)),
+    sphere(0.1, hair, { y: 1.103, z: 0.03, sx: 1.14, sy: 0.62, sz: 0.98 }, 18, 12),
+    sphere(0.045, grey, { y: 1.083, z: 0.105, sx: 0.95, sy: 0.8, sz: 0.6 }, 12, 8),
+    ...[-1, 1].map((k) => sphere(0.03, hair, { x: k * 0.024, y: 1.127, z: 0.115, sx: 1.25, sy: 0.5, sz: 0.6 }, 10, 8)),
     ...eyes(1.17, 0.105, 0.042),
-    ...[-1, 1].map((k) => rbox(0.05, 0.014, 0.014, '#8d9094', { x: k * 0.043, y: 1.2, z: 0.108, rz: k * 0.2 }, 0.003)),
+    ...[-1, 1].map((k) => rbox(0.054, 0.018, 0.014, '#3b2e26', { x: k * 0.043, y: 1.2, z: 0.112, rz: k * 0.12 }, 0.003)),
     sphere(0.02, '#d99a72', { y: 1.145, z: 0.118 }, 8, 6),
-    rbox(0.05, 0.012, 0.012, '#a8624a', { y: 1.105, z: 0.106 }, 0.003),
+    rbox(0.044, 0.01, 0.012, '#8e4d3a', { y: 1.108, z: 0.124 }, 0.003),
     torus(0.121, 0.011, BRASS, { y: 1.225, rx: Math.PI / 2 - 0.12 }),
     sphere(0.02, tc.main, { y: 1.24, z: 0.125 }, 8, 6),
   ]);
@@ -361,7 +364,7 @@ function mog(tc) {
   };
 }
 
-const HEROES = { human: { champion: edda, captain: wren }, orc: { champion: gorra, captain: mog } };
+const HEROES = { human: { champion: thorne, captain: wren }, orc: { champion: gorra, captain: mog } };
 export const isHero = (type) => type in HEROES.human;
 
 const cache = new Map();

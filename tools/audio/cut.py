@@ -20,7 +20,7 @@ again, put it in a new pack and update the times below.
   python tools/audio/cut.py --story path/to/recordings
 
 cuts only the campaign's recordings that are in that folder, and leaves the rest
-of the manifest as it is; --units does the same for the voices of units, given
+of the manifest as it is (a file named after a line, such as story/h2_2.mp3, holds just that one); --units does the same for the voices of units, given
 the folder that holds their files. With --lands it is winter.mp3 and wastes.mp3, the quiet
 sound of the surroundings in those seasons. With --animals it is one file for each animal
 with several calls in it; story.py says where they are.
@@ -318,17 +318,27 @@ def cut_voice(speaker, parts, manifest):
 
 def cut_story(folder, manifest, all_speakers=True):
     os.makedirs(os.path.join(OUT, 'story'), exist_ok=True)
+
+    def keep(name, words, source, start, end):
+        x = speech(fade(source[int(max(0, start - 0.06) * RATE):int((end + 0.1) * RATE)], 0.005, 0.05))
+        encode(x, os.path.join(OUT, 'story', f'{name}.mp3'), 24000, '48k')
+        manifest['story'][name] = round(len(x) / RATE, 2)
+        print(f'  {name:10} {len(words) / (end - start):5.1f} letters/s')
+
     for who, lines in story.script().items():
         file = os.path.join(folder, 'story', f'{who}.mp3')
-        if not all_speakers and not os.path.exists(file):
-            continue
-        source = decode(file, 1)
-        cuts = story.split(who, source, len(lines), RATE)
-        for (name, words), (start, end) in zip(lines, cuts):
-            x = speech(fade(source[int(max(0, start - 0.06) * RATE):int((end + 0.1) * RATE)], 0.005, 0.05))
-            encode(x, os.path.join(OUT, 'story', f'{name}.mp3'), 24000, '48k')
-            manifest['story'][name] = round(len(x) / RATE, 2)
-            print(f'  {name:10} {len(words) / (end - start):5.1f} letters/s')
+        if all_speakers or os.path.exists(file):
+            source = decode(file, 1)
+            for (name, words), (start, end) in zip(lines, story.split(who, source, len(lines), RATE)):
+                keep(name, words, source, start, end)
+        # A line that was recorded again by itself replaces the one from its speaker's file.
+        for name, words in lines:
+            file = os.path.join(folder, 'story', f'{name}.mp3')
+            if os.path.exists(file):
+                source = decode(file, 1)
+                env = envelope(source)
+                loud = np.where(env > env.max() * 0.03)[0]
+                keep(name, words, source, loud[0] / RATE, loud[-1] / RATE)
 
 
 def read():

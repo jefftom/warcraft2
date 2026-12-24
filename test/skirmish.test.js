@@ -87,7 +87,7 @@ test('with heroes, everybody starts with one, and can call them back', () => {
   assert.equal(label, 'Humans against one enemy, normal, with heroes');
   const g = new Game({ seed: 3, ...opts });
   const hero = (owner, type = 'champion') => g.units.find((u) => u.owner === owner && u.type === type && !u.dead);
-  assert.deepEqual([0, 1].map((o) => hero(o)?.def.name), ['Marshal Edda Thorne', 'Warlord Gorra Splitoak']);
+  assert.deepEqual([0, 1].map((o) => hero(o)?.def.name), ['Marshal Edmund Thorne', 'Warlord Gorra Splitoak']);
   const hall = g.buildings.find((b) => b.owner === 0 && b.type === 'townhall');
   const call = (type) => g.issue(0, { t: 'train', id: hall.id, type });
   const said = () => g.events.filter((e) => e.type === 'message' && e.owner === 0).map((e) => e.text).join(' ');
@@ -96,7 +96,7 @@ test('with heroes, everybody starts with one, and can call them back', () => {
   call('captain');
   assert.equal(hall.queue.length, 0, 'that takes a keep');
   g.kill(hero(0));
-  assert.match(said(), /Marshal Edda Thorne has fallen/);
+  assert.match(said(), /Marshal Edmund Thorne has fallen/);
   call('champion');
   call('champion');
   assert.deepEqual(hall.queue.map((q) => q.type), ['champion'], 'once');

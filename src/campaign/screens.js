@@ -12,7 +12,7 @@ import { looseMissions } from './loose.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'ironvale.campaign';
-const FACES = { human: 'edda', orc: 'gorra', loose: 'wren' };
+const FACES = { human: 'thorne', orc: 'gorra', loose: 'wren' };
 const MAPS = { ...humanMissions, ...orcMissions, ...looseMissions };
 
 const el = (tag, props = {}, ...children) => {

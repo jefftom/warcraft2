@@ -16,7 +16,7 @@
 
 import { T, NEUTRAL, MAX_PEOPLE, MAX_PLAYERS, MINE_GOLD, PATCH_OIL, FACTIONS, DIFFICULTY, UNITS, BUILDINGS, SEASONS, TREE_WOOD } from './config.js';
 import { GameMap } from './map.js';
-import { ACTIONS, CONDITIONS, OPS, SPEAKERS, Triggers } from './triggers.js';
+import { ACTIONS, CONDITIONS, OPS, speaker, Triggers } from './triggers.js';
 import { packBytes, unpackBytes } from './pack.js';
 
 export const SCENARIO_FORMAT = 1;
@@ -87,7 +87,7 @@ function part(kinds, c, players, regions, problems, where) {
     else if (kind === 'name') out[key] = text(v, 40, 'counter') || 'counter';
     else if (kind === 'flag') out[key] = !!v;
     else if (kind === 'res') out[key] = ['gold', 'wood', 'oil'].includes(v) ? v : 'gold';
-    else if (kind === 'who') out[key] = Object.hasOwn(SPEAKERS, v) ? v : 'narrator';
+    else if (kind === 'who') out[key] = speaker(v);
     else if (kind === 'clip') out[key] = text(v, 40).replace(/[^a-z0-9_]/g, '');
     else if (kind === 'op') out[key] = Object.hasOwn(OPS, v) ? v : '>=';
     else if (kind === 'owner') out[key] = v === 'me' ? 'me' : int(v, 0, players - 1, 0);

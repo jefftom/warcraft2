@@ -355,7 +355,7 @@ export const UNITS = {
   // Heroes. The campaign and hand-made maps put them where they belong. In battles with
   // `game.heroes`, each side starts with its champion, and a town hall calls them back.
   champion: {
-    name: 'Marshal Edda Thorne',
+    name: 'Marshal Edmund Thorne',
     title: 'Marshal',
     hero: true,
     hp: 260,
@@ -382,7 +382,7 @@ export const UNITS = {
       time: 8,
       desc: 'Friends close by recover 30 health and take half damage for 8 seconds.',
     },
-    desc: 'Commander of the Shore Guard. She has never once run from a wave.',
+    desc: 'Commander of the Shore Guard. He has never once run from a wave.',
   },
   captain: {
     name: 'Captain Wren Halloway',
