@@ -67,8 +67,8 @@ function humanBarracks(tc) {
   s.add(rbox(13 * PITCH, 0.08, 0.06, C.reddishBrown, { x: s.at(7), y: y + 4.9 * BRICK, z: s.at(8) + PITCH * 0.55 }, 0.008));
   s.gable(0, 0, 14, 9, y + 5 * BRICK, tc.main, tc.dark, C.white);
   // Crossed swords over the door.
-  s.shield(7, 9.1, y + 4.55 * BRICK, tc, 0.16);
-  for (const a of [0.8, -0.8]) s.add(rbox(0.03, 0.5, 0.015, C.steel, { x: s.at(7), y: y + 4.55 * BRICK, z: s.at(9) + 0.01, rz: a }, 0.004));
+  s.shield(7, 10.1, y + 4.5 * BRICK, tc, 0.16);
+  for (const a of [0.8, -0.8]) s.add(rbox(0.03, 0.5, 0.015, C.steel, { x: s.at(7), y: y + 4.5 * BRICK, z: s.at(10) + 0.01, rz: a }, 0.004));
   // Yard: weapon rack, a straw training dummy and banners.
   s.add(rbox(4 * PITCH, 0.05, 0.05, C.reddishBrown, { x: s.at(2.5), y: y + 0.3, z: s.at(12) }, 0.008), rbox(0.05, 0.34, 0.05, C.reddishBrown, { x: s.at(0.8), y: y + 0.17, z: s.at(12) }, 0.008), rbox(0.05, 0.34, 0.05, C.reddishBrown, { x: s.at(4.2), y: y + 0.17, z: s.at(12) }, 0.008));
   for (const x of [1.5, 2.5, 3.5]) s.add(rbox(0.03, 0.42, 0.012, C.steel, { x: s.at(x), y: y + 0.24, z: s.at(12.2), rx: -0.2 }, 0.004), rbox(0.1, 0.02, 0.03, C.yellow, { x: s.at(x), y: y + 0.09, z: s.at(12.4) }, 0.004));
