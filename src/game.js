@@ -822,7 +822,7 @@ export class Game {
         if (killerOwner !== null && killerOwner >= 0) this.players[killerOwner].stats.kills++;
         return;
       }
-      this.addEffect({ type: 'corpse', x: e.x, y: e.y, unitType: e.type, owner: e.owner, facing: e.facing, life: 18 });
+      this.addEffect({ type: 'corpse', x: e.x, y: e.y, unitType: e.type, owner: e.owner, facing: e.facing, dirX: e.dirX, dirY: e.dirY, life: 18 });
       this.emit({ type: 'sound', name: e.moves === 'sea' ? 'sink' : 'death', x: e.x, y: e.y, owner: e.owner, unit: e.type });
       if (e.owner >= 0) this.players[e.owner].stats.unitsLost++;
       if (killerOwner !== null && killerOwner >= 0) this.players[killerOwner].stats.kills++;
@@ -1055,7 +1055,7 @@ export class Game {
     const bx = Math.floor(p.tx / TILE);
     const by = Math.floor(p.ty / TILE);
     const wet = this.map.isSea(bx, by) && !this.unitAt(bx, by) && !this.buildingGrid[by * this.map.w + bx];
-    this.addEffect({ type: wet ? 'splash' : 'blast', x: p.tx, y: p.ty, size: PROJECTILES[p.kind].splash, life: wet ? 0.8 : 0.6 });
+    this.addEffect({ type: wet ? 'splash' : 'blast', kind: p.kind, x: p.tx, y: p.ty, size: PROJECTILES[p.kind].splash, life: wet ? 0.8 : 0.6 });
     this.emit({ type: 'sound', name: wet ? 'splash' : 'burst', x: p.tx, y: p.ty });
     for (const u of [...this.units]) {
       if (u.dead || u.hidden || u.moves === 'air' || !this.isHostile(p, u)) continue;

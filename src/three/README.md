@@ -13,6 +13,12 @@ The game simulation knows nothing about rendering.
 - A unit at game position `(u.x, u.y)` stands at `(u.x / TILE, heightAt(..), u.y / TILE)`.
 - A building with top-left tile `(b.x, b.y)` and `b.size` covers world
   `x ∈ [b.x, b.x + size]`, `z ∈ [b.y, b.y + size]`; its centre is `(b.x + size/2, b.y + size/2)`.
+- Ships float and flyers fly, so never work out a unit's height yourself: ask the
+  context. `heightAt(x, z)` is the ground (the sea bed under water),
+  `surfaceAt(x, z)` the ground or the water, whichever is higher, `baseOf(u)` where
+  a unit is drawn (ground, water, or `FLY_HEIGHT` = 2.7 above both) and
+  `siteHeight(x, y, size)` where a building on those tiles sits. The water stands at
+  `WATER_LEVEL` = -0.2 (`water.js`).
 - The camera looks north (toward −z) from the south, pitched ~56° down. The sun
   comes from the upper left and behind (`sunOffset = (-20, 34, -13)`), so shadows fall
   toward the lower right of the screen.
@@ -20,15 +26,32 @@ The game simulation knows nothing about rendering.
 ## Layers
 
 Each layer receives a `LayerContext` (see the typedef in `index.js`):
-`game, scene, renderer, rig, fog, palette, particles, heightAt, visible, layers`.
+`game, scene, renderer, rig, fog, palette, particles, heightAt, surfaceAt, baseOf,
+siteHeight, visible, layers`.
 
 | File | Class | Called each frame | Also exports |
 | --- | --- | --- | --- |
-| `terrain.js` | `Terrain` | `update(clock)` | `heightAt(x, z)` |
-| `foliage.js` | `FoliageLayer` | `update(frame, clock)`, `onTileChanged(x, y, tile)` | |
-| `buildings.js` | `BuildingLayer` | `sync(frame, clock)`, `metrics(b) → { height }` | `createBuildingModel(type, owner, palette)` |
+| `terrain.js` | `Terrain` | `update(clock)`, `onTilesChanged(indices)` | `heightAt(x, z)`, `surfaceAt(x, z)` |
+| `foliage.js` | `FoliageLayer` | `update(frame, clock)`, `onTileChanged(x, y, tile)`, `onFlood(indices)` | |
+| `buildings.js` | `BuildingLayer` | `sync(frame, clock)`, `metrics(b) → { height }` | `createBuildingModel(type, owner, palette, faction = 'human')` |
 | `units.js` | `UnitLayer` | `sync(frame, clock)`, `metrics(u) → { height, radius }` | `createUnitModel(type, owner, palette, faction = 'human')` |
 | `effects.js` | `EffectsLayer` | `sync(frame, clock)` | |
+
+The models themselves are spread over several files:
+
+| File | Holds |
+| --- | --- |
+| `unit-kit.js` | bones, rigs, faces, limbs and poses every unit file shares |
+| `units.js` | the land units, and the layer |
+| `ships.js`, `flyers.js`, `siege.js`, `heroes.js` | the other units, each exporting `HUMAN_…` and `ORC_…` tables that `units.js` merges into `RIGS`; `ships.js` also draws foam and wakes (`ShipWater`) |
+| `auras.js` | rings under heroes and under units with a `buff` |
+| `building-kit.js` | walls, roofs, windows, flags |
+| `buildings.js`, `orc-buildings.js` | the older buildings of both sides, and the layer |
+| `sea-buildings.js` | shipyards, oil rigs, the Tidebell |
+| `war-buildings.js` | foundries and roosts |
+| `water.js` | the sea: depth and shore field, sand and surf in the ground shader, the water material |
+| `wrecks.js` | sinking ships, falling flyers, broken siege engines, floating planks |
+| `spells.js` | hero powers, splashes, the flood wave |
 
 `frame` is `{ time, dt, selection: Set<id>, hover, markers, alerts, dragRect, placement }`
 (see `Controller.frame`). `clock` is real seconds since the renderer started; it
@@ -45,10 +68,32 @@ Every layer must:
 - cast and receive shadows where it makes sense (`castShadow`, `receiveShadow`);
 - clean up GPU resources in `dispose()`.
 
+## Water, ships and flyers
+
+- **Sea.** One quad covers the map and 16 tiles beyond it. Its shader reads a small
+  texture (`CoastField`: depth and distance to the shore), so foam, shallows and
+  deep water cost the same on any map. The ground shader draws the wet sand.
+- **Rising sea.** When `map.dirty` holds new water tiles, `Terrain.onTilesChanged`
+  works out the new shore (about 15 ms for 300 tiles on a 96x96 map) and lets the
+  ground sink over 1.8 s. `FoliageLayer.onFlood` takes trees and stones down with it.
+- **Unit rigs.** `makeRig(type, bones, opts)` takes `sea: true` with
+  `size: [halfLength, halfWidth]` for foam and wake, `turn` for how quickly it
+  comes about, and `broadside` for ships that show their side to a target. A pose
+  function gets `st.turn` (rad/s) and `st.fired`, true for the one frame in
+  which a shot leaves. `Kit.g()` adds self-lit parts.
+- **Sites.** A building whose definition has a `site` stands on piles that reach
+  below the water, and its scaffold does too. `def.flat` marks the oil patch, a
+  sheen on the water without walls, smoke or fire.
+- **Shots.** `SHOTS` in `effects.js` describes each projectile: model, arc, trail,
+  where it leaves the shooter. Shots from and at flyers start and end in the sky.
+- **Game effects.** `splash`, `heal`, `warcry`, `lightning`, `powder` and `flood` take
+  `size` in tiles as their radius. A `corpse` looks up its `unitType`: ships sink,
+  flyers fall, the catapult breaks up.
+
 ## Shared helpers
 
 - `geo.js`: low-poly model kit. `box`, `cyl`, `cone`, `sphere`, `ico`, `dodeca`,
-  `torus`, `prism`, `gable`, `pyramid` return transformed, vertex-coloured,
+  `torus`, `prism`, `gable`, `pyramid`, `polys` return transformed, vertex-coloured,
   non-indexed geometries; `merge([...])` joins them into one. Draw merged models with
   `palette.matte`, `palette.metal` or `palette.glow` (all flat-shaded, fog-patched,
   `vertexColors`).
@@ -95,7 +140,14 @@ node tools/shot.mjs --page game --view 3d
 
 Presets: `overview, units, unitsclose, fight, buildings, townhall, workshops,
 construction, foliage, effects, fog`, plus `warband` (orcs working and fighting)
-and `siege` (cannons shelling runners); `&skip=2` starts a scene two seconds in. For a custom scene, put a page under
+and `siege` (cannons shelling runners); `&skip=2` starts a scene two seconds in.
+`tools/showcase-sea.js` adds scenes on an island map of their own: `island, coast,
+sea, flood`, `fleet, fleetclose, orcfleet, battle`, `harbour, orcharbour,
+harbourbuild, arsenal, orcarsenal, bell`, `sky, skyclose, heroes, heroesclose,
+siegeworks`, `shots, magic, wrecks`. They take `&move=1` (ships under way),
+`&select=1`, `&burn=1` and `&progress=0.5` (for `harbourbuild`). Every preset takes
+`&place=<building>` for the placement preview and `&x=&z=&d=` to move the camera.
+Pass such parameters with `--query "move=1&select=1"`. For a custom scene, put a page under
 `.shots/` (gitignored) and shoot it with `--url /.shots/<dir>/<page>.html`. The tool prints console errors and renderer stats (draw calls,
 triangles). Headless Chromium renders with SwiftShader (software), so it is
 slow; judge performance by draw calls and triangles, not frame rate.

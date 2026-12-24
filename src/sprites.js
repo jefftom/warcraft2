@@ -1305,11 +1305,12 @@ export function drawShell(ctx, p) {
   ellipse(ctx, p.x - 1.8, y - 2, 1.5, 1.5, '#b4bac2');
 }
 
-/** A shell going off: a flash, a ball of fire that turns to smoke, and sparks. */
+/** A shell going off: a flash, a ball of fire that turns to smoke, and sparks. A rock only throws up dirt. */
 export function drawBlast(ctx, e) {
   const k = e.t / e.life;
   const R = e.size * TILE;
   const out = 1 - (1 - k) ** 3;
+  const rock = e.kind === 'rock';
   ctx.save();
   ctx.translate(e.x, e.y);
   ellipse(ctx, 0, 4, R * 0.8 * out, R * 0.65 * out, `rgba(30,20,12,${0.5 * (1 - k)})`);
@@ -1328,18 +1329,19 @@ export function drawBlast(ctx, e) {
       ctx.fill();
     }
   };
-  const fire = Math.max(0, 1 - 1.7 * k * k);
+  const fire = rock ? 0 : Math.max(0, 1 - 1.7 * k * k);
   const swell = 0.7 + 0.3 * fire;
-  puff(9, 0.62, 0.2 + 0.1 * k, 24, `rgba(64,54,48,${0.7 * (1 - k * k)})`);
+  puff(9, 0.62, 0.2 + 0.1 * k, 24, `rgba(${rock ? '150,124,92' : '64,54,48'},${0.7 * (1 - k * k)})`);
+  if (rock) puff(7, 0.3, 0.2 + 0.1 * k, 16, `rgba(186,160,124,${0.8 * (1 - k)})`);
   puff(10, 0.55, 0.24 * swell, 14, `rgba(214,62,16,${0.95 * fire})`);
   puff(8, 0.4, 0.23 * swell, 12, `rgba(255,140,30,${0.95 * fire})`);
   puff(6, 0.2, 0.22 * fire, 10, `rgba(255,214,90,${fire})`);
-  if (k < 0.3) ellipse(ctx, 0, 0, R * (0.45 - k), R * (0.42 - k), `rgba(255,250,220,${1 - k * 3})`);
+  if (k < 0.3 && !rock) ellipse(ctx, 0, 0, R * (0.45 - k), R * (0.42 - k), `rgba(255,250,220,${1 - k * 3})`);
   for (let i = 0; i < 12; i++) {
     const a = hash(i * 13 + 5) * Math.PI * 2;
     const d = R * (0.6 + 0.6 * hash(i * 5 + 2)) * out;
     const up = Math.sin(Math.PI * k) * 16 * hash(i * 3 + 9);
-    rect(ctx, Math.cos(a) * d - 1.5, Math.sin(a) * d * 0.85 - up - 1.5, 3, 3, `rgba(255,${220 - i * 9},90,${1 - k})`);
+    rect(ctx, Math.cos(a) * d - 1.5, Math.sin(a) * d * 0.85 - up - 1.5, 3, 3, rock ? `rgba(96,78,56,${1 - k})` : `rgba(255,${220 - i * 9},90,${1 - k})`);
   }
   ctx.restore();
 }

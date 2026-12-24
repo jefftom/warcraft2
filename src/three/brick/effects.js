@@ -81,6 +81,9 @@ const DULL = {
 
 const SCRAP_COLORS = [BRICK_COLORS.orange, BRICK_COLORS.yellow, BRICK_COLORS.reddishBrown, BRICK_COLORS.darkTan, BRICK_COLORS.darkGrey, BRICK_COLORS.green];
 
+/** The way something was facing when it was beaten, or a repeatable guess. */
+const headingOf = (e) => (e.dirX || e.dirY ? Math.atan2(e.dirX, e.dirY) : (((e.x * 13 + e.y * 7) % 100) / 100) * Math.PI * 2);
+
 export class BrickEffectsLayer extends EffectsLayer {
   constructor(ctx) {
     super(ctx);
@@ -156,7 +159,7 @@ export class BrickEffectsLayer extends EffectsLayer {
     const tip = new THREE.Group();
     tip.add(figure.root);
     holder.add(tip);
-    holder.rotation.y = (((e.x * 13 + e.y * 7) % 100) / 100) * Math.PI * 2;
+    holder.rotation.y = headingOf(e);
     const ground = heightAt(wx, wz);
     const big = e.unitType === 'knight';
     holder.position.set(wx, ground, wz);
@@ -203,7 +206,7 @@ export class BrickEffectsLayer extends EffectsLayer {
     holder.add(tip);
     const sea = heightAt(wx, wz);
     holder.position.set(wx, sea, wz);
-    holder.rotation.y = (((e.x * 13 + e.y * 7) % 100) / 100) * Math.PI * 2;
+    holder.rotation.y = headingOf(e);
     this.group.add(holder);
     const [L, W] = figure.model?.size || [1.4, 0.6];
     const side = (e.facing || 1) > 0 ? 1 : -1;

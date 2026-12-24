@@ -291,7 +291,12 @@ function resumeSave(slot) {
     return;
   }
   const { label, mission } = listSaves().find((s) => s.slot === slot) || {};
-  play(game, { again: findMission(mission) ? () => startMission(mission) : startGame, label, mission });
+  // A special map is saved under its name.
+  const map = game.triggers && !mission && allMaps().find((m) => m.name === label);
+  let again = startGame;
+  if (findMission(mission)) again = () => startMission(mission);
+  else if (map) again = () => startMap(checkScenario(map.make()).scenario);
+  play(game, { again, label, mission });
   session.ui.message('Game loaded.');
 }
 

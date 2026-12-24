@@ -710,15 +710,17 @@ export class EffectsLayer {
     const ground = surfaceAt(wx, wz);
     const wet = isWet(this.ctx, wx, wz);
     if (wet) this.splash(wx, wz, 0.9);
-    this.blast(wx, wz, size, undefined, undefined, wet ? 0 : 1);
+    const rock = e.kind === 'rock'; // no powder in it: dirt and splinters only
+    if (rock) this.dust(wx, wz, size);
+    else this.blast(wx, wz, size, undefined, undefined, wet ? 0 : 1);
     const bits = this.fling(this.blastBits(Math.round(Math.min(40, size * 12)), e), wx, wz, { radius: size * 0.22, rise: 0.15, speed: 1.1 + size * 0.5, lift: 3.6, life: 1.15 });
-    const shock = new THREE.Mesh(this.ringGeo, overlayMaterial(0xffd9a0, 0.9));
+    const shock = new THREE.Mesh(this.ringGeo, overlayMaterial(rock ? 0xc9b48c : 0xffd9a0, 0.9));
     shock.position.set(wx, ground + 0.12, wz);
     shock.renderOrder = 6;
     this.group.add(shock);
     let scorch = null;
     if (!wet) {
-      scorch = this.decal(0x14100c, 0.8);
+      scorch = this.decal(rock ? 0x3a2c1c : 0x14100c, rock ? 0.5 : 0.8);
       scorch.scale.set(size * 1.7, 1, size * 1.7);
       scorch.rotation.y = wx * 7 + wz * 3;
       scorch.position.set(wx, ground + 0.03, wz);

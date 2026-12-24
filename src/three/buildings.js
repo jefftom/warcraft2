@@ -1108,11 +1108,11 @@ void main() {
   float lobes = 0.4 + 0.035 * sin( a * 3.0 + vXZ.x + uTime * 0.13 ) + 0.03 * sin( a * 5.0 - uTime * 0.17 );
   float n = texture2D( uSea, vXZ * 0.12 + uTime * vec2( 0.006, -0.004 ) ).g;
   float r = length( vAt ) + ( n - 0.5 ) * 0.17;
-  float inside = smoothstep( lobes, lobes - 0.07, r );
+  float inside = smoothstep( lobes, lobes - 0.045, r );
   // Bands of colour drift over the dark, strongest where the film is thin.
   float m = texture2D( uSea, vXZ * 0.05 - uTime * vec2( 0.003, 0.005 ) ).g;
   float film = n * 1.6 + m * 2.2 + r * 2.6 - uTime * 0.05;
-  vec3 sheen = 0.5 + 0.5 * cos( 6.2832 * ( film + vec3( 0.02, 0.3, 0.58 ) ) );
+  vec3 sheen = vec3( 0.5, 0.36, 0.62 ) + vec3( 0.5, 0.34, 0.38 ) * cos( 6.2832 * ( film + vec3( 0.0, 0.42, 0.66 ) ) );
   float rim = smoothstep( 0.05, 0.4, r );
   vec3 col = mix( vec3( 0.014, 0.013, 0.024 ), sheen * vec3( 0.24, 0.2, 0.36 ) + 0.02, 0.24 + 0.55 * rim * smoothstep( 0.3, 0.65, n ) );
   float vis = texture2D( uFogTex, vXZ / uFogSize ).r;
