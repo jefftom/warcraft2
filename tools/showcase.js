@@ -5,6 +5,7 @@
 import { Game } from '../src/game.js';
 import { T, TILE, PLAYER, ENEMY, STEP } from '../src/config.js';
 import { Renderer3D } from '../src/three/index.js';
+import { SEA_PRESETS, seaScene } from './showcase-sea.js';
 
 const params = new URLSearchParams(location.search);
 const focus = params.get('focus') || 'overview';
@@ -48,10 +49,12 @@ export const PRESETS = {
   // Orcs at work and in battle; cannons shelling runners. Add &skip=4 to start 4 s in.
   warband: { x: 27.5, z: 41, d: 12.5 },
   siege: { x: 28, z: 42, d: 16 },
+  // Islands, ships, flyers, heroes: scenes of their own in showcase-sea.js.
+  ...SEA_PRESETS,
 };
 const style = params.get('style') === 'brick' ? 'brick' : 'standard';
 
-const game = new Game({ seed: 3, ai: false });
+let game = new Game({ seed: 3, ai: false });
 const { map } = game;
 
 // Clear a stage in the middle of the map, removing anything already there.
@@ -254,10 +257,18 @@ if (focus === 'warband' || focus === 'siege') {
   }
 }
 
+const sea = SEA_PRESETS[focus] ? seaScene(focus, params) : null;
+if (sea) {
+  game = sea.game;
+  walkers.length = 0;
+}
+
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('game');
 const renderer = new Renderer3D(canvas, game, stage, { style, assetBase: '../' });
-const preset = PRESETS[focus] || PRESETS.overview;
+const preset = { ...(PRESETS[focus] || PRESETS.overview) };
+// &x=, &z= and &d= move the camera of any preset.
+for (const k of ['x', 'z', 'd']) if (params.get(k)) preset[k] = Number(params.get(k));
 
 function resize() {
   renderer.resize(stage.clientWidth, stage.clientHeight);
@@ -272,8 +283,8 @@ if (params.get('fog') === '1') {
   for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) if (x > 55) game.fog.explored[y * map.w + x] = 1;
 }
 
-const selection = new Set([lineup[0].id, lineup[6].id, lineup[9].id, blue[0].id]);
-const markers = [
+const selection = sea ? sea.selection : new Set([lineup[0].id, lineup[6].id, lineup[9].id, blue[0].id]);
+const markers = sea ? [] : [
   { x: 35 * TILE, y: 34 * TILE, color: '#5aff6a', t: 0, life: 1e9 },
   { x: 37 * TILE, y: 34 * TILE, color: '#ff5040', t: 0, life: 1e9 },
 ];
@@ -284,6 +295,7 @@ const pace = () => {
 };
 for (let i = 0; i < Number(params.get('skip') || 0) / STEP; i++) {
   pace();
+  sea?.tick(STEP);
   game.update(STEP);
 }
 let elapsed = 0;
@@ -296,15 +308,16 @@ function frame(now) {
   last = now;
   elapsed += dt;
   game.update(STEP);
+  sea?.tick(dt);
   game.events.length = 0;
-  if (!fightStarted && elapsed > 0.2) {
+  if (!sea && !fightStarted && elapsed > 0.2) {
     fightStarted = true;
     game.commandAttack(blue, red[0]);
     game.commandAttack(red, blue[0]);
   }
   pace();
   // Keep the demo explosions coming.
-  if (Math.floor(elapsed / 2) !== Math.floor((elapsed - dt) / 2)) {
+  if (!sea && Math.floor(elapsed / 2) !== Math.floor((elapsed - dt) / 2)) {
     game.addEffect({ type: 'explosion', x: 46 * TILE, y: 37.5 * TILE, size: 2, life: 1.2 });
     game.addEffect({ type: 'dust', x: 41 * TILE, y: 36 * TILE, size: 2, life: 0.8 });
     game.addEffect({ type: 'hit', x: 44.5 * TILE, y: 31 * TILE, life: 0.3 });
@@ -314,11 +327,13 @@ function frame(now) {
     time: game.time,
     dt,
     selection,
-    hover: lineup[3],
+    hover: sea ? null : lineup[3],
     markers,
     alerts: [],
     dragRect: null,
-    placement: focus === 'effects' || focus === 'overview' ? { type: 'barracks', x: 34, y: 33, tileOk: (tx) => tx < 36 } : null,
+    placement: params.get('place')
+      ? { type: params.get('place'), x: Math.round(preset.x), y: Math.round(preset.z), tileOk: (tx, ty) => (tx + ty) % 5 > 0 }
+      : focus === 'effects' || focus === 'overview' ? { type: 'barracks', x: 34, y: 33, tileOk: (tx) => tx < 36 } : null,
   });
   frameState.frames++;
   window.__showcase = {

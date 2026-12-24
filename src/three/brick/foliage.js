@@ -1,6 +1,7 @@
 // Brick-built trees and rocks. Pines are stacked cone pieces on a round-brick
 // trunk; broadleaf trees are stacked round plates. Turns are quarter turns
-// only, like bricks on a baseplate. Felled trees pop off, leaving a stump.
+// only, like bricks on a baseplate. Felled trees pop off, leaving a stump;
+// flooded ones leave nothing.
 
 import * as THREE from 'three';
 import { T } from '../../config.js';
@@ -75,6 +76,8 @@ export class BrickFoliage {
       else if (t === T.ROCK) rocks.push(i);
     }
     this.trees = new Map();
+    this.rocks = new Map();
+    this.stumpAt = new Map();
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const s = new THREE.Vector3();
@@ -105,7 +108,7 @@ export class BrickFoliage {
         mesh.setMatrixAt(i, m);
         const tint = kind === 'rock' ? 1 : 0.88 + hash(k * 23) * 0.22;
         mesh.setColorAt(i, col.setScalar(tint));
-        if (kind !== 'rock') this.trees.set(k, { mesh, index: i, x: p.x, z: p.z, scale: sc });
+        (kind === 'rock' ? this.rocks : this.trees).set(k, { mesh, index: i, x: p.x, z: p.z, scale: sc });
       });
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -128,6 +131,7 @@ export class BrickFoliage {
     const t = this.trees.get(k);
     const x = t ? t.x : (k % this.map.w) + 0.5;
     const z = t ? t.z : ((k / this.map.w) | 0) + 0.5;
+    this.stumpAt.set(k, this.stumps.count);
     this.stumps.setMatrixAt(this.stumps.count++, new THREE.Matrix4().makeTranslation(x, 0, z));
     this.stumps.instanceMatrix.needsUpdate = true;
     this.stumps.computeBoundingSphere();
@@ -135,11 +139,24 @@ export class BrickFoliage {
 
   onTileChanged(x, y, tile) {
     const k = y * this.map.w + x;
+    const flooded = tile === T.WATER;
+    if (flooded) this.sweep(k);
     const t = this.trees.get(k);
     if (!t || tile === T.TREE) return;
     this.trees.delete(k);
     this.popping.push({ t, age: 0 });
-    this.addStump(k);
+    if (!flooded) this.addStump(k);
+  }
+
+  /** Takes the rock or stump off a tile that has gone under. */
+  sweep(k) {
+    const gone = this.rocks.get(k);
+    if (gone) this.popping.push({ t: gone, age: 0 });
+    this.rocks.delete(k);
+    if (!this.stumpAt.has(k)) return;
+    this.stumps.setMatrixAt(this.stumpAt.get(k), new THREE.Matrix4().makeScale(0, 0, 0));
+    this.stumps.instanceMatrix.needsUpdate = true;
+    this.stumpAt.delete(k);
   }
 
   // A felled tree hops up off its stud, tips and drops out of sight.

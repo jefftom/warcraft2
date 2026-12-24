@@ -1,14 +1,17 @@
 // Transient and interface effects: projectiles, corpses, rubble, bursts of
 // fire/smoke/sparks, selection rings, command markers, the rally flag and the
 // building placement preview. Everything is pooled; nothing is allocated per
-// frame once the pools are warm.
+// frame once the pools are warm. How ships, flyers and siege engines end is in
+// wrecks.js, the heroes' powers and the flood in spells.js.
 
 import * as THREE from 'three';
-import { TILE, T, PLAYER, NEUTRAL, BUILDINGS, PROJECTILES } from '../config.js';
+import { TILE, T, PLAYER, NEUTRAL, BUILDINGS, PROJECTILES, UNITS } from '../config.js';
 import { createUnitModel } from './units.js';
 import { createBuildingModel } from './buildings.js';
 import { cyl, cone, box, dodeca, ico, prism, merge, mix } from './geo.js';
 import { SWATCH, teamColors } from './palette.js';
+import { breakUp, dropFlyer, floatingRubble, flotsam, isWet, sinkShip } from './wrecks.js';
+import { flood, heal, lightning, powder, ripple, splash, warcry } from './spells.js';
 
 const SEL_COLORS = { own: 0x46ff63, foe: 0xff4a3d, neutral: 0xffe14a };
 const LANDING_COLOR = 0xff5a24;
@@ -46,13 +49,66 @@ function shellGeometry() {
   return merge([ico(0.15, 2, '#17181c'), cyl(0.034, 0.034, 0.05, 6, SWATCH.ironDark, { y: 0.15 })]);
 }
 
+function rockGeometry() {
+  return merge([
+    dodeca(0.19, SWATCH.rock, { sx: 1.1, sy: 0.9 }),
+    dodeca(0.13, SWATCH.rockDark, { x: 0.1, y: 0.06, z: 0.05, rx: 1 }),
+    dodeca(0.12, mix(SWATCH.rock, '#ffffff', 0.18), { x: -0.09, y: -0.05, z: 0.08, ry: 1 }),
+  ]);
+}
+
+function spearGeometry() {
+  return merge([
+    cyl(0.02, 0.02, 1.0, 5, SWATCH.woodLight, { rx: Math.PI / 2 }),
+    cone(0.05, 0.22, 4, SWATCH.steel, { z: 0.6, rx: Math.PI / 2 }),
+    cyl(0.032, 0.032, 0.06, 5, SWATCH.leather, { z: 0.46, rx: Math.PI / 2 }),
+    box(0.13, 0.006, 0.16, '#f2efe6', { z: -0.4 }),
+    box(0.006, 0.13, 0.16, '#f2efe6', { z: -0.4 }),
+  ]);
+}
+
+// Self-lit shots fly with their hot end toward +Z.
+function fireGeometry() {
+  return merge([
+    ico(0.14, 1, '#ffb02a', { z: 0.04 }),
+    ico(0.085, 0, '#fff0b0', { z: 0.12 }),
+    cone(0.13, 0.42, 6, '#ff6a14', { z: -0.2, rx: -Math.PI / 2 }),
+    cone(0.07, 0.3, 5, '#ff8a20', { x: 0.07, y: 0.05, z: -0.16, rx: -Math.PI / 2 }),
+    cone(0.07, 0.28, 5, '#ff8a20', { x: -0.07, y: -0.03, z: -0.15, rx: -Math.PI / 2 }),
+  ]);
+}
+
+const ballGeometry = () => ico(0.1, 1, '#1b1d22');
+
+/** Three balls that left the same deck together. */
+const broadsideGeometry = () => merge([[0, 0.02, 0.12], [0.19, -0.03, -0.1], [-0.17, 0.0, -0.17]].map(([x, y, z]) => ico(0.115, 1, '#1b1d22', { x, y, z })));
+
+const tracerGeometry = () => merge([box(0.035, 0.035, 0.55, '#ffd878', { z: -0.16 }), box(0.05, 0.05, 0.16, '#fff8dc', { z: 0.12 })]);
+
+/** A knot of blue light with points in every direction. */
+function stormGeometry() {
+  const geos = [ico(0.1, 0, '#e4f8ff')];
+  for (let i = 0; i < 7; i++) geos.push(cone(0.035, 0.3 - (i % 3) * 0.05, 3, i % 2 ? '#5cc0ff' : '#a6e4ff', { rx: i * 1.1, rz: i * 2.3, z: -(i % 3) * 0.04 }));
+  return merge(geos);
+}
+
 // What each projectile looks like in flight: `max` drawn at once, `arc` the
-// height it climbs over a shot of d tiles, `spin` in radians per tile.
+// height it climbs over a shot of d tiles, `spin` in radians per tile, `from`
+// how high above the shooter's feet (or keel) and `ahead` how far in front of
+// its middle it starts, `trail` what it leaves behind and how many puffs a
+// second. `look` picks the material.
 const SHOTS = {
   arrow: { max: 192, geometry: arrowGeometry, arc: (d) => Math.min(2.4, d * 0.2) },
-  axe: { max: 96, geometry: hatchetGeometry, arc: (d) => Math.min(0.9, d * 0.14), spin: 3.4 },
+  axe: { max: 96, geometry: hatchetGeometry, arc: (d) => Math.min(0.9, d * 0.14), spin: 3.4, from: 0.85 },
   bolt: { max: 48, geometry: boltGeometry, arc: (d) => d * 0.05 },
-  shell: { max: 64, geometry: shellGeometry, arc: (d) => Math.min(3.4, 0.7 + d * 0.3), spin: 1.3 },
+  shell: { max: 64, geometry: shellGeometry, arc: (d) => Math.min(3.4, 0.7 + d * 0.3), spin: 1.3, look: 'metal', trail: ['fuse', 45] },
+  rock: { max: 48, geometry: rockGeometry, arc: (d) => Math.min(4, 1 + d * 0.32), spin: 1.9, from: 1.05, trail: ['grit', 14] },
+  spear: { max: 64, geometry: spearGeometry, arc: (d) => d * 0.06, from: 0.35, ahead: 0.3 },
+  fire: { max: 64, geometry: fireGeometry, arc: () => 0, from: 0.3, ahead: 0.75, look: 'glow', trail: ['flames', 55] },
+  ball: { max: 64, geometry: ballGeometry, arc: (d) => d * 0.07, from: 0.45, ahead: 0.35, look: 'metal', trail: ['wisp', 22] },
+  broadside: { max: 48, geometry: broadsideGeometry, arc: (d) => Math.min(2.4, 0.5 + d * 0.2), from: 0.55, look: 'metal', trail: ['wisp', 40] },
+  shot: { max: 48, geometry: tracerGeometry, arc: () => 0, ahead: 0.6, look: 'glow' },
+  storm: { max: 48, geometry: stormGeometry, arc: (d) => d * 0.03, spin: 4, from: 0.95, ahead: 0.35, look: 'glow', trail: ['crackle', 60] },
 };
 const BARREL = 0.55; // how far a cannon's muzzle sits from its middle
 
@@ -150,9 +206,10 @@ export class EffectsLayer {
     for (const [kind, shot] of Object.entries(SHOTS)) {
       const [geometry, material] = this.shotModel(kind);
       this.shots[kind] = this.pooled(new THREE.InstancedMesh(own(geometry), material, shot.max));
-      this.shots[kind].castShadow = true;
+      this.shots[kind].castShadow = shot.look !== 'glow';
     }
     this.flights = new WeakMap();
+    this.flying = []; // last frame's projectiles, to see which have landed
     // Where shells will land: a ring as wide as the blast that fills up as the shell comes down.
     this.landRings = this.pooled(new THREE.InstancedMesh(own(new THREE.RingGeometry(0.93, 1, 44).rotateX(-Math.PI / 2)), own(overlayMaterial(LANDING_COLOR, 0.85)), SHOTS.shell.max));
     this.landFills = this.pooled(new THREE.InstancedMesh(own(new THREE.CircleGeometry(0.93, 36).rotateX(-Math.PI / 2)), own(overlayMaterial(LANDING_COLOR, 0.3)), SHOTS.shell.max));
@@ -168,6 +225,7 @@ export class EffectsLayer {
 
     // Selection rings and building frames.
     this.ringGeo = own(new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2));
+    this.wideRingGeo = own(new THREE.RingGeometry(0.93, 1, 56).rotateX(-Math.PI / 2)); // for ships and flyers
     this.frameGeos = {};
     this.selMats = {};
     for (const [k, color] of Object.entries(SEL_COLORS)) {
@@ -237,17 +295,17 @@ export class EffectsLayer {
 
   /** The [geometry, material] a projectile is drawn with. */
   shotModel(kind) {
-    return [SHOTS[kind].geometry(), kind === 'shell' ? this.ctx.palette.metal : this.ctx.palette.matte];
+    return [SHOTS[kind].geometry(), this.ctx.palette[SHOTS[kind].look || 'matte']];
   }
 
   /** The course of a projectile, worked out when it is first seen. */
   flight(p, shot) {
-    const { game, heightAt, layers } = this.ctx;
+    const { game, surfaceAt, baseOf, layers } = this.ctx;
     const src = game.get(p.src);
     const target = game.get(p.target);
     const tx = p.tx / TILE;
     const tz = p.ty / TILE;
-    const f = { x0: p.sx / TILE, z0: p.sy / TILE, y0: p.kind === 'axe' ? 0.85 : 0.62, y1: target && target.kind === 'building' ? 0.9 : 0.5 };
+    const f = { x0: p.sx / TILE, z0: p.sy / TILE, y0: shot.from || 0.62, y1: target && target.kind === 'building' ? 0.9 : 0.45 };
     if (src && src.kind === 'building') f.y0 = layers.buildings.metrics(src).height * 0.85;
     f.total = Math.max(0.5, Math.hypot(tx - f.x0, tz - f.z0));
     f.arc = shot.arc(f.total);
@@ -267,11 +325,12 @@ export class EffectsLayer {
       f.markY = -Infinity;
       for (let i = 0; i < 9; i++) {
         const r = i < 8 ? f.splash : 0;
-        f.markY = Math.max(f.markY, heightAt(tx + Math.cos((i / 8) * Math.PI * 2) * r, tz + Math.sin((i / 8) * Math.PI * 2) * r) + 0.055);
+        f.markY = Math.max(f.markY, surfaceAt(tx + Math.cos((i / 8) * Math.PI * 2) * r, tz + Math.sin((i / 8) * Math.PI * 2) * r) + 0.055);
       }
     }
-    f.y0 += heightAt(f.x0, f.z0);
-    f.y1 += heightAt(tx, tz);
+    // Ships fire from the water's surface and flyers from the sky.
+    f.y0 += src && src.kind !== 'building' ? baseOf(src) : surfaceAt(f.x0, f.z0);
+    f.y1 += target && target.kind !== 'building' ? baseOf(target) : surfaceAt(tx, tz);
     return f;
   }
 
@@ -280,6 +339,8 @@ export class EffectsLayer {
     const d = this._d;
     let marks = 0;
     for (const mesh of this.refilled) mesh.count = 0;
+    for (const p of this.flying) if (p.dead) this.impact(p);
+    this.flying.length = 0;
     for (const p of this.ctx.game.projectiles) {
       const kind = SHOTS[p.kind] ? p.kind : 'bolt';
       const shot = SHOTS[kind];
@@ -300,6 +361,10 @@ export class EffectsLayer {
           this.landFills.setMatrixAt(marks++, m.makeScale(f.splash * k, 1, f.splash * k).setPosition(tx, f.markY, tz));
         }
       }
+      if (shot.ahead) {
+        x += Math.cos(p.angle) * shot.ahead * (1 - k);
+        z += Math.sin(p.angle) * shot.ahead * (1 - k);
+      }
       if (!this.visibleAt(x, z)) continue;
       const y = f.y0 + (f.y1 - f.y0) * k + Math.sin(k * Math.PI) * f.arc;
       const slope = (f.y1 - f.y0) / f.total + (Math.cos(k * Math.PI) * Math.PI * f.arc) / f.total;
@@ -308,7 +373,8 @@ export class EffectsLayer {
       m.setPosition(x, y, z);
       const mesh = this.shots[kind];
       if (mesh.count < shot.max) mesh.setMatrixAt(mesh.count++, m);
-      if (f.splash && Math.random() < dt * 45) this.fuse(x, y, z);
+      this.flying.push(p);
+      if (shot.trail) for (let n = shot.trail[1] * dt; n > 0; n--) if (Math.random() < n) this[shot.trail[0]](x, y, z);
     }
     this.landRings.count = marks;
     this.landFills.count = marks;
@@ -319,6 +385,60 @@ export class EffectsLayer {
   fuse(x, y, z) {
     this.ctx.particles.smoke.emit({ x, y, z, vy: 0.15, life: 0.7, size: 0.2, size1: 0.45, color: [0.3, 0.29, 0.28, 0.5], color1: [0.55, 0.54, 0.52, 0], drag: 0.5 });
     this.ctx.particles.spark.emit({ x, y: y + 0.12, z, vx: (Math.random() - 0.5) * 0.8, vy: 0.5, vz: (Math.random() - 0.5) * 0.8, life: 0.25, size: 0.16, size1: 0.04, color: [1, 0.8, 0.4, 1], color1: [1, 0.4, 0.1, 0] });
+  }
+
+  /** Grit shaken off a flying rock. */
+  grit(x, y, z) {
+    this.ctx.particles.smoke.emit({ x, y, z, vy: -0.4, life: 0.6, size: 0.12, size1: 0.26, color: [0.6, 0.56, 0.48, 0.7], color1: [0.66, 0.62, 0.55, 0], gravity: 1.5 });
+  }
+
+  /** The thin smoke behind a cannon ball. */
+  wisp(x, y, z) {
+    this.ctx.particles.smoke.emit({ x: x + (Math.random() - 0.5) * 0.2, y, z: z + (Math.random() - 0.5) * 0.2, vy: 0.1, life: 0.5, size: 0.16, size1: 0.34, color: [0.62, 0.62, 0.62, 0.45], color1: [0.75, 0.75, 0.75, 0], drag: 0.5 });
+  }
+
+  /** A drake's fire streams behind it. */
+  flames(x, y, z) {
+    const { glow, smoke } = this.ctx.particles;
+    const r = () => (Math.random() - 0.5) * 0.16;
+    glow.emit({ x: x + r(), y: y + r(), z: z + r(), vx: r() * 3, vy: 0.35, vz: r() * 3, life: 0.3 + Math.random() * 0.15, size: 0.46, size1: 0.1, color: [1, 0.5, 0.12, 0.85], color1: [0.85, 0.12, 0.02, 0] });
+    if (Math.random() < 0.3) smoke.emit({ x, y, z, vy: 0.4, life: 0.8, size: 0.2, size1: 0.6, color: [0.2, 0.17, 0.15, 0.4], color1: [0.4, 0.37, 0.35, 0] });
+  }
+
+  /** Sparks round a ball of lightning. */
+  crackle(x, y, z) {
+    const { glow, spark } = this.ctx.particles;
+    const r = () => (Math.random() - 0.5) * 0.3;
+    glow.emit({ x, y, z, life: 0.2, size: 0.6, size1: 0.15, color: [0.25, 0.55, 1, 0.55], color1: [0.1, 0.25, 1, 0] });
+    if (Math.random() < 0.6) spark.emit({ x: x + r(), y: y + r(), z: z + r(), vx: r() * 6, vy: r() * 6, vz: r() * 6, life: 0.25, size: 0.13, size1: 0.03, color: [0.75, 0.92, 1, 1], color1: [0.25, 0.5, 1, 0] });
+  }
+
+  /** A shot that didn't burst has struck its mark. */
+  impact(p) {
+    const f = this.flights.get(p);
+    if (!f || f.splash) return;
+    const x = p.tx / TILE;
+    const z = p.ty / TILE;
+    const y = f.y1;
+    const { glow, smoke, spark } = this.ctx.particles;
+    const throwOut = (ps, n, speed, q) => {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const v = speed * (0.4 + Math.random());
+        ps.emit({ x, y, z, vx: Math.cos(a) * v, vy: Math.random() * speed * 1.3, vz: Math.sin(a) * v, ...q });
+      }
+    };
+    if (p.kind === 'fire') {
+      throwOut(glow, 12, 1.3, { life: 0.4, size: 0.6, size1: 0.12, color: [1, 0.55, 0.15, 1], color1: [0.8, 0.12, 0.02, 0], drag: 2 });
+      throwOut(smoke, 4, 0.5, { life: 1, size: 0.3, size1: 0.9, color: [0.2, 0.17, 0.15, 0.55], color1: [0.4, 0.38, 0.35, 0] });
+    } else if (p.kind === 'storm') {
+      glow.emit({ x, y, z, life: 0.22, size: 1.7, size1: 0.6, color: [0.45, 0.72, 1, 0.9], color1: [0.1, 0.3, 1, 0] });
+      throwOut(spark, 12, 2.2, { life: 0.4, size: 0.15, size1: 0.04, color: [0.75, 0.92, 1, 1], color1: [0.2, 0.5, 1, 0], gravity: 5 });
+    } else if (p.kind === 'ball') {
+      throwOut(smoke, 6, 0.8, { life: 0.8, size: 0.25, size1: 0.8, color: [0.5, 0.48, 0.45, 0.6], color1: [0.6, 0.6, 0.6, 0], drag: 1.4 });
+      throwOut(spark, 8, 2.2, { life: 0.4, size: 0.13, size1: 0.05, color: [1, 0.85, 0.5, 1], color1: [1, 0.4, 0.1, 0], gravity: 8 });
+      throwOut(smoke, 6, 1.6, { life: 0.6, size: 0.09, size1: 0.07, color: [0.5, 0.36, 0.22, 1], color1: [0.5, 0.36, 0.22, 0], gravity: 8 });
+    }
   }
 
   // ---- corpses, rubble and bursts -------------------------------------------
@@ -368,6 +488,20 @@ export class EffectsLayer {
       case 'hit':
         if (visible) this.sparks(wx, wz);
         return {};
+      case 'splash':
+        if (!visible) return {};
+        this.splash(wx, wz, Math.max(0.7, Math.min(1.6, e.size || 1)));
+        return ripple(this, wx, wz, e.size || 1);
+      case 'heal':
+        return visible ? heal(this, e, wx, wz) : {};
+      case 'warcry':
+        return visible ? warcry(this, e, wx, wz) : {};
+      case 'lightning':
+        return visible ? lightning(this, e, wx, wz, seeded(Math.floor(e.x * 7 + e.y))) : {};
+      case 'powder':
+        return visible ? powder(this, e, wx, wz) : {};
+      case 'flood':
+        return flood(this, e, wx, wz);
       default:
         return {};
     }
@@ -389,11 +523,19 @@ export class EffectsLayer {
     return mesh;
   }
 
+  /** Water thrown up at (wx, wz). */
+  splash(wx, wz, size) {
+    splash(this, wx, wz, size);
+  }
+
   spawnCorpse(e, wx, wz) {
     const { heightAt, palette } = this.ctx;
+    const def = UNITS[e.unitType];
+    const end = def?.moves === 'sea' ? sinkShip : def?.moves === 'air' ? dropFlyer : e.unitType === 'catapult' ? breakUp : null;
+    if (end) return end(this, e, wx, wz, seeded(Math.floor(e.x * 5 + e.y * 11)));
     const holder = new THREE.Group();
     const owner = e.owner ?? PLAYER;
-    const body = createUnitModel(e.unitType || 'footman', owner, palette, this.ctx.game.players[owner]?.faction);
+    const body = createUnitModel(e.unitType || 'footman', owner, palette, e.faction || this.ctx.game.players[owner]?.faction);
     const big = e.unitType === 'knight';
     // Lie the model on its side, turned a little at random.
     body.rotation.set(0, 0, (e.facing || 1) > 0 ? -Math.PI / 2 : Math.PI / 2);
@@ -425,6 +567,7 @@ export class EffectsLayer {
 
   spawnRubble(e, wx, wz) {
     const { heightAt, palette } = this.ctx;
+    if (isWet(this.ctx, wx, wz)) return floatingRubble(this, e, wx, wz, seeded(Math.floor(e.x * 31 + e.y * 17)));
     const size = e.size || 2;
     const holder = new THREE.Group();
     const n = Math.round(size * size * 3);
@@ -435,10 +578,14 @@ export class EffectsLayer {
     const q = this._q;
     const s = this._s;
     const p = this._v;
+    // On a shore the stones that would land in the sea are gone, and planks float there.
+    const dry = (px, pz) => (isWet(this.ctx, wx + px, wz + pz) ? 0 : 1);
+    let wet = false;
     for (let i = 0; i < n; i++) {
       const px = (rnd(i) - 0.5) * size * 0.9;
       const pz = (rnd(i + 99) - 0.5) * size * 0.9;
-      const sc = 0.5 + rnd(i + 7) * 1.1;
+      const sc = (0.5 + rnd(i + 7) * 1.1) * dry(px, pz);
+      wet ||= !sc;
       q.setFromEuler(new THREE.Euler(rnd(i + 3) * 3, rnd(i + 5) * 6, rnd(i + 9) * 3));
       m.compose(p.set(px, heightAt(wx + px, wz + pz) - heightAt(wx, wz) + 0.04, pz), q, s.set(sc, sc, sc));
       stones.setMatrixAt(i, m);
@@ -448,8 +595,8 @@ export class EffectsLayer {
       const px = (rnd(i + 300) - 0.5) * size * 0.8;
       const pz = (rnd(i + 400) - 0.5) * size * 0.8;
       q.setFromEuler(new THREE.Euler(rnd(i + 500) * 0.5, rnd(i + 600) * 6, rnd(i + 700) * 0.6));
-      const sc = 0.8 + rnd(i + 800) * 1.4;
-      m.compose(p.set(px, heightAt(wx + px, wz + pz) - heightAt(wx, wz) + 0.06, pz), q, s.set(sc, 1, 1));
+      const sc = (0.8 + rnd(i + 800) * 1.4) * dry(px, pz);
+      m.compose(p.set(px, heightAt(wx + px, wz + pz) - heightAt(wx, wz) + 0.06, pz), q, s.set(sc, sc ? 1 : 0, sc ? 1 : 0));
       beams.setMatrixAt(i, m);
       beams.setColorAt(i, this._c.setScalar(0.35 + rnd(i + 900) * 0.4));
     }
@@ -463,10 +610,12 @@ export class EffectsLayer {
     holder.position.set(wx, heightAt(wx, wz), wz);
     this.group.add(holder);
     s.set(1, 1, 1);
+    const afloat = wet ? flotsam(this, wx, wz, size * 0.5, Math.round(size * 7), rnd, null) : null;
     return {
       update: (fx) => {
         const left = fx.life - fx.t;
         const fade = left < 8 ? (8 - left) / 8 : 0;
+        afloat?.update(fx.t, fade);
         stones.position.y = -fade * 0.35;
         beams.position.y = -fade * 0.35;
         scorch.material.opacity = 0.75 * (1 - fade);
@@ -488,6 +637,7 @@ export class EffectsLayer {
         }
       },
       remove: () => {
+        afloat?.remove();
         holder.removeFromParent();
         stones.dispose();
         beams.dispose();
@@ -498,7 +648,7 @@ export class EffectsLayer {
 
   burst(wx, wz, size) {
     const { glow, smoke, spark } = this.ctx.particles;
-    const y = this.ctx.heightAt(wx, wz);
+    const y = this.ctx.surfaceAt(wx, wz);
     for (let i = 0; i < 46; i++) {
       const a = Math.random() * Math.PI * 2;
       const r = Math.random() * size * 0.45;
@@ -555,17 +705,19 @@ export class EffectsLayer {
 
   /** A shell going off: fire, a shock ring as wide as the damage, flying dirt and a scorch. */
   spawnBlast(e, wx, wz) {
-    const { game, heightAt } = this.ctx;
+    const { surfaceAt } = this.ctx;
     const size = e.size || 1.4;
-    const ground = heightAt(wx, wz);
-    this.blast(wx, wz, size);
+    const ground = surfaceAt(wx, wz);
+    const wet = isWet(this.ctx, wx, wz);
+    if (wet) this.splash(wx, wz, 0.9);
+    this.blast(wx, wz, size, undefined, undefined, wet ? 0 : 1);
     const bits = this.fling(this.blastBits(Math.round(Math.min(40, size * 12)), e), wx, wz, { radius: size * 0.22, rise: 0.15, speed: 1.1 + size * 0.5, lift: 3.6, life: 1.15 });
     const shock = new THREE.Mesh(this.ringGeo, overlayMaterial(0xffd9a0, 0.9));
     shock.position.set(wx, ground + 0.12, wz);
     shock.renderOrder = 6;
     this.group.add(shock);
     let scorch = null;
-    if (game.map.get(Math.floor(wx), Math.floor(wz)) !== T.WATER) {
+    if (!wet) {
       scorch = this.decal(0x14100c, 0.8);
       scorch.scale.set(size * 1.7, 1, size * 1.7);
       scorch.rotation.y = wx * 7 + wz * 3;
@@ -595,12 +747,15 @@ export class EffectsLayer {
     };
   }
 
-  /** Clods of earth, as the instanced pieces `fling` throws. */
+  /** Clods of earth, or splinters at sea, as the instanced pieces `fling` throws. */
   blastBits(n, e) {
     const rnd = seeded(Math.floor(e.x + e.y * 3));
-    const mesh = new THREE.InstancedMesh(this.chunkGeo, this.ctx.palette.matte, n);
-    for (let i = 0; i < n; i++) mesh.setColorAt(i, this._c.set(rnd(i) < 0.6 ? 0xb98350 : 0x7d6245));
-    return { meshes: [mesh], count: n, at: (i) => [mesh, i], scale: [0.35, 0.65] };
+    const wet = isWet(this.ctx, e.x / TILE, e.y / TILE);
+    if (wet) n = Math.ceil(n / 2);
+    const mesh = new THREE.InstancedMesh(wet ? this.timberGeo : this.chunkGeo, this.ctx.palette.matte, n);
+    const [pale, dark] = wet ? [0xffffff, 0xa89880] : [0xb98350, 0x7d6245];
+    for (let i = 0; i < n; i++) mesh.setColorAt(i, this._c.set(rnd(i) < 0.6 ? pale : dark));
+    return { meshes: [mesh], count: n, at: (i) => [mesh, i], scale: wet ? [0.3, 0.4] : [0.35, 0.65] };
   }
 
   /**
@@ -608,7 +763,7 @@ export class EffectsLayer {
    * shrink away within `life` seconds. Returns { update, remove }.
    */
   fling({ meshes, count, at, scale = [1, 0] }, wx, wz, { radius, rise, speed, lift, life }) {
-    const ground = this.ctx.heightAt(wx, wz) + 0.08;
+    const ground = this.ctx.surfaceAt(wx, wz) + 0.08;
     const rnd = seeded(Math.floor(wx * 32 + wz * 96));
     const bits = [];
     for (let i = 0; i < count; i++) {
@@ -660,10 +815,10 @@ export class EffectsLayer {
     };
   }
 
-  /** Fire, smoke and earth; `hot` and `ember` tint the flames as they cool. */
-  blast(wx, wz, size, hot = [1, 0.66, 0.24, 1], ember = [0.85, 0.16, 0.04, 0]) {
+  /** Fire, smoke and `earth` (0..1); `hot` and `ember` tint the flames as they cool. */
+  blast(wx, wz, size, hot = [1, 0.66, 0.24, 1], ember = [0.85, 0.16, 0.04, 0], earth = 1) {
     const { glow, smoke, spark } = this.ctx.particles;
-    const y = this.ctx.heightAt(wx, wz);
+    const y = this.ctx.surfaceAt(wx, wz);
     const many = Math.min(2.5, Math.max(0.6, size / 1.4));
     const around = (r) => {
       const a = Math.random() * Math.PI * 2;
@@ -706,7 +861,7 @@ export class EffectsLayer {
       });
     }
     // Earth thrown up in a crown.
-    for (let i = 0; i < 26 * many; i++) {
+    for (let i = 0; i < 26 * many * earth; i++) {
       const [cx, cz] = around(1);
       const v = size * (0.7 + Math.random() * 1.1);
       const shade = 0.75 + Math.random() * 0.4;
@@ -746,7 +901,8 @@ export class EffectsLayer {
   }
 
   dust(wx, wz, size) {
-    const y = this.ctx.heightAt(wx, wz);
+    if (isWet(this.ctx, wx, wz)) return this.splash(wx, wz, Math.min(1.3, size * 0.5));
+    const y = this.ctx.surfaceAt(wx, wz);
     for (let i = 0; i < 28; i++) {
       const a = (i / 28) * Math.PI * 2;
       const r = size * 0.55;
@@ -768,7 +924,9 @@ export class EffectsLayer {
   }
 
   sparks(wx, wz) {
-    const y = this.ctx.heightAt(wx, wz) + 0.5;
+    // The game only says where; if a flyer is there, it was the one hit.
+    const up = this.ctx.game.units.find((u) => u.def.moves === 'air' && !u.dead && Math.abs(u.x / TILE - wx) < 0.45 && Math.abs(u.y / TILE - wz) < 0.45);
+    const y = (up ? this.ctx.baseOf(up) : this.ctx.surfaceAt(wx, wz)) + 0.5;
     for (let i = 0; i < 7; i++) {
       const a = Math.random() * Math.PI * 2;
       this.ctx.particles.spark.emit({
@@ -796,7 +954,7 @@ export class EffectsLayer {
   }
 
   syncSelection(frame, clock) {
-    const { game, heightAt } = this.ctx;
+    const { game, siteHeight, baseOf } = this.ctx;
     let nr = 0;
     let nf = 0;
     const pulse = 1 + Math.sin(clock * 5) * 0.035;
@@ -817,7 +975,7 @@ export class EffectsLayer {
         mesh.material = mat;
         const cx = e.x + e.size / 2;
         const cz = e.y + e.size / 2;
-        mesh.position.set(cx, heightAt(cx, cz) + 0.06, cz);
+        mesh.position.set(cx, siteHeight(e.x, e.y, e.size) + 0.06, cz);
         mesh.visible = true;
       } else {
         let mesh = this.ringPool[nr];
@@ -832,8 +990,9 @@ export class EffectsLayer {
         const r = this.ctx.layers.units.metrics(e).radius * 1.25 * (hover ? 1 : pulse);
         const x = e.x / TILE;
         const z = e.y / TILE;
+        mesh.geometry = r > 0.8 ? this.wideRingGeo : this.ringGeo;
         mesh.scale.set(r, 1, r);
-        mesh.position.set(x, heightAt(x, z) + 0.05, z);
+        mesh.position.set(x, baseOf(e) + 0.05, z);
         mesh.visible = true;
       }
     };
@@ -846,7 +1005,7 @@ export class EffectsLayer {
   // ---- command markers -----------------------------------------------------------
 
   syncMarkers(frame) {
-    const { heightAt } = this.ctx;
+    const { surfaceAt } = this.ctx;
     const list = frame.markers || [];
     for (let i = 0; i < list.length; i++) {
       const mk = list[i];
@@ -862,7 +1021,7 @@ export class EffectsLayer {
       const z = mk.y / TILE;
       const r = 0.55 * (1 - k * 0.65);
       mesh.scale.set(r, 1, r);
-      mesh.position.set(x, heightAt(x, z) + 0.06, z);
+      mesh.position.set(x, surfaceAt(x, z) + 0.06, z);
       mesh.material.color.set(mk.color);
       mesh.material.opacity = 1 - k * k;
       mesh.visible = true;
@@ -873,7 +1032,7 @@ export class EffectsLayer {
   // ---- rally point ------------------------------------------------------------------
 
   syncRally(frame, clock) {
-    const { game, heightAt } = this.ctx;
+    const { game, surfaceAt } = this.ctx;
     let b = null;
     if (frame.selection.size === 1) {
       const e = game.get(frame.selection.values().next().value);
@@ -886,7 +1045,7 @@ export class EffectsLayer {
     }
     const fx = b.rally.x + 0.5;
     const fz = b.rally.y + 0.5;
-    this.flag.position.set(fx, heightAt(fx, fz), fz);
+    this.flag.position.set(fx, surfaceAt(fx, fz), fz);
     this.flag.visible = true;
     this.flagCloth.rotation.y = Math.sin(clock * 4) * 0.25;
     // A marching trail of dots from the building to the flag.
@@ -901,7 +1060,7 @@ export class EffectsLayer {
       const t = Math.min(1, (i * step + offset) / len);
       const x = sx + (fx - sx) * t;
       const z = sz + (fz - sz) * t;
-      m.makeTranslation(x, heightAt(x, z) + 0.06, z);
+      m.makeTranslation(x, surfaceAt(x, z) + 0.06, z);
       this.dots.setMatrixAt(i, m);
     }
     this.dots.count = n;
@@ -910,9 +1069,14 @@ export class EffectsLayer {
 
   // ---- building placement preview ------------------------------------------------------
 
+  /** The see-through model of a building the local player is placing. */
   ghost(type) {
-    if (!this.ghosts[type]) {
-      const obj = createBuildingModel(type, this.ctx.game.localPlayer, this.ctx.palette);
+    const { game, palette } = this.ctx;
+    const owner = game.localPlayer;
+    const faction = game.players[owner]?.faction || 'human';
+    const key = `${faction}:${type}:${owner}`;
+    if (!this.ghosts[key]) {
+      const obj = createBuildingModel(type, owner, palette, faction);
       obj.traverse((o) => {
         if (o.isMesh) {
           o.material = this.ghostMat;
@@ -923,29 +1087,26 @@ export class EffectsLayer {
       });
       obj.visible = false;
       this.group.add(obj);
-      this.ghosts[type] = obj;
+      this.ghosts[key] = obj;
     }
-    return this.ghosts[type];
+    return this.ghosts[key];
   }
 
   syncPlacement(frame, clock) {
     const pl = frame.placement;
-    if (this.ghostShown && (!pl || this.ghostShown !== this.ghosts[pl.type])) {
-      this.ghostShown.visible = false;
-      this.ghostShown = null;
-    }
-    if (!pl || !BUILDINGS[pl.type]) {
+    const g = pl && BUILDINGS[pl.type] ? this.ghost(pl.type) : null;
+    if (this.ghostShown && this.ghostShown !== g) this.ghostShown.visible = false;
+    this.ghostShown = g;
+    if (!g) {
       this.tileQuads.count = 0;
       return;
     }
-    const { heightAt } = this.ctx;
+    const { surfaceAt, siteHeight } = this.ctx;
     const size = BUILDINGS[pl.type].size;
-    const g = this.ghost(pl.type);
     const cx = pl.x + size / 2;
     const cz = pl.y + size / 2;
-    g.position.set(cx, heightAt(cx, cz), cz);
+    g.position.set(cx, siteHeight(pl.x, pl.y, size), cz);
     g.visible = true;
-    this.ghostShown = g;
     let bad = false;
     let n = 0;
     const m = this._m;
@@ -953,7 +1114,7 @@ export class EffectsLayer {
       for (let tx = pl.x; tx < pl.x + size; tx++) {
         const ok = pl.tileOk(tx, ty);
         if (!ok) bad = true;
-        m.makeTranslation(tx + 0.5, heightAt(tx + 0.5, ty + 0.5) + 0.05, ty + 0.5);
+        m.makeTranslation(tx + 0.5, surfaceAt(tx + 0.5, ty + 0.5) + 0.05, ty + 0.5);
         this.tileQuads.setMatrixAt(n, m);
         this.tileQuads.setColorAt(n, this._c.set(ok ? 0x3cff6a : 0xff3a2a));
         n++;

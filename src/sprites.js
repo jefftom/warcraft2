@@ -2,90 +2,62 @@
 // primitives, so the game needs no image assets. Buildings are cached per
 // type/team/faction; units are cheap enough to draw live (they animate).
 
-import { TILE, T, TEAM_COLORS, NEUTRAL, BUILDINGS } from './config.js';
+import { TILE, T, BUILDINGS } from './config.js';
 import { clamp } from './util.js';
-
-const SKIN = '#e8b98f';
-const ORC_SKIN = '#9cc653';
-const ORC_SHADE = '#759f3b';
-const ORC_DARK = '#435c24';
-const IVORY = '#f1e8cf';
-const HIDE = '#a87a49';
-const HIDE_DARK = '#7d5630';
-
-function team(owner) {
-  return TEAM_COLORS[owner] || TEAM_COLORS[NEUTRAL];
-}
-
-function hash(n) {
-  n = (n ^ 61) ^ (n >>> 16);
-  n = (n + (n << 3)) | 0;
-  n ^= n >>> 4;
-  n = Math.imul(n, 0x27d4eb2d);
-  n ^= n >>> 15;
-  return (n >>> 0) / 4294967296;
-}
-
-function shade(hex, amt) {
-  const n = parseInt(hex.slice(1), 16);
-  let r = (n >> 16) & 255;
-  let g = (n >> 8) & 255;
-  let b = n & 255;
-  if (amt >= 0) {
-    r += (255 - r) * amt;
-    g += (255 - g) * amt;
-    b += (255 - b) * amt;
-  } else {
-    r *= 1 + amt;
-    g *= 1 + amt;
-    b *= 1 + amt;
-  }
-  return `rgb(${r | 0},${g | 0},${b | 0})`;
-}
-
-function ellipse(ctx, x, y, rx, ry, fill) {
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function poly(ctx, pts, fill, stroke) {
-  ctx.beginPath();
-  ctx.moveTo(pts[0], pts[1]);
-  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-  ctx.closePath();
-  if (fill) {
-    ctx.fillStyle = fill;
-    ctx.fill();
-  }
-  if (stroke) {
-    ctx.strokeStyle = stroke;
-    ctx.stroke();
-  }
-}
-
-function rect(ctx, x, y, w, h, fill) {
-  ctx.fillStyle = fill;
-  ctx.fillRect(x, y, w, h);
-}
+import {
+  ORC_SKIN,
+  ORC_SHADE,
+  IVORY,
+  team,
+  hash,
+  ellipse,
+  poly,
+  rect,
+  makeCanvas,
+  stoneWall,
+  plankWall,
+  gableRoof,
+  hipRoof,
+  door,
+  windowAt,
+  flag,
+  shadowBox,
+  logWall,
+  tusk,
+  stake,
+  hideRoof,
+  clanBanner,
+  beastSkull,
+  brazier,
+  log,
+  legs,
+  body,
+  head,
+  attackCurve,
+  orcBody,
+  orcHead,
+  orcArm,
+  axe,
+  horn,
+} from './sprite-kit.js';
+import { SHIP_SIZE, drawShip, drawShipBody } from './sprites-sea.js';
+import { HERO_SCALE, LIFT, drawHeroBody, drawTurning } from './sprites-special.js';
+import { TOPS, WORKS, ORC_WORKS, drawPier, oilPatch } from './sprites-works.js';
+import { drawFlotsam, drawHeroRing, drawWreck } from './sprites-effects.js';
 
 // ---------------------------------------------------------------------------
 // Terrain
 
 const GRASS = ['#4f7d2f', '#4b792c', '#537f31', '#4d7a2e'];
 
+/** The ground of one tile. Water is painted beforehand (see water2d.js). */
 export function drawTileBase(ctx, map, x, y) {
   const i = y * map.w + x;
   const t = map.tiles[i];
+  if (t === T.WATER) return;
   const v = map.variant[i];
   const px = x * TILE;
   const py = y * TILE;
-
-  if (t === T.WATER) {
-    drawWater(ctx, map, x, y, px, py, v);
-    return;
-  }
   const dirt = t === T.DIRT;
   rect(ctx, px, py, TILE, TILE, dirt ? (v & 1 ? '#8b6c43' : '#87683f') : GRASS[v & 3]);
   // Speckles and grass blades.
@@ -108,6 +80,14 @@ export function drawTileBase(ctx, map, x, y) {
       rect(ctx, px + 20, py + 18 - (v & 3), 2, 2, '#f2f2f2');
     }
   }
+}
+
+/** What stands on a tile: stumps and rocks. */
+export function drawTileProp(ctx, map, x, y) {
+  const i = y * map.w + x;
+  const t = map.tiles[i];
+  const px = x * TILE;
+  const py = y * TILE;
   if (t === T.STUMP) {
     ellipse(ctx, px + 16, py + 20, 7, 4, 'rgba(0,0,0,0.25)');
     ellipse(ctx, px + 16, py + 17, 6, 4, '#6b4a2a');
@@ -147,43 +127,6 @@ function drawRock(ctx, px, py, i) {
   if (r > 0.5) poly(ctx, [px + 1, py + 30, px + 4, py + 22, px + 11, py + 22, px + 12, py + 30], '#86827a');
 }
 
-function drawWater(ctx, map, x, y, px, py, v) {
-  rect(ctx, px, py, TILE, TILE, v & 1 ? '#2c5f8e' : '#2a5b8a');
-  ctx.fillStyle = 'rgba(255,255,255,0.08)';
-  ctx.fillRect(px + (v % 20), py + ((v >> 3) % 26), 8, 1);
-  const land = (dx, dy) => {
-    const t = map.get(x + dx, y + dy);
-    return t !== T.WATER;
-  };
-  const sand = '#c8b47c';
-  const foam = 'rgba(220,235,245,0.55)';
-  const S = 6;
-  if (land(0, -1)) {
-    rect(ctx, px, py, TILE, S, sand);
-    rect(ctx, px, py + S, TILE, 2, foam);
-  }
-  if (land(0, 1)) {
-    rect(ctx, px, py + TILE - S, TILE, S, sand);
-    rect(ctx, px, py + TILE - S - 2, TILE, 2, foam);
-  }
-  if (land(-1, 0)) {
-    rect(ctx, px, py, S, TILE, sand);
-    rect(ctx, px + S, py, 2, TILE, foam);
-  }
-  if (land(1, 0)) {
-    rect(ctx, px + TILE - S, py, S, TILE, sand);
-    rect(ctx, px + TILE - S - 2, py, 2, TILE, foam);
-  }
-  for (const [dx, dy, cx, cy] of [
-    [-1, -1, px, py],
-    [1, -1, px + TILE - S, py],
-    [-1, 1, px, py + TILE - S],
-    [1, 1, px + TILE - S, py + TILE - S],
-  ]) {
-    if (land(dx, dy) && !land(dx, 0) && !land(0, dy)) rect(ctx, cx, cy, S, S, sand);
-  }
-}
-
 // Trees are drawn in a second pass so their canopies may overlap neighbours.
 export function drawTree(ctx, map, x, y) {
   const i = y * map.w + x;
@@ -206,31 +149,20 @@ export function drawTree(ctx, map, x, y) {
   }
 }
 
-export function drawWaterShimmer(ctx, map, x0, y0, x1, y1, time) {
-  ctx.fillStyle = 'rgba(255,255,255,0.10)';
-  for (let y = y0; y <= y1; y++) {
-    for (let x = x0; x <= x1; x++) {
-      const i = y * map.w + x;
-      if (map.tiles[i] !== T.WATER) continue;
-      const ph = time * 1.3 + hash(i) * 6.28;
-      const s = Math.sin(ph);
-      if (s < 0.4) continue;
-      ctx.fillRect(x * TILE + 8 + Math.cos(ph) * 5, y * TILE + 12 + (i % 3) * 5, 10 * s, 1.5);
-    }
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Buildings
 
 const buildingCache = new Map();
 
-function cachedSprite(key, size, draw) {
+/** Pixels a building's picture reaches above its footprint. */
+export const topOf = (type) => TOPS[type] ?? 24;
+
+function cachedSprite(key, size, draw, top = 24) {
   let c = buildingCache.get(key);
   if (c) return c;
-  c = makeCanvas(size * TILE, size * TILE + 24);
+  c = makeCanvas(size * TILE, size * TILE + top);
   const ctx = c.getContext('2d');
-  ctx.translate(0, 24);
+  ctx.translate(0, top);
   draw(ctx, size * TILE);
   buildingCache.set(key, c);
   return c;
@@ -238,84 +170,7 @@ function cachedSprite(key, size, draw) {
 
 export function getBuildingSprite(type, owner, faction = 'human') {
   const draw = (faction === 'orc' && ORC_BUILDING_DRAW[type]) || BUILDING_DRAW[type];
-  return cachedSprite(`${type}:${owner}:${faction}`, BUILDINGS[type].size, (ctx, S) => draw(ctx, S, team(owner)));
-}
-
-export function makeCanvas(w, h) {
-  if (typeof OffscreenCanvas !== 'undefined' && typeof document === 'undefined') return new OffscreenCanvas(w, h);
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  return c;
-}
-
-function stoneWall(ctx, x, y, w, h, base = '#8d877c') {
-  rect(ctx, x, y, w, h, base);
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  for (let row = 0; row * 7 < h; row++) {
-    ctx.fillRect(x, y + row * 7, w, 1);
-    for (let col = (row % 2) * 6; col < w; col += 12) ctx.fillRect(x + col, y + row * 7, 1, 7);
-  }
-  rect(ctx, x, y, w, 2, 'rgba(255,255,255,0.15)');
-}
-
-function plankWall(ctx, x, y, w, h, base = '#8a5f37') {
-  rect(ctx, x, y, w, h, base);
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  for (let col = 0; col < w; col += 6) ctx.fillRect(x + col, y, 1, h);
-}
-
-function gableRoof(ctx, x, y, w, h, color, dark) {
-  poly(ctx, [x - 4, y + h, x + w / 2, y, x + w + 4, y + h], color);
-  poly(ctx, [x + w / 2, y, x + w + 4, y + h, x + w / 2, y + h], dark);
-  ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-  for (let k = 1; k < 5; k++) {
-    const yy = y + (h * k) / 5;
-    const half = ((w / 2 + 4) * k) / 5;
-    ctx.beginPath();
-    ctx.moveTo(x + w / 2 - half, yy);
-    ctx.lineTo(x + w / 2 + half, yy);
-    ctx.stroke();
-  }
-}
-
-function hipRoof(ctx, x, y, w, h, ridge, color, dark) {
-  const r0 = x + (w - ridge) / 2;
-  poly(ctx, [x - 4, y + h, r0, y, r0 + ridge, y, x + w + 4, y + h], color);
-  poly(ctx, [r0 + ridge, y, x + w + 4, y + h, x + w / 2 + ridge / 2, y + h], dark);
-  ctx.strokeStyle = 'rgba(0,0,0,0.15)';
-  for (let k = 1; k < 4; k++) {
-    const yy = y + (h * k) / 4;
-    ctx.beginPath();
-    ctx.moveTo(x - 4 + ((r0 - x + 4) * (4 - k)) / 4, yy);
-    ctx.lineTo(x + w + 4 - ((x + w + 4 - r0 - ridge) * (4 - k)) / 4, yy);
-    ctx.stroke();
-  }
-}
-
-function door(ctx, x, y, w, h) {
-  rect(ctx, x, y + w / 2, w, h - w / 2, '#3b2615');
-  ellipse(ctx, x + w / 2, y + w / 2, w / 2, w / 2, '#3b2615');
-  rect(ctx, x + w / 2 - 0.5, y + 2, 1, h - 2, '#24170c');
-}
-
-function windowAt(ctx, x, y, lit = true) {
-  rect(ctx, x, y, 6, 7, '#2a2016');
-  rect(ctx, x + 1, y + 1, 4, 5, lit ? '#f0c060' : '#3d4b5c');
-  rect(ctx, x + 2.5, y + 1, 1, 5, '#2a2016');
-}
-
-function flag(ctx, x, y, tc) {
-  rect(ctx, x, y, 2, 18, '#5a4630');
-  poly(ctx, [x + 2, y + 1, x + 13, y + 4, x + 2, y + 8], tc.main);
-  poly(ctx, [x + 2, y + 5, x + 13, y + 4, x + 2, y + 8], tc.dark);
-}
-
-function shadowBox(ctx, S) {
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.beginPath();
-  ctx.ellipse(S / 2 + 4, S - 8, S / 2, S / 6, 0, 0, Math.PI * 2);
-  ctx.fill();
+  return cachedSprite(`${type}:${owner}:${faction}`, BUILDINGS[type].size, (ctx, S) => draw(ctx, S, team(owner)), topOf(type));
 }
 
 const BUILDING_DRAW = {
@@ -486,125 +341,13 @@ const BUILDING_DRAW = {
     gunEmplacement(ctx, S, tc);
     drawGun(ctx, tc, CANNON_REST, 0);
   },
+
+  oilpatch: oilPatch,
+  ...WORKS,
 };
 
 // ---------------------------------------------------------------------------
 // Orc buildings
-
-// Upright rough logs with sharpened tops.
-function logWall(ctx, x, y, w, h, base = '#7d5a38', step = 7) {
-  const n = Math.round(w / step);
-  const lw = w / n;
-  for (let k = 0; k < n; k++) {
-    const lx = x + k * lw;
-    const top = y + hash(k * 5 + w) * 5;
-    const c = shade(base, (hash(k * 3 + h) - 0.5) * 0.24);
-    poly(ctx, [lx, y + h, lx, top + 5, lx + lw / 2, top - 1, lx + lw, top + 5, lx + lw, y + h], c);
-    poly(ctx, [lx + 0.5, top + 5, lx + lw / 2, top - 1, lx + lw - 0.5, top + 5], shade('#c39b68', -0.05));
-    rect(ctx, lx, top + 5, 1.5, y + h - top - 5, 'rgba(255,235,200,0.16)');
-    rect(ctx, lx + lw - 1.5, top + 5, 1.5, y + h - top - 5, 'rgba(0,0,0,0.32)');
-  }
-}
-
-// A tusk planted at (x, y). The tip ends `lean` to the side; the belly bulges
-// the other way.
-function tusk(ctx, x, y, h, lean, w = 6) {
-  ctx.beginPath();
-  ctx.moveTo(x - w / 2, y);
-  ctx.quadraticCurveTo(x - w / 2 - lean * 0.75, y - h * 0.6, x + lean, y - h);
-  ctx.quadraticCurveTo(x + w / 2 - lean * 0.45, y - h * 0.5, x + w / 2, y);
-  ctx.closePath();
-  ctx.fillStyle = IVORY;
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(70,50,20,0.55)';
-  ctx.stroke();
-  rect(ctx, x - w / 2 - 1, y - 4, w + 2, 4, '#5a4630');
-}
-
-function stake(ctx, x0, y0, x1, y1, w, color = '#8a6540') {
-  const l = Math.hypot(x1 - x0, y1 - y0);
-  const nx = ((y0 - y1) / l) * (w / 2);
-  const ny = ((x1 - x0) / l) * (w / 2);
-  poly(ctx, [x0 - nx, y0 - ny, x1, y1, x0 + nx, y0 + ny], color, 'rgba(0,0,0,0.35)');
-}
-
-function stitches(ctx, x0, y0, x1, y1, n) {
-  ctx.strokeStyle = 'rgba(40,22,8,0.55)';
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x1, y1);
-  for (let k = 1; k < n; k++) {
-    const x = x0 + ((x1 - x0) * k) / n;
-    const y = y0 + ((y1 - y0) * k) / n;
-    ctx.moveTo(x - 2, y - 1);
-    ctx.lineTo(x + 2, y + 1);
-  }
-  ctx.stroke();
-}
-
-// A sagging hide roof from ridge (y) to eaves (y + h) with a ragged hem.
-// `stripe` widens from the ridge to the eaves and carries the team colour.
-function hideRoof(ctx, x, y, w, h, ridge, tc, stripe) {
-  const cx = x + w / 2;
-  const side = (half, foot) => {
-    ctx.beginPath();
-    ctx.moveTo(cx - half, y);
-    ctx.quadraticCurveTo(cx - half - (foot - half) * 0.35, y + h * 0.65, cx - foot, y + h);
-    const n = Math.max(2, Math.round(foot / 6));
-    for (let k = 1; k <= n * 2; k++) ctx.lineTo(cx - foot + (foot * k) / n, y + h + (k % 2 ? 4 : 0));
-    ctx.quadraticCurveTo(cx + half + (foot - half) * 0.35, y + h * 0.65, cx + half, y);
-    ctx.closePath();
-  };
-  ctx.save();
-  side(ridge / 2, w / 2 + 5);
-  ctx.fillStyle = HIDE;
-  ctx.fill();
-  ctx.clip();
-  poly(ctx, [cx + ridge / 2, y, cx + w, y, cx + w, y + h + 6, cx + w * 0.22, y + h + 6], HIDE_DARK);
-  for (let k = 0; k < 7; k++) {
-    ellipse(ctx, x + hash(k * 9 + w) * w, y + hash(k * 7 + h) * h, 3 + hash(k) * 5, 2 + hash(k * 2) * 3, k % 2 ? 'rgba(255,230,190,0.10)' : 'rgba(50,28,10,0.14)');
-  }
-  ctx.restore();
-  ctx.save();
-  side((ridge / 2) * 0.8, stripe / 2);
-  ctx.fillStyle = tc.main;
-  ctx.fill();
-  ctx.clip();
-  poly(ctx, [cx + ridge * 0.2, y, cx + w, y, cx + w, y + h + 6, cx + stripe * 0.2, y + h + 6], tc.dark);
-  ctx.restore();
-  stitches(ctx, cx - ridge / 2 - 2, y + 3, x + w * 0.1, y + h - 2, 6);
-  stitches(ctx, cx + ridge / 2 + 2, y + 3, x + w * 0.9, y + h - 2, 6);
-}
-
-function clanBanner(ctx, x, y, w, h, tc) {
-  rect(ctx, x - 2, y - 2, w + 4, 2, '#4a3520');
-  poly(ctx, [x, y, x + w, y, x + w, y + h, x + w / 2, y + h - 4, x, y + h], tc.main);
-  poly(ctx, [x + w / 2, y, x + w, y, x + w, y + h, x + w / 2, y + h - 4], tc.dark);
-  poly(ctx, [x + w * 0.2, y + h * 0.25, x + w * 0.5, y + h * 0.7, x + w * 0.8, y + h * 0.25, x + w * 0.5, y + h * 0.45], tc.light);
-}
-
-function beastSkull(ctx, x, y, s) {
-  poly(ctx, [x - 4 * s, y - 2 * s, x - 11 * s, y - 3 * s, x - 13 * s, y - 9 * s, x - 9 * s, y - 6 * s, x - 3 * s, y - 5 * s], IVORY);
-  poly(ctx, [x + 4 * s, y - 2 * s, x + 11 * s, y - 3 * s, x + 13 * s, y - 9 * s, x + 9 * s, y - 6 * s, x + 3 * s, y - 5 * s], IVORY);
-  ellipse(ctx, x, y - 2 * s, 5 * s, 4.5 * s, IVORY);
-  poly(ctx, [x - 3 * s, y, x + 3 * s, y, x + 2 * s, y + 7 * s, x - 2 * s, y + 7 * s], '#d9cda8');
-  ellipse(ctx, x - 2.2 * s, y - 1.5 * s, 1.4 * s, 1.5 * s, '#2a1a10');
-  ellipse(ctx, x + 2.2 * s, y - 1.5 * s, 1.4 * s, 1.5 * s, '#2a1a10');
-}
-
-function brazier(ctx, x, y) {
-  stake(ctx, x - 4, y, x + 2, y - 11, 2, '#4a3520');
-  stake(ctx, x + 4, y, x - 2, y - 11, 2, '#4a3520');
-  poly(ctx, [x - 4, y - 12, x + 4, y - 12, x + 2.5, y - 8, x - 2.5, y - 8], '#33302e');
-  poly(ctx, [x - 3.5, y - 12, x - 1.5, y - 19, x + 0.5, y - 15, x + 2, y - 18, x + 3.5, y - 12], '#ff8a2a');
-  poly(ctx, [x - 1.5, y - 12, x, y - 16, x + 1.5, y - 12], '#ffe07a');
-}
-
-function log(ctx, x, y, r) {
-  ellipse(ctx, x, y, r, r, '#6b4628');
-  ellipse(ctx, x, y, r * 0.7, r * 0.7, '#c49a62');
-  ellipse(ctx, x, y, r * 0.3, r * 0.3, '#a47a48');
-}
 
 function pig(ctx, x, y, dir) {
   ellipse(ctx, x, y + 3.5, 5.5, 2, 'rgba(0,0,0,0.25)');
@@ -830,6 +573,8 @@ const ORC_BUILDING_DRAW = {
     hideRoof(ctx, 12, -20, S - 24, 14, 6, tc, 30);
     stake(ctx, c, -18, c, -24, 3, IVORY);
   },
+
+  ...ORC_WORKS,
 };
 
 export const CANNON_REST = -0.45;
@@ -964,15 +709,23 @@ export function drawCannon(ctx, b, x, y, angle, sinceShot) {
 export function drawConstruction(ctx, b, x, y) {
   const S = b.size * TILE;
   const p = b.progress;
-  rect(ctx, x + 2, y + 2, S - 4, S - 4, '#7a5d3a');
-  ctx.strokeStyle = '#5c4329';
-  ctx.strokeRect(x + 2.5, y + 2.5, S - 5, S - 5);
+  if (BUILDINGS[b.type].site) {
+    // By the sea the piles and the deck come first.
+    ctx.save();
+    ctx.translate(x, y);
+    drawPier(ctx, S, b.faction === 'orc', Math.min(1, p * 4));
+    ctx.restore();
+  } else {
+    rect(ctx, x + 2, y + 2, S - 4, S - 4, '#7a5d3a');
+    ctx.strokeStyle = '#5c4329';
+    ctx.strokeRect(x + 2.5, y + 2.5, S - 5, S - 5);
+  }
   if (p > 0.25) {
     const sprite = getBuildingSprite(b.type, b.owner, b.faction);
     const visible = Math.min(1, (p - 0.25) / 0.75);
-    const h = (S + 24) * visible;
+    const h = (S + topOf(b.type)) * visible;
     ctx.globalAlpha = 0.85;
-    ctx.drawImage(sprite, 0, S + 24 - h, S, h, x, y + S - h, S, h);
+    ctx.drawImage(sprite, 0, S + topOf(b.type) - h, S, h, x, y + S - h, S, h);
     ctx.globalAlpha = 1;
   }
   ctx.strokeStyle = '#b08850';
@@ -998,49 +751,10 @@ export function drawConstruction(ctx, b, x, y) {
 // ---------------------------------------------------------------------------
 // Units
 
-function legs(ctx, phase, moving, color = '#4a3a2a') {
-  const s = moving ? Math.sin(phase * Math.PI * 2) * 3 : 0;
-  rect(ctx, -4, 4, 3, 7 + s * 0.3, color);
-  rect(ctx, 1, 4, 3, 7 - s * 0.3, color);
-  rect(ctx, -4 + s * 0.5, 10 + s * 0.3, 4, 2, '#2a1f14');
-  rect(ctx, 1 - s * 0.5, 10 - s * 0.3, 4, 2, '#2a1f14');
-}
-
-function body(ctx, color, trim) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.roundRect(-6, -6, 12, 12, 3);
-  ctx.fill();
-  if (trim) rect(ctx, -6, -1, 12, 3, trim);
-}
-
-function head(ctx, helmet, plume) {
-  ellipse(ctx, 0, -10, 5, 5, SKIN);
-  rect(ctx, 1, -11, 2, 2, '#2a1f14');
-  if (helmet) {
-    ctx.fillStyle = helmet;
-    ctx.beginPath();
-    ctx.arc(0, -11, 5.5, Math.PI, 0);
-    ctx.fill();
-    rect(ctx, -5.5, -11, 11, 2, helmet);
-    if (plume) {
-      ctx.fillStyle = plume;
-      ctx.beginPath();
-      ctx.ellipse(-1, -17, 2.5, 4, -0.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-}
-
 function toolSwing(u) {
   const chopping = u.order && u.order.type === 'harvest' && u.order.phase === 'chopping';
   if (chopping) return Math.sin(u.workAnim * Math.PI * 2 / 0.55) * 1.1;
   return attackCurve(u) * 1.2;
-}
-
-// 0 at rest, up to 1 in the middle of a blow.
-function attackCurve(u) {
-  return u.attackAnim > 0 ? Math.sin((u.attackAnim / 0.3) * Math.PI) : 0;
 }
 
 function drawPeasant(ctx, u, tc) {
@@ -1168,52 +882,6 @@ function drawKnight(ctx, u, tc) {
 
 // Orcs are broader than humans and hunched, with the head low and forward.
 
-function orcBody(ctx, color, tc) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.roundRect(-7, -6, 14, 11, 4);
-  ctx.fill();
-  // Belt and loincloth.
-  rect(ctx, -6, 2, 12, 2.5, tc.main);
-  poly(ctx, [-3, 4, 4, 4, 3, 10, -2, 10], tc.main);
-  rect(ctx, 0, 4, 1.5, 6, tc.light);
-}
-
-function orcHead(ctx) {
-  poly(ctx, [-2, -12, -9, -13.5, -3, -7], ORC_SHADE);
-  ellipse(ctx, 1, -10, 5.5, 5, ORC_SKIN);
-  ellipse(ctx, 3, -7, 4.5, 3, ORC_SKIN);
-  rect(ctx, 1, -12, 5.5, 1.5, ORC_DARK);
-  rect(ctx, 3, -10.5, 2, 2, '#2a1f14');
-  poly(ctx, [0.8, -5, 1.6, -9, 3, -5], IVORY);
-  poly(ctx, [5, -5, 6.4, -9, 7.2, -5], IVORY);
-}
-
-function orcArm(ctx, x, y, len = 8) {
-  ellipse(ctx, x, y, 3, 3, ORC_SKIN);
-  rect(ctx, x - 1.75, y, 3.5, len, ORC_SHADE);
-}
-
-// An axe standing on its grip, with the edge to the right.
-function axe(ctx, len, size, steel = '#c3c9cf') {
-  rect(ctx, -1, -len, 2, len + 5, '#6b4a2a');
-  const y = -len + size * 0.6;
-  const edge = (from) => {
-    ctx.quadraticCurveTo(size * 1.15, y, size * 0.7, y + size * 0.8);
-    ctx.quadraticCurveTo(from, y, size * 0.7, y - size * 0.8);
-    ctx.fill();
-  };
-  ctx.fillStyle = steel;
-  rect(ctx, 0, y - size * 0.22, size * 0.5, size * 0.44, steel);
-  ctx.beginPath();
-  ctx.moveTo(size * 0.7, y - size * 0.8);
-  edge(size * 0.1);
-  ctx.fillStyle = '#f7f9fa';
-  ctx.beginPath();
-  ctx.moveTo(size * 0.7, y - size * 0.8);
-  edge(size * 0.8);
-}
-
 function drawPeon(ctx, u, tc) {
   legs(ctx, u.walkAnim * 0.9, u.moving, '#5a4630');
   orcBody(ctx, ORC_SHADE, tc);
@@ -1234,10 +902,6 @@ function drawPeon(ctx, u, tc) {
   ellipse(ctx, 0, 0, 2.5, 2.5, ORC_SKIN);
   ctx.restore();
   drawCarried(ctx, u.carry);
-}
-
-function horn(ctx, dir) {
-  poly(ctx, [dir * 4, -15, dir * 8, -15.5, dir * 10.5, -21, dir * 5.5, -18.5, dir * 3, -17.5], IVORY);
 }
 
 function drawGrunt(ctx, u, tc) {
@@ -1381,48 +1045,120 @@ const UNIT_DRAW = {
 
 const unitDraw = (type, faction) => (UNIT_DRAW[faction] || UNIT_DRAW.human)[type];
 
-export function drawUnit(ctx, u, x, y) {
+// How each unit fills the screen, in pixels around the spot it stands on: half
+// its width, how far up and down it reaches, its selection ellipse (radii and
+// offset) and its health bar (width and height above the spot).
+const FORMS = {
+  person: { half: 11, up: 20, down: 13, ring: [11, 5.5, 10], bar: [20, 26] },
+  knight: { half: 16, up: 20, down: 13, ring: [16, 7, 11], bar: [26, 30] },
+  champion: { half: 13, up: 28, down: 15, ring: [16, 8, 12], bar: [28, 36] },
+  captain: { half: 13, up: 28, down: 15, ring: [16, 8, 12], bar: [28, 36] },
+  catapult: { half: 20, up: 22, down: 14, ring: [22, 13, 3], bar: [28, 32] },
+  flyer: { half: 26, up: 24, down: 16, ring: [22, 11, 8], bar: [28, 32], lift: LIFT },
+  tanker: { half: 23, up: 24, down: 14, ring: [28, 15, 2], bar: [30, 38] },
+  transport: { half: 25, up: 36, down: 14, ring: [31, 17, 2], bar: [32, 48] },
+  destroyer: { half: 24, up: 36, down: 14, ring: [30, 15, 2], bar: [32, 50] },
+  battleship: { half: 30, up: 48, down: 17, ring: [37, 20, 2], bar: [42, 66] },
+};
+
+export const formOf = (type) => FORMS[type] || FORMS.person;
+
+/** Ships, flyers and catapults turn to any heading; the rest only face left or right. */
+export const turns = (type) => !!SHIP_SIZE[type] || type === 'flyer' || type === 'catapult';
+
+const headingOf = (u) => (u.dirX || u.dirY ? Math.atan2(u.dirY, u.dirX) : u.facing < 0 ? Math.PI : 0);
+
+/**
+ * A unit standing at (x, y). `time` drives wings, sails and flames; `angle` is
+ * the heading of units that turn. A flyer's shadow is drawn by drawFlyerShadow.
+ */
+export function drawUnit(ctx, u, x, y, time = 0, angle = headingOf(u)) {
   const tc = team(u.owner);
-  const big = u.type === 'knight';
-  ellipse(ctx, x, y + (big ? 12 : 11), big ? 14 : 8, big ? 4.5 : 3.5, 'rgba(0,0,0,0.3)');
-  ctx.save();
-  const bob = u.moving ? Math.abs(Math.sin(u.walkAnim * Math.PI * 1.8)) * 1.2 : 0;
-  ctx.translate(Math.round(x), Math.round(y - bob));
-  ctx.scale(u.facing, 1);
-  unitDraw(u.type, u.faction)(ctx, u, tc);
-  ctx.restore();
+  const hero = u.type === 'champion' || u.type === 'captain';
+  if (SHIP_SIZE[u.type]) drawShip(ctx, u, tc, x, y, angle, time);
+  else if (u.type === 'flyer' || u.type === 'catapult') {
+    ctx.save();
+    if (u.type === 'flyer') ctx.translate(x, y - LIFT + Math.sin(time * 2.1 + (u.id || 0)) * 2);
+    else {
+      ellipse(ctx, x + 2, y + 5, 20, 11, 'rgba(0,0,0,0.28)');
+      ctx.translate(x, y + 4);
+    }
+    drawTurning(ctx, u, tc, angle, time);
+    ctx.restore();
+  } else {
+    const big = u.type === 'knight';
+    ellipse(ctx, x, y + (big ? 12 : 11), big ? 14 : hero ? 10 : 8, big ? 4.5 : 3.5, 'rgba(0,0,0,0.3)');
+    if (hero) drawHeroRing(ctx, x, y + 12, 15, time);
+    ctx.save();
+    const bob = u.moving ? Math.abs(Math.sin(u.walkAnim * Math.PI * 1.8)) * 1.2 : 0;
+    ctx.translate(Math.round(x), Math.round(y - bob));
+    ctx.scale(u.facing, 1);
+    if (hero) {
+      ctx.translate(0, -3);
+      ctx.scale(HERO_SCALE, HERO_SCALE);
+      drawHeroBody(ctx, u, tc, time);
+    } else unitDraw(u.type, u.faction)(ctx, u, tc);
+    ctx.restore();
+  }
   if (u.flash > 0) {
+    const { half, up, down, lift = 0 } = formOf(u.type);
     ctx.save();
     ctx.globalAlpha = Math.min(0.6, u.flash * 5);
-    ellipse(ctx, x, y - 2, big ? 14 : 8, big ? 12 : 13, '#ffffff');
+    ellipse(ctx, x, y - lift - (up - down) / 2 + 1, half * 0.75, (up + down) * 0.4, '#ffffff');
     ctx.restore();
   }
 }
 
-// How portraits of the bulkier orcs are framed: width shown and its centre.
-const ORC_FRAME = { peasant: [33, 2.5, -3], footman: [35, 3, -4.5], archer: [35, 1.5, -4.5], knight: [47, 1.5, -8.5] };
+// How unit icons are framed: the width shown and its centre.
+const FRAMES = {
+  human: { knight: [46, 4.5, -7.5], champion: [41, 0.5, -8], captain: [41, 1.5, -6.5], catapult: [54, -4, -8], flyer: [54, 1, -5], tanker: [53, 0, -7], transport: [62, 1, -13], destroyer: [62, 3, -14], battleship: [79, 4, -20] },
+  orc: { peasant: [33, 2.5, -3], footman: [35, 3, -4.5], archer: [35, 1.5, -4.5], knight: [47, 1.5, -8.5], champion: [42, 0, -7.5], captain: [40, 3, -6], catapult: [56, -2, -8], flyer: [58, -1, -6], tanker: [56, 1, -6], transport: [62, 2, -14], destroyer: [62, 1, -15], battleship: [77, 4, -11] },
+};
+
+// The heading each turning unit shows its best side on.
+const POSE = { catapult: 0.42, flyer: 0.62 };
 
 // Used for interface portraits.
 export function drawUnitIcon(ctx, type, owner, size, faction = 'human') {
-  const fake = { type, owner, facing: 1, moving: false, walkAnim: 0, attackAnim: 0, workAnim: 0, carry: null, order: null };
+  const fake = { type, owner, faction, facing: 1, moving: false, walkAnim: 0, attackAnim: 0, workAnim: 0, carry: null, cargo: [], order: null, id: 0 };
+  const tc = team(owner);
   ctx.save();
-  const [span, cx, cy] = (faction === 'orc' && ORC_FRAME[type]) || [type === 'knight' ? 40 : 30, 0, -2];
+  const [span, cx, cy] = FRAMES[faction === 'orc' ? 'orc' : 'human'][type] || [30, 0, -2];
   const s = size / span;
   ctx.translate(size / 2 - cx * s, size / 2 - cy * s);
   ctx.scale(s, s);
-  unitDraw(type, faction)(ctx, fake, team(owner));
+  if (SHIP_SIZE[type]) {
+    if (type === 'tanker' && faction !== 'orc') fake.carry = { type: 'oil' };
+    const [len, half] = SHIP_SIZE[type];
+    ellipse(ctx, 1, 3, len * 0.56, half * 1.25, 'rgba(70,150,190,0.55)');
+    ellipse(ctx, 1, 3, len * 0.5, half * 0.95, 'rgba(16,52,84,0.6)');
+    drawShipBody(ctx, fake, tc, 0.3, 2.4);
+  } else if (POSE[type]) drawTurning(ctx, fake, tc, POSE[type], type === 'flyer' ? 0.13 : 0);
+  else if (type === 'champion' || type === 'captain') drawHeroBody(ctx, fake, tc, 1);
+  else unitDraw(type, faction)(ctx, fake, tc);
   ctx.restore();
 }
 
 export function drawBuildingIcon(ctx, type, owner, size, faction = 'human') {
   const sprite = getBuildingSprite(type, owner, faction);
   const w = sprite.width;
-  const h = sprite.height;
+  // An oil patch has nothing above its footprint to show.
+  const skip = BUILDINGS[type].flat ? topOf(type) : 0;
+  const h = sprite.height - skip;
   const s = Math.min(size / w, size / h) * 0.95;
-  ctx.drawImage(sprite, (size - w * s) / 2, (size - h * s) / 2, w * s, h * s);
+  if (BUILDINGS[type].flat) {
+    ctx.fillStyle = '#2f78a5';
+    ctx.fillRect(0, 0, size, size);
+  }
+  ctx.save();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(sprite, 0, skip, w, h, (size - w * s) / 2, (size - h * s) / 2, w * s, h * s);
+  ctx.restore();
 }
 
-export function drawCorpse(ctx, e, faction = 'human') {
+/** What is left of a unit. `wet` says that it lies on water. */
+export function drawCorpse(ctx, e, faction = 'human', wet = false) {
+  if (drawWreck(ctx, e, faction, wet)) return;
   const fade = Math.min(1, (e.life - e.t) / 4);
   ctx.save();
   ctx.globalAlpha = fade;
@@ -1439,6 +1175,7 @@ export function drawCorpse(ctx, e, faction = 'human') {
         ellipse(ctx, 12, -2, 5, 4, '#666a71');
         rect(ctx, -5, -6, 9, 10, tc.dark);
       } else {
+        if (e.unitType === 'champion' || e.unitType === 'captain') poly(ctx, [-9, -7, 8, -7, 11, 12, -12, 12], tc.main);
         body(ctx, '#6f5334', tc.dark);
         ellipse(ctx, 0, -10, 5.5, 5, '#83a04d');
         poly(ctx, [1, -6, 2, -9, 3, -6], IVORY);
@@ -1446,6 +1183,7 @@ export function drawCorpse(ctx, e, faction = 'human') {
     } else if (e.unitType === 'knight') {
       ellipse(ctx, 0, 0, 12, 6, '#a9a399');
     } else {
+      if (e.unitType === 'champion' || e.unitType === 'captain') poly(ctx, [-9, -7, 8, -7, 11, 12, -12, 12], tc.main);
       body(ctx, '#6d6a64', tc.dark);
       ellipse(ctx, 0, -10, 5, 5, '#b89c80');
     }
@@ -1465,18 +1203,23 @@ export function drawCorpse(ctx, e, faction = 'human') {
   ctx.restore();
 }
 
-export function drawRubble(ctx, e) {
+/** Rubble of a building. `isWet(x, y)` tells where it fell into water and floats. */
+export function drawRubble(ctx, e, isWet = () => false) {
   const S = e.size * TILE;
   const fade = Math.min(1, (e.life - e.t) / 6);
   ctx.save();
   ctx.globalAlpha = fade;
   const x0 = e.x - S / 2;
   const y0 = e.y - S / 2;
-  ellipse(ctx, e.x, e.y + 4, S / 2 - 2, S / 2.6, 'rgba(40,30,20,0.55)');
   const n = e.size * 6;
+  const spot = (k) => [x0 + 6 + hash(k * 7 + e.size) * (S - 12), y0 + 8 + hash(k * 13 + e.size * 3) * (S - 14)];
+  if (!isWet(e.x, e.y)) ellipse(ctx, e.x, e.y + 4, S / 2 - 2, S / 2.6, 'rgba(40,30,20,0.55)');
   for (let k = 0; k < n; k++) {
-    const rx = x0 + 6 + hash(k * 7 + e.size) * (S - 12);
-    const ry = y0 + 8 + hash(k * 13 + e.size * 3) * (S - 14);
+    const [rx, ry] = spot(k);
+    if (isWet(rx, ry)) {
+      if (k % 2) drawFlotsam(ctx, rx, ry, k, e.t);
+      continue;
+    }
     const r = 2 + hash(k * 3) * 4;
     ellipse(ctx, rx, ry, r, r * 0.7, k % 3 ? '#6e665b' : '#4a3b2b');
   }
@@ -1601,4 +1344,4 @@ export function drawBlast(ctx, e) {
   ctx.restore();
 }
 
-export { team, shade };
+export { makeCanvas };

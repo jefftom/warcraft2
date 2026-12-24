@@ -1,4 +1,6 @@
-// Unit layer: animated low-poly models for every unit.
+// Unit layer: animated low-poly models for every unit. This file holds the land
+// armies and the layer itself; ships.js, flyers.js, siege.js and heroes.js hold
+// the rest, all built with the parts in unit-kit.js.
 //
 //   new UnitLayer(ctx)
 //   sync(frame, clock)     draws every visible unit, animated from its game state
@@ -18,231 +20,51 @@
 // each frame from the game state (walk cycle, attack, chopping, carrying, hits).
 
 import * as THREE from 'three';
-import { TILE } from '../config.js';
+import { T, TILE } from '../config.js';
 import { box, cyl, cone, sphere, ico, dodeca, prism, merge, mix, hash, finish } from './geo.js';
 import { SWATCH, teamColors } from './palette.js';
-
-const TAU = Math.PI * 2;
-const HALF_PI = Math.PI / 2;
-const MAX_BONES = 16;
-
-// Unit-only colours (everything else comes from SWATCH).
-const COL = {
-  linen: '#dcc79a',
-  linenDark: '#b09862',
-  trousers: '#6b5338',
-  boot: '#4d3523',
-  straw: '#e6c262',
-  strawLight: '#f1d987',
-  beard: '#8a5a2e',
-  eye: '#21150d',
-  mail: '#7c838b',
-  leatherDark: '#523620',
-  olive: '#5f6038',
-  burlap: '#c4a46e',
-  burlapDark: '#94784a',
-  coat: '#efe9dd',
-  coatDark: '#b9ae9d',
-  mane: '#4a3628',
-  hoof: '#2f2721',
-  slit: '#141414',
-  string: '#efe6cf',
-  feather: '#f4f1e8',
-  orc: '#a4bd55',
-  orcLight: '#bccf74',
-  orcDark: '#6f8c34',
-  moss: '#7cc49c',
-  mossDark: '#4c9270',
-  tusk: '#f5ecd2',
-  horn: '#e3d6b8',
-  hornDark: '#a08c64',
-  amber: '#ffc23a',
-  fur: '#6e4c30',
-  furDark: '#4a3220',
-  wolf: '#858b95',
-  wolfDark: '#4d525c',
-  wolfLight: '#cdd0d3',
-};
-
-const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const smooth = (v) => {
-  v = clamp01(v);
-  return v * v * (3 - 2 * v);
-};
-const lerp = (a, b, t) => a + (b - a) * t;
-const approach = (v, target, k) => v + (target - v) * Math.min(1, k);
-const wrapAngle = (a) => a - TAU * Math.round(a / TAU);
-
-// ---- model-building helpers --------------------------------------------------
-
-const _m4 = new THREE.Matrix4();
-const _eu = new THREE.Euler();
-const _qa = new THREE.Quaternion();
-const _va = new THREE.Vector3();
-const _vb = new THREE.Vector3();
-const _up = new THREE.Vector3(0, 1, 0);
-
-/** Rotates (rx, ry, rz) then translates (x, y, z) a geometry in place. */
-function xform(g, t) {
-  _eu.set(t.rx || 0, t.ry || 0, t.rz || 0);
-  _qa.setFromEuler(_eu);
-  const s = t.s || 1;
-  _m4.compose(_va.set(t.x || 0, t.y || 0, t.z || 0), _qa, _vb.set(s, s, s));
-  g.applyMatrix4(_m4);
-  return g;
-}
-
-/** Orients a geometry built along +Y so it runs from point a to point b. */
-function between(g, a, b) {
-  _vb.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
-  _qa.setFromUnitVectors(_up, _vb);
-  _m4.makeRotationFromQuaternion(_qa);
-  _m4.setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
-  g.applyMatrix4(_m4);
-  return g;
-}
-
-const dist3 = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-/** A box from a to b, w wide and d deep. */
-const strut = (a, b, w, d, color) => between(box(w, dist3(a, b), d, color), a, b);
-/** A tapered cylinder from a (radius r0) to b (radius r1). */
-const rod = (a, b, r0, r1, segs, color) => between(cyl(r1, r0, dist3(a, b), segs, color), a, b);
-const scalePts = (pts, k) => pts.map(([x, y]) => [x * k, y * k]);
-
-/** An open elliptical frustum (a cloth skirt): top radii (x, z), bottom radii (x, z), height h. */
-function skirt(topRx, topRz, botRx, botRz, h, segs, color, t) {
-  const g = new THREE.CylinderGeometry(1, 1, h, segs, 1, true);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const top = p.getY(i) > 0;
-    p.setX(i, p.getX(i) * (top ? topRx : botRx));
-    p.setZ(i, p.getZ(i) * (top ? topRz : botRz));
-  }
-  return finish(g, color, t);
-}
-
-/** Collects model parts, each tagged with a bone and a material (matte or metal). */
-class Kit {
-  constructor(rig) {
-    this.rig = rig;
-    this.parts = [];
-    this.bone = 0;
-  }
-
-  on(name) {
-    this.bone = this.rig.b[name];
-    if (this.bone === undefined) throw new Error(`unknown bone ${name}`);
-    return this;
-  }
-
-  m(...geos) {
-    for (const g of geos) this.parts.push({ g, bone: this.bone, metal: false });
-    return this;
-  }
-
-  x(...geos) {
-    for (const g of geos) this.parts.push({ g, bone: this.bone, metal: true });
-    return this;
-  }
-
-  /** Builds parts in a local frame, then places them all with transform t. */
-  local(t, fn) {
-    const n = this.parts.length;
-    fn();
-    for (let i = n; i < this.parts.length; i++) xform(this.parts[i].g, t);
-    return this;
-  }
-}
-
-/** Darkens vertices near the ground: a cheap baked ambient occlusion. */
-function shadeAO(g) {
-  const p = g.attributes.position;
-  const c = g.attributes.color;
-  for (let i = 0; i < p.count; i++) {
-    const k = 0.66 + 0.34 * smooth(p.getY(i) / 0.34);
-    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
-  }
-}
-
-function tagBone(g, bone) {
-  const n = g.attributes.position.count;
-  g.setAttribute('aBone', new THREE.BufferAttribute(new Float32Array(n).fill(bone), 1));
-}
-
-// ---- rigs ---------------------------------------------------------------------
-
-/**
- * @param {Array<{name:string, parent?:string, pivot:number[], dir?:number[]}>} defs
- *   bones in order (parents before children); pivot in model space (bind pose);
- *   dir is the bone's rest direction, used when aiming it at a point.
- */
-function makeRig(type, defs, opts) {
-  const b = {};
-  defs.forEach((d, i) => (b[d.name] = i));
-  const scale = opts.scale || 1;
-  const rig = {
-    type,
-    nb: defs.length,
-    b,
-    scale,
-    parents: defs.map((d) => (d.parent ? b[d.parent] : -1)),
-    pivots: defs.map((d) => new THREE.Vector3(...d.pivot).multiplyScalar(scale)),
-    dirs: defs.map((d) => new THREE.Vector3(...(d.dir || [0, -1, 0])).normalize()),
-    optional: new Set((opts.optional || []).map((n) => b[n])),
-    build: opts.build,
-    pose: opts.pose,
-    grip: opts.grip,
-    metrics: opts.metrics,
-  };
-  rig.parents.forEach((p, i) => {
-    if (p >= i || p === undefined) throw new Error(`${type}: bone ${defs[i].name} must come after its parent`);
-  });
-  if (rig.nb > MAX_BONES) throw new Error(`${type}: too many bones`);
-  return rig;
-}
-
-// Bind-pose landmarks shared by the humanoid rigs.
-const HAND_L = [0.2, 0.3, 0];
-const HAND_R = [-0.2, 0.3, 0];
-
-function humanBones(left = [], right = [], extra = []) {
-  return [
-    { name: 'root', pivot: [0, 0.3, 0] },
-    { name: 'torso', parent: 'root', pivot: [0, 0.36, 0] },
-    { name: 'head', parent: 'torso', pivot: [0, 0.58, 0] },
-    { name: 'legL', parent: 'root', pivot: [0.072, 0.3, 0] },
-    { name: 'legR', parent: 'root', pivot: [-0.072, 0.3, 0] },
-    { name: 'armL', parent: 'torso', pivot: [0.185, 0.53, 0] },
-    ...left,
-    { name: 'armR', parent: 'torso', pivot: [-0.185, 0.53, 0] },
-    ...right,
-    ...extra,
-  ];
-}
-
-function humanLegs(k, trousers, boot, opts = {}) {
-  for (const s of [1, -1]) {
-    k.on(s > 0 ? 'legL' : 'legR');
-    const x = 0.072 * s;
-    k.m(cyl(0.052, 0.044, 0.21, 6, trousers, { x, y: 0.2 }));
-    if (opts.tallBoots) {
-      k.m(box(0.1, 0.14, 0.15, boot, { x, y: 0.07, z: 0.02 }));
-      k.m(box(0.112, 0.035, 0.112, mix(boot, '#000', 0.25), { x, y: 0.145 }));
-    } else if (opts.sabaton) {
-      k.x(box(0.1, 0.08, 0.155, boot, { x, y: 0.04, z: 0.025 }));
-      k.x(box(0.07, 0.12, 0.03, SWATCH.steel, { x, y: 0.17, z: 0.045 }));
-    } else {
-      k.m(box(0.098, 0.085, 0.15, boot, { x, y: 0.042, z: 0.024 }));
-      k.m(box(0.104, 0.03, 0.104, mix(boot, '#000', 0.25), { x, y: 0.1 }));
-    }
-  }
-}
-
-function humanFace(k, y, z, opts = {}) {
-  k.m(sphere(opts.r || 0.12, 8, 6, SWATCH.skin, { y, z }));
-  k.m(box(0.034, 0.05, 0.05, SWATCH.skinDark, { y: y - 0.012, z: z + 0.118 }));
-  for (const s of [1, -1]) k.m(box(0.024, 0.034, 0.014, COL.eye, { x: 0.043 * s, y: y + 0.016, z: z + 0.101 }));
-}
+import { Auras } from './auras.js';
+import {
+  approach,
+  between,
+  clamp01,
+  COL,
+  compose,
+  HALF_PI,
+  HAND_L,
+  HAND_R,
+  horn,
+  humanBones,
+  humanFace,
+  humanHit,
+  humanLegs,
+  humanMotion,
+  inCombat,
+  Kit,
+  lerp,
+  loincloth,
+  makeRig,
+  orcArms,
+  orcBones,
+  orcFace,
+  orcLegs,
+  Pose,
+  readiness,
+  rod,
+  scalePts,
+  shadeAO,
+  skirt,
+  smooth,
+  strikeCurve,
+  strut,
+  tagBone,
+  TAU,
+  wrapAngle,
+} from './unit-kit.js';
+import { broadsideOffset, HUMAN_SHIPS, ORC_SHIPS, ShipWater } from './ships.js';
+import { HUMAN_FLYERS, ORC_FLYERS } from './flyers.js';
+import { HUMAN_HEROES, ORC_HEROES } from './heroes.js';
+import { HUMAN_SIEGE, ORC_SIEGE } from './siege.js';
 
 // -- peasant ----------------------------------------------------------------------
 
@@ -554,65 +376,6 @@ function buildKnight(k, tc) {
   });
 }
 
-// -- orcs: shared parts -------------------------------------------------------------
-
-/** Broad jaw, tusks, heavy brow and pointed ears; (y, z) is the middle of the skull. */
-function orcFace(k, y, z, skin, dark, opts = {}) {
-  const r = opts.r || 0.115;
-  k.m(sphere(r, 8, 6, skin, { y, z, sx: 1.06, sy: 0.95 }));
-  k.m(cyl(r * 0.98, r * 0.76, 0.085, 7, skin, { y: y - r * 0.62, z: z + r * 0.36, ry: TAU / 14 }));
-  k.m(box(0.05, 0.042, 0.045, dark, { y: y - r * 0.08, z: z + r * 1.04 }));
-  k.m(box(0.115, 0.014, 0.02, COL.eye, { y: y - r * 0.4, z: z + r * 1.08 }));
-  for (const s of [1, -1]) {
-    k.m(box(r * 0.72, 0.026, 0.045, dark, { x: r * 0.36 * s, y: y + r * 0.42, z: z + r * 0.84, rz: 0.3 * s }));
-    k.m(box(0.04, 0.03, 0.016, COL.amber, { x: 0.049 * s, y: y + r * 0.13, z: z + r * 0.93, ry: 0.3 * s }));
-    k.m(box(0.014, 0.018, 0.012, COL.eye, { x: 0.047 * s, y: y + r * 0.12, z: z + r * 1.005, ry: 0.3 * s }));
-    k.m(cone(0.02, 0.085, 5, COL.tusk, { x: 0.056 * s, y: y - r * 0.38, z: z + r * 1.16, rx: 0.12, rz: -0.18 * s }));
-    k.m(cone(0.036, 0.16, 4, skin, { x: (r + 0.052) * s, y: y + r * 0.16, z: z - 0.012, rz: -1.15 * s, ry: 0.3 * s, sz: 0.55 }));
-  }
-}
-
-/** A curved horn growing out of (x, y, z) to the side s, bending up. */
-function horn(k, x, y, z, s, size) {
-  const a = [x * s, y, z];
-  const b = [(x + 0.085 * size) * s, y + 0.025 * size, z + 0.01];
-  const c = [(x + 0.125 * size) * s, y + 0.115 * size, z + 0.025];
-  k.m(rod(a, b, 0.036 * size, 0.03 * size, 5, COL.hornDark));
-  k.m(rod(b, c, 0.031 * size, 0.017 * size, 5, COL.horn));
-  k.m(rod(c, [(x + 0.115 * size) * s, y + 0.19 * size, z + 0.04], 0.017 * size, 0.002, 5, COL.tusk));
-}
-
-/** Loincloth flaps front and back with a light hem, hanging from y; rz is the belt's depth. */
-function loincloth(k, y, w, h, rz, tc) {
-  for (const s of [1, -1]) {
-    k.m(box(w, h, 0.022, tc.main, { y: y - h / 2, z: rz * s, rx: -0.12 * s }));
-    k.m(box(w + 0.006, 0.028, 0.026, tc.light, { y: y - h + 0.012, z: (rz + h * 0.06) * s, rx: -0.12 * s }));
-  }
-}
-
-function orcLegs(k, x0, skin, trousers, r) {
-  for (const s of [1, -1]) {
-    k.on(s > 0 ? 'legL' : 'legR');
-    const x = x0 * s;
-    k.m(cyl(r, r * 0.84, 0.2, 6, trousers, { x, y: 0.2 }));
-    k.m(cyl(r * 1.06, r * 0.98, 0.075, 6, COL.fur, { x, y: 0.1 }));
-    k.m(box(r * 2, 0.065, 0.165, skin, { x, y: 0.034, z: 0.032 }));
-    for (const t of [-1, 1]) k.m(box(0.024, 0.026, 0.03, COL.hornDark, { x: x + t * r * 0.5, y: 0.022, z: 0.12 }));
-  }
-}
-
-/** Bare muscular arms with a leather bracer, hanging from the shoulders to the hands. */
-function orcArms(k, sx, sy, hy, r, skin) {
-  const len = sy - hy;
-  for (const s of [1, -1]) {
-    k.on(s > 0 ? 'armL' : 'armR');
-    k.m(ico(r * 1.35, 0, skin, { x: sx * s, y: sy }));
-    k.m(cyl(r, r * 0.86, len * 0.48, 6, skin, { x: (sx + 0.004) * s, y: sy - len * 0.28 }));
-    k.m(cyl(r * 0.98, r * 0.8, len * 0.38, 6, SWATCH.leather, { x: (sx + 0.01) * s, y: sy - len * 0.7 }));
-    k.m(ico(r * 1.02, 0, skin, { x: (sx + 0.012) * s, y: hy }));
-  }
-}
-
 // -- peon ---------------------------------------------------------------------------
 
 const PEON_HAND = [-0.232, 0.225, 0.045];
@@ -871,187 +634,6 @@ function buildWolfRider(k, tc) {
     k.x(cone(0.03, 0.12, 4, SWATCH.steel, { y: 0.44, z: -0.075, rx: -HALF_PI }));
     k.x(cone(0.024, 0.1, 5, SWATCH.steel, { y: 0.59 }));
   });
-}
-
-// ---- posing -----------------------------------------------------------------------
-
-/** Per-bone pose for one unit: euler rotation, translation, scale, and optional aim/orient. */
-class Pose {
-  constructor() {
-    this.r = new Float32Array(MAX_BONES * 3);
-    this.t = new Float32Array(MAX_BONES * 3);
-    this.s = new Float32Array(MAX_BONES * 3);
-    this.mode = new Uint8Array(MAX_BONES);
-    this.w = new Float32Array(MAX_BONES);
-    this.tgt = new Float32Array(MAX_BONES * 3);
-    this.ref = new Int8Array(MAX_BONES);
-    this.W = Array.from({ length: MAX_BONES }, () => new THREE.Matrix4());
-  }
-
-  reset(nb) {
-    this.r.fill(0, 0, nb * 3);
-    this.t.fill(0, 0, nb * 3);
-    this.s.fill(1, 0, nb * 3);
-    this.mode.fill(0, 0, nb);
-  }
-
-  rot(j, x, y, z) {
-    const i = j * 3;
-    this.r[i] += x;
-    this.r[i + 1] += y;
-    this.r[i + 2] += z;
-  }
-
-  /** Blends the rotation toward (x, y, z) by k. */
-  mixRot(j, x, y, z, k) {
-    const i = j * 3;
-    const r = this.r;
-    r[i] += (x - r[i]) * k;
-    r[i + 1] += (y - r[i + 1]) * k;
-    r[i + 2] += (z - r[i + 2]) * k;
-  }
-
-  move(j, x, y, z) {
-    const i = j * 3;
-    this.t[i] += x;
-    this.t[i + 1] += y;
-    this.t[i + 2] += z;
-  }
-
-  scale(j, x, y = x, z = x) {
-    const i = j * 3;
-    this.s[i] *= x;
-    this.s[i + 1] *= y;
-    this.s[i + 2] *= z;
-  }
-
-  hide(j) {
-    this.s.fill(0, j * 3, j * 3 + 3);
-  }
-
-  /** Points bone j's rest direction at (x, y, z), given in bone `ref`'s bind frame (-1: model space). */
-  aim(j, x, y, z, ref, k = 1) {
-    if (k <= 0) return;
-    this.mode[j] = 1;
-    this.w[j] = Math.min(1, k);
-    this.ref[j] = ref;
-    this.tgt[j * 3] = x;
-    this.tgt[j * 3 + 1] = y;
-    this.tgt[j * 3 + 2] = z;
-  }
-
-  /** Blends bone j toward a fixed model-space orientation (euler), whatever its parents do. */
-  orient(j, x, y, z, k = 1) {
-    if (k <= 0) return;
-    this.mode[j] = 2;
-    this.w[j] = Math.min(1, k);
-    this.tgt[j * 3] = x;
-    this.tgt[j * 3 + 1] = y;
-    this.tgt[j * 3 + 2] = z;
-  }
-}
-
-const _L = new THREE.Matrix4();
-const _inv = new THREE.Matrix4();
-const _q = new THREE.Quaternion();
-const _q2 = new THREE.Quaternion();
-const _qp = new THREE.Quaternion();
-const _e = new THREE.Euler();
-const _pos = new THREE.Vector3();
-const _scl = new THREE.Vector3();
-const _v = new THREE.Vector3();
-
-/** Turns a pose into model-space bone matrices (P.W), parents first. */
-function compose(rig, P) {
-  const { r, t, s, W } = P;
-  for (let j = 0; j < rig.nb; j++) {
-    const i = j * 3;
-    const piv = rig.pivots[j];
-    const par = rig.parents[j];
-    _e.set(r[i], r[i + 1], r[i + 2]);
-    _q.setFromEuler(_e);
-    if (P.mode[j] === 1) {
-      _v.set(P.tgt[i], P.tgt[i + 1], P.tgt[i + 2]);
-      const ref = P.ref[j];
-      if (ref >= 0) _v.applyMatrix4(W[ref]);
-      if (par >= 0) _v.applyMatrix4(_inv.copy(W[par]).invert());
-      _v.x -= piv.x + t[i];
-      _v.y -= piv.y + t[i + 1];
-      _v.z -= piv.z + t[i + 2];
-      if (_v.lengthSq() > 1e-8) {
-        _q2.setFromUnitVectors(rig.dirs[j], _v.normalize());
-        _q.slerp(_q2, P.w[j]);
-      }
-    } else if (P.mode[j] === 2) {
-      _e.set(P.tgt[i], P.tgt[i + 1], P.tgt[i + 2]);
-      _q2.setFromEuler(_e);
-      if (par >= 0) _q2.premultiply(_qp.setFromRotationMatrix(W[par]).invert());
-      _q.slerp(_q2, P.w[j]);
-    }
-    _pos.set(piv.x + t[i], piv.y + t[i + 1], piv.z + t[i + 2]);
-    _scl.set(s[i], s[i + 1], s[i + 2]);
-    _L.compose(_pos, _q, _scl);
-    const e = _L.elements;
-    e[12] -= e[0] * piv.x + e[4] * piv.y + e[8] * piv.z;
-    e[13] -= e[1] * piv.x + e[5] * piv.y + e[9] * piv.z;
-    e[14] -= e[2] * piv.x + e[6] * piv.y + e[10] * piv.z;
-    if (par >= 0) W[j].multiplyMatrices(W[par], _L);
-    else W[j].copy(_L);
-  }
-}
-
-function inCombat(u) {
-  const o = u.order;
-  return !u.moving && !!o && (o.type === 'attack' || (o.type === 'hold' && !!o.target));
-}
-
-/** 0..1 as the next blow comes due (the last `lead` seconds of the cooldown). */
-function readiness(u, lead) {
-  if (!inCombat(u) || u.attackAnim > 0) return 0;
-  return smooth(1 - u.cooldown / lead);
-}
-
-/** Walk cycle, idle breathing and glances shared by the humanoids. Returns the walk phase. */
-function humanMotion(P, b, u, st, clock, stride, armSwing = 0.55) {
-  const w = st.walk;
-  const idle = 1 - w;
-  const ph = u.walkAnim * (TAU / stride);
-  const s = Math.sin(ph);
-  const c = Math.cos(ph);
-  P.rot(b.legL, -s * 0.72 * w, 0, 0);
-  P.rot(b.legR, s * 0.72 * w, 0, 0);
-  P.move(b.root, 0, (Math.abs(c) - 0.7) * 0.05 * w, 0);
-  P.rot(b.root, 0, s * 0.12 * w, 0);
-  P.rot(b.torso, 0.1 * w, -s * 0.2 * w, -c * 0.03 * w);
-  P.rot(b.head, -0.06 * w, s * 0.08 * w, 0);
-  P.rot(b.armL, s * armSwing * w, 0, 0.07);
-  P.rot(b.armR, -s * armSwing * w, 0, -0.07);
-  // Breathing and the odd look around while standing.
-  const br = Math.sin(clock * 2.1 + st.seed * TAU);
-  P.rot(b.torso, -0.025 * br * idle, 0, 0);
-  P.move(b.torso, 0, 0.004 * br * idle, 0);
-  P.rot(b.armL, 0, 0, 0.035 * br * idle);
-  P.rot(b.armR, 0, 0, -0.035 * br * idle);
-  const look = Math.sin(clock * 0.43 + st.seed * 37);
-  P.rot(b.head, 0.03 * br * idle, 0.5 * Math.sign(look) * smooth((Math.abs(look) - 0.62) / 0.3) * idle, 0);
-  return ph;
-}
-
-/** Recoil when struck. */
-function humanHit(P, b, u) {
-  const k = clamp01(u.flash / 0.12);
-  if (k <= 0) return;
-  P.rot(b.torso, -0.32 * k, 0, 0);
-  P.rot(b.head, -0.25 * k, 0, 0);
-  P.move(b.root, 0, 0, -0.05 * k);
-  P.rot(b.armL, -0.3 * k, 0, 0.25 * k);
-  P.rot(b.armR, -0.3 * k, 0, -0.25 * k);
-}
-
-/** An accelerating downswing: 0 = raised, 1 = struck (held once landed; callers blend back to rest). */
-function strikeCurve(s, hit = 0.32) {
-  const k = clamp01(s / hit);
-  return k * k;
 }
 
 function posePeasant(P, u, st, clock, dt, layer) {
@@ -1478,21 +1060,6 @@ const HUMANS = {
 };
 
 
-/** Bones of an orc on foot; the weapon hand comes first so the other can reach for the haft. */
-function orcBones({ hip, hipX, waist, neck, neckZ = 0, shoulder, right = [], extra = [] }) {
-  return [
-    { name: 'root', pivot: [0, hip, 0] },
-    { name: 'torso', parent: 'root', pivot: [0, waist, 0] },
-    { name: 'head', parent: 'torso', pivot: [0, neck, neckZ] },
-    { name: 'legL', parent: 'root', pivot: [hipX, hip, 0] },
-    { name: 'legR', parent: 'root', pivot: [-hipX, hip, 0] },
-    { name: 'armR', parent: 'torso', pivot: [-shoulder[0], shoulder[1], 0] },
-    ...right,
-    { name: 'armL', parent: 'torso', pivot: [shoulder[0], shoulder[1], 0] },
-    ...extra,
-  ];
-}
-
 const ORCS = {
   peasant: makeRig(
     'peon',
@@ -1563,16 +1130,20 @@ const ORCS = {
   ),
 };
 
-const RIGS = { human: HUMANS, orc: ORCS };
-const rigOf = (type, faction) => (RIGS[faction] || HUMANS)[type] || HUMANS.peasant;
+const RIGS = {
+  human: { ...HUMANS, ...HUMAN_SHIPS, ...HUMAN_FLYERS, ...HUMAN_SIEGE, ...HUMAN_HEROES },
+  orc: { ...ORCS, ...ORC_SHIPS, ...ORC_FLYERS, ...ORC_SIEGE, ...ORC_HEROES },
+};
+const rigOf = (type, faction) => (RIGS[faction] || RIGS.human)[type] || HUMANS.peasant;
 
 // ---- geometry cache ------------------------------------------------------------
 
 const geoCache = new Map();
+const MATERIALS = ['matte', 'metal', 'glow'];
 
 /**
- * Merged geometries for one (faction, type, team): { matte, metal } with an `aBone`
- * attribute. `still` leaves out parts that only appear in some poses (the
+ * Merged geometries for one (faction, type, team): { matte, metal, glow } (as far
+ * as the model uses them) with an `aBone` attribute. `still` leaves out parts that only appear in some poses (the
  * carried sack and logs, the nocked arrow, the second tool) for static models.
  */
 function unitGeometry(type, owner, faction, still = false) {
@@ -1582,18 +1153,18 @@ function unitGeometry(type, owner, faction, still = false) {
   const rig = rigOf(type, faction);
   const kit = new Kit(rig);
   rig.build(kit, teamColors(owner));
-  const lists = { matte: [], metal: [] };
+  const lists = { matte: [], metal: [], glow: [] };
   for (const p of kit.parts) {
     if (still && rig.optional.has(p.bone)) continue;
     tagBone(p.g, p.bone);
-    lists[p.metal ? 'metal' : 'matte'].push(p.g);
+    lists[p.mat].push(p.g);
   }
   entry = {};
-  for (const name of ['matte', 'metal']) {
+  for (const name of MATERIALS) {
     if (!lists[name].length) continue;
     const g = merge(lists[name]);
     if (rig.scale !== 1) g.scale(rig.scale, rig.scale, rig.scale);
-    shadeAO(g);
+    if (!rig.sea && !rig.soft && name !== 'glow') shadeAO(g);
     g.computeBoundingSphere();
     entry[name] = g;
   }
@@ -1608,13 +1179,10 @@ function unitGeometry(type, owner, faction, still = false) {
 export function createUnitModel(type, owner, palette, faction = 'human') {
   const geos = unitGeometry(type, owner, faction, true);
   const group = new THREE.Group();
-  for (const [name, mat] of [
-    ['matte', palette.matte],
-    ['metal', palette.metal],
-  ]) {
+  for (const name of MATERIALS) {
     if (!geos[name]) continue;
-    const mesh = new THREE.Mesh(geos[name], mat);
-    mesh.castShadow = true;
+    const mesh = new THREE.Mesh(geos[name], palette[name]);
+    mesh.castShadow = name !== 'glow';
     mesh.receiveShadow = true;
     group.add(mesh);
   }
@@ -1645,12 +1213,14 @@ function injectRig(shader, uniforms) {
 }
 
 function rigMaterial(ctx, base, key, uniforms) {
-  const mat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: Math.min(1, base.roughness * 1.1),
-    metalness: base.metalness * 0.75,
-    flatShading: true,
-  });
+  const mat = base.isMeshStandardMaterial
+    ? new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: Math.min(1, base.roughness * 1.1),
+        metalness: base.metalness * 0.75,
+        flatShading: true,
+      })
+    : new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   ctx.fog.patch(mat, { key });
   const fogCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
@@ -1675,10 +1245,8 @@ class Batch {
     this.geos = unitGeometry(type, owner, faction);
     this.uniforms = { uBones: { value: null } };
     const { palette } = layer.ctx;
-    this.materials = {
-      matte: rigMaterial(layer.ctx, palette.matte, 'units-rig-matte', this.uniforms),
-      metal: rigMaterial(layer.ctx, palette.metal, 'units-rig-metal', this.uniforms),
-    };
+    this.materials = {};
+    for (const name of Object.keys(this.geos)) this.materials[name] = rigMaterial(layer.ctx, palette[name], `units-rig-${name}`, this.uniforms);
     this.depth = rigDepthMaterial(this.uniforms);
     this.capacity = 0;
     this.meshes = [];
@@ -1703,14 +1271,13 @@ class Batch {
     this.uniforms.uBones.value = tex;
     this.matrices = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16).setUsage(THREE.DynamicDrawUsage);
     this.colors = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
-    for (const name of ['matte', 'metal']) {
-      if (!this.geos[name]) continue;
+    for (const name of Object.keys(this.geos)) {
       const mesh = new THREE.InstancedMesh(this.geos[name], this.materials[name], cap);
       mesh.instanceMatrix = this.matrices;
       mesh.instanceColor = this.colors;
       mesh.customDepthMaterial = this.depth;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      mesh.castShadow = name !== 'glow';
+      mesh.receiveShadow = name !== 'glow';
       mesh.frustumCulled = false;
       mesh.count = 0;
       mesh.visible = false;
@@ -1744,8 +1311,7 @@ class Batch {
 
   dispose() {
     this.disposeGpu();
-    this.materials.matte.dispose();
-    this.materials.metal.dispose();
+    for (const m of Object.values(this.materials)) m.dispose();
     this.depth.dispose();
   }
 }
@@ -1763,6 +1329,9 @@ export class UnitLayer {
     this.pose = new Pose();
     this.lastClock = null;
     this.frameNo = 0;
+    this.foam = null; // made when the first ship sails into view
+    this.auras = new Auras(ctx);
+    this.gone = []; // the last few units to vanish, for the wrecks they leave
     this._emit = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size: 0.1, size1: 0.1, color: [1, 1, 1, 1], color1: [1, 1, 1, 0], gravity: 0, drag: 0 };
   }
 
@@ -1785,6 +1354,9 @@ export class UnitLayer {
     const dt = this.lastClock === null ? 0 : Math.min(0.1, Math.max(0, clock - this.lastClock));
     this.lastClock = clock;
     this.frameNo++;
+    this.foam?.begin();
+    this.auras.begin();
+    this.washBells();
     for (const b of this.batches.values()) b.list.length = 0;
     for (const u of game.units) {
       if (u.dead || u.hidden || !this.ctx.visible(u)) continue;
@@ -1796,7 +1368,39 @@ export class UnitLayer {
       for (let i = 0; i < n; i++) this.drawUnit(b, i, b.list[i], dt, clock);
       b.commit(n);
     }
-    for (const [id, st] of this.states) if (st.frame !== this.frameNo) this.states.delete(id);
+    this.foam?.commit();
+    this.auras.commit();
+    for (const [id, st] of this.states) {
+      if (st.frame === this.frameNo) continue;
+      this.states.delete(id);
+      this.gone.push(st);
+      if (this.gone.length > 24) this.gone.shift();
+    }
+  }
+
+  /** Foam round the foot of any Tidebell that stands in the sea. */
+  washBells() {
+    for (const b of this.ctx.game.buildings) {
+      if (b.type !== 'belltower' || b.dead || !this.ctx.visible(b)) continue;
+      const x = b.x + b.size / 2;
+      const z = b.y + b.size / 2;
+      if (this.ctx.game.map.get(Math.floor(x), Math.floor(z)) !== T.WATER) continue;
+      this.foam ??= new ShipWater(this.ctx);
+      this.foam.add(x, z, 0.4, [1.36, 1.3], 0, b.id * 0.37);
+    }
+  }
+
+  /** Which way a unit that has just gone was facing, or undefined. */
+  lastYaw(type, owner, x, z) {
+    let best;
+    let near = 1;
+    for (const st of this.gone) {
+      const d = Math.hypot(st.x - x, st.z - z);
+      if (st.type !== type || st.owner !== owner || d >= near) continue;
+      near = d;
+      best = st.yaw;
+    }
+    return best;
   }
 
   drawUnit(batch, i, u, dt, clock) {
@@ -1806,15 +1410,29 @@ export class UnitLayer {
     const heading = u.dirX || u.dirY ? Math.atan2(u.dirX, u.dirY) : null;
     let st = this.states.get(u.id);
     if (!st) {
-      st = { yaw: heading ?? 0, walk: u.moving ? 1 : 0, chop: 0, guard: 0, aim: 0, draw: 0, beat: -1, seed: hash(u.id * 7919 + 13), frame: 0, x, y: 0, z };
+      st = { type: u.type, owner: u.owner, yaw: heading ?? 0, walk: u.moving ? 1 : 0, chop: 0, guard: 0, aim: 0, draw: 0, beat: -1, seed: hash(u.id * 7919 + 13), frame: 0, x, y: 0, z, turn: 0, shot: u.attackAnim || 0, fired: false };
       this.states.set(u.id, st);
     }
     st.frame = this.frameNo;
-    if (heading !== null) st.yaw = wrapAngle(st.yaw + wrapAngle(heading - st.yaw) * Math.min(1, dt * (u.type === 'knight' ? 9 : 13)));
-    st.walk = approach(st.walk, u.moving ? 1 : 0, dt * 10);
+    st.turn = 0;
+    if (heading !== null) {
+      const goal = heading + (rig.broadside ? broadsideOffset(rig, u, st) : 0);
+      const before = st.yaw;
+      st.yaw = wrapAngle(before + wrapAngle(goal - before) * Math.min(1, dt * (rig.turn || (u.type === 'knight' ? 9 : 13))));
+      if (dt > 0) st.turn = wrapAngle(st.yaw - before) / dt;
+    }
+    st.walk = approach(st.walk, u.moving ? 1 : 0, dt * (rig.sea ? 1.6 : 10));
+    // True for the one frame in which a shot leaves.
+    st.fired = u.attackAnim > st.shot + 0.05;
+    st.shot = u.attackAnim || 0;
     st.x = x;
     st.z = z;
-    st.y = this.ctx.heightAt(x, z);
+    st.y = this.ctx.baseOf(u);
+    if (rig.sea) {
+      this.foam ??= new ShipWater(this.ctx);
+      this.foam.add(x, z, st.yaw, rig.size, st.walk, st.seed);
+    }
+    if (u.buff || u.def.hero) this.auras.add(u, x, st.y, z, rig.metrics.radius);
 
     const P = this.pose;
     P.reset(rig.nb);
@@ -1931,10 +1549,74 @@ export class UnitLayer {
     p.emit(e);
   }
 
+  /**
+   * Smoke, flame and a kick of sparks from a gun at (x, y, z) in the model's own
+   * frame, blowing out `yaw` away from straight ahead.
+   */
+  gunSmoke(st, x, y, z, yaw, size = 1) {
+    const { particles } = this.ctx;
+    if (!particles) return;
+    const c = Math.cos(st.yaw);
+    const s = Math.sin(st.yaw);
+    const fx = Math.sin(st.yaw + yaw);
+    const fz = Math.cos(st.yaw + yaw);
+    const e = this._emit;
+    const wx = st.x + x * c + z * s;
+    const wy = st.y + y;
+    const wz = st.z - x * s + z * c;
+    for (let i = 0; i < 5; i++) {
+      const v = 0.5 + i * 0.45;
+      Object.assign(e, { x: wx, y: wy, z: wz, vx: fx * v + (Math.random() - 0.5) * 0.35, vy: 0.12 + Math.random() * 0.25, vz: fz * v + (Math.random() - 0.5) * 0.35, life: 0.7 + Math.random() * 0.6, size: 0.12 * size, size1: (0.42 + Math.random() * 0.22) * size, gravity: -0.12, drag: 2.6 });
+      e.color[0] = e.color[1] = e.color[2] = 0.86;
+      e.color[3] = 0.62;
+      e.color1[0] = e.color1[1] = e.color1[2] = 0.7;
+      e.color1[3] = 0;
+      particles.smoke.emit(e);
+    }
+    const fire = particles.glow;
+    if (!fire) return;
+    Object.assign(e, { x: wx + fx * 0.06, y: wy, z: wz + fz * 0.06, vx: fx * 1.4, vy: 0, vz: fz * 1.4, life: 0.11, size: 0.34 * size, size1: 0.1, gravity: 0, drag: 3 });
+    e.color.splice(0, 4, 1, 0.75, 0.32, 1);
+    e.color1.splice(0, 4, 1, 0.35, 0.1, 0);
+    fire.emit(e);
+  }
+
+  /** A drifting spark of coloured light near (x, y, z) in the model's own frame. */
+  motes(st, x, y, z, r, g, b) {
+    const p = this.ctx.particles?.glow;
+    if (!p) return;
+    const c = Math.cos(st.yaw);
+    const s = Math.sin(st.yaw);
+    const e = this._emit;
+    const jig = () => (Math.random() - 0.5) * 0.2;
+    Object.assign(e, { x: st.x + x * c + z * s + jig(), y: st.y + y + jig(), z: st.z - x * s + z * c + jig(), vx: jig() * 2, vy: 0.2 + Math.random() * 0.4, vz: jig() * 2, life: 0.4 + Math.random() * 0.4, size: 0.12, size1: 0.03, gravity: 0, drag: 1 });
+    e.color.splice(0, 4, r, g, b, 0.9);
+    e.color1.splice(0, 4, r, g, b, 0);
+    p.emit(e);
+  }
+
+  /** A lazy dark puff from a smokestack at (x, y, z) in the model's own frame. */
+  stackSmoke(st, x, y, z) {
+    const p = this.ctx.particles?.smoke;
+    if (!p) return;
+    const c = Math.cos(st.yaw);
+    const s = Math.sin(st.yaw);
+    const e = this._emit;
+    Object.assign(e, { x: st.x + x * c + z * s, y: st.y + y, z: st.z - x * s + z * c, vx: 0.12 + (Math.random() - 0.5) * 0.1, vy: 0.42 + Math.random() * 0.15, vz: (Math.random() - 0.5) * 0.12, life: 1.5 + Math.random() * 0.6, size: 0.15, size1: 0.5, gravity: 0, drag: 0.4 });
+    const g = 0.16 + Math.random() * 0.1;
+    e.color[0] = e.color[1] = e.color[2] = g;
+    e.color[3] = 0.5;
+    e.color1[0] = e.color1[1] = e.color1[2] = g + 0.12;
+    e.color1[3] = 0;
+    p.emit(e);
+  }
+
   dispose() {
+    this.foam?.dispose();
     for (const b of this.batches.values()) b.dispose();
     this.batches.clear();
     this.states.clear();
+    this.auras.dispose();
     this.group.removeFromParent();
     for (const entry of geoCache.values()) for (const g of Object.values(entry)) g.dispose();
     geoCache.clear();

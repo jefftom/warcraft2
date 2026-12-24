@@ -7,8 +7,10 @@
 // Also exports createBuildingModel(type, owner, palette, faction = 'human')
 // -> THREE.Object3D (used for the placement preview).
 //
-// This file holds the layer and the human and neutral designs, building-kit.js
-// the parts they are made of and orc-buildings.js the orc designs.
+// This file holds the layer and the older human and neutral designs. The parts
+// they are made of are in building-kit.js, the orc designs in orc-buildings.js,
+// everything built on water in sea-buildings.js and the foundries and roosts in
+// war-buildings.js.
 //
 // Every model is built once per (faction, type, owner) and merged into a
 // handful of geometries: `body` (matte), `metal`, `glow` (windows, torches,
@@ -54,10 +56,16 @@ import {
   torchAt,
   windowAt,
 } from './building-kit.js';
-import { ORC_BUILDERS, ORC_HEIGHT } from './orc-buildings.js';
+import { ORC_BUILDERS as ORC_LAND, ORC_HEIGHT as ORC_LAND_HEIGHT } from './orc-buildings.js';
+import { SEA_BUILDERS, SEA_HEIGHT, SEA_ORC_BUILDERS, SEA_ORC_HEIGHT } from './sea-buildings.js';
+import { WAR_BUILDERS, WAR_HEIGHT, WAR_ORC_BUILDERS, WAR_ORC_HEIGHT } from './war-buildings.js';
+import { WATER_LEVEL } from './water.js';
+
+const ORC_BUILDERS = { ...ORC_LAND, ...SEA_ORC_BUILDERS, ...WAR_ORC_BUILDERS };
+const ORC_HEIGHT = { ...ORC_LAND_HEIGHT, ...SEA_ORC_HEIGHT, ...WAR_ORC_HEIGHT };
 
 // Top of the roof, spire or flag, for picking and health bars.
-const HEIGHT = { townhall: 3.25, farm: 1.45, barracks: 2.15, lumbermill: 2.0, blacksmith: 2.35, tower: 3.15, cannon: 1.2, goldmine: 1.45 };
+const HEIGHT = { townhall: 3.25, farm: 1.45, barracks: 2.15, lumbermill: 2.0, blacksmith: 2.35, tower: 3.15, cannon: 1.2, goldmine: 1.45, ...SEA_HEIGHT, ...WAR_HEIGHT };
 const heightOf = (type, faction) => (faction === 'orc' && ORC_HEIGHT[type]) || HEIGHT[type] || (BUILDINGS[type]?.size || 2) * 0.75;
 
 // ---- the buildings -----------------------------------------------------------
@@ -783,6 +791,8 @@ const BUILDERS = {
   tower: buildTower,
   cannon: buildCannon,
   goldmine: buildGoldmine,
+  ...SEA_BUILDERS,
+  ...WAR_BUILDERS,
 };
 
 function buildFallback(p, size) {
@@ -845,17 +855,20 @@ function modelDef(type, owner, faction = 'human') {
     glow: p.glow.length ? merge(p.glow) : null,
     cloth: p.cloth.length ? bakeLight(merge(p.cloth), { ao: false, lift: 0.5 }) : null,
     spin: p.spin.length ? bakeLight(merge(p.spin), { ao: false }) : null,
+    swing: p.swing.length ? bakeLight(merge(p.swing), { ao: false }) : null,
     gun: p.gun.length ? bakeLight(merge(p.gun), { ao: false }) : null,
     gunMetal: p.gunMetal.length ? bakeLight(merge(p.gunMetal), { ao: false }) : null,
   };
   for (const g of Object.values(geos)) g?.computeBoundingSphere();
-  def = { type, owner, orc, size, height: heightOf(type, faction), geos, spinAt: p.spinAt, stroke: p.stroke, gunAt: p.gunAt, muzzle: p.muzzle, fx: p.fx, core: p.core };
+  def = { type, owner, orc, size, height: heightOf(type, faction), geos, spinAt: p.spinAt, stroke: p.stroke, swingAt: p.swingAt, gunAt: p.gunAt, muzzle: p.muzzle, fx: p.fx, core: p.core };
   defs.set(key, def);
   return def;
 }
 
 /** Scaffolding stages and the plank floor shown while a building goes up (per type). */
 function constructionKit(type, orc) {
+  // On water the poles go down to the bed and there is nothing to peg out.
+  const wet = !!BUILDINGS[type]?.site;
   const key = `${orc ? 'orc' : 'human'}:${type}`;
   let kit = kits.get(key);
   if (kit) return kit;
@@ -885,7 +898,7 @@ function constructionKit(type, orc) {
       [core.x0 - 0.04, core.z1 + 0.04],
       [core.x1 + 0.04, core.z1 + 0.04],
     ]) {
-      g.push(box(0.04, 0.3, 0.04, C.woodLight, { x, y: 0.15, z }));
+      g.push(box(0.04, wet ? 1.3 : 0.3, 0.04, C.woodLight, { x, y: wet ? -0.35 : 0.15, z }));
     }
     g.push(box(core.x1 - core.x0 + 0.08, 0.012, 0.012, C.plaster, { x: (core.x0 + core.x1) / 2, y: 0.24, z: core.z1 + 0.04 }));
     g.push(box(0.012, 0.012, core.z1 - core.z0 + 0.08, C.plaster, { x: core.x0 - 0.04, y: 0.24, z: (core.z0 + core.z1) / 2 }));
@@ -894,7 +907,8 @@ function constructionKit(type, orc) {
     const poles = [];
     for (const x of xs) poles.push([x, Z0], [x, Z1]);
     for (const z of zs.slice(1, -1)) poles.push([X0, z], [X1, z]);
-    for (const [x, z] of poles) g.push(cyl(0.024, 0.03, top + 0.12, 5, pole, { x, y: (top + 0.12) / 2, z }));
+    const foot = wet ? 1 : 0;
+    for (const [x, z] of poles) g.push(cyl(0.024, 0.03, top + 0.12 + foot, 5, pole, { x, y: (top + 0.12 - foot) / 2, z }));
     const levels = [];
     for (let y = 0.42; y <= top + 0.01; y += 0.42) levels.push(y);
     for (const y of levels) {
@@ -934,7 +948,7 @@ function constructionKit(type, orc) {
   };
   const stages = [0, 0.84, Math.max(1.0, Math.min(full - 0.15, core.top + 0.9))].map((t) => stage(t));
   // Building materials piled at the front-left corner while the foundation is laid.
-  stages[0] = merge([stages[0], ...pileGeo(core)]);
+  stages[0] = merge([stages[0], ...(wet ? raftGeo(core) : pileGeo(core))]);
   // Plank floor capping the hollow walls at the build height.
   let cap;
   if (core.round) {
@@ -952,6 +966,15 @@ function constructionKit(type, orc) {
   kit = { stages, cap };
   kits.set(key, kit);
   return kit;
+}
+
+/** The same materials afloat, on a raft moored at the front. */
+function raftGeo(core) {
+  const x = (core.x0 + core.x1) / 2;
+  const z = core.z1 + 0.5;
+  const g = pileGeo(core).map((m) => m.translate(x - core.x0 - 0.4, 0.06, 0.2));
+  for (let i = 0; i < 5; i++) g.push(cyl(0.06, 0.06, 1.0, 6, i % 2 ? C.wood : C.bark, { x, y: 0.0, z: z - 0.24 + i * 0.12, rz: Math.PI / 2 }));
+  return g;
 }
 
 function pileGeo(core) {
@@ -989,6 +1012,8 @@ function buildModel(def, palette, mats) {
   add('cloth', def.geos.cloth, mats ? mats.cloth : palette.matte, true);
   add('spin', def.geos.spin, palette.matte, true);
   if (parts.spin) parts.spin.position.set(...def.spinAt);
+  add('swing', def.geos.swing, palette.matte, true);
+  if (parts.swing) parts.swing.position.set(...def.swingAt);
   if (def.geos.gun) {
     // The turntable turns, and the gun slides back on it.
     const turntable = new THREE.Group();
@@ -1051,6 +1076,66 @@ function makeCutMaterial(fog) {
   return { mat, uCut };
 }
 
+// ---- oil patches ----------------------------------------------------------------
+
+/** Dark, slowly turning sheens on the water, all sharing one material. */
+class Slicks {
+  constructor(ctx) {
+    const { uFogTex, uFogSize, uTime } = ctx.fog.uniforms;
+    this.geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    this.mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { uFogTex, uFogSize, uTime, uSea: { value: ctx.layers.terrain?.seaTex ?? null } },
+      vertexShader: /* glsl */ `
+varying vec2 vAt;
+varying vec2 vXZ;
+void main() {
+  vAt = uv - 0.5;
+  vec4 wp = modelMatrix * vec4( position, 1.0 );
+  vXZ = wp.xz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`,
+      fragmentShader: /* glsl */ `
+uniform sampler2D uSea;
+uniform sampler2D uFogTex;
+uniform vec2 uFogSize;
+uniform float uTime;
+varying vec2 vAt;
+varying vec2 vXZ;
+void main() {
+  float a = atan( vAt.y, vAt.x );
+  float lobes = 0.4 + 0.035 * sin( a * 3.0 + vXZ.x + uTime * 0.13 ) + 0.03 * sin( a * 5.0 - uTime * 0.17 );
+  float n = texture2D( uSea, vXZ * 0.12 + uTime * vec2( 0.006, -0.004 ) ).g;
+  float r = length( vAt ) + ( n - 0.5 ) * 0.17;
+  float inside = smoothstep( lobes, lobes - 0.07, r );
+  // Bands of colour drift over the dark, strongest where the film is thin.
+  float m = texture2D( uSea, vXZ * 0.05 - uTime * vec2( 0.003, 0.005 ) ).g;
+  float film = n * 1.6 + m * 2.2 + r * 2.6 - uTime * 0.05;
+  vec3 sheen = 0.5 + 0.5 * cos( 6.2832 * ( film + vec3( 0.02, 0.3, 0.58 ) ) );
+  float rim = smoothstep( 0.05, 0.4, r );
+  vec3 col = mix( vec3( 0.014, 0.013, 0.024 ), sheen * vec3( 0.2, 0.16, 0.3 ) + 0.015, 0.16 + 0.4 * rim * smoothstep( 0.35, 0.7, n ) );
+  float vis = texture2D( uFogTex, vXZ / uFogSize ).r;
+  gl_FragColor = vec4( col * vis, inside * 0.88 );
+  if ( gl_FragColor.a < 0.01 ) discard;
+}`,
+    });
+  }
+
+  make(b) {
+    const m = new THREE.Mesh(this.geo, this.mat);
+    m.scale.set(b.size * 1.15, 1, b.size * 1.15);
+    m.position.set(b.x + b.size / 2, WATER_LEVEL + 0.012, b.y + b.size / 2);
+    m.renderOrder = 2.5;
+    return m;
+  }
+
+  dispose() {
+    this.geo.dispose();
+    this.mat.dispose();
+  }
+}
+
 // ---- particles -----------------------------------------------------------------
 
 // Start and end colours (r, g, b, a) for every kind of particle the layer emits.
@@ -1110,6 +1195,14 @@ const COL = {
   glint: [
     [1, 0.95, 0.7, 1],
     [1, 0.8, 0.35, 0],
+  ],
+  rune: [
+    [0.25, 0.95, 0.85, 0.3],
+    [0.1, 0.6, 0.65, 0],
+  ],
+  tar: [
+    [0.05, 0.04, 0.07, 0.9],
+    [0.2, 0.16, 0.26, 0],
   ],
   lamp: [
     [1, 0.75, 0.35, 0.16],
@@ -1223,22 +1316,14 @@ export class BuildingLayer {
   }
 
   add(b) {
+    if (b.type === 'oilpatch') return this.addSlick(b);
     const { ctx } = this;
     const def = modelDef(b.type, b.owner, b.faction);
     const model = buildModel(def, ctx.palette, this.mats);
     const s = b.size;
     const cx = b.x + s / 2;
     const cz = b.y + s / 2;
-    // Sit on the highest ground under the footprint; the plinth reaches down.
-    let gy = ctx.heightAt(cx, cz);
-    for (const [dx, dz] of [
-      [-1, -1],
-      [1, -1],
-      [-1, 1],
-      [1, 1],
-    ]) {
-      gy = Math.max(gy, ctx.heightAt(cx + dx * (s / 2 - 0.15), cz + dz * (s / 2 - 0.15)));
-    }
+    const gy = ctx.siteHeight(b.x, b.y, s);
     model.position.set(cx, gy, cz);
     this.group.add(model);
     const r = {
@@ -1269,6 +1354,31 @@ export class BuildingLayer {
     return r;
   }
 
+  /** An oil patch has no walls, only a sheen on the water. */
+  addSlick(b) {
+    this.slick ??= new Slicks(this.ctx);
+    const s = b.size;
+    const r = { id: b.id, type: b.type, owner: b.owner, faction: b.faction, slick: true, model: this.slick.make(b), cx: b.x + s / 2, cz: b.y + s / 2, size: s, bubble: rand() * 2, cut: null, seen: true, inside: 0 };
+    this.group.add(r.model);
+    this.records.set(b.id, r);
+    return r;
+  }
+
+  /** Gas breaks the surface now and then. */
+  updateSlick(r, dt) {
+    r.bubble -= dt;
+    if (r.bubble > 0 || dt <= 0) return;
+    r.bubble = 0.25 + rand() * 0.7;
+    const a = rand() * TAU;
+    const d = Math.sqrt(rand()) * r.size * 0.34;
+    const x = r.cx + Math.cos(a) * d;
+    const z = r.cz + Math.sin(a) * d;
+    const y = WATER_LEVEL + 0.03;
+    const { smoke } = this.ctx.particles;
+    emit(smoke, COL.tar, x, y, z, 0, 0.05, 0, 0.9, 0.08, 0.34);
+    for (let i = 0; i < 3; i++) emit(smoke, COL.tar, x, y, z, (rand() - 0.5) * 0.4, 0.7 + rand() * 0.4, (rand() - 0.5) * 0.4, 0.4, 0.07, 0.05, 4);
+  }
+
   drop(r) {
     if (r.cut) this.endConstruction(r, false);
     r.model.removeFromParent();
@@ -1276,6 +1386,7 @@ export class BuildingLayer {
   }
 
   update(r, b, clock, dt) {
+    if (r.slick) return this.updateSlick(r, dt);
     const { def, model, parts } = r;
     if (b.constructing) {
       if (!r.cut) this.beginConstruction(r);
@@ -1297,6 +1408,11 @@ export class BuildingLayer {
       if (def.stroke) parts.spin.position.y = def.spinAt[1] + Math.sin(clock * 5 + r.seed * TAU) * def.stroke;
       else parts.spin.rotation.z = -clock * 6.5;
     }
+    if (parts.swing) {
+      // The bell rocks on its own in the swell, and wildly after a blow.
+      r.toll = Math.max(0, (r.toll || 0) - dt * 0.25, k > 0 ? 1 : 0);
+      parts.swing.rotation.x = Math.sin(clock * 1.55 + r.seed * TAU) * (0.2 + 0.4 * r.toll);
+    }
     if (parts.gun && !b.constructing) this.aim(r, b, dt);
 
     // Ambient effects only for buildings in view.
@@ -1315,7 +1431,7 @@ export class BuildingLayer {
     r.cut = this.cutPool.pop() || this.newCut();
     parts.body.material = r.cut.mat;
     parts.body.castShadow = false;
-    for (const n of ['metal', 'glow', 'cloth', 'spin', 'turntable']) if (parts[n]) parts[n].visible = false;
+    for (const n of ['metal', 'glow', 'cloth', 'spin', 'swing', 'turntable']) if (parts[n]) parts[n].visible = false;
     const kit = constructionKit(r.type, r.def.orc);
     r.scaffold = new THREE.Mesh(kit.stages[0], this.ctx.palette.matte);
     r.scaffold.castShadow = true;
@@ -1361,7 +1477,7 @@ export class BuildingLayer {
     const { parts } = r;
     parts.body.material = this.ctx.palette.matte;
     parts.body.castShadow = true;
-    for (const n of ['metal', 'glow', 'cloth', 'spin', 'turntable']) if (parts[n]) parts[n].visible = true;
+    for (const n of ['metal', 'glow', 'cloth', 'spin', 'swing', 'turntable']) if (parts[n]) parts[n].visible = true;
     r.scaffold.removeFromParent();
     r.cap.removeFromParent();
     r.scaffold = null;
@@ -1515,6 +1631,16 @@ export class BuildingLayer {
       }
     }
 
+    // Runes shed a cold light.
+    if (fx.runes.length) {
+      acc.glint += dt * 3;
+      while (acc.glint >= 1) {
+        acc.glint -= 1;
+        const [x, y, z] = fx.runes[(rand() * fx.runes.length) | 0];
+        emit(glow, COL.rune, ox + x + (rand() - 0.5) * 0.3, oy + y, oz + z, (rand() - 0.5) * 0.08, 0.12 + rand() * 0.14, 0.05, 1.6 + rand(), 0.42, 0.1);
+      }
+    }
+
     // Saw dust.
     if (fx.saw) {
       const [x, y, z] = fx.saw;
@@ -1598,6 +1724,7 @@ export class BuildingLayer {
   dispose() {
     for (const r of [...this.records.values()]) this.drop(r);
     this.group.removeFromParent();
+    this.slick?.dispose();
     this.mats.cloth.dispose();
     this.mats.glow.dispose();
     for (const c of this.cutAll) c.mat.dispose();

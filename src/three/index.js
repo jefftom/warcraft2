@@ -2,17 +2,18 @@
 // (see renderer.js), so the controller and main loop work with either.
 //
 // The scene is assembled from layers, each owning one family of objects:
-//   terrain   ground mesh, water, map skirt          (terrain.js)
+//   terrain   ground mesh, sea, map skirt            (terrain.js, water.js)
 //   foliage   trees, stumps, rocks, ground clutter    (foliage.js)
 //   buildings building models, construction, fires   (buildings.js)
-//   units     unit models and their animation         (units.js)
+//   units     units, ships, flyers and heroes         (units.js)
 //   effects   projectiles, corpses, rubble, bursts,
 //             selection rings, markers, rally flag,
 //             building placement preview            (effects.js)
 //
 // Coordinates: 1 world unit = 1 tile. World x = game px / TILE, world z =
 // game py / TILE, +y is up. A unit at game (u.x, u.y) stands at
-// (u.x / TILE, heightAt(...), u.y / TILE).
+// (u.x / TILE, heightAt(...), u.y / TILE); ships float on the water and flyers
+// hang FLY_HEIGHT above it all, so ask ctx.baseOf(u) where a unit is drawn.
 
 import * as THREE from 'three';
 import { TILE } from '../config.js';
@@ -35,6 +36,9 @@ import { BrickUnitLayer } from './brick/units.js';
 import { BrickEffectsLayer } from './brick/effects.js';
 import { DioramaPost } from './post.js';
 
+// How high flyers are drawn: over treetops and nearly every roof.
+export const FLY_HEIGHT = 2.7;
+
 /**
  * Shared context handed to every layer.
  * @typedef {object} LayerContext
@@ -47,6 +51,9 @@ import { DioramaPost } from './post.js';
  * @property {{glow: Particles, smoke: Particles, spark: Particles}} particles
  *           glow/spark are additive (fire, sparks, flashes); smoke is alpha-blended (smoke, dust)
  * @property {(x:number, z:number) => number} heightAt   ground height at world x/z (tiles)
+ * @property {(x:number, z:number) => number} surfaceAt  the same, or the water's surface where that is higher
+ * @property {(u:object) => number} baseOf   height a unit is drawn at: ground, water or sky
+ * @property {(x:number, y:number, size:number) => number} siteHeight   height a building on these tiles sits at
  * @property {(e:object) => boolean} visible   whether the player may see this entity now
  * @property {{terrain: Terrain, foliage: FoliageLayer, buildings: BuildingLayer, units: UnitLayer, effects: EffectsLayer}} layers
  */
@@ -110,6 +117,18 @@ export class Renderer3D {
       palette: this.palette,
       particles: this.particles,
       heightAt: () => 0,
+      surfaceAt: () => 0,
+      baseOf: (u) => {
+        const y = ctx.surfaceAt(u.x / TILE, u.y / TILE);
+        return u.def?.moves === 'air' ? Math.max(FLY_HEIGHT, y) : y;
+      },
+      // The highest ground under the footprint; a plinth or piles reach down.
+      siteHeight: (x, y, size) => {
+        const c = size / 2;
+        let top = -Infinity;
+        for (const [dx, dy] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) top = Math.max(top, ctx.surfaceAt(x + c + dx * (c - 0.15), y + c + dy * (c - 0.15)));
+        return top;
+      },
       visible: (e) => isEntityVisible(game, e),
       layers: {},
     };
@@ -131,6 +150,7 @@ export class Renderer3D {
     }
     const terrain = brick ? new BrickTerrain(ctx) : new Terrain(ctx);
     ctx.heightAt = (x, z) => terrain.heightAt(x, z);
+    ctx.surfaceAt = (x, z) => (terrain.surfaceAt ? terrain.surfaceAt(x, z) : terrain.heightAt(x, z));
     ctx.layers.terrain = terrain;
     ctx.layers.foliage = brick ? new BrickFoliage(ctx) : new FoliageLayer(ctx);
     ctx.layers.buildings = brick ? new BrickBuildingLayer(ctx) : new BuildingLayer(ctx);
@@ -169,16 +189,19 @@ export class Renderer3D {
     this.renderer.forceContextLoss();
   }
 
-  // Felled trees and other terrain changes.
+  // Felled trees, flooded land and other terrain changes.
   syncTerrain(minimap) {
     const { map } = this.game;
     if (!map.dirty.length) return;
+    const { terrain, foliage } = this.layers;
+    const flooded = terrain.onTilesChanged?.(map.dirty);
     for (const i of map.dirty) {
       const x = i % map.w;
       const y = (i / map.w) | 0;
-      this.layers.foliage.onTileChanged(x, y, map.tiles[i]);
+      foliage.onTileChanged(x, y, map.tiles[i]);
       if (minimap) minimap.updateTile(x, y);
     }
+    if (flooded) foliage.onFlood?.(map.dirty);
     map.dirty.length = 0;
   }
 
@@ -228,14 +251,15 @@ export class Renderer3D {
       const hover = e === frame.hover;
       const damaged = e.owner >= 0 && e.hp < e.maxHp;
       const building = e.kind === 'building';
-      if (!selected && !hover && !damaged && !(building && e.constructing && e.owner >= 0)) return;
-      if (e.type === 'goldmine') return;
+      const hero = !!e.def?.hero;
+      if (!selected && !hover && !damaged && !hero && !(building && e.constructing && e.owner >= 0)) return;
+      if (e.type === 'goldmine' || e.def?.flat) return;
       if (!this.ctx.visible(e)) return;
       if (building) {
         const m = this.layers.buildings.metrics(e);
         const cx = e.x + e.size / 2;
         const cz = e.y + e.size / 2;
-        rig.project(cx, this.ctx.heightAt(cx, cz) + m.height + 0.25, cz, p);
+        rig.project(cx, this.ctx.surfaceAt(cx, cz) + m.height + 0.25, cz, p);
         if (p.z > 1 || p.x < -60 || p.x > this.width + 60 || p.y < -30 || p.y > this.height + 30) return;
         const w = Math.max(30, Math.min(120, rig.pixelsAt(cx, 0, cz, e.size) * 0.75));
         bars.push({ x: p.x, y: p.y, w, pct: Math.max(0, e.hp / e.maxHp), full: selected || hover, progress: e.constructing ? e.progress : undefined });
@@ -243,10 +267,12 @@ export class Renderer3D {
         const m = this.layers.units.metrics(e);
         const wx = e.x / TILE;
         const wz = e.y / TILE;
-        rig.project(wx, this.ctx.heightAt(wx, wz) + m.height + 0.2, wz, p);
+        rig.project(wx, this.ctx.baseOf(e) + m.height + 0.2, wz, p);
         if (p.z > 1 || p.x < -30 || p.x > this.width + 30 || p.y < -30 || p.y > this.height + 30) return;
-        const w = Math.max(18, Math.min(40, rig.pixelsAt(wx, 0, wz, m.radius * 2) * 0.9));
-        bars.push({ x: p.x, y: p.y, w, pct: Math.max(0, e.hp / e.maxHp), full: selected || hover });
+        const w = Math.max(hero ? 28 : 18, Math.min(e.def?.moves === 'sea' ? 56 : 40, rig.pixelsAt(wx, 0, wz, m.radius * 2) * 0.9));
+        // Passengers show as pips, for whoever may command the ship.
+        const room = e.def?.cargo && (selected || hover) && e.owner === game.localPlayer ? e.def.cargo : 0;
+        bars.push({ x: p.x, y: p.y, w, pct: Math.max(0, e.hp / e.maxHp), full: selected || hover || hero, hero, pips: e.cargo?.length || 0, room });
       }
     };
     for (const b of game.buildings) consider(b);
@@ -308,7 +334,7 @@ export class Renderer3D {
     const m = this.layers.units.metrics(u);
     const wx = u.x / TILE;
     const wz = u.y / TILE;
-    const wy = this.ctx.heightAt(wx, wz);
+    const wy = this.ctx.baseOf(u);
     this.rig.project(wx, wy + m.height * 0.5, wz, out);
     out.rx = Math.max(11, this.rig.pixelsAt(wx, wy, wz, m.radius * 2) * 0.7);
     out.ry = Math.max(14, this.rig.pixelsAt(wx, wy, wz, m.height) * 0.62);
@@ -320,6 +346,7 @@ export class Renderer3D {
     const p = { x: 0, y: 0, z: 0, rx: 0, ry: 0 };
     let best = null;
     let bestD = Infinity;
+    let bestAir = false;
     for (const u of game.units) {
       if (!this.ctx.visible(u)) continue;
       this.unitScreen(u, p);
@@ -328,9 +355,12 @@ export class Renderer3D {
       const dy = sy - p.y;
       if ((dx * dx) / (p.rx * p.rx) + (dy * dy) / (p.ry * p.ry) > 1) continue;
       const d = dx * dx + dy * dy;
-      if (d < bestD) {
+      // A flyer covers whatever is below it.
+      const air = u.def.moves === 'air';
+      if (air === bestAir ? d < bestD : air) {
         bestD = d;
         best = u;
+        bestAir = air;
       }
     }
     if (best) return best;
@@ -361,9 +391,11 @@ export class Renderer3D {
         }
         hit = sx >= minX && sx <= maxX && sy >= minY && sy <= maxY;
       }
-      // When silhouettes overlap, the one nearer the camera wins.
-      if (hit && b.y + s > bestNear) {
-        bestNear = b.y + s;
+      // When silhouettes overlap, the one nearer the camera wins; patches lying
+      // flat on the water only count where nothing else is.
+      const near = b.y + s - (b.def.flat ? 1e4 : 0);
+      if (hit && near > bestNear) {
+        bestNear = near;
         best = b;
       }
     }

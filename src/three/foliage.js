@@ -4,11 +4,13 @@
 // turned and tinted per instance; neighbouring canopies overlap into a solid
 // forest wall from above. Trees sway in the wind in the vertex shader. When a
 // tree is felled it topples over, sinks into the ground and leaves a stump.
+// When land floods, whatever grew or lay on it goes under.
 
 import * as THREE from 'three';
 import { T } from '../config.js';
 import { cone, cyl, ico, dodeca, box, merge, hash } from './geo.js';
 import { SWATCH } from './palette.js';
+import { WATER_LEVEL } from './water.js';
 
 const SWAY = `
 #ifdef USE_INSTANCING
@@ -138,6 +140,7 @@ export class FoliageLayer {
     this.group.add(this.stumps);
     for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === T.STUMP) this.addStump(i % map.w, (i / map.w) | 0);
 
+    this.lying = new Map(); // tile -> instances to hide or move when it floods
     this.buildRocks(geo);
     this.buildClutter(geo);
     this.falling = [];
@@ -184,6 +187,7 @@ export class FoliageLayer {
         mesh.setMatrixAt(n, m);
         const g = 0.8 + hash(k * 29 + j) * 0.35;
         mesh.setColorAt(n, col.setRGB(g, g * 0.98, g * 0.94));
+        this.note(k, mesh, n, px, pz, s * 0.12);
         n++;
       }
     }
@@ -194,7 +198,12 @@ export class FoliageLayer {
     this.rocks = mesh;
   }
 
-  // Sparse grass tufts, flowers and pebbles, fixed per tile.
+  note(tile, mesh, index, x, z, lift) {
+    if (!this.lying.has(tile)) this.lying.set(tile, []);
+    this.lying.get(tile).push({ mesh, index, x, z, lift });
+  }
+
+  // Sparse grass tufts, flowers and pebbles, fixed per tile. None below the tideline.
   buildClutter(geo) {
     const { map, ctx } = this;
     const tufts = [];
@@ -218,7 +227,8 @@ export class FoliageLayer {
     const q = new THREE.Quaternion();
     const s = new THREE.Vector3();
     const col = new THREE.Color();
-    const place = (list, g, scaleFn, colorFn) => {
+    const place = (all, g, scaleFn, colorFn) => {
+      const list = all.filter(([px, pz]) => ctx.heightAt(px, pz) > WATER_LEVEL + 0.1);
       const mesh = new THREE.InstancedMesh(g, this.treeMat, Math.max(1, list.length));
       list.forEach(([px, pz, k], i) => {
         q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash(k * 83) * 6.28);
@@ -227,6 +237,7 @@ export class FoliageLayer {
         m.compose(new THREE.Vector3(px, ctx.heightAt(px, pz) - 0.01, pz), q, s);
         mesh.setMatrixAt(i, m);
         if (colorFn) mesh.setColorAt(i, colorFn(k, col));
+        this.note(k, mesh, i, px, pz, -0.01);
       });
       mesh.count = list.length;
       mesh.receiveShadow = true;
@@ -256,7 +267,47 @@ export class FoliageLayer {
     // Topple away from the camera's left, with a little variety.
     const a = hash(k * 107) * Math.PI * 2;
     this.falling.push({ tree, t: 0, axis: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)) });
-    this.addStump(x, y);
+    if (tile !== T.WATER) this.addStump(x, y);
+  }
+
+  /** Clears tiles that went under water and lowers what lies on the new shore. */
+  onFlood(tiles) {
+    const { map } = this;
+    const { terrain } = this.ctx.layers;
+    const near = new Set();
+    for (const i of tiles) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) if (map.inBounds((i % map.w) + dx, ((i / map.w) | 0) + dy)) near.add(i + dy * map.w + dx);
+      }
+    }
+    const m = new THREE.Matrix4();
+    const touched = new Set();
+    const settle = (mesh, index, x, z, lift, drowned) => {
+      const y = terrain.settledAt(x, z);
+      mesh.getMatrixAt(index, m);
+      if (drowned || y < WATER_LEVEL + 0.05) m.scale(new THREE.Vector3(0, 0, 0));
+      m.elements[13] = y + lift;
+      mesh.setMatrixAt(index, m);
+      touched.add(mesh);
+    };
+    for (const i of near) {
+      const drowned = map.tiles[i] === T.WATER;
+      for (const o of this.lying.get(i) || []) settle(o.mesh, o.index, o.x, o.z, o.lift, drowned);
+      const tree = this.trees.get(i);
+      if (tree) {
+        tree.y = terrain.settledAt(tree.x, tree.z) - 0.02;
+        tree.matrix.elements[13] = tree.y;
+        tree.mesh.setMatrixAt(tree.index, tree.matrix);
+        touched.add(tree.mesh);
+      }
+    }
+    for (let j = 0; j < this.stumps.count; j++) {
+      this.stumps.getMatrixAt(j, m);
+      const x = m.elements[12];
+      const z = m.elements[14];
+      if (near.has((z | 0) * map.w + (x | 0))) settle(this.stumps, j, x, z, -0.02, false);
+    }
+    for (const mesh of touched) mesh.instanceMatrix.needsUpdate = true;
   }
 
   update(frame, clock) {

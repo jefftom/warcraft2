@@ -3,6 +3,7 @@
 //   node tools/shot.mjs --focus units [--out DIR] [--wait 3000] [--fog]
 //   node tools/shot.mjs --page game [--view 3d|2d] [--out DIR]
 //   node tools/shot.mjs --focus all            (every showcase preset)
+//   --query "skip=2&select=1" adds options to the showcase's address
 //   --frames 4 shoots a showcase after 4 frames instead of waiting --wait ms
 //   node tools/shot.mjs --url /.shots/x/test.html --name test   (any page in the repo)
 //
@@ -101,7 +102,7 @@ try {
     for (const f of focuses) {
       const fog = f === 'fog' || args.fog ? '&fog=1' : '';
       const st = args.style ? `&style=${args.style}` : '';
-      await shoot(`${base}/tools/showcase.html?focus=${f}${fog}${st}`, `showcase-${f}${args.style ? `-${args.style}` : ''}`);
+      await shoot(`${base}/tools/showcase.html?focus=${f}${fog}${st}${args.query ? `&${args.query}` : ''}`, `showcase-${f}${args.style ? `-${args.style}` : ''}`);
     }
   }
 } finally {

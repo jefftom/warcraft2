@@ -1,13 +1,15 @@
 // Brick-style ground: one big baseplate. Studs come from a tiling normal map
 // (real stud geometry across the whole map would be millions of triangles);
-// colours are laid out as plates, with tan paths and darker green patches;
-// lakes are glossy transparent-blue tiles over a deep bed.
+// colours are laid out as plates, with tan paths, darker green patches and sand
+// along the shore. The ground is cut away wherever there is water (see sea.js),
+// so land that floods during a game only has to change a small mask.
 
 import * as THREE from 'three';
 import { T } from '../../config.js';
 import { makeCanvas } from '../../sprites.js';
 import { hash } from '../geo.js';
-import { BRICK_COLORS, PLATE, merge, rbox } from './kit.js';
+import { BRICK_COLORS, PLATE } from './kit.js';
+import { SEA, Sea } from './sea.js';
 
 const STUDS_PER_TILE = 5;
 
@@ -36,53 +38,50 @@ function studNormalMap() {
   }
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
+  t.flipY = false;
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
   return t;
 }
 
+const S = 20; // pixels per tile of the painted ground: four to a stud
+const SHORE = [
+  [0, -1],
+  [0, 1],
+  [-1, 0],
+  [1, 0],
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1],
+];
+
 export class BrickTerrain {
   constructor(ctx) {
     this.ctx = ctx;
     const { map } = ctx.game;
+    this.map = map;
     this.w = map.w;
     this.h = map.h;
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
 
-    // Plate colours, painted at a few pixels per stud with seams between plates.
-    const P = 4;
-    const S = STUDS_PER_TILE * P;
-    const canvas = makeCanvas(map.w * S, map.h * S);
-    const g = canvas.getContext('2d');
-    const tileColor = (x, y) => {
-      const t = map.get(x, y);
-      if (t === T.WATER) return '#163a5c';
-      if (t === T.DIRT) return BRICK_COLORS.tan;
-      if (t === T.ROCK) return BRICK_COLORS.lightGrey;
-      if (t === T.TREE) return BRICK_COLORS.darkGreen;
-      // Patchwork of greens in 2x2-tile plates.
-      const p = hash(Math.floor(x / 2) * 7919 + Math.floor(y / 2) * 104729);
-      return p < 0.07 ? '#469c47' : p > 0.95 ? '#367a38' : BRICK_COLORS.green;
-    };
-    for (let y = 0; y < map.h; y++) {
-      for (let x = 0; x < map.w; x++) {
-        const c = tileColor(x, y);
-        g.fillStyle = c;
-        g.fillRect(x * S, y * S, S, S);
-        // A dark seam where the colour changes, like neighbouring plates.
-        g.fillStyle = 'rgba(0,0,0,0.28)';
-        if (tileColor(x - 1, y) !== c) g.fillRect(x * S, y * S, 2, S);
-        if (tileColor(x, y - 1) !== c) g.fillRect(x * S, y * S, S, 2);
-      }
-    }
-    const colorTex = new THREE.CanvasTexture(canvas);
+    this.canvas = makeCanvas(map.w * S, map.h * S);
+    this.g2d = this.canvas.getContext('2d');
+    for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) this.paintTile(x, y);
+    const colorTex = new THREE.CanvasTexture(this.canvas);
     colorTex.colorSpace = THREE.SRGBColorSpace;
     colorTex.anisotropy = ctx.renderer.capabilities.getMaxAnisotropy();
     this.colorTex = colorTex;
     this.normalTex = studNormalMap();
     this.normalTex.repeat.set(map.w * STUDS_PER_TILE, map.h * STUDS_PER_TILE);
     this.normalTex.anisotropy = colorTex.anisotropy;
+
+    // One texel per tile: is there ground here?
+    this.land = new THREE.DataTexture(new Uint8Array(map.w * map.h), map.w, map.h, THREE.RedFormat);
+    this.land.unpackAlignment = 1;
+    this.tiles = map.tiles.slice();
+    this.maskLand();
 
     const geo = new THREE.PlaneGeometry(map.w, map.h);
     geo.rotateX(-Math.PI / 2);
@@ -102,50 +101,159 @@ export class BrickTerrain {
       }),
       { key: 'baseplate' },
     );
+    const patched = mat.onBeforeCompile;
+    mat.onBeforeCompile = (shader) => {
+      patched(shader);
+      shader.uniforms.uLand = { value: this.land };
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uLand;')
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif ( texture2D( uLand, vFogXZ / uFogSize ).r < 0.5 ) discard;');
+    };
     this.ground = new THREE.Mesh(geo, mat);
     this.ground.receiveShadow = true;
     this.group.add(this.ground);
 
-    // Water: a layer of transparent blue tiles over the dark bed.
-    const tiles = [];
-    for (let y = 0; y < map.h; y++) {
-      for (let x = 0; x < map.w; x++) {
-        if (map.get(x, y) === T.WATER) tiles.push(rbox(0.98, PLATE, 0.98, BRICK_COLORS.transBlue, { x: x + 0.5, y: PLATE / 2, z: y + 0.5 }, 0.01));
-      }
-    }
-    if (tiles.length) {
-      const water = new THREE.Mesh(
-        merge(tiles),
-        ctx.fog.patch(
-          new THREE.MeshPhysicalMaterial({ vertexColors: true, transparent: true, opacity: 0.72, roughness: 0.28, clearcoat: 0.25, clearcoatRoughness: 0.25 }),
-          { key: 'brick-water' },
-        ),
-      );
-      water.renderOrder = 2;
-      water.receiveShadow = true;
-      this.group.add(water);
-      this.water = water;
-    }
+    this.studTex = studNormalMap();
+    this.studTex.anisotropy = Math.min(4, colorTex.anisotropy);
+    this.sea = new Sea(ctx, map, this.studTex);
+    this.group.add(this.sea.group);
+    this.edges = new THREE.Mesh(new THREE.BufferGeometry(), ctx.fog.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), { key: 'brick-edges' }));
+    this.edges.receiveShadow = true;
+    this.group.add(this.edges);
+    this.buildEdges();
 
     // The table beyond the baseplate.
     const skirt = new THREE.Mesh(new THREE.PlaneGeometry(map.w + 160, map.h + 160).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1a120c }));
-    skirt.position.set(map.w / 2, -0.03, map.h / 2);
+    skirt.position.set(map.w / 2, -0.4, map.h / 2);
     this.group.add(skirt);
   }
 
-  heightAt() {
-    return 0;
+  tileColor(x, y) {
+    const t = this.map.get(x, y);
+    if (t === T.WATER) return BRICK_COLORS.sand;
+    if (t === T.DIRT) return BRICK_COLORS.tan;
+    if (t === T.ROCK) return BRICK_COLORS.lightGrey;
+    if (t === T.TREE) return BRICK_COLORS.darkGreen;
+    // Patchwork of greens in 2x2-tile plates.
+    const p = hash(Math.floor(x / 2) * 7919 + Math.floor(y / 2) * 104729);
+    return p < 0.07 ? '#469c47' : p > 0.95 ? '#367a38' : BRICK_COLORS.green;
+  }
+
+  /** Paints one tile at a few pixels per stud, with seams between plates. */
+  paintTile(x, y) {
+    const g = this.g2d;
+    const px = x * S;
+    const py = y * S;
+    const c = this.tileColor(x, y);
+    g.fillStyle = c;
+    g.fillRect(px, py, S, S);
+    if (this.map.get(x, y) !== T.WATER) {
+      // Beaches: sand plates one to three studs deep, stepped along the coast.
+      const sea = ([dx, dy]) => this.map.inBounds(x + dx, y + dy) && this.map.get(x + dx, y + dy) === T.WATER;
+      const deep = (k) => (1 + Math.floor(hash(x * 57 + y * 131 + k * 17) * 3)) * 4;
+      SHORE.forEach((side, k) => {
+        if (!sea(side)) return;
+        const [dx, dy] = side;
+        for (const half of [0, 1]) {
+          const d = deep(k * 2 + half);
+          const at = half * 8;
+          const len = half ? 12 : 8;
+          g.fillStyle = hash(x * 7 + y * 3 + k + half) < 0.3 ? BRICK_COLORS.tan : BRICK_COLORS.sand;
+          if (dx && dy) {
+            if (!half) g.fillRect(px + (dx < 0 ? 0 : S - d), py + (dy < 0 ? 0 : S - d), d, d);
+          } else if (dx) g.fillRect(px + (dx < 0 ? 0 : S - d), py + at, d, len);
+          else g.fillRect(px + at, py + (dy < 0 ? 0 : S - d), len, d);
+        }
+      });
+    }
+    // A dark seam where the colour changes, like neighbouring plates.
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    if (this.tileColor(x - 1, y) !== c) g.fillRect(px, py, 2, S);
+    if (this.tileColor(x, y - 1) !== c) g.fillRect(px, py, S, 2);
+  }
+
+  maskLand() {
+    const { data } = this.land.image;
+    for (let i = 0; i < data.length; i++) data[i] = this.map.tiles[i] === T.WATER ? 0 : 255;
+    this.land.needsUpdate = true;
+  }
+
+  /** The cut sides of the baseplate, where it meets the water and the table. */
+  buildEdges() {
+    const { map } = this;
+    const pos = [];
+    const nor = [];
+    const col = [];
+    const layers = [
+      [0, -PLATE, new THREE.Color(BRICK_COLORS.sand)],
+      [-PLATE, -2 * PLATE, new THREE.Color(BRICK_COLORS.tan)],
+      [-2 * PLATE, -0.4, new THREE.Color(BRICK_COLORS.darkTan)],
+    ];
+    const wall = (x0, z0, x1, z1, nx, nz) => {
+      for (const [top, low, c] of layers) {
+        pos.push(x0, top, z0, x0, low, z0, x1, low, z1, x0, top, z0, x1, low, z1, x1, top, z1);
+        for (let i = 0; i < 6; i++) {
+          nor.push(nx, 0, nz);
+          col.push(c.r, c.g, c.b);
+        }
+      }
+    };
+    const dry = (x, y) => map.inBounds(x, y) && map.get(x, y) !== T.WATER;
+    // The camera looks north, so sides that face north are never seen.
+    for (let y = 0; y < map.h; y++) {
+      for (let x = 0; x < map.w; x++) {
+        if (!dry(x, y)) continue;
+        if (!dry(x, y + 1)) wall(x, y + 1, x + 1, y + 1, 0, 1);
+        if (!dry(x + 1, y)) wall(x + 1, y + 1, x + 1, y, 1, 0);
+        if (!dry(x - 1, y)) wall(x, y, x, y + 1, -1, 0);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    this.edges.geometry.dispose();
+    this.edges.geometry = g;
+    this.edges.visible = pos.length > 0;
+  }
+
+  /**
+   * Takes in tiles (as indices) that changed during the game: felled trees need
+   * nothing, flooded land becomes sea. Returns whether the coast moved.
+   */
+  onTilesChanged(indices) {
+    const { map } = this;
+    const repaint = new Set();
+    for (const i of indices) {
+      const wet = map.tiles[i] === T.WATER;
+      if (wet === (this.tiles[i] === T.WATER)) continue;
+      const x = i % map.w;
+      const y = (i / map.w) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (map.inBounds(x + dx, y + dy)) repaint.add(i + dy * map.w + dx);
+    }
+    for (const i of indices) this.tiles[i] = map.tiles[i];
+    if (!repaint.size) return false;
+    for (const i of repaint) this.paintTile(i % map.w, (i / map.w) | 0);
+    this.colorTex.needsUpdate = true;
+    this.maskLand();
+    this.buildEdges();
+    this.sea.refresh();
+    return true;
+  }
+
+  heightAt(x, z) {
+    return this.map.get(Math.floor(x), Math.floor(z)) === T.WATER ? SEA : 0;
   }
 
   update() {}
 
   dispose() {
+    this.sea.dispose();
     this.group.removeFromParent();
     this.group.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       if (o.material) o.material.dispose();
     });
-    this.colorTex.dispose();
-    this.normalTex.dispose();
+    for (const t of [this.colorTex, this.normalTex, this.studTex, this.land]) t.dispose();
   }
 }

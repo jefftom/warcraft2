@@ -1,7 +1,8 @@
 // Brick-built buildings. Each model is an ordered list of pieces, foundation
 // first and roof last, so a building under construction assembles itself
 // brick by brick as progress rises. The human farm is here; every other
-// design lives in architecture.js.
+// design comes from architecture.js. A design's `movers` (a bell, a pump, molten
+// metal) are meshes of their own that appear once the rest is up.
 
 import * as THREE from 'three';
 import { TILE } from '../../config.js';
@@ -138,7 +139,7 @@ function model(type, faction, owner) {
       const geometry = merge(d.pieces);
       geometry.computeBoundingSphere();
       for (const g of d.pieces) if (g !== geometry) g.dispose();
-      MODELS[key] = { geometry, ends, height: d.height, smoke: d.smoke, gun: d.gun };
+      MODELS[key] = { geometry, ends, height: d.height, smoke: d.smoke, gun: d.gun, movers: d.movers || [] };
     } else MODELS[key] = null;
   }
   return MODELS[key];
@@ -156,6 +157,11 @@ export class BrickBuildingLayer {
   constructor(ctx) {
     this.ctx = ctx;
     this.mat = plastic(ctx.fog, { key: 'brick-buildings' });
+    // Oil: glossy, but dull enough to stay black in the sun.
+    this.slickMat = plastic(ctx.fog, { key: 'brick-slick', roughness: 0.5, clearcoat: 0 });
+    this.slickMat.specularIntensity = 0.3;
+    // Unlit, for molten metal, flames and runes.
+    this.glowMat = ctx.fog.patch(new THREE.MeshBasicMaterial({ vertexColors: true }), { key: 'brick-glow' });
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
     this.models = new Map();
@@ -172,8 +178,10 @@ export class BrickBuildingLayer {
   /** A see-through copy for the placement preview. */
   ghostGeometry(type, owner) {
     const m = model(type, factionOf(this.ctx.game, owner), owner);
-    if (!m?.gun) return m?.geometry ?? null;
-    return (m.ghost ??= merge([m.geometry, m.gun.geometry.clone().translate(...m.gun.at)]));
+    if (!m) return null;
+    const extras = [...(m.gun ? [m.gun] : []), ...m.movers];
+    if (!extras.length) return m.geometry;
+    return (m.ghost ??= merge([m.geometry, ...extras.map((p) => p.geometry.clone().translate(...p.at))]));
   }
 
   sync(frame, clock) {
@@ -187,15 +195,23 @@ export class BrickBuildingLayer {
       seen.add(b.id);
       let rec = this.models.get(b.id);
       if (!rec) {
-        rec = { mesh: new THREE.Mesh(m.geometry, this.mat), shown: m.ends.length };
-        rec.mesh.castShadow = true;
+        rec = { mesh: new THREE.Mesh(m.geometry, b.def.flat ? this.slickMat : this.mat), shown: m.ends.length };
+        rec.mesh.castShadow = !b.def.flat;
         rec.mesh.receiveShadow = true;
         const cx = b.x + b.size / 2;
         const cz = b.y + b.size / 2;
-        rec.mesh.position.set(cx, this.ctx.heightAt(cx, cz), cz);
+        rec.mesh.position.set(cx, this.ctx.siteHeight(b.x, b.y, b.size), cz);
         this.group.add(rec.mesh);
         this.models.set(b.id, rec);
         if (m.gun) this.mountGun(rec, m.gun, b);
+        rec.movers = m.movers.map((p) => {
+          const mesh = new THREE.Mesh(p.geometry, p.glow ? this.glowMat : rec.mesh.material);
+          mesh.position.set(...p.at).add(rec.mesh.position);
+          mesh.castShadow = !p.glow && !b.def.flat;
+          mesh.receiveShadow = !p.glow;
+          this.group.add(mesh);
+          return mesh;
+        });
       }
       // Assemble: show as many pieces as construction allows.
       const all = m.ends.length;
@@ -215,11 +231,16 @@ export class BrickBuildingLayer {
       rec.mesh.scale.y = 1 + rec.hop * 0.012;
       this.emitSmoke(b, m, rec.mesh.position.y, dt);
       if (rec.gun) this.aimGun(rec, m.gun, b, dt);
+      m.movers.forEach((p, i) => {
+        rec.movers[i].visible = !b.constructing || b.progress > 0.92;
+        p.move?.(rec.movers[i], clock, b);
+      });
     }
     for (const [id, rec] of this.models) {
       if (seen.has(id)) continue;
       rec.mesh.removeFromParent();
       rec.gun?.removeFromParent();
+      for (const mesh of rec.movers) mesh.removeFromParent();
       this.models.delete(id);
     }
   }
@@ -291,5 +312,7 @@ export class BrickBuildingLayer {
   dispose() {
     this.group.removeFromParent();
     this.mat.dispose();
+    this.glowMat.dispose();
+    this.slickMat.dispose();
   }
 }

@@ -1,13 +1,19 @@
-// Units for the brick style. The models come from Blender (figures.js); the
-// block figures built here are the stand-ins while those load, or if they
-// can't. Arms and legs swing stiffly on their hinges.
+// Units for the brick style. Foot soldiers and riders come from Blender
+// (figures.js); the block figures built here are the stand-ins while those
+// load, or if they can't. Arms and legs swing stiffly on their hinges. Ships,
+// flyers, siege engines and heroes are built in code, each in its own file.
 // Models face +Z and stand on y = 0; one Group per unit with hinged parts.
 
 import * as THREE from 'three';
 import { TILE } from '../../config.js';
 import { teamColors } from '../palette.js';
-import { BRICK_COLORS, BRICK, PLATE, PITCH, brick, cyl, merge, part, plastic, rbox, roundBrick, sphere, torus } from './kit.js';
+import { BRICK_COLORS, cyl, merge, part, plastic, rbox, roundBrick, sphere, torus } from './kit.js';
 import { GltfFigure, factionOf, loadFigures } from './figures.js';
+import { Bits } from './bits.js';
+import { SHIPS, ShipFigure, shipModel } from './ships.js';
+import { FlyerFigure, flyerModel } from './flyers.js';
+import { SiegeFigure, siegeModel } from './siege.js';
+import { HeroFigure, heroModel, isHero } from './heroes.js';
 
 const MM = 0.025; // world units per millimetre at this scale
 const SKIN = BRICK_COLORS.yellow;
@@ -299,12 +305,49 @@ class Minifig {
   }
 }
 
+// Signs under a unit's feet: the gold ring a hero stands on, and the ring of
+// studs that circles whoever a hero has blessed or roused. All one tile wide.
+function heroRing() {
+  const out = [torus(0.44, 0.022, BRICK_COLORS.yellow, { rx: Math.PI / 2, sz: 0.7 })];
+  for (let i = 0; i < 8; i++) out.push(cyl(0.05, 0.055, 0.04, 10, i % 2 ? BRICK_COLORS.yellow : '#fff2b8', { x: Math.sin((i * Math.PI) / 4) * 0.44, y: 0.012, z: Math.cos((i * Math.PI) / 4) * 0.44 }));
+  return merge(out);
+}
+
+function buffRing(color, pale, spiky) {
+  const out = [torus(0.4, 0.018, color, { rx: Math.PI / 2 })];
+  for (let i = 0; i < 6; i++) {
+    const at = { x: Math.sin((i * Math.PI) / 3) * 0.4, z: Math.cos((i * Math.PI) / 3) * 0.4 };
+    out.push(spiky ? cyl(0.004, 0.05, 0.16, 6, i % 2 ? color : pale, { ...at, y: 0.08 }) : cyl(0.05, 0.05, 0.05, 10, i % 2 ? color : pale, { ...at, y: 0.02 }));
+  }
+  return merge(out);
+}
+
+const RINGS = {
+  hero: { max: 8, geometry: heroRing },
+  guard: { max: 96, geometry: () => buffRing('#6fb8f2', '#d8f0ff', false), glow: true },
+  warcry: { max: 96, geometry: () => buffRing('#d8301f', '#ff8a5a', true), glow: true },
+};
+
 export class BrickUnitLayer {
   constructor(ctx) {
     this.ctx = ctx;
     this.mat = plastic(ctx.fog, { key: 'brick-units' });
+    // Lit from within: potion bottles and magic rings.
+    this.glowMat = ctx.fog.patch(new THREE.MeshBasicMaterial({ vertexColors: true }), { key: 'brick-glow' });
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
+    this.bits = ctx.bits = new Bits(ctx);
+    this.rings = {};
+    for (const [kind, { max, geometry, glow }] of Object.entries(RINGS)) {
+      const mesh = new THREE.InstancedMesh(geometry(), glow ? this.glowMat : this.mat, max);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      this.group.add(mesh);
+      this.rings[kind] = mesh;
+    }
+    this._m = new THREE.Matrix4();
+    this._v = new THREE.Vector3();
     this.figs = new Map();
     // Blender-made figures replace the built-in ones as soon as they load.
     this.assets = {};
@@ -319,13 +362,35 @@ export class BrickUnitLayer {
     });
   }
 
+  /** Height above where the unit is drawn from (ground, water or air), and radius, in tiles. */
   metrics(u) {
-    return u.type === 'knight' ? { height: 1.5, radius: 0.48 } : { height: 1.0, radius: 0.26 };
+    const { type, owner } = u;
+    if (type in SHIPS.human) {
+      const [L, , H] = shipModel(factionOf(this.ctx.game, owner), type, owner).size;
+      return { height: H, radius: L * 0.4 };
+    }
+    const m = type === 'flyer' ? flyerModel(factionOf(this.ctx.game, owner), owner) : type === 'catapult' ? siegeModel(factionOf(this.ctx.game, owner), owner) : null;
+    if (m) return { height: m.height, radius: m.radius };
+    if (isHero(type)) return { height: heroModel(factionOf(this.ctx.game, owner), type, owner).height, radius: 0.36 };
+    return type === 'knight' ? { height: 1.5, radius: 0.48 } : { height: 1.0, radius: 0.26 };
+  }
+
+  /** A mesh of solid plastic that casts a shadow. */
+  solid(geometry) {
+    const m = new THREE.Mesh(geometry, this.mat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
   }
 
   /** A posable figure for `u` ({ type, owner, id, dirX, dirY }). */
   createFigure(u) {
-    const key = `${factionOf(this.ctx.game, u.owner)}:${u.type}`;
+    const faction = factionOf(this.ctx.game, u.owner);
+    const key = `${faction}:${u.type}`;
+    if (u.type in SHIPS[faction]) return new ShipFigure(this, key, u, faction);
+    if (u.type === 'flyer') return new FlyerFigure(this, key, u, faction);
+    if (u.type === 'catapult') return new SiegeFigure(this, key, u, faction);
+    if (isHero(u.type)) return new HeroFigure(this, key, u, faction);
     const asset = this.assets[key];
     if (asset) return new GltfFigure(asset, key, u, this.mat, sack);
     const f = new Minifig(this, key, u);
@@ -335,9 +400,10 @@ export class BrickUnitLayer {
   }
 
   sync(frame, clock) {
-    const { game, heightAt } = this.ctx;
+    const { game } = this.ctx;
     const dt = Math.min(0.1, frame.dt || 0);
     const seen = new Set();
+    for (const mesh of Object.values(this.rings)) mesh.count = 0;
     for (const u of game.units) {
       if (!this.ctx.visible(u)) continue;
       seen.add(u.id);
@@ -347,11 +413,13 @@ export class BrickUnitLayer {
         this.figs.set(u.id, f);
         this.group.add(f.root);
       }
+      f.root.position.set(u.x / TILE, this.ctx.baseOf(u), u.y / TILE);
       this.pose(f, u, dt, clock);
-      const x = u.x / TILE;
-      const z = u.y / TILE;
-      f.root.position.set(x, heightAt(x, z), z);
+      if (u.def?.hero) this.ring('hero', u, 1, 0, 0.03);
+      if (u.buff) this.ring(u.buff.kind, u, 0.92 + Math.sin(clock * 5 + u.id) * 0.05, clock * 1.6, 0.05);
     }
+    for (const mesh of Object.values(this.rings)) mesh.instanceMatrix.needsUpdate = true;
+    this.bits.update(dt);
     for (const [id, f] of this.figs) {
       if (seen.has(id)) continue;
       if (f.dispose) f.dispose();
@@ -360,15 +428,30 @@ export class BrickUnitLayer {
     }
   }
 
+  /** Lays a ring on the ground or water around a unit, as wide as the unit is. */
+  ring(kind, u, scale, turn, lift) {
+    const mesh = this.rings[kind];
+    if (!mesh || mesh.count >= mesh.instanceMatrix.count) return;
+    const x = u.x / TILE;
+    const z = u.y / TILE;
+    const r = Math.max(0.85, this.metrics(u).radius * 2.5) * scale;
+    const air = u.def?.moves === 'air';
+    this._m.makeRotationY(turn).scale(this._v.set(r, 1, r));
+    this._m.setPosition(x, air ? this.ctx.baseOf(u) : this.ctx.surfaceAt(x, z) + lift, z);
+    mesh.setMatrixAt(mesh.count++, this._m);
+  }
+
   pose(f, u, dt, clock) {
     // Turn toward the heading, the short way round.
     if (u.dirX || u.dirY) {
-      const target = Math.atan2(u.dirX, u.dirY);
-      let d = target - f.yaw;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      f.yaw += d * Math.min(1, dt * 12);
+      const d = (f.goalYaw ? f.goalYaw(u) : Math.atan2(u.dirX, u.dirY)) - f.yaw;
+      f.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * (f.turn || 12));
     }
     f.root.rotation.y = f.yaw;
+    if (f.body) {
+      f.update(u, dt, clock, this.bits);
+      return;
+    }
     if (f instanceof GltfFigure) {
       f.update(u, dt);
       f.root.rotation.x = u.flash > 0 ? -0.15 : 0;
@@ -425,9 +508,13 @@ export class BrickUnitLayer {
     this.disposed = true;
     for (const f of this.figs.values()) if (f.dispose) f.dispose();
     for (const a of Object.values(this.assets)) a.dispose();
+    for (const mesh of Object.values(this.rings)) {
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    this.bits.dispose();
     this.group.removeFromParent();
     this.mat.dispose();
+    this.glowMat.dispose();
   }
 }
-
-export { BRICK, PLATE, PITCH, brick };

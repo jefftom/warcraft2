@@ -1,6 +1,6 @@
 // The shared kit for building models: walls, roofs, windows, doors, torches,
-// flags and banners. Used by buildings.js (human and neutral designs) and
-// orc-buildings.js. A design fills a `Parts` with geometries in footprint-local
+// flags and banners. Used by buildings.js (human and neutral designs),
+// orc-buildings.js, sea-buildings.js and war-buildings.js. A design fills a `Parts` with geometries in footprint-local
 // coordinates; buildings.js merges them.
 
 import * as THREE from 'three';
@@ -127,12 +127,15 @@ export class Parts {
     this.spin = [];
     this.spinAt = null;
     this.stroke = 0; // the spin part saws up and down by this much instead of turning
+    // A part that hangs from swingAt and swings to and fro (the Tidebell's bell).
+    this.swing = [];
+    this.swingAt = null;
     // A gun on a turntable at gunAt, pointing to +z; muzzle is [height, distance out].
     this.gun = [];
     this.gunMetal = [];
     this.gunAt = null;
     this.muzzle = null;
-    this.fx = { torches: [], chimneys: [], fires: [], glints: [], anvil: null, forge: null, saw: null, lanterns: [], entrance: null };
+    this.fx = { torches: [], chimneys: [], fires: [], glints: [], anvil: null, forge: null, saw: null, lanterns: [], entrance: null, runes: [] };
     this.core = null;
     this.seed = 1;
   }

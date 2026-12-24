@@ -8,19 +8,19 @@ import { box, cyl, cone, ico, dodeca, prism, merge, mix, hash } from './geo.js';
 import { SWATCH as C } from './palette.js';
 import { GLOW, PT, TAU, archAt, clothGeo, flagAt } from './building-kit.js';
 
-const HIDE = '#b48d5a';
-const HIDE_PALE = '#cfb48a';
-const BONE = '#eee3c8';
-const BONE_DARK = '#b9a57c';
-const LOG = mix(C.bark, C.wood, 0.6);
-const LOG_DARK = C.bark;
-const LOG_PALE = mix(C.wood, C.woodLight, 0.35);
-const CUT = C.woodLight;
-const ROPE = '#bda56e';
-const MUD = '#7d5c3a';
-const GLOOM = '#1a110a';
+export const HIDE = '#b48d5a';
+export const HIDE_PALE = '#cfb48a';
+export const BONE = '#eee3c8';
+export const BONE_DARK = '#b9a57c';
+export const LOG = mix(C.bark, C.wood, 0.6);
+export const LOG_DARK = C.bark;
+export const LOG_PALE = mix(C.wood, C.woodLight, 0.35);
+export const CUT = C.woodLight;
+export const ROPE = '#bda56e';
+export const MUD = '#7d5c3a';
+export const GLOOM = '#1a110a';
 const BLADE = mix(C.steel, '#ffffff', 0.45);
-const EMBER = '#c2581a';
+export const EMBER = '#c2581a';
 
 // Overrides the human heights where the orc building differs.
 export const ORC_HEIGHT = { townhall: 3.4, farm: 1.45, barracks: 2.25, lumbermill: 2.0, blacksmith: 2.4, tower: 3.3 };
@@ -33,13 +33,13 @@ const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _m = new THREE.Matrix4();
-const black = (color, k) => mix(color, '#000000', k);
+export const black = (color, k) => mix(color, '#000000', k);
 
 /**
  * Skin over a grid of points: rows run bottom to top and columns left to right
  * as seen from outside. colorOf(row, column) colours each quad.
  */
-function sheet(rows, colorOf) {
+export function sheet(rows, colorOf) {
   const pos = [];
   const col = [];
   for (let i = 0; i + 1 < rows.length; i++) {
@@ -61,14 +61,14 @@ function sheet(rows, colorOf) {
 }
 
 /** Merges geometries modelled around the origin and puts them in place. */
-function place(geos, t) {
+export function place(geos, t) {
   _q.setFromEuler(_e.set(t.rx || 0, t.ry || 0, t.rz || 0));
   _m.compose(_v.set(t.x || 0, t.y || 0, t.z || 0), _q, new THREE.Vector3().setScalar(t.s ?? 1));
   return merge(geos).applyMatrix4(_m);
 }
 
 /** Points along the curve from a to b that leans toward c. */
-function bend(a, c, b, n = 5) {
+export function bend(a, c, b, n = 5) {
   const pts = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n;
@@ -79,7 +79,7 @@ function bend(a, c, b, n = 5) {
 }
 
 /** A tapering tube along a curve: tusks, horns, ribs and bent poles. */
-function horn(list, pts, r0, r1, o = {}) {
+export function horn(list, pts, r0, r1, o = {}) {
   const segs = o.segs || 6;
   const n = pts.length - 1;
   const tangent = new THREE.Vector3();
@@ -108,7 +108,7 @@ function horn(list, pts, r0, r1, o = {}) {
 }
 
 /** A log from a to b; `point` sharpens the far end, `cut` shows pale sawn ends. */
-function log(list, a, b, r0, r1, color = LOG, o = {}) {
+export function log(list, a, b, r0, r1, color = LOG, o = {}) {
   const dir = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   const len = dir.length();
   const segs = o.segs || 6;
@@ -125,7 +125,7 @@ function log(list, a, b, r0, r1, color = LOG, o = {}) {
 // ---- parts -------------------------------------------------------------------
 
 /** A trampled earth mound with rounded corners, rim stones and worn patches. */
-function earth(p, size, o = {}) {
+export function earth(p, size, o = {}) {
   const color = o.color || MUD;
   const half = size / 2 - 0.1;
   const n = 28;
@@ -160,14 +160,14 @@ function earth(p, size, o = {}) {
  * Hide panels: team colour, with bare hides at the `plain` positions. Every
  * other course is a little darker, like overlapping skins.
  */
-const hides = (tc, plain = []) => (row, panel) => {
+export const hides = (tc, plain = []) => (row, panel) => {
   const bare = plain.indexOf(panel);
   const base = bare >= 0 ? (bare % 2 ? HIDE_PALE : HIDE) : panel % 2 ? mix(tc.main, tc.dark, 0.22) : tc.main;
   return row % 2 ? black(base, 0.13) : base;
 };
 
 /** A round tent roof: `n` hides sagging between bent spars, with a ragged hem. */
-function tentRoof(p, o) {
+export function tentRoof(p, o) {
   const { x = 0, y = 0, z = 0, r, top = 0.06, h, n = 10, rows = 4, curve = 1.35, turn = -0.5, rag = 0.07, spar = 0.024, color, list = p.body } = o;
   const sag = Math.cos(Math.PI / n) * 0.965;
   const at = (j, f, out = 0) => {
@@ -203,7 +203,7 @@ function tentRoof(p, o) {
  * A long tent: hides slung over a ridge pole that sweeps up at both ends, with
  * crossed poles standing out over the gables. Ridge along local X, turned by ry.
  */
-function longTent(p, o) {
+export function longTent(p, o) {
   const { x = 0, y = 0, z = 0, w, d, h, lift = 0.25, n = 6, rows = 3, ry = 0, curve = 1.3, rag = 0.07, color, end = black(HIDE, 0.25), poles = 0.3 } = o;
   const cols = n * 2;
   const at = (i, side, f, out = 0) => {
@@ -261,7 +261,7 @@ function longTent(p, o) {
 }
 
 /** A row of upright logs of uneven height from (x0, z0) to (x1, z1). */
-function logWall(p, x0, z0, x1, z1, y0, y1, o = {}) {
+export function logWall(p, x0, z0, x1, z1, y0, y1, o = {}) {
   const r = o.r || 0.07;
   const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / (r * (o.gap || 1.85))));
   for (let i = 0; i <= n; i++) {
@@ -282,7 +282,7 @@ function palisade(p, x0, z0, x1, z1, h) {
 }
 
 /** A round wall of upright logs; skip(angle) leaves gaps (0 is the front). */
-function roundWall(p, x, z, r, y0, y1, n, skip) {
+export function roundWall(p, x, z, r, y0, y1, n, skip) {
   for (let i = 0; i < n; i++) {
     const a = ((i + 0.5) / n) * TAU - Math.PI;
     if (skip?.(a)) continue;
@@ -294,7 +294,7 @@ function roundWall(p, x, z, r, y0, y1, n, skip) {
 }
 
 /** A dark doorway facing the camera, lit from inside, with a drawn-back hide. */
-function doorway(p, x, z, w, h, color) {
+export function doorway(p, x, z, w, h, color) {
   p.body.push(box(w, h, 0.08, GLOOM, { x, y: PT + h / 2, z }));
   p.glow.push(archAt('S', x + w * 0.1, z, 0.038, w * 0.6, h * 0.62, 0.02, EMBER, PT), archAt('S', x + w * 0.1, z, 0.044, w * 0.36, h * 0.36, 0.02, GLOW.flameCore, PT));
   for (const s of [-1, 1]) log(p.body, [x + s * (w / 2 + 0.03), PT - 0.05, z + 0.05], [x + s * (w / 2 - 0.01), PT + h + 0.06, z + 0.05], 0.05, 0.042, LOG_PALE);
@@ -312,7 +312,7 @@ function peephole(p, x, y, z, ry, s = 0.1) {
 }
 
 /** A horned beast's skull looking along +z, about `s` across the brow. */
-function skull(p, x, y, z, s, o = {}) {
+export function skull(p, x, y, z, s, o = {}) {
   const g = [
     ico(0.48, 1, BONE, { y: 0.1, sy: 0.82, sz: 0.8 }),
     box(0.46, 0.5, 0.42, BONE, { y: -0.28, z: 0.24, rx: 0.25, shade: -0.06 }),
@@ -327,7 +327,7 @@ function skull(p, x, y, z, s, o = {}) {
 }
 
 /** An iron fire bowl on crooked legs. */
-function brazier(p, x, z, h, k = 1) {
+export function brazier(p, x, z, h, k = 1) {
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * TAU + 0.5;
     log(p.body, [x + Math.sin(a) * 0.14 * k, PT - 0.03, z + Math.cos(a) * 0.14 * k], [x - Math.sin(a) * 0.05 * k, PT + h, z - Math.cos(a) * 0.05 * k], 0.02, 0.018, LOG_DARK, { segs: 5 });
@@ -339,7 +339,7 @@ function brazier(p, x, z, h, k = 1) {
 }
 
 /** A ragged war banner with claw marks, hung from a pole tipped with bone. */
-function warBanner(p, x, z, h, w, drop) {
+export function warBanner(p, x, z, h, w, drop) {
   const { tc } = p;
   const yTop = PT + h - 0.08;
   log(p.body, [x, PT - 0.1, z], [x, PT + h, z], 0.034, 0.024, LOG_DARK, { point: 0.16, tip: BONE });
@@ -411,7 +411,7 @@ function hog(p, x, z, ry, s, color) {
 }
 
 /** A stack of raw logs lying along X. */
-function logPile(p, x, z, rows, len, r) {
+export function logPile(p, x, z, rows, len, r) {
   for (let layer = 0; layer < rows; layer++) {
     for (let i = 0; i < rows - layer; i++) {
       const l = len - p.rnd() * 0.16;
