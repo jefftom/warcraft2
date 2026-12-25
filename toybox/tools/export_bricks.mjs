@@ -21,7 +21,7 @@ import { hash } from '../../src/three/geo.js';
 
 // Colors that nothing else has, to find the team's again.
 const TEAM = { main: '#ff00ff', dark: '#8000ff', light: '#ff80ff' };
-const LIGHT = { main: 0.8, dark: 0.52, light: 1 };
+const LIGHT = { main: [1, 0], dark: [0.6, 0], light: [1, 0.55] }; // how bright, and how much white is in it
 Object.assign(TEAM_COLORS[0], TEAM);
 const { design } = await import('./bricks/architecture.js');
 const { KINDS, STUD } = await import('./bricks/kit.js');
@@ -304,8 +304,7 @@ function colorOf(r, g, b, mark) {
   let hex;
   if (team !== undefined) {
     if (kind === KINDS.plastic) kind = KINDS.team;
-    const v = Math.round(team * 255).toString(16).padStart(2, '0');
-    hex = `#${v}${v}${v}`;
+    hex = `#${team.map((v) => Math.round(srgb(v) * 255).toString(16).padStart(2, '0')).join('')}00`;
   } else hex = `#${[r, g, b].map((v) => Math.round(Math.min(1, Math.max(0, srgb(v))) * 255).toString(16).padStart(2, '0')).join('')}`;
   const key = hex + kind;
   if (!colorIndex.has(key)) {

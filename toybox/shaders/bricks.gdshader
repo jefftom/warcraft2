@@ -8,20 +8,20 @@ render_mode cull_back, specular_schlick_ggx, diffuse_burley;
 
 void vertex() {
 	float shown;
-	dress(VERTEX, COLOR, CUSTOM0, CUSTOM1);
+	DRESS
 	with_brick(VERTEX, NORMAL, CUSTOM0, CUSTOM1, CUSTOM2, shown);
 	light = mix(1.0, light, shown);
 }
 
 void fragment() {
-	Coat c = coat((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
-	ALBEDO = c.color;
-	ROUGHNESS = c.rough;
-	METALLIC = c.metal;
+	Plastic p = coat((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
+	ALBEDO = p.color;
+	ROUGHNESS = p.rough;
+	METALLIC = p.metal;
 	SPECULAR = 0.5;
-	CLEARCOAT = c.gloss;
-	CLEARCOAT_ROUGHNESS = 0.16;
+	CLEARCOAT = p.coat;
+	CLEARCOAT_ROUGHNESS = COAT_ROUGH;
 	AO = light;
 	AO_LIGHT_AFFECT = 0.2;
-	EMISSION = c.glow;
+	EMISSION = p.light;
 }

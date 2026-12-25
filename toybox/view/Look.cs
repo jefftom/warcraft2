@@ -52,7 +52,7 @@ public static class Look
             case "leaves":
                 m.SetShaderParameter("tex", Leaves);
                 break;
-            case "building" or "solid":
+            case "solid":
                 m.SetShaderParameter("stuff_tex", stuff);
                 break;
         }

@@ -27,7 +27,10 @@ vec3 thrown(vec3 from, vec3 speed, float t, vec3 half_size, float r, float groun
 	bool side = dice(r, 1.0) < 0.5;
 	axis = side ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
 	float quarters = 1.0 + floor(dice(r, 2.0) * 4.0);
-	float rest = mod(quarters, 2.0) < 0.5 ? half_size.y : (side ? half_size.z : half_size.x);
+	// Flat ones come to lie on their broad side.
+	float broad = side ? half_size.z : half_size.x;
+	if (half_size.y < broad * 0.45 && mod(quarters, 2.0) > 0.5) quarters += 1.0;
+	float rest = mod(quarters, 2.0) < 0.5 ? half_size.y : broad;
 	float down = min(ground + rest, from.y);
 	float t1 = (speed.y + sqrt(max(0.0, speed.y * speed.y + 2.0 * G * (from.y - down)))) / G;
 	float v2 = (t1 * G - speed.y) * 0.34;

@@ -190,10 +190,12 @@ public sealed partial class Crowd : CrowdBase
     readonly Dictionary<(string, string), Kinds> kinds = [];
     readonly List<Body> bodies = [];
     Color[] paint;
+    readonly Wrecks wrecks;
 
     public Crowd(Battle battle) : base(battle)
     {
         Name = "Crowd";
+        AddChild(wrecks = new Wrecks(battle));
     }
 
     Kinds Of(string faction, string type)
@@ -213,6 +215,13 @@ public sealed partial class Crowd : CrowdBase
         if (!Looks.TryGetValue(e.Id, out var st) || !st.Seen) return;
         var model = FigureModel.Of(e.Faction, e.Unit);
         var moves = RuleData.Current.Factions["human"].Units[e.Unit].Moves;
+        if (Wrecks.Can(model))
+        {
+            var at = new Vector3(st.X, st.Y, st.Z);
+            wrecks.Add(model, at, st.Yaw, Look.TeamPaint(e.Owner), st.Row, moves);
+            battle.Puffs.Wreck(moves == Moves.Sea ? new Vector3(st.X, Land.WATER, st.Z) : at, moves == Moves.Sea);
+            return;
+        }
         if (model.Engine && moves == Moves.Land && e.Unit is not ("caster" or "bones"))
         {
             // A machine doesn't lie down: it goes to pieces.
@@ -267,7 +276,9 @@ public sealed partial class Crowd : CrowdBase
             Drawn++;
             var c = paint[u.Owner];
             c.A = 1 - Math.Clamp((float)u.Flash / 0.12f, 0, 1);
-            k.Near.Add(new Transform3D(new Basis(Vector3.Up, st.Yaw), new Vector3(st.X, st.Y, st.Z)), c, st.Row, st.From, st.Share * st.Share * (3 - 2 * st.Share), k.Model.Works ? ToolOf(u) : k.Model.Engine ? (Game.IsConcealed(u) ? 0.5f : 0) : -1);
+            var turned = new Basis(Vector3.Up, st.Yaw);
+            if (k.Model.Poses != null && Extras.On("tiny")) turned = turned.Scaled(Vector3.One * 0.62f);
+            k.Near.Add(new Transform3D(turned, new Vector3(st.X, st.Y, st.Z)), c, st.Row, st.From, st.Share * st.Share * (3 - 2 * st.Share), k.Model.Works ? ToolOf(u) : k.Model.Engine ? (Game.IsConcealed(u) ? 0.5f : 0) : -1);
         }
         for (int i = bodies.Count - 1; i >= 0; i--)
         {
@@ -305,6 +316,7 @@ public sealed partial class Crowd : CrowdBase
             var basis = new Basis(Vector3.Up, b.Yaw) * new Basis(Vector3.Right, -1.45f * fall * fall);
             if (view.Holds(b.At.X, b.At.Y, b.At.Z, 1.6f)) b.Kind.Near.Add(new Transform3D(basis, b.At + Vector3.Up * (0.09f * fall - sink)), b.Team, b.Row, b.Row, 0, b.Engine ? 0 : b.Tool);
         }
+        wrecks.Draw(dt);
         bool far = Settings.Quality == 0 || Drawn > Settings.FullFigures || battle.Rig.Distance > 34;
         DrawnTriangles = 0;
         foreach (var k in kinds.Values)
