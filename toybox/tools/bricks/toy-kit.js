@@ -1,13 +1,12 @@
-// Pieces for the funny buildings of the Grumblins and the Leaflings, for orc-town.js,
-// elf-town.js and elf-harbour.js: curved bricks and roof tiles, turned things (pots,
-// cans, cups), googly eyes, and what lies about in a kitchen, a sewing box or a garden.
+// Pieces for the buildings of the orcs and the elves (orc-town.js, tree-town.js and their
+// yards) and for the funny set (silly-orc-town.js): curved bricks and roof tiles, turned
+// things, horns, chains, and what lies about in a kitchen, a sewing box or a garden.
 // Everything is made to be looked at from above: undersides are left out.
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash } from '../../../src/three/geo.js';
-import { BRICK, PITCH, PLATE, part } from './kit.js';
+import { BRICK, PITCH, PLATE, as, merge as join, part, stud } from './kit.js';
 import { Site } from './site.js';
 
 export const TURN = Math.PI * 2;
@@ -25,6 +24,10 @@ export const T = {
   soil: '#6d4527', pink: '#ff91bb', pinkDark: '#ea6a9c', lilac: '#b78bea', lilacDark: '#8d5fcb', sky: '#74cdf2', yellow: '#ffd335', gold: '#f5bd2a',
   berry: '#e32b3a', berryDark: '#b91a2c', tan: '#e2c284', sand: '#efd9a4', wood: '#c08a4e', woodDark: '#8f5f31', plank: '#e0b577',
 };
+
+const _m = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler();
 
 // ---- raw shapes ---------------------------------------------------------------------
 
@@ -45,22 +48,24 @@ class Raw {
     this.tri(a, b, c, na, nb, nc);
     this.tri(a, c, d, na, nc, nd);
   }
-  made(color, t = {}) {
+  /** `solid` is the simple body it is, if it is one, and `up` how high the middle of that lies. */
+  made(color, t = {}, solid = null, up = 0) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    return part(g, color, t);
+    const q = part(g, color, {});
+    if (solid) q.userData.prims[0].solid = { ...solid, at: new THREE.Matrix4().makeTranslation(0, up, 0) };
+    if (METAL[color]) as(METAL[color], q);
+    return part2(q, t);
   }
 }
+/** Moves what has its color already. */
+const part2 = (g, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1 }) => g.applyMatrix4(_m.compose(new THREE.Vector3(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'XYZ')), new THREE.Vector3(sx, sy, sz)));
+// What has one of these colors shines like it.
+const METAL = { [T.steel]: 'chrome', [T.gold]: 'gold' };
 
-export const merge = (...list) => {
-  const geos = list.flat(9).filter(Boolean);
-  return geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
-};
+export const merge = (...list) => join(list);
 
-const _m = new THREE.Matrix4();
-const _q = new THREE.Quaternion();
-const _e = new THREE.Euler();
 /** Turns, sizes and moves pieces that are finished already. `order` is that of the turns. */
 export function put(g, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, k = 1, order = 'XYZ' } = {}) {
   if (Array.isArray(g)) g = merge(g);
@@ -93,7 +98,7 @@ export function box(w, h, d, color, t = {}, r = 0.014, closed = false) {
     m.quad([b[0], lo, b[1]], [c[0], lo, c[1]], [c[0], h - r, c[1]], [b[0], h - r, b[1]], n, n2, n2, n);
     m.tri([b[0], h - r, b[1]], [c[0], h - r, c[1]], inner(b), n, n2, up);
   });
-  return m.made(color, t);
+  return m.made(color, t, { type: 'box', half: [X, h / 2, Z] }, h / 2);
 }
 
 /** A box about its own middle, for things that lie or lean. */
@@ -103,7 +108,7 @@ export const slab = (w, h, d, color, t = {}, r = 0.012) => put(box(w, h, d, colo
  * Turned on a lathe: `line` is a list of [radius, height] from the bottom up (or from the
  * outside in). Corners sharper than about 40 degrees stay crisp.
  */
-export function turned(line, color, t = {}, segs = 18, { from = 0, arc = TURN, sharp = 0.75 } = {}) {
+export function turned(line, color, t = {}, segs = 18, { from = 0, arc = TURN, sharp = 0.75, solid = null, up = 0 } = {}) {
   const m = new Raw();
   const n = line.length - 1;
   const way = [];
@@ -130,16 +135,16 @@ export function turned(line, color, t = {}, segs = 18, { from = 0, arc = TURN, s
       m.quad([sa * r0, y0, ca * r0], [sb * r0, y0, cb * r0], [sb * r1, y1, cb * r1], [sa * r1, y1, ca * r1], [sa * n0[0], n0[1], ca * n0[0]], [sb * n0[0], n0[1], cb * n0[0]], [sb * n1[0], n1[1], cb * n1[0]], [sa * n1[0], n1[1], ca * n1[0]]);
     }
   }
-  return m.made(color, t);
+  return m.made(color, t, solid, up);
 }
 
 /** A round piece `h` high on y = 0 with a soft upper edge. */
 export const disc = (r, h, color, t = {}, segs = 18, r1 = r) => {
   const b = min(0.014, h / 3, r1 / 3);
-  return turned([[r, 0], [r1 + ((r - r1) * b) / h, h - b], [r1 - b, h], [0, h]], color, t, segs, { sharp: 0.99 });
+  return turned([[r, 0], [r1 + ((r - r1) * b) / h, h - b], [r1 - b, h], [0, h]], color, t, segs, { sharp: 0.99, solid: { type: 'frustum', r0: r, r1, h }, up: h / 2 });
 };
 /** A rod with closed ends about its own middle, along Y. */
-export const rod = (r, h, color, t = {}, segs = 8, r1 = r) => turned([[0, -h / 2], [r, -h / 2], [r1, h / 2], [0, h / 2]], color, t, segs);
+export const rod = (r, h, color, t = {}, segs = 8, r1 = r) => turned([[0, -h / 2], [r, -h / 2], [r1, h / 2], [0, h / 2]], color, t, segs, { solid: { type: 'frustum', r0: r, r1, h } });
 /** A ball. `flat` squeezes it; `half` keeps only what is above its middle. */
 export function ball(r, color, t = {}, segs = 14, half = false) {
   const rows = max(4, Math.round(segs * 0.6));
@@ -148,7 +153,7 @@ export function ball(r, color, t = {}, segs = 14, half = false) {
     const a = half ? (i / rows) * (PI / 2) : (i / rows - 0.5) * PI;
     line.push([max(0, cos(a) * r), sin(a) * r]);
   }
-  return turned(line, color, t, segs, { sharp: -1 });
+  return turned(line, color, t, segs, { sharp: -1, solid: half ? null : { type: 'ball', r } });
 }
 /** A point: r wide at y = 0, h high. */
 export const spike = (r, h, color, t = {}, segs = 8, tip = 0.004) => turned([[r, 0], [tip, h], [0, h]], color, t, segs);
@@ -191,11 +196,44 @@ export function pipe(points, r0, r1, color, { segs = 8, steps = 8, round = false
   return merge(g, ball(r1, color, { x: curve.getPointAt(1).x, y: curve.getPointAt(1).y, z: curve.getPointAt(1).z }, segs + 2));
 }
 
+/** A slab with the outline `m` (counterclockwise, no dents) in the plane of X and Y, `d` deep about the middle. */
+export function wedge(m, d, color, t = {}) {
+  const s = new Raw();
+  m.forEach(([x0, y0], i) => {
+    const [x1, y1] = m[(i + 1) % m.length];
+    const l = hypot(x1 - x0, y1 - y0);
+    s.quad([x0, y0, d / 2], [x0, y0, -d / 2], [x1, y1, -d / 2], [x1, y1, d / 2], [(y1 - y0) / l, -(x1 - x0) / l, 0]);
+  });
+  for (let i = 1; i < m.length - 1; i++) for (const k of [1, -1]) s.tri([...m[0], (k * d) / 2], [...m[i], (k * d) / 2], [...m[i + 1], (k * d) / 2], [0, 0, k]);
+  return s.made(color, t);
+}
+/** A thin skin over a net of points, `net[row][column]`, seen from both sides. */
+export function skin(net, color, thick = 0.02) {
+  const s = new Raw();
+  const [R, C] = [net.length, net[0].length];
+  const normal = (i, j) => {
+    const [a, b] = [net[min(R - 1, i + 1)][j], net[max(0, i - 1)][j]];
+    const [c, d] = [net[i][min(C - 1, j + 1)], net[i][max(0, j - 1)]];
+    const [u, v] = [a.map((q, k) => q - b[k]), c.map((q, k) => q - d[k])];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const l = hypot(...n) || 1;
+    return n.map((q) => (n[1] < 0 ? -q : q) / l);
+  };
+  for (const k of [1, -1]) {
+    const P = (i, j) => net[i][j].map((q, e) => q + (normal(i, j)[e] * k * thick) / 2);
+    const N = (i, j) => normal(i, j).map((q) => q * k);
+    for (let i = 0; i + 1 < R; i++) for (let j = 0; j + 1 < C; j++) s.quad(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), N(i, j), N(i + 1, j), N(i + 1, j + 1), N(i, j + 1));
+  }
+  return s.made(color);
+}
+/** The same the other way round. */
+export const mirror = (g) => g.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1));
+
 // ---- bricks -----------------------------------------------------------------------------
 
 const GAP = 0.006;
 /** A stud with its foot on y. */
-export const knob = (color, x, y, z, segs = 10) => turned([[0.06, 0], [0.06, 0.034], [0.053, 0.042], [0, 0.042]], color, { x, y, z }, segs, { sharp: 0.99 });
+export const knob = (color, x, y, z, segs = 8) => { const g = stud(color, x, y, z, segs); return METAL[color] ? as(METAL[color], g) : g; };
 /** A brick `w` x `d` studs and `plates` high with its foot at (x, y, z). */
 export function brick(w, d, plates, color, x = 0, y = 0, z = 0, { studs = true, ry = 0 } = {}) {
   const h = plates * PLATE - GAP / 2;
@@ -209,7 +247,7 @@ export function knobs(r, color, y, cx = 0, cz = 0, inside = 0) {
   const n = Math.floor(r / PITCH);
   for (let i = -n - 1; i <= n; i++) for (let j = -n - 1; j <= n; j++) {
     const [x, z] = [(i + 0.5) * PITCH, (j + 0.5) * PITCH];
-    if (hypot(x, z) + 0.075 < r && hypot(x, z) - 0.075 > inside) geos.push(knob(color, cx + x, y, cz + z, 9));
+    if (hypot(x, z) + 0.075 < r && hypot(x, z) - 0.075 > inside) geos.push(knob(color, cx + x, y, cz + z));
   }
   return geos.length ? merge(geos) : null;
 }
@@ -239,7 +277,7 @@ export function bend(r0, r1, a0, a1, y, h, color, slope = 0, steps = 3) {
     const P = (r, up) => [sin(q) * r, up, cos(q) * r];
     m.quad(P(r1, 0), P(r0, 0), P(r0, h - e), P(top, h - e), n);
   }
-  return m.made(color, { y });
+  return m.made(color, { y }, { type: 'arc', r0: r1, r1: top, inner: r0, h, a0, a1 });
 }
 
 /** A pixel alphabet, five high. */
@@ -262,6 +300,74 @@ export function word(text, q, color, deep = 0.04) {
   }
   return merge(geos);
 }
+
+/** A picture of little tiles, looking to +Z, its middle at (0, 0, 0): `rows` as in FONT. */
+export function mark(rows, q, color, deep = 0.03) {
+  const geos = [];
+  rows.forEach((row, j) => {
+    for (const run of row.matchAll(/#+/g)) geos.push(slab(run[0].length * q, q, deep, color, { x: (run.index + run[0].length / 2 - row.length / 2) * q, y: ((rows.length - 1) / 2 - j) * q }, 0));
+  });
+  return merge(geos);
+}
+
+/**
+ * A steep roof with four sides about (cx, cz), laid in rows of tiles: `R0` from the middle to the
+ * eaves, `R1` to the edge of its top. `sag` lets it curve in on the way up. Returns its top.
+ */
+export function spire(s, cx, cz, R0, R1, y, h, rows, color, { sag = 0.35, wide = 0.42, turn = 0, rough = 0, under = T.barkDark } = {}) {
+  const r = (t) => R0 + (R1 - R0) * (t + sag * t * (1 - t) * 1.6);
+  // Something dark under the tiles, so that no light comes through between them.
+  for (let k = 0; k < rows; k++) {
+    const [a, b] = [(r(k / rows) - 0.03) * Math.SQRT2, max(0.01, r((k + 1) / rows) - 0.035) * Math.SQRT2];
+    s.add(turned([[a, 0], [b, h / rows]], under, {}, 4, { from: PI / 4 }).rotateY(turn).translate(cx, y + (k * h) / rows, cz));
+  }
+  for (let k = 0; k < rows; k++) {
+    const [a, b] = [r(k / rows) + 0.014, r((k + 1) / rows)];
+    const H = h / rows;
+    for (let side = 0; side < 4; side++) {
+      const n = max(1, Math.round((2 * a) / wide));
+      for (let i = 0; i < n; i++) {
+        const luck = hash(k * 41 + side * 17 + i * 5 + Math.round(cx * 90));
+        // An old roof has a hole here and there.
+        if (rough && k > 0 && k < rows - 1 && n > 2 && luck < 0.07) continue;
+        const [u, v] = [(i / n) * 2 - 1, ((i + 1) / n) * 2 - 1];
+        const g = 0.004;
+        const far = a + rough * (luck - 0.3);
+        const m = new Raw();
+        const l = hypot(a - b, H);
+        const out = [0, (a - b) / l, H / l];
+        const lip = 0.035 + rough * 0.4 * hash(luck * 900);
+        const P = (q, w, up, z) => [q * w + (q === u ? g : -g), up, z];
+        m.quad(P(u, a, lip, far), P(v, a, lip, far), P(v, b, H + 0.004, b), P(u, b, H + 0.004, b), out);
+        m.quad(P(u, a, 0, far), P(v, a, 0, far), P(v, a, lip, far), P(u, a, lip, far), [0, 0, 1]);
+        const c = max(0, b - 0.06);
+        m.quad(P(u, b, H + 0.004, b), P(v, b, H + 0.004, b), P(v, c, H + 0.004, c), P(u, c, H + 0.004, c), [0, 1, 0]);
+        for (const [q, way] of [[u, -1], [v, 1]]) m.quad(P(q, a, 0, far), P(q, a, lip, far), P(q, b, H, b), P(q, b, 0, b), [way, 0, 0]);
+        s.add(m.made(typeof color === 'function' ? color(k, i, side) : color).rotateY((side * PI) / 2 + turn).translate(cx, y + k * H, cz));
+      }
+    }
+  }
+  return y + h;
+}
+
+/** A horn or a claw: L long up from (0, 0, 0), its point pulled `bend` over toward +X. */
+export const horn = (L, r, bend, color, { segs = 8, steps = 7 } = {}) => pipe([[0, 0, 0], [bend * 0.08, L * 0.34, 0], [bend * 0.4, L * 0.7, 0], [bend, L, 0]], r, 0.012, color, { segs, steps });
+/** A chain from p to q that hangs through by `sag`. */
+export function chain(p, q, color, { sag = 0, r = 0.042, thick = 0.013 } = {}) {
+  const at = (t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t - sag * 4 * t * (1 - t), p[2] + (q[2] - p[2]) * t];
+  const n = max(2, Math.round((hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) + sag) / (r * 1.7)));
+  const geos = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [new THREE.Vector3(...at(i / n)), new THREE.Vector3(...at((i + 1) / n))];
+    const turn = new THREE.Quaternion().setFromUnitVectors(up, b.clone().sub(a).normalize());
+    const link = hoop(r * 0.72, thick, color, { rx: PI / 2 }, 7, 4).applyMatrix4(new THREE.Matrix4().makeScale(0.8, 1.35, 1)).rotateY(i % 2 ? PI / 2 : 0);
+    geos.push(link.applyMatrix4(new THREE.Matrix4().compose(a.add(b).multiplyScalar(0.5), turn, new THREE.Vector3(1, 1, 1))));
+  }
+  return merge(geos);
+}
+/** What shines by itself: flames, lava, lanterns. */
+export const glowing = (...geos) => as('glow', merge(geos));
 
 // ---- things that look back ------------------------------------------------------------------
 
@@ -397,6 +503,7 @@ export const ladybird = (shell, t = {}) => put([ball(0.12, shell, { sy: 0.8, sz:
 
 /** A Site with lighter bricks, round walls and tiled roofs, and a list of what moves, smokes and shines. */
 export class Toy extends Site {
+  rough = 0; // the share of a wall's bricks that stand out
   movers = [];
   places = { fires: [], chimneys: [], torches: [], forge: null, runes: [], lamps: [], brews: [], lanterns: [], muzzle: null, stroke: 0 };
 
@@ -412,6 +519,24 @@ export class Toy extends Site {
   }
   block(x, z, w, d, plates, color, y = 0, studs = true) {
     return this.add(brick(w, d, plates, color, this.at(x + (w - 1) / 2), y, this.at(z + (d - 1) / 2), { studs }));
+  }
+  /** As Site's, but some bricks stand out a little from the others. */
+  walls(x0, z0, x1, z1, courses, y, color, hole, longest) {
+    const from = this.pieces.length;
+    super.walls(x0, z0, x1, z1, courses, y, color, hole, longest);
+    if (!this.rough) return this;
+    const [cx, cz] = [this.at((x0 + x1) / 2), this.at((z0 + z1) / 2)];
+    const [w, d] = [((x1 - x0) * PITCH) / 2, ((z1 - z0) * PITCH) / 2];
+    this.pieces.slice(from).forEach((g, i) => {
+      if (hash(i * 19 + x0 * 7 + z0) > this.rough) return;
+      g.computeBoundingBox();
+      const m = g.boundingBox.getCenter(new THREE.Vector3());
+      const [a, b] = [(m.x - cx) / (w || 1), (m.z - cz) / (d || 1)];
+      const far = 0.022 + 0.03 * hash(i * 7);
+      if (abs(b) > abs(a)) g.translate(0, 0, Math.sign(b) * far);
+      else g.translate(Math.sign(a) * far, 0, 0);
+    });
+    return this;
   }
   /** Something with a mesh of its own; `name` says how it moves, `at` is what it turns about. */
   move(name, at, ...geos) {
@@ -437,7 +562,7 @@ export class Toy extends Site {
         const geos = [bend(R - thick, R, from, to, 0, h - 0.004, typeof color === 'function' ? color(c, i) : color, 0, max(1, Math.round((to - from) / 0.2)))];
         if (studs && c === courses - 1) {
           const k = max(1, Math.round(((to - from) * R) / PITCH));
-          for (let j = 0; j < k; j++) { const q = from + ((j + 0.5) / k) * (to - from); geos.push(knob(typeof color === 'function' ? color(c, i) : color, sin(q) * (R - PITCH / 2), h - 0.004, cos(q) * (R - PITCH / 2), 9)); }
+          for (let j = 0; j < k; j++) { const q = from + ((j + 0.5) / k) * (to - from); geos.push(knob(typeof color === 'function' ? color(c, i) : color, sin(q) * (R - PITCH / 2), h - 0.004, cos(q) * (R - PITCH / 2))); }
         }
         this.add(merge(geos).translate(cx, y + c * h, cz));
       }
@@ -445,12 +570,12 @@ export class Toy extends Site {
     return y + courses * h;
   }
   /** A pointed roof of curved tiles about (cx, cz), R wide at the eaves and r at the top; returns its top. */
-  tiles(cx, cz, R, r, y, h, rows, n, color) {
+  tiles(cx, cz, R, r, y, h, rows, n, color, rough = 0) {
     for (let k = 0; k < rows; k++) {
       const [r0, r1] = [R + ((r - R) * k) / rows, R + ((r - R) * (k + 1)) / rows];
       const m = max(5, Math.round(n * (0.35 + 0.65 * (r0 / R))));
       const off = (k % 2) * (PI / m) + k * 0.13;
-      for (let i = 0; i < m; i++) this.add(bend(max(0.001, r1 - 0.05), r0 + 0.012, off + (i / m) * TURN + 0.006, off + ((i + 1) / m) * TURN - 0.006, 0, h / rows, typeof color === 'function' ? color(k, i) : color, r0 + 0.012 - r1 - 0.014, max(1, Math.round((TURN / m) / 0.22))).translate(cx, y + (k * h) / rows, cz));
+      for (let i = 0; i < m; i++) this.add(bend(max(0.001, r1 - 0.05), r0 + 0.012 + rough * hash(k * 23 + i * 7), off + (i / m) * TURN + 0.006, off + ((i + 1) / m) * TURN - 0.006, 0, h / rows, typeof color === 'function' ? color(k, i) : color, r0 + 0.012 + rough * hash(k * 23 + i * 7) - r1 - 0.014, max(1, Math.round((TURN / m) / 0.22))).translate(cx, y + (k * h) / rows, cz));
     }
     return y + h;
   }
@@ -487,4 +612,4 @@ export class Toy extends Site {
 
 /** Mostly one color, now and then another, as from a mixed box. */
 export const mix = (main, ...odd) => (c, i) => { const h = hash(c * 97 + i * 13 + 5); return h < 0.09 * odd.length ? odd[Math.floor(h / 0.09)] : main; };
-export { BRICK, PITCH, PLATE, hash };
+export { BRICK, PITCH, PLATE, as, hash };
