@@ -174,8 +174,8 @@ public sealed partial class Main
         Line("Against", sides.Append(("any", "Anybody", null)), c.Foe, v => c.Foe = v);
         Line("How many", [("1", "One enemy", null), ("2", "Two", "Each for themselves."), ("3", "Three", "Each for themselves."), ("team", "Two against two", "You get an ally.")], c.Opponents, v => c.Opponents = v);
         Line("They play", LEVELS, c.Level, v => c.Level = v);
-        Line("Land", MapMaker.Kinds.Select(k => (k.Id, k.Label, k.About)), c.Land, v => c.Land = v);
-        Line("Season", data.Seasons.Select(s => (s.Key, s.Value, (string)null)).Append(("any", "Any", null)), c.Season, v => c.Season = v);
+        Line("Land", MapMaker.Kinds.Select(k => (k.Id, ToyNames.Words(k.Label), ToyNames.Words(k.About))), c.Land, v => c.Land = v);
+        Line("Season", data.Seasons.Select(s => (s.Key, ToyNames.Words(s.Value), (string)null)).Append(("any", "Any", null)), c.Season, v => c.Season = v);
         Line("Map", [("small", "Small", null), ("medium", "Medium", null), ("large", "Large", null)], c.Size, v => c.Size = v);
         Line("You start with", [("low", "Little", null), ("medium", "Some", null), ("high", "Plenty", null)], c.Stock, v => c.Stock = v);
         Line("Heroes", [("no", "None", null), ("yes", "One for each side", "Everybody starts with their champion, and can call others at the town hall.")], c.Heroes ? "yes" : "no", v => c.Heroes = v == "yes");

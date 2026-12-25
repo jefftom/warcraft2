@@ -21,9 +21,15 @@ public sealed partial class FigureModel
         public float[] size { get; set; }
         public float[][] muzzles { get; set; } = [];
         public float[] light { get; set; }
+        public float force { get; set; } = 1;
+        public float @float { get; set; } = 0.5f;
     }
 
     static Dictionary<string, About> engines;
+
+    // Those built of bricks can burst into them: their poses, how hard, and which share of the bricks swims.
+    public Texture2D Poses;
+    public float Force = 1, Afloat = 0.5f;
 
     /// <summary>An engine: its poses lie ready in a file.</summary>
     FigureModel(string key, string faction, string type)
@@ -43,6 +49,18 @@ public sealed partial class FigureModel
         float speed = RuleData.Current.Factions[faction].Units.TryGetValue(type, out var def) ? (float)def.Speed : 2;
         Stride = speed * Clips["Walk"].Seconds;
         var poses = ImageTexture.CreateFromImage(Image.CreateFromData(about.bones * 3, rows, false, Image.Format.Rgbah, FileAccess.GetFileAsBytes($"res://data/engines/{key}.poses")));
+        string bricks = $"res://data/engines/{key}.bricks";
+        if (FileAccess.FileExists(bricks))
+        {
+            (Poses, Force, Afloat) = (poses, about.force, about.@float);
+            Material = Look.Make("machine");
+            Material.SetShaderParameter("poses", poses);
+            (Full, Light) = BrickMesh.Load(bricks);
+            Full.SurfaceSetMaterial(0, Material);
+            Light.SurfaceSetMaterial(0, Material);
+            return;
+        }
+        // Whoever has no bricks yet still has the other game's figure.
         Material = Look.Make("engine");
         Material.SetShaderParameter("poses", poses);
         Material.SetShaderParameter("ao_tex", GD.Load<Texture2D>($"res://assets/engines/{key}_ao.webp"));

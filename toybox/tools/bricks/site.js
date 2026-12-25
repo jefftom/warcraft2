@@ -3,7 +3,7 @@
 // +Z, and a few larger pieces that several designs use.
 
 import { hash } from '../../../src/three/geo.js';
-import { BRICK, BRICK_COLORS as C, PITCH, brick, conePiece, cyl, merge, rbox, ridge, slope, sphere } from './kit.js';
+import { BRICK, BRICK_COLORS as C, PITCH, arc, brick, cyl, merge, rbox, ridge, slope, sphere } from './kit.js';
 
 /** Collects the pieces of one building on an N x N stud footprint. */
 export class Site {
@@ -119,17 +119,55 @@ export class Site {
     return this;
   }
 
-  /** Round tower of radius r studs centred on stud (x, z). */
-  drum(x, z, r, courses, y, color, segs = 18) {
+  /**
+   * A round tower of radius r studs centred on stud (x, z), of curved bricks that are
+   * laid like those of a wall. `hole(angle, course)` leaves gaps (0 looks to the front).
+   */
+  drum(x, z, r, courses, y, color, segs = 18, hole = null) {
+    const at = { x: this.at(x), z: this.at(z) };
+    const R = r * PITCH - 0.004;
+    const n = Math.max(4, Math.round((R * Math.PI * 2) / 0.44));
     for (let c = 0; c < courses; c++) {
-      const col = typeof color === 'function' ? color(c) : color;
-      this.add(cyl(r * PITCH - 0.004, r * PITCH - 0.004, BRICK - 0.008, segs, col, { x: this.at(x), y: y + (c + 0.5) * BRICK, z: this.at(z) }));
+      const col = (i) => (typeof color === 'function' ? color(c, i) : color);
+      const yy = y + c * BRICK;
+      if (r < 1.25) {
+        this.add(cyl(R, R, BRICK - 0.008, 14, col(0), { ...at, y: yy + BRICK / 2 }));
+        continue;
+      }
+      const step = (Math.PI * 2) / n;
+      for (let i = 0; i < n; i++) {
+        const a = (i + (c % 2) / 2) * step;
+        if (hole?.(a + step / 2, c)) continue;
+        this.add(arc(R, R, R - 0.13, BRICK, a, a + step, col(i), { ...at, y: yy }));
+      }
+      // Nobody can look in from above.
+      if (c === courses - 1) this.add(cyl(R - 0.12, R - 0.12, 0.05, 14, col(0), { ...at, y: yy + BRICK - 0.03 }));
     }
     return this;
   }
 
+  /** A round roof from radius r to `top`, `h` high, tiled in rows; or one piece, if it is small. */
   cone(x, z, r, h, color, y, top = 0.2, segs = 18) {
-    return this.add(conePiece(r * PITCH, top * PITCH, h, color, this.at(x), y, this.at(z), false, segs));
+    const at = { x: this.at(x), z: this.at(z) };
+    if (r < 1.1 || segs < 8) return this.add(cyl(top * PITCH, r * PITCH, h, segs < 8 ? segs : 14, color, { ...at, y: y + h / 2 }));
+    const rows = Math.max(1, Math.round(h / 0.17));
+    for (let k = 0; k < rows; k++) {
+      const [t0, t1] = [k / rows, (k + 1) / rows];
+      const r0 = (r + (top - r) * t0) * PITCH + 0.012;
+      const r1 = (r + (top - r) * t1) * PITCH;
+      const n = Math.max(4, Math.round((r0 * Math.PI * 2) / 0.34));
+      const step = (Math.PI * 2) / n;
+      if (r1 < 0.07) {
+        this.add(cyl(Math.max(0.004, r1), r0, h / rows, 14, color, { ...at, y: y + (h * (t0 + t1)) / 2 }));
+        continue;
+      }
+      for (let i = 0; i < n; i++) {
+        const a = (i + (k % 2) / 2) * step;
+        this.add(arc(r0, r1, Math.max(0.02, r1 - 0.1), h / rows + 0.004, a, a + step, color, { ...at, y: y + h * t0 }));
+      }
+    }
+    if (top * PITCH > 0.1) this.add(cyl(top * PITCH - 0.08, top * PITCH - 0.08, 0.04, 12, color, { ...at, y: y + h - 0.02 }));
+    return this;
   }
 
   /** A pennant on a pole. */

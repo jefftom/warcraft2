@@ -49,6 +49,7 @@ public sealed partial class FigureModel
         ["human_knight"] = new("human_knight", 1.7f, 1.25f, After: 0.5f, Mount: true, Mild: 0.2f),
         ["human_champion"] = new("human_champion", 0.8f, 1.3f),
         ["human_captain"] = new("human_captain", 0.79f, Lead: 0.4f, After: 0.62f, Muzzle: [-0.04f, 0.88f, 0.86f]),
+        ["human_regent"] = new("human_regent", 0.63f), // Lord Walnut, who is only there to talk
         ["orc_peasant"] = new("orc_peon", 0.59f, Works: true),
         ["orc_footman"] = new("orc_grunt", 0.67f),
         ["orc_archer"] = new("orc_axe_thrower", 0.68f, Lead: 0.5f, After: 0.65f),
@@ -67,7 +68,7 @@ public sealed partial class FigureModel
     {
         string key = type is "duck" or "bones" ? $"human_{type}" : $"{faction}_{type}";
         if (all.TryGetValue(key, out var m)) return m;
-        return all[key] = PAINTED.TryGetValue(key, out var p) ? new FigureModel(p, type) : new FigureModel(key, faction, type);
+        return all[key] = MakeToy(key) ?? (PAINTED.TryGetValue(key, out var p) ? new FigureModel(p, type) : new FigureModel(key, faction, type));
     }
 
     FigureModel(Painted p, string type)
@@ -187,6 +188,13 @@ public sealed partial class FigureModel
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, to, null, null, format);
         mesh.SurfaceSetMaterial(0, Material);
         return mesh;
+    }
+
+    /// <summary>The same, but not rounded: the toys' shader mixes two rows, which is smoother on fast screens.</summary>
+    public float Between(string clip, float at)
+    {
+        var c = Clips[clip];
+        return c.First + Math.Clamp(at, 0, 1) * c.Steps;
     }
 
     public float Row(string clip, float at)

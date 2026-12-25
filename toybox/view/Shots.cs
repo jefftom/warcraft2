@@ -106,9 +106,24 @@ public sealed class Shots(Main main)
         try
         {
             uint seed = uint.Parse(Arg("seed", "42"));
+            if (Arg("scene", "") == "strip")
+            {
+                await Strip.Show(main);
+                return;
+            }
             if (Arg("scene", "") == "parade")
             {
                 await Parade();
+                return;
+            }
+            if (Arg("scene", "") == "model")
+            {
+                await Easel.Run(main);
+                return;
+            }
+            if (Arg("scene", "") == "figure")
+            {
+                await Catwalk.Run(main);
                 return;
             }
             if (Arg("scene", "") == "effect")

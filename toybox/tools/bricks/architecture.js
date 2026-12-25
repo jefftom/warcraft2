@@ -11,6 +11,7 @@ import { Site, hut, mixed, palisade, skull } from './site.js';
 import { horn } from './shipkit.js';
 import * as harbour from './harbour.js';
 import * as sanctum from './sanctum.js';
+import { town as stronghold } from './orc-town.js';
 import { town as glade } from './elf-town.js';
 import { outskirts } from './elf-harbour.js';
 import { piggyBank } from './bedroom-mine.js';
@@ -106,6 +107,119 @@ function keepTowers(s, tc, y, hall) {
   const roof = top + PLATE;
   s.add(cyl(0.42, 0.98, 0.5, 4, tc.main, { x: s.at(9.5), y: roof + 0.25, z: s.at(8.5), ry: Math.PI / 4 }), cyl(0.03, 0.5, 0.42, 4, tc.dark, { x: s.at(9.5), y: roof + 0.68, z: s.at(8.5), ry: Math.PI / 4 }));
   s.flag(9.5, 8.5, roof + 0.86, 0.5, tc, 1.4);
+}
+
+// Stud index (0..n-1 across a footprint of n studs) to a local coordinate.
+const spot = (i, n) => (i - (n - 1) / 2) * PITCH;
+
+function humanFarm(tc) {
+  const N = 10; // a 2x2-tile footprint is 10 x 10 studs
+  const pieces = [];
+  const add = (geo) => pieces.push(geo);
+
+  // Foundation plates: a field on the left, a yard on the right.
+  add(brick(4, 10, 1, C.reddishBrown, spot(1.5, N), 0, spot(4.5, N)));
+  add(brick(6, 10, 1, C.tan, spot(6.5, N), 0, spot(4.5, N)));
+  const base = PLATE;
+
+  // Cottage walls: x 4..9, z 0..4, four courses laid in a staggered bond.
+  const X0 = 4;
+  const X1 = 9;
+  const Z0 = 0;
+  const Z1 = 4;
+  const doorX = [6, 7];
+  for (let c = 0; c < 4; c++) {
+    const y = base + c * BRICK;
+    const color = (i) => (c === 0 ? C.darkTan : hash(c * 97 + i * 13) < 0.2 ? C.tan : C.white);
+    // Front and back rows run the full width; their joints shift each course.
+    for (const z of [Z0, Z1]) {
+      let x = X0;
+      if (c % 2) {
+        add(brick(1, 1, 3, color(x + z), spot(x, N), y, spot(z, N)));
+        x++;
+      }
+      while (x <= X1) {
+        const isDoor = z === Z1 && c < 3 && doorX.includes(x);
+        const isWindow = z === Z1 && (c === 1 || c === 2) && (x === X0 + 0 || x === X0 + 1);
+        if (isDoor || isWindow) {
+          x++;
+          continue;
+        }
+        const len = x + 1 <= X1 && !(z === Z1 && c < 3 && doorX.includes(x + 1)) && !(z === Z1 && (c === 1 || c === 2) && x + 1 <= X0 + 1) ? 2 : 1;
+        add(brick(len, 1, 3, color(x + z * 7), spot(x + (len - 1) / 2, N), y, spot(z, N)));
+        x += len;
+      }
+    }
+    // Side walls fill between them.
+    for (const x of [X0, X1]) {
+      let z = Z0 + 1;
+      if (c % 2 === 0) {
+        add(brick(1, 1, 3, color(x + z * 3), spot(x, N), y, spot(z, N)));
+        z++;
+      }
+      while (z < Z1) {
+        if (x === X1 && (c === 1 || c === 2) && z === 2) {
+          z++;
+          continue;
+        }
+        const len = z + 1 < Z1 && !(x === X1 && (c === 1 || c === 2) && z + 1 === 2) ? 2 : 1;
+        add(brick(1, len, 3, color(x * 5 + z), spot(x, N), y, spot(z + (len - 1) / 2, N)));
+        z += len;
+      }
+    }
+  }
+  // Door with a knob, windows with clear panes.
+  add(
+    merge([
+      rbox(2 * PITCH - 0.03, 3 * BRICK - 0.02, PITCH * 0.5, C.reddishBrown, { x: spot(6.5, N), y: base + 1.5 * BRICK, z: spot(Z1, N) }, 0.01),
+      sphere(0.02, C.yellow, { x: spot(7, N), y: base + 1.4 * BRICK, z: spot(Z1, N) + PITCH * 0.28 }, 8, 6),
+    ]),
+  );
+  const pane = (x, z, w, d) =>
+    merge([
+      rbox(w, 2 * BRICK - 0.01, d, C.white, { x, y: base + 2 * BRICK, z }, 0.008),
+      rbox(w * 0.8, 2 * BRICK * 0.8, d * 1.15, C.transClear, { x, y: base + 2 * BRICK, z }, 0.004),
+      rbox(0.012, 2 * BRICK * 0.8, d * 1.2, C.white, { x, y: base + 2 * BRICK, z }, 0.002),
+    ]);
+  add(pane(spot(4.5, N), spot(Z1, N), 2 * PITCH - 0.01, PITCH * 0.6));
+  add(pane(spot(X1, N), spot(2, N), PITCH * 0.6, PITCH - 0.01));
+
+  // Roof: slope bricks on both sides with a ridge, in team colour.
+  const top = base + 4 * BRICK;
+  const roofW = X1 - X0 + 3;
+  const roofX = spot((X0 + X1) / 2, N);
+  add(slope(roofW, 2, tc.main, roofX, top, spot(Z1 - 0.5, N) + PITCH, 0));
+  add(slope(roofW, 2, tc.main, roofX, top, spot(Z0 + 0.5, N) - PITCH, Math.PI));
+  add(brick(roofW, 1, 3, tc.dark, roofX, top, spot(2, N), { studs: false }));
+  add(slope(roofW, 2, tc.main, roofX, top + BRICK, spot(2.5, N), 0));
+  add(slope(roofW, 2, tc.main, roofX, top + BRICK, spot(1.5, N), Math.PI));
+  add(brick(roofW, 1, 1, tc.dark, roofX, top + 2 * BRICK, spot(2, N)));
+  // Chimney.
+  for (let k = 0; k < 3; k++) add(brick(1, 1, 3, C.darkGrey, spot(8, N), top + k * BRICK, spot(1, N), { studs: k === 2 }));
+
+  // Crops: rows of green plants and golden wheat.
+  for (let z = 1; z < 9; z++) {
+    for (const x of [0.6, 2.4]) {
+      if ((z + Math.round(x)) % 2) {
+        add(merge([cyl(0.012, 0.012, 0.12, 6, C.darkGreen, { x: spot(x, N), y: base + 0.06, z: spot(z, N) }), sphere(0.07, C.brightGreen, { x: spot(x, N), y: base + 0.13, z: spot(z, N), sy: 0.8 }, 10, 6)]));
+      } else {
+        add(merge([0, 1, 2].map((k) => cyl(0.018, 0.018, 0.2, 6, C.yellow, { x: spot(x, N) + (k - 1) * 0.035, y: base + 0.1, z: spot(z, N) + (k % 2) * 0.03 }))));
+      }
+    }
+  }
+  // Yard: a hay bale and a white fence along the front.
+  add(roundBrick(3, C.yellow, spot(8.5, N), base, spot(7, N)));
+  add(roundBrick(3, C.yellow, spot(7.3, N), base, spot(7.6, N)));
+  for (let x = 0; x < N; x += 2) {
+    add(
+      merge([
+        rbox(2 * PITCH - 0.01, 0.03, 0.03, C.white, { x: spot(x + 0.5, N), y: base + 0.17, z: spot(9, N) }, 0.006),
+        rbox(2 * PITCH - 0.01, 0.03, 0.03, C.white, { x: spot(x + 0.5, N), y: base + 0.08, z: spot(9, N) }, 0.006),
+        rbox(0.05, 0.22, 0.05, C.white, { x: spot(x, N), y: base + 0.11, z: spot(9, N) }, 0.008),
+      ]),
+    );
+  }
+  return { pieces, height: PLATE + 6 * BRICK, smoke: [[spot(8, 10), PLATE + 7.2 * BRICK, spot(1, 10)]] };
 }
 
 function humanBarracks(tc) {
@@ -654,8 +768,8 @@ function orcWall(tc) {
 }
 
 const DESIGNS = {
-  human: { wall: humanWall, townhall: humanTownhall, barracks: humanBarracks, lumbermill: humanLumbermill, blacksmith: humanBlacksmith, tower: humanTower, ...harbour.human, ...sanctum.human },
-  orc: { wall: orcWall, townhall: orcTownhall, farm: orcFarm, barracks: orcBarracks, lumbermill: orcLumbermill, blacksmith: orcBlacksmith, tower: orcTower, ...harbour.orc, ...sanctum.orc },
+  human: { wall: humanWall, townhall: humanTownhall, farm: humanFarm, barracks: humanBarracks, lumbermill: humanLumbermill, blacksmith: humanBlacksmith, tower: humanTower, ...harbour.human, ...sanctum.human },
+  orc: { wall: orcWall, townhall: orcTownhall, farm: orcFarm, barracks: orcBarracks, lumbermill: orcLumbermill, blacksmith: orcBlacksmith, tower: orcTower, ...harbour.orc, ...sanctum.orc, ...stronghold },
   elf: { ...glade, ...outskirts },
 };
 // The same whoever owns them.
