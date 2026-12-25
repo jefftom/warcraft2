@@ -1,149 +1,149 @@
 {
  "campaigns": {
   "human": {
-   "name": "The Shore Guard",
-   "about": "Marshal Edmund Thorne guards a quiet coast, until the sea starts sending him visitors.",
-   "end": "With the bell broken, the sea lay down and went to sleep. The Shore Guard kept its wall, and the orcs built their huts right up against the other side of it. There were complaints about the hogs. There were complaints about the soup. And every evening, on the beach at Pebble Cove, two old soldiers sat side by side and watched the tide come in. It always knocked first.",
+   "name": "The Stolen Soup",
+   "about": "Somebody has taken the soup. Sir Clankalot is going to find out who. There will be clanking.",
+   "end": "Nobody had ever pressed a snooze button that hard. The clock went quiet, the tap went drip, and the islands popped back up, one by one, like toast. The Grumblins could have gone home then. They built their huts right beside the castle instead. There were complaints about the noise. There were complaints about the soup, until somebody tasted it. And every evening, two old heroes sit at Marble Cove with their boots in the water, arguing about who splashed first.",
    "missions": [
     {
      "id": "h1",
-     "title": "Smoke over Pebble Cove",
-     "brief": "Long ago, everything came out of the Box, and nobody has ever managed to put it all back. So the world is full of islands, and the islands are full of people. On the quietest shore of them all stands the Shore Guard, under Marshal Edmund Thorne. Nothing has happened here for eleven years. This morning, there is smoke over Pebble Cove.",
+     "title": "Soup Thieves!",
+     "brief": "Once upon a Saturday, the toy box tipped over, and nobody ever tidied up. It was the best thing that had ever happened. Now there are castles on the carpet, boats in the paddling pool, and soup at twelve. At least, there was soup. This morning, everybody in Marble Cove is shouting that it's gone.",
      "goals": [
-      "Reach the village of Pebble Cove",
-      "Drive out the raiders",
-      "Marshal Thorne must survive"
+      "Reach the village of Marble Cove",
+      "Chase the soup thieves away",
+      "Sir Clankalot must stay in one piece"
      ]
     },
     {
      "id": "h2",
-     "title": "The Smuggler of Gull Rock",
-     "brief": "The raiders have gone back to sea, and the Shore Guard owns no ships. It does know a sailor. Captain Wren Halloway has carried more tea, lace and trouble across these waters than anyone alive, which is why the Lord Regent had her put on Gull Rock without a boat. The orcs have found Gull Rock too. Build a shipyard, and fetch her before they do.",
+     "title": "The Smuggler of Soap Rock",
+     "brief": "The soup thieves have paddled away across the pool, and the Castle Crew doesn't own a single boat. It does know a sailor. Captain Cork once smuggled four hundred biscuits past bedtime, so Lord Walnut, the wooden nutcracker who runs the Shelf, put her on Soap Rock to think about what she had done. She has thought about it. She would do it again.",
      "goals": [
-      "Build a Shipyard and a Ferry",
-      "Find Captain Halloway on Gull Rock",
+      "Build a Bath Dock and a Shoebox Ferry",
+      "Find Captain Cork on Soap Rock",
       "Bring her back to the mainland",
-      "Both heroes must survive"
+      "Both heroes must stay in one piece"
      ]
     },
     {
      "id": "h3",
-     "title": "Black Water",
-     "brief": "The orcs have built two harbours in the Tar Islets, and from there their longships can reach any beach in the kingdom. The Shore Guard needs a fleet, and a fleet needs oil. Captain Halloway has found some. She has also found that she rather likes giving orders. Build your harbour, take the black water, and burn theirs.",
+     "title": "Pop Goes the Harbour",
+     "brief": "The Grumblins have two docks out in the Bubble Islets, and their boats turn up on every beach, usually around lunch. The Castle Crew needs ships of its own, and ships run on bubbles. Captain Cork has found some. She has also found out that she likes giving orders. So far, nobody has found out how to stop her.",
      "goals": [
-      "Build an Oil Platform",
-      "Destroy every Keel Yard",
-      "Captain Halloway must survive"
+      "Build a Bubble Pump",
+      "Knock down every Splash Dock",
+      "Captain Cork must stay in one piece"
      ]
     },
     {
      "id": "h4",
-     "title": "Hollow Isle",
-     "brief": "Every orc raft has gone to one place: Hollow Isle, a green hill in the middle of nowhere, with room for one last stand. The Lord Regent has sent his congratulations, and a promise that his own grey fleet is right behind you. Marshal Thorne reads the letter twice. Then he folds it very small, and orders the boats.",
+     "title": "Cushion Island",
+     "brief": "Every last Grumblin has paddled to Cushion Island, the softest spot in the whole pool, and there they sit, all in one heap. Then a letter comes from Lord Walnut. \"Well done,\" it says. \"Do go and join them. I am right behind you.\" Sir Clankalot reads it twice. It's a very nice letter. That is what worries him.",
      "goals": [
-      "Land on Hollow Isle",
-      "Break the orc camp",
-      "Both heroes must survive"
+      "Land on Cushion Island",
+      "Break up the Grumblin camp",
+      "Both heroes must stay in one piece"
      ]
     },
     {
      "id": "h5",
-     "title": "The Regent's Bell",
-     "brief": "On the Iron Isle, behind grey walls, hangs the Tidebell. It was made to put the whole world away: one ring, one wave, one island back in the Box. The Lord Regent has spent thirty years collecting its parts, and he has a great deal of tidying to do. For the first time in history, blue sails and orc sails are going the same way. There may not be a second time.",
+     "title": "The Snooze Button",
+     "brief": "On Tidy Isle, where even the pebbles stand in rows, ticks the Tide Alarm Clock. Whenever it rings, the big tap turns on, the pool spills over, and one more island is wiped off the floor. Lord Walnut says it's for everybody's own good: loose toys get eaten by the vacuum cleaner. He is right about the vacuum cleaner. He is wrong about everything else.",
      "goals": [
-      "Destroy the Tidebell",
-      "Both heroes must survive"
+      "Knock down the Tide Alarm Clock",
+      "Both heroes must stay in one piece"
      ]
     }
    ]
   },
   "orc": {
-   "name": "The Drowned Clans",
-   "about": "Warlord Gorra Splitoak wakes up one morning, and the sea is in her kitchen.",
-   "end": "The water went home, and the hills came up behind it, one by one, dripping. It took the clans a year to get the fish out of everything. Nobody ever saw the Lord Regent again, though now and then something grey and very tidy washes up on the sand. Old Mog hung the bell in a tree. On clear nights he goes out and asks the sea how it's doing. And the sea, which had never been asked before, tells him.",
+   "name": "The Big Splash",
+   "about": "Big Gorra wakes up on a Saturday morning, and the paddling pool is in her kitchen.",
+   "end": "The water went home, gurgling, and Wobble Island came back up, dripping wet and full of very surprised fish. It took a whole week to get them out of the beds. Old Moggy wound the clock up backwards and hung it in a tree, so now it only tells you what time it was. Every night he asks it how its day has been. Nobody had ever done that before. It turns out that clocks have a lot to say. It's mostly tick.",
    "missions": [
     {
      "id": "o1",
-     "title": "The Morning the Sea Stood Up",
-     "brief": "The clans of Split Oak Island have hogs, huts, and no quarrel with anyone they can remember. Their warlord is Gorra Splitoak, who has not needed her axe in years and uses it for firewood. This morning, long before sunrise, a bell rang somewhere far out on the water. One single note. And then the sea stood up.",
+     "title": "The Pool Stood Up",
+     "brief": "On Wobble Island, the Grumblins were fast asleep, all in one big heap, the way Grumblins like it. They had mud pies for breakfast, socks on the line, and no trouble with anybody. Then, far out on the water, an alarm clock rang. Just once. And the whole paddling pool stood up, had a good stretch, and came over to visit.",
      "goals": [
-      "Get Warlord Splitoak to the rafts in the east",
-      "Bring at least six Peons",
+      "Get Big Gorra to the rafts in the east",
+      "Bring at least six Goobs",
       "Keep ahead of the water"
      ]
     },
     {
      "id": "o2",
-     "title": "Hungry Shore",
-     "brief": "Nine days on the rafts. The hogs are seasick, the water barrels are empty, and the first dry land in sight has a flag on it, a blue one. Gorra wants no war. She wants gold for sailcloth, timber for keels, and a week of quiet. She is going to get the gold and the timber.",
+     "title": "Just Borrowing",
+     "brief": "Nine minutes on the rafts, and it already feels like nine days. The mud pies are soggy, somebody has sat on the good cheese, and the first dry beach has a flag on it. Somebody else's. Gorra doesn't want trouble. She wants coins for sails, pencils for paddles, and five minutes without dripping. She'll give it all back. Most of it. Goob, put that soup down.",
      "goals": [
-      "Collect 2000 gold and 1000 lumber for the crossing",
-      "Warlord Splitoak must survive"
+      "Collect 2000 coins and 1000 pencils for the trip",
+      "Big Gorra must stay in one piece"
      ]
     },
     {
      "id": "o3",
-     "title": "The Storm-Caller",
-     "brief": "If anyone knows what makes a sea stand up, it is Old Mog, who has been arguing with the weather for seventy years and has won twice. But Mog is a prisoner. Grey soldiers took him the week before the wave came, and they keep him on a rock with walls around it. Which makes Gorra wonder what they didn't want him to say.",
+     "title": "A Cloud Called Colin",
+     "brief": "Who knows why a paddling pool would stand up? Old Moggy, that's who. He has argued with the weather all his life, and he has won twice. But Lord Walnut's Tidies have locked him up on a rock, with walls around it and a label on his beard. The label says: \"Damp. Do not shake.\" Gorra would love to know what he wasn't supposed to tell her.",
      "goals": [
-      "Build a fleet and land on the prison island",
-      "Free Old Mog",
-      "Both heroes must survive"
+      "Build some boats and land on the prison island",
+      "Free Old Moggy",
+      "Both heroes must stay in one piece"
      ]
     },
     {
      "id": "o4",
-     "title": "The Marshal's Wall",
-     "brief": "The grey lord's harbour lies at the end of the Long Shore, and the only road runs through a wall. On the wall stands Marshal Thorne of the Shore Guard, who believes that the orcs drowned four islands. Somebody has told him so. Gorra has rock lobbers, a storm-caller and very little patience left. She would still rather talk. First, though, she has to get the Marshal's attention.",
+     "title": "Knock, Knock",
+     "brief": "The road to Lord Walnut's harbour goes through a wall, and on the wall stands Sir Clankalot with his moustache combed. Somebody has told him that the Grumblins sank all those islands. Somebody with very neat handwriting. Gorra would much rather talk. But it's a thick wall, and he wears a thick helmet. So first, she'll have to knock.",
      "goals": [
       "Break through the wall",
-      "Defeat Marshal Thorne, but do not kill him",
-      "Both heroes must survive"
+      "Beat Sir Clankalot, but only a little",
+      "Both heroes must stay in one piece"
      ]
     },
     {
      "id": "o5",
-     "title": "One Bell, Two Banners",
-     "brief": "The Iron Isle has the highest walls, the biggest ships and the tidiest flower beds on the Shallow Sea. In the middle of it hangs the Tidebell. The Marshal wants it broken. Old Mog wants a word with it first. Orcs and Shore Guard have agreed on exactly one thing: the grey lord is not going to ring it again.",
+     "title": "A Word with the Clock",
+     "brief": "Tidy Isle has the highest walls in the pool, the biggest ships, and flower beds that were drawn with a ruler. In the middle of it ticks the Tide Alarm Clock. Sir Clankalot wants to hit it with a hammer. Old Moggy wants to ask it how it feels. Knights and Grumblins have agreed on exactly one thing: it is not going to ring again before lunch.",
      "goals": [
-      "Bring Old Mog to the Tidebell",
-      "Both heroes must survive"
+      "Bring Old Moggy to the Tide Alarm Clock",
+      "Both heroes must stay in one piece"
      ]
     }
    ]
   },
   "loose": {
    "name": "Loose Pieces",
-   "about": "A short tale for afterwards. Captain Halloway counts her people every evening, and tonight the number is wrong.",
-   "end": "The lid came down in the sea, upside down, and floated. It makes a very good harbour. The Marshal lights the lamps on it, the clans keep their fish in it, and Captain Halloway says that she has never once used it for smuggling. They gave the Lord Regent a box of his own, a small one, with six pieces in it, all different. He takes them out every morning. And every evening he looks at them for a long time, and leaves them where they are.",
+   "about": "It is nearly bedtime. Captain Cork counts her friends, and tonight the number is wrong.",
+   "end": "The lid came down in the pool, upside down, and floated. It makes a lovely harbour, with one hole in it, exactly the shape of Goob's lucky tray. Nobody has the heart to mention it. And Lord Walnut? He was a Christmas toy, you see. Two weeks on the shelf, then fifty weeks in tissue paper, in the dark, all by himself. He thought that was what being looked after meant. Now he has a place by the window, all year round. His old label said \"Keep out\". He has added one small word. Now it says \"Keep me out\".",
    "missions": [
     {
      "id": "l1",
-     "title": "A Small Amount of Powder",
-     "brief": "Some say the bell was broken. Some say it was only asked nicely. Either way, the sea went back to bed, and that should have been the end of it. But for a week now, clerks in grey have been seen along the coast with their long lists, and wherever they go, somebody is missing at supper. Behind Tinder Ridge, stone is being cut by day and by night. Captain Wren Halloway has packed lightly: a few friends, and three kegs.",
+     "title": "A Small Amount of Bang",
+     "brief": "Ask the knights, and the alarm clock was squashed. Ask the Grumblins, and it was only spoken to nicely. They tell it both at once, at the same table, with their mouths full. But since tea time, Lord Walnut's Tidies have been creeping about with lists and labels, and wherever they go, somebody is missing at supper. Captain Cork has packed lightly. A few friends. Three party poppers.",
      "goals": [
-      "Open a way through Tinder Ridge",
-      "Free the diggers in the quarry",
+      "Open a way through Jumble Ridge",
+      "Free the Fixits in the quarry",
       "Bring at least six of them back to the boats",
-      "Captain Halloway must survive"
+      "Captain Cork must stay in one piece"
      ]
     },
     {
      "id": "l2",
-     "title": "What Moves Below",
-     "brief": "The stone leaves the coast in wide grey barges, six convoys of them, bound for a place that is on no chart. Warlord Gorra would like that to stop. But there are frigates beside the barges, and towers on the skerries, and no longship would last an hour out there. Then again, the clans have been under water once already, and some of them rather took to it. They have saddled the fish.",
+     "title": "Something Fishy",
+     "brief": "Puzzle pieces as big as dinner plates are crossing the pool in long grey barges, six convoys of them, and nobody is allowed to see the picture on the box. Big Gorra would like that to stop. But there are frigates beside the barges and towers on the rocks, and no boat gets anywhere near. So the Grumblins have had an idea. It has fins, and a saddle.",
      "goals": [
-      "Sink the stone barges of six convoys",
-      "Let no more than five of them reach the Works"
+      "Pop the puzzle barges of six convoys",
+      "Let no more than five of them reach the Lid Works"
      ]
     },
     {
      "id": "l3",
      "title": "The Lid",
-     "brief": "At the end of the world stand the Works, and over the Works hangs half a lid. When it is finished, the Lord Regent is going to close it. There will be no more tides, no more weather and no more visitors, only a clean, dark quiet. He has not asked anybody else. So the Marshal has lit every lamp along the coast, the clans have come down from their hills, and Captain Halloway has brought what she calls a medium amount of powder.",
+     "brief": "At the far end of the floor stand the Lid Works, and over them hangs half a lid, as big as the night. When it's done, Lord Walnut is going to shut it, with everybody underneath. No more puddles, no more noise, no more soup. He stands at the very top, all alone, and the label on his wrist says \"Keep out\". So the knights have lit every night-light, the Grumblins have brought the big pot, and Captain Cork has packed a medium amount of bang.",
      "goals": [
-      "Destroy the three grey Foundries before the lid is finished",
-      "Both heroes must survive"
+      "Knock down the three grey Toy Factories before the lid is finished",
+      "Both heroes must stay in one piece"
      ]
     }
    ]
@@ -152,344 +152,344 @@
  "lines": {
   "h1_1": [
    "thorne",
-   "Smoke over Pebble Cove. Shields up, everyone. We walk in together, and we walk out together."
+   "Grumblins at Marble Cove! Follow me, everybody! Left boot first, and mind the marbles!"
   ],
   "h1_2": [
    "peasant",
-   "Marshal! Orcs came out of the sea on rafts! They didn't want our gold. They took the soup!"
+   "Sir Clankalot! Grumblins! On rafts! They never even touched the piggy bank. They took... the SOUP!"
   ],
   "h1_3": [
    "thorne",
-   "The soup. All right. Get your people back to work. We need a barracks, and we need it before supper."
+   "The soup? THE soup? Right. This means bricks. Build me a Knight School, before lunch gets cold. Colder."
   ],
   "h1_4": [
    "footman",
-   "Found their camp, Marshal. North, past the woods. Tents, rafts, and a great deal of wet washing."
+   "Found their camp, sir! Up north, behind the pencils. Tents, rafts, and ever so many wet socks."
   ],
   "h1_5": [
    "thorne",
-   "They ran for their rafts instead of fighting. Raiders don't bring washing. Raiders don't bring cradles. Something is wrong out there."
+   "They didn't want to fight at all. And who takes a teddy bear along to a robbery? Something's wrong out there, Bonk. Something wet."
   ],
   "h2_1": [
    "thorne",
-   "The orcs came from the west, over open water. I need someone who knows those currents. Sadly, I know just the person."
+   "The Grumblins came from the deep end. I need somebody who knows the deep end. Sadly, I know just the person."
   ],
   "h2_2": [
    "wren",
-   "Edmund Thorne! Did you bring my hat? No? Then did you at least bring a boat?"
+   "Clanky! Did you bring my other hat? No? Then please tell me you've brought a boat."
   ],
   "h2_3": [
    "thorne",
-   "Captain Halloway. You're under arrest. You're also hired."
+   "Captain Cork, you are in enormous trouble. You're also hired."
   ],
   "h2_4": [
    "wren",
-   "There are orcs between me and my breakfast. Shall we?"
+   "Lovely. Now, some Grumblins are sitting on my breakfast. Shall we?"
   ],
   "h2_5": [
    "wren",
-   "Here's something for free. I've sailed west for twenty years, and last week three islands weren't there. Not burned. Not taken. Just... sea."
+   "Here's an odd thing, Clanky. Last week there were three islands in the deep end. Now there are none. Who LOSES an island?"
   ],
   "h3_1": [
    "wren",
-   "That black stuff on the water is oil. Put a platform on it, send out a tanker, and we can build ships that shoot."
+   "See that foam? Bubbles! Send out a Bubble Tanker, put a pump on it, and we can build ships that squirt."
   ],
   "h3_2": [
    "gorra",
-   "Little ships! Go home! We are only passing through, and there are a great many of us!"
+   "Shoo, little boats! We're only passing through! And stop squirting, we're wet ENOUGH!"
   ],
   "h3_3": [
    "wren",
-   "She sounds tired, doesn't she? Right. Guns."
+   "She sounds tired, doesn't she? Poor thing. Right. Squirt her harbour."
   ],
   "h3_4": [
    "footman",
-   "Their yards are burning, Marshal. There was a sea chart in the harbour hut. It's one of ours."
+   "Both docks have come apart, sir! And look, a map! Somebody drew them the way to OUR beach!"
   ],
   "h3_5": [
    "thorne",
-   "This is the Lord Regent's own seal. He sold the orcs this chart. He sent them to our door."
+   "It has a label on it. Only one person puts labels on everything. Lord Walnut sent them to us! But why?"
   ],
   "h4_1": [
    "thorne",
-   "The whole clan is on Hollow Isle. We land on the south beach, we take the hill, and then I want answers."
+   "All the Grumblins are on Cushion Island. We land on the south beach, we bounce up the hill, and I want my answers!"
   ],
   "h4_2": [
    "gorra",
-   "Stop! Stop hitting! Look behind you, you tin-headed goose! Look at the water!"
+   "Stop bonking! STOP it! Look behind you, you clanking teapot! Look at the WATER!"
   ],
   "h4_3": [
    "regent",
-   "Marshal Thorne. Splendid work. You've gathered all of them on one small island. And yourself, which saves me a trip."
+   "Ah, Sir Clankalot. All the Grumblins on one little cushion, and you as well. How very tidy. Thank you."
   ],
   "h4_4": [
    "regent",
-   "Everything was in its box once. One bell, one wave, and it will all be tidy again."
+   "One clock. One ring. One big splash. And then everybody goes back in the Box. Labels on, lid shut."
   ],
   "h4_5": [
    "wren",
-   "He's ringing it! He's really ringing it! Everyone to the ships! Orcs too, I'm not fussy!"
+   "He's set off the alarm! Everybody to the boats! Grumblins too, I'm not fussy! Budge up! Budge UP!"
   ],
   "h4_6": [
    "thorne",
-   "Hollow Isle is gone. That makes four. Warlord, I owe you an apology. And he owes us an island."
+   "There goes the last dry cushion. Gorra, I am very sorry about the bonking. Would you care to bonk him together?"
   ],
   "h5_1": [
    "thorne",
-   "There it is. The Tidebell. It rings every few minutes, and every time it does, our island gets smaller."
+   "There it is. The Tide Alarm Clock. Every time it rings, the tap turns on, and our island gets smaller."
   ],
   "h5_2": [
    "gorra",
-   "My longships take the north. You take the south. First one to the bell gets to break it."
+   "My Longspoons go north, you go south. First one to the clock gets to press snooze. With a hammer!"
   ],
   "h5_3": [
    "regent",
-   "Do you know how many pieces there are out there, Marshal? Tiny, loose pieces, everywhere. Somebody has to put them away."
+   "There are four thousand loose pieces on this floor. I have counted them. I have stepped on MOST of them."
   ],
   "h5_4": [
    "wren",
-   "Here it comes again! Off the beach! Off the beach!"
+   "There goes the alarm! Off the beach! Off the beach! No, LEAVE the sandcastle!"
   ],
   "h5_5": [
    "regent",
-   "No! Not the bell! It took me thirty years to find all the parts!"
+   "Not the clock! I would have had everything put away by bedtime! EVERYTHING!"
   ],
   "h5_6": [
    "thorne",
-   "Leave it where it fell. And leave the lid off. We live here."
+   "Leave the bits where they are, Walnut. And leave the lid off. It's loud, it's a mess, and we live here."
   ],
   "o1_1": [
    "gorra",
-   "Up! Everybody up! That's not the tide. The tide knocks first."
+   "Up! Up! Everybody up! The pool's in my kitchen, and it didn't even wipe its feet!"
   ],
   "o1_2": [
    "peon",
-   "Chief, it's got my hut! It's got my other hut!"
+   "Boss! It got my hut! It got my other hut! It got my SPARE hut!"
   ],
   "o1_3": [
    "gorra",
-   "Grey soldiers on the causeway. Not ours. Not the king's blue, either. Move them."
+   "Grey fellas on the bridge. Very neat. Very rude. Scoot them off, we're in a hurry!"
   ],
   "o1_4": [
    "peon",
-   "Rafts, chief! Room for six on each! Seven, if somebody holds the hog!"
+   "Rafts, boss! Six in every raft! Seven, if somebody cuddles the pig!"
   ],
   "o1_5": [
    "gorra",
-   "Count them. Then count them again. We find new ground. And after that, we find whoever did this."
+   "Count everybody. Good. Now count them again. Nobody gets left behind on my raft. And then we'll see who left that tap on."
   ],
   "o2_1": [
    "gorra",
-   "Dry land. Pitch the tents, feed the hogs, and touch nothing that belongs to the blue ones."
+   "Dry land! Tents up, socks off, and touch NOTHING that belongs to the shiny ones."
   ],
   "o2_2": [
    "peon",
-   "Chief? When you say touch... I may have borrowed some soup."
+   "Boss? When you say nothing... does that include soup? Because it sort of fell onto my lucky tray."
   ],
   "o2_3": [
    "thorne",
-   "This is the Shore Guard! Put down the soup and leave this coast!"
+   "Halt, soup thieves! Put down that pot, and leave this beach! Backwards, so I can see your hands!"
   ],
   "o2_4": [
    "gorra",
-   "So much for neighbours. Hold them off. We only need enough for the crossing, and then they can have their beach back."
+   "Well, so much for the new neighbours. Hold them off while we pack! And Goob, stop licking the evidence."
   ],
   "o2_5": [
    "gorra",
-   "Rafts are full. West is water, east is soldiers. We go north. Old Mog will know what rings a sea."
+   "Rafts are full! Water that way, knights this way. We go north, to Old Moggy. He speaks fluent weather."
   ],
   "o3_1": [
    "gorra",
-   "Grey sails, grey walls, grey faces. They keep Old Mog on that rock. We are going to ask for him back. Loudly."
+   "They've locked Old Moggy on that rock. We'll ask for him back politely. Then we'll ask LOUDLY."
   ],
   "o3_2": [
    "mog",
-   "Gorra! About time! I've been talking to that cloud for a month, and it has only just started listening!"
+   "Gorra! At last! I've been talking to this cloud for a month! His name's Colin. He's shy."
   ],
   "o3_3": [
    "gorra",
-   "Can you walk, old man?"
+   "Can you walk, you old raincoat?"
   ],
   "o3_4": [
    "mog",
-   "Walk, run and thunder. Point me at a grey one."
+   "Walk, run AND thunder! Point me at a tidy one! Colin, do the thing! ...Colin. The THING."
   ],
   "o3_5": [
    "mog",
-   "It was the Tidebell. The grey lord found it and put it back together. One ring, one island. He has a list, Gorra. We were only the first line."
+   "It's the Tide Alarm Clock! One ring, one island, and into the Box with us! Walnut's got a list, Gorra. We were only line one."
   ],
   "o4_1": [
    "gorra",
-   "The blue wall stands between us and the grey harbour. Bring the lobbers. Break stones, not people, if you can manage it."
+   "That wall's between us and Walnut's harbour. Bring the Fling-a-Lings! And knock on the bricks, not on the people."
   ],
   "o4_2": [
    "thorne",
-   "You again! This wall has stood for two hundred years!"
+   "You again! This wall has stood for two whole weeks! Nobody has ever knocked it down! Apart from the cat."
   ],
   "o4_3": [
    "mog",
-   "Two hundred and none, by the look of it."
+   "Knock, knock! Who's there? Not the wall! Hee hee hee!"
   ],
   "o4_4": [
    "thorne",
-   "Enough! You could have finished me just now. Why didn't you?"
+   "Stop! My moustache is on back to front. You could have flattened me just now. Why didn't you?"
   ],
   "o4_5": [
    "gorra",
-   "Because you are in the wrong war, tin man. So were we."
+   "Because you're cross with the wrong people, tin man. So were we. Want some soup? It's yours. I mean, it's really yours."
   ],
   "o4_6": [
    "footman",
-   "Marshal! Grey banners on the east road! They're not here to help! They're shooting at everyone!"
+   "Sir! Tidies on the east road! They're putting labels on everybody! Mine says... \"Miscellaneous\"!"
   ],
   "o4_7": [
    "thorne",
-   "Shore Guard! New orders. We're with the orcs."
+   "NOBODY calls my Bonk miscellaneous. Castle Crew, new orders! We're with the Grumblins!"
   ],
   "o5_1": [
    "mog",
-   "Don't break it! A bell that can call the sea can send it home. Get me up there. I'll have a word."
+   "Don't you smash it! A clock that rings the water in can ring it out again. Get me up there. I'll have a word."
   ],
   "o5_2": [
    "wren",
-   "Captain Halloway, Shore Guard fleet, more or less. We'll keep the big ships busy. Try not to sink me by mistake."
+   "Captain Cork here, with a whole fleet. Well, some boats and a duck. We'll keep the big ships busy. Do try not to squirt me."
   ],
   "o5_3": [
    "regent",
-   "Orcs at the gate and smugglers in the harbour. This is precisely the sort of thing I am trying to put away."
+   "Grumblins in my flower beds! Smugglers in my harbour! This is EXACTLY why things need a lid!"
   ],
   "o5_4": [
    "mog",
-   "Hello, big fellow. Nobody ever asked you nicely, did they? There. Listen."
+   "Hello, big fella. Ringing all day, and nobody ever asks how YOU are, do they? Tick? Tock? Oh, I know. I know."
   ],
   "o5_5": [
    "regent",
-   "The water. It's going the wrong way. Make it stop. Make it stop!"
+   "The water's going down. Why is it going DOWN? That is not on the list. That is NOT on the list!"
   ],
   "o5_6": [
    "gorra",
-   "Look at that. Hills. Our hills, dripping wet and covered in fish. Home."
+   "Look at that. Wobble Island. Dripping wet, full of fish, and my kitchen's upside down. Oh, it's lovely to be home."
   ],
   "l1_1": [
    "wren",
-   "The grey clerks took nine of my people to dig stone for them. I am here to take them back, and I have brought a small amount of powder."
+   "The Tidies have collected nine of my Fixits. They put labels on them! I want them back, and I've brought a small amount of bang."
   ],
   "l1_2": [
    "footman",
-   "Road is blocked, Captain. Solid rock, all the way up."
+   "The road's blocked, Captain. Blocks, dice, marbles, the lot. All the way up."
   ],
   "l1_3": [
    "wren",
-   "That isn't a blocked road, Sergeant. That's a door. We just have to knock."
+   "That's not a blocked road, Bonk. That's a door that doesn't know it yet."
   ],
   "l1_4": [
    "peasant",
-   "Captain Halloway! We knew it was you! Nobody else knocks like that!"
+   "Captain Cork! We knew it was you! Everybody else uses the handle!"
   ],
   "l1_5": [
    "peasant",
-   "They have us cutting curved stones, Captain. Big ones, hundreds of them. They all fit together, and I think it's a lid."
+   "They've got us making puzzle pieces, Captain! Great big ones, hundreds of them! And I think the picture is... a lid."
   ],
   "l1_6": [
    "wren",
-   "A lid. For what? Oh. Oh, no. Everyone into the boats, and somebody wake the Marshal."
+   "A lid? A lid for WHAT? Oh. Oh, no. For us. Everybody in the boats, and somebody wake Clanky!"
   ],
   "l2_1": [
    "mog",
-   "Stone, by the shipload, going north. He couldn't put us back in the Box, so now he wants to close it over our heads."
+   "Puzzle pieces, by the boatload! He can't get us into the Box, so now he's making a lid for the whole BEDROOM!"
   ],
   "l2_2": [
    "gorra",
-   "Longships won't get near those barges. So we go under. Everybody onto your fish, and hold your breath when I say so."
+   "Boats can't get near those barges. So we go under! Pick a fish, hop on, and hold on to your snorkels!"
   ],
   "l2_3": [
    "peon",
-   "Chief? Mine is looking at me."
+   "Boss? Mine's looking at me. Boss? It WINKED."
   ],
   "l2_4": [
    "regent",
-   "Another barge gone. No storm, no sails, only bubbles. Send eagles with the next convoy, and count everything twice."
+   "Another barge gone! And I am STILL one piece short! Send eagles with the next one. And will somebody count the fish."
   ],
   "l2_5": [
    "gorra",
-   "Birds. They can see us right down to the sand. Bite once, then swim, and never wait to see if it hurt."
+   "Birds! They can see right down to our snorkels! One nibble, then swim. Don't stop to say sorry!"
   ],
   "l2_6": [
    "mog",
-   "That was the last of it. The sea says thank you. It also says he has half a lid already, and that we should hurry."
+   "That was the last of 'em! The pool says thank you. It also says the lid's half done, and we'd better get a wiggle on."
   ],
   "l3_1": [
    "thorne",
-   "Look up. That dark edge across the sky isn't weather. That's a lid."
+   "Look up, everybody. That isn't bedtime coming early. That's a LID."
   ],
   "l3_2": [
    "regent",
-   "I could not put the pieces away. Very well. I shall simply close the Box, and have some quiet."
+   "You won't go in the Box? Very well. Then the Box is coming to you. Lights out at seven. And NO stories."
   ],
   "l3_3": [
    "wren",
-   "It hangs on three hinges, and each one is cast in its own foundry. One behind the rocks, one out at sea, and one right under his window. No foundries, no hinges. No hinges, no lid."
+   "It hangs on three hinges, and every hinge has a grey Toy Factory. Behind the rocks, out at sea, and under his window. No factories, no lid!"
   ],
   "l3_4": [
    "gorra",
-   "Tin man! Leave some of it for us!"
+   "Tin man! Leave some of it for us! We've brought soup!"
   ],
   "l3_5": [
    "wren",
-   "One hinge gone! Just listen to it creak!"
+   "One hinge gone! Ooh, listen to it creak! Like Clanky getting out of a chair!"
   ],
   "l3_6": [
    "mog",
-   "Two! It flaps like a shutter in a storm. Do you feel that wind, Marshal? That one is mine."
+   "Two! It's flapping like pants on a washing line! Feel that wind? That's Colin! He's doing the THING!"
   ],
   "l3_7": [
    "regent",
-   "Stop. Please. It is so loud out here. There are so many of you, and no two of you match."
+   "Stop. Please. It's so loud out here, and nobody matches. It was quiet in the Box. I was always... the only one in it."
   ],
   "l3_8": [
    "thorne",
-   "No. We don't. Come down from there, Cassius, before it falls on you. Somebody bring this man some soup."
+   "All by yourself? Oh, Walnut. Come down from there, before the lid does. Goob! Soup for our guest. On your lucky tray."
   ]
  },
  "speakers": {
-  "thorne": "Marshal Edmund Thorne",
-  "wren": "Captain Wren Halloway",
-  "gorra": "Warlord Gorra Splitoak",
-  "mog": "Old Mog",
-  "regent": "Lord Regent Cassius Grey",
-  "peasant": "Villager",
-  "footman": "Sergeant",
-  "peon": "Peon",
-  "grunt": "Grunt",
-  "ilsabet": "Queen Ilsabet Larkspur",
-  "nettle": "Nettle Quickwood",
-  "forager": "Forager",
-  "briar": "Briar Guard",
+  "thorne": "Sir Clankalot",
+  "wren": "Captain Cork",
+  "gorra": "Big Gorra",
+  "mog": "Old Moggy",
+  "regent": "Lord Walnut",
+  "peasant": "Fixit",
+  "footman": "Sergeant Bonk",
+  "peon": "Goob",
+  "grunt": "Bash",
+  "ilsabet": "Queen Petunia",
+  "nettle": "Nettle",
+  "forager": "Pip",
+  "briar": "Bramble Guard",
   "narrator": ""
  },
  "maps": [
   {
    "id": "cannon-run",
-   "name": "Cannon Run",
-   "description": "One rider, five lives, and a winding road under cannon fire. Reach the castle at the end. One to four players race; the first one there wins.",
+   "name": "Confetti Run",
+   "description": "One rider, five tries, and a winding road under confetti fire. Reach the castle at the end. One to four players race; the first one there wins, and may be smug about it.",
    "levels": false
   },
   {
    "id": "last-stand",
-   "name": "Last Stand",
-   "description": "Waves of raiders come from the corners, each bigger than the last. Hold out for twelve minutes. One to four players defend together.",
+   "name": "Hold the Pudding!",
+   "description": "The Grumblins have heard that there is pudding. They come from the corners in waves, each bigger than the last. Hold out for twelve minutes. One to four players defend together.",
    "levels": false
   },
   {
    "id": "long-night",
-   "name": "The Long Night",
-   "description": "A valley with four gates, 30 waves, and a long time until dawn. How many can you hold off? One to four players defend together.",
+   "name": "The Sleepover",
+   "description": "A valley with four gates, 30 waves of Grumblins, and a long time until breakfast. How many can you keep out? One to four players defend together.",
    "levels": true
   },
   {
    "id": "siege",
-   "name": "The Siege",
-   "description": "A warlord has walled in the middle of the valley. Break through and burn down the Stronghold before the relief army comes, in 30 minutes. One to four players attack together.",
+   "name": "The Big Knock",
+   "description": "The Grumpy Chief has walled in the middle of the valley and says it's all his. Break through and knock down his Bigger Pot Palace before his mum gets here, in 30 minutes. One to four players knock together.",
    "levels": true
   }
  ],

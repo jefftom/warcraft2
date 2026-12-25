@@ -5,10 +5,10 @@ Read `README.md` here first, then `godot/AGENTS.md`: its traps hold here too, be
 ## What the owner wants
 
 A new game beside the serious one, "more like the original" toy-brick ideas, "quirky", "for younger kids to teens, fun", with the same maps and campaigns
-for now. The serious game (`godot/`, and the browser's version in `src/`) stays as it is: **never change it from here**.
+for now. When he saw a first cast that looked like a nursery, he wrote: "we're still doing a fantasy orcs kingdom elves thing right?" and that it was "maybe too kiddy". So: real humans, orcs and elves in a brick-built fantasy world, cool first, funny second. The serious game (`godot/`, and the browser's version in `src/`) stays as it is: **never change it from here**.
 
 - Our own designs only. No names, logos or figure shapes of toy brands, nothing from other games or films.
-- Fit for a seven-year-old: nobody dies, nothing scary or rude, no free typing with strangers.
+- Fit for an eight-year-old, not embarrassing for a sixteen-year-old: no blood, nothing rude, no free typing with strangers, and nothing babyish either.
 - Red is only for what takes a team's color (figures' textures: `shaders/dye.gdshaderinc`).
 - Ask before spending credits for Tripo, ElevenLabs or Suno again. The first night's work was allowed as a whole.
 - This repository is public: no personal details, keys or signed links. No names of AI models in code, commits or files.

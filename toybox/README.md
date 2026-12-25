@@ -1,8 +1,8 @@
 # Kingdoms of Plastic: Toy Box
 
-A game of its own, the silly sister of the serious one in `godot/`: the same rules, maps, missions and online matches, but everything happens on the
-floor of a child's bedroom. Castles of loose bricks on foam mats, forests of coloring pencils, a cracked piggy bank for a gold mine, and nobody ever
-dies: they fall to bits and go back into the toy box. For younger kids to teens.
+A game of its own, the quirky sister of the serious one in `godot/`: the same rules, maps, missions and online matches of humans, orcs and elves, but the whole
+world is built of toy bricks. Castles, strongholds and tree cities snap together brick by brick and burst into them again; whoever is beaten falls to pieces.
+For ages 8 to 18: cool first, funny second.
 
 `AGENTS.md` is the handover note. The serious game does not know about this folder and is not changed by it.
 
@@ -31,8 +31,8 @@ Settings, saved games and golden bricks lie in a folder of their own (`kingdoms-
 
 | Folder | Holds |
 | --- | --- |
-| `view/` | What is seen and heard. `Battle` runs the rules and the layers: `Land` (floor, pencils, water), `Room` and `Critters` (the bedroom around it), `Houses` (brick buildings), `Crowd` with `FigureModel` (people) and `EngineModel` (brick machines), `Rubble` (loose bricks), `Puffs` and `Spells`, `Marks`. `Hud`, `Menus`, `Ui` are panels and pages, `Online` and `Phrases` playing with others, `Bricks` the golden ones, `Extras` the silly switches, `Coach` the first steps |
-| `shaders/` | Foam mats, bath water, glossy plastic, figures that fall to bits |
+| `view/` | What is seen and heard. `Battle` runs the rules and the layers: `Land` (ground, woods, water), `Room` and `Critters` (what lies around the map and lives there), `Houses` (brick buildings), `Crowd` with `FigureModel` (people) and `EngineModel` (brick machines), `Rubble` (loose bricks), `Puffs` and `Spells`, `Marks`. `Hud`, `Menus`, `Ui` are panels and pages, `Online` and `Phrases` playing with others, `Bricks` the golden ones, `Extras` the silly switches, `Coach` the first steps |
+| `shaders/` | Studded ground, brick water, glossy plastic, figures that fall to bits |
 | `data/` | Names, story, extra goals, places on buildings, poses of machines; and the copies named above |
 | `assets/` | Figures and props (made with Tripo, finished in Blender), buildings and machines (put together from bricks in code), sounds, music, fonts |
 | `source/` | The drawings the figures were made from. Not part of the game |
