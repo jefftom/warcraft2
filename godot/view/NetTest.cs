@@ -105,6 +105,12 @@ public sealed partial class NetTest(Main main) : Node
 
     bool Reads(string part) => main.Front?.FindChildren("*", "Label", true, false).Cast<Label>().Any(l => l.IsVisibleInTree() && l.Text.Contains(part)) == true;
 
+    async Task Tap(Key k, char letter = '\0')
+    {
+        foreach (bool on in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Unicode = letter, Pressed = on });
+        await Frames(2);
+    }
+
     // ---- the game ------------------------------------------------------------------------------------
 
     async Task Play()
@@ -237,8 +243,16 @@ public sealed partial class NetTest(Main main) : Node
             if (!said && Now() > 4)
             {
                 said = true;
-                B.Hud.Write();
-                await Write(B.Hud.FindLine(), $"a word from {Main.Args.GetValueOrDefault("name", role)}", true);
+                await Tap(Key.Enter);
+                bool open = B.Hud.Writing;
+                foreach (char l in $"a word from {Main.Args.GetValueOrDefault("name", role)}") await Tap((Key)char.ToUpperInvariant(l), l);
+                bool quiet = B?.Controls.Aiming == Aim.None;
+                await Tap(Key.Enter);
+                Check("Enter opens a line, its letters are no orders, Enter sends it", open && quiet && B?.Hud.Writing == false);
+                await Tap(Key.Enter);
+                open = B.Hud.Writing;
+                await Tap(Key.Escape);
+                Check("Escape closes it, and not the game's menu opens", open && !B.Hud.Writing && B.Hud.Front == null);
             }
             if (!pictured && Now() > 6)
             {
