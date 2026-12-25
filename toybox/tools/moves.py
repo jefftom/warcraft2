@@ -135,6 +135,7 @@ class Doll:
         self.R = [np.eye(3) for _ in range(n)]
         self.move = np.zeros((n, 3))
         self.size = np.ones((n, 3))
+        self.nod = {}
         self.grounded = True
         self.hop = 0.0
 
@@ -147,7 +148,9 @@ class Doll:
         if move is not None:
             self.move[i] = np.asarray(move, float) * self.H
         if size is not None:
-            self.size[i] = size
+            # Hard plastic: only a hint of squash and stretch, or it looks like rubber.
+            self.size[i] = 1 + (np.asarray(size, float) - 1) * 0.35 if bone == 'root' else size
+        self.nod[bone] = rx
 
     def arm(self, s, to, twist=0.0):
         """Points an arm ('R' or 'L') into a direction as the body sees it: x away from the body, y up, z ahead."""
@@ -180,6 +183,11 @@ class Doll:
 
     def settle(self):
         """Puts the lowest foot on the floor (and `hop` above it), then says where everything is."""
+        legs = [self.nod.get(f'leg.{s}', 0.0) for s in 'RL']
+        if self.has('apron'):  # cloth in front goes with the knee that lifts it, and what hangs behind with the other
+            self.turn('apron', min(0.0, *legs) * 0.85)
+        if self.has('cape') and not self.has('mount'):
+            self.turn('cape', max(0.0, *legs) * 0.45)
         if self.grounded and self.feet:
             all_ = self.everywhere()
             low = min(float((pts @ all_[i][1, :3]).min() + all_[i][1, 3]) for i, pts in self.feet)
@@ -256,9 +264,9 @@ class Ways:
         self.how = how
         self.style = how.get('clips', 'bonk')
         self.big = doll.has('shield')
-        self.leg = how.get('step', 40)
+        self.leg = how.get('step', 44)
         self.mount = how.get('mount')
-        self.straddle = how.get('straddle', 62)
+        self.straddle = how.get('straddle', 38)
 
     # -- arms at ease, by what is in them
 
@@ -266,9 +274,9 @@ class Ways:
         d = self.d
         s = self.style
         if s in ('bow', 'sling'):
-            d.arm('L', (0.62, -0.62 + bob, 0.45))
+            d.arm('L', (0.45, -0.70 + bob, 0.42))
             d.hold('bow', (0.25, 1, 0.35 + sway), (0, 0, 1))
-            d.arm('R', (0.75, -0.62 + bob, 0.10 + sway))
+            d.arm('R', (0.42, -0.82 + bob, 0.08 + sway))
             self.arrow(None)
         elif s == 'gun':
             d.arm('R', (0.30, -0.45 + bob, 0.85))
@@ -277,28 +285,28 @@ class Ways:
         elif s == 'blow':
             d.arm('R', (0.55, -0.45 + bob, 0.70))
             d.hold('weapon', (-0.10, 1, 0.12 + sway), (0, 0, 1))
-            d.arm('L', (0.80, -0.60 + bob, 0.1 - sway))
+            d.arm('L', (0.42, -0.82 + bob, 0.08 - sway))
         elif s == 'staff':
             d.arm('R', (0.72, -0.25 + bob, 0.62))
             d.hold('weapon', (0.04, 1, 0.06 + sway), (0, 0, 1))
-            d.arm('L', (0.78, -0.62 + bob, 0.12 - sway))
+            d.arm('L', (0.42, -0.82 + bob, 0.08 - sway))
         elif s == 'smash':
             d.arm('R', (0.66, -0.30 + bob, 0.55))
             d.hold('weapon', (0.50, 0.80, -0.55 + sway), (0, 0, 1))  # on the shoulder
-            d.arm('L', (0.80, -0.60 + bob, 0.1 - sway))
+            d.arm('L', (0.42, -0.82 + bob, 0.08 - sway))
         elif s == 'throw':
-            d.arm('R', (0.75, -0.30 + bob, 0.50 + sway))
+            d.arm('R', (0.42, -0.65 + bob, 0.45 + sway))
             d.hold('weapon', (0.05, 1, 0.25), (0, 0, 1))
-            d.arm('L', (0.80, -0.62 + bob, 0.05 - sway))
+            d.arm('L', (0.42, -0.82 + bob, 0.08 - sway))
         elif s == 'work':
-            d.arm('R', (0.72, -0.42 + bob, 0.52 + sway))
+            d.arm('R', (0.42, -0.72 + bob, 0.42 + sway))
             for tool in ('weapon', 'pick'):
                 d.hold(tool, (0.12, 1, 0.10 + sway), (0, 0, 1))
-            d.arm('L', (0.82, -0.60 + bob, 0.05 - sway))
+            d.arm('L', (0.42, -0.82 + bob, 0.08 - sway))
         else:
-            d.arm('R', (0.74, -0.42 + bob, 0.48 + sway))
-            d.hold('weapon', (0.10, 1, 0.18 + sway), (0, 0, 1))
-            d.arm('L', (0.80, -0.48 + bob, 0.38 - sway) if self.big else (0.82, -0.62 + bob, 0.05 - sway))
+            d.arm('R', (0.42, -0.72 + bob, 0.42 + sway))
+            d.hold('weapon', (0.12, 1, 0.25 + sway), (0, 0, 1))
+            d.arm('L', (0.48, -0.70 + bob, 0.42 - sway) if self.big else (0.42, -0.82 + bob, 0.06 - sway))
             self.guard()
 
     def guard(self, up=(0, 1, 0), front=(0.45, 0, 1)):
@@ -318,11 +326,14 @@ class Ways:
     # -- standing about
 
     def stand(self, u, lean=0.0):
-        """Breathes. The base of everything that is done on the spot; the first moment is the same in all of them."""
+        """Feet apart, chest out, one foot ahead. The base of everything that is done on the spot."""
         d = self.d
         b = wave(u, 0, 2)
         d.turn('root', size=(1 - 0.012 * b, 1 + 0.018 * b, 1 - 0.012 * b))
-        d.turn('body', lean, 0, 0)
+        d.turn('body', lean - 3 - 1.2 * b, -8, 0)
+        d.turn('head', 2 + 0.8 * b, 8, 0)
+        d.turn('leg.R', 9, 0, -7)
+        d.turn('leg.L', -9, 0, 7)
         self.carry(u, 0.03 * b, 0.05 * b)
         self.seat()
         return b
@@ -334,98 +345,106 @@ class Ways:
                 self.d.turn(f'leg.{s}', self.how.get('legs', -28) + kick * k, 0, k * (self.straddle + out))
 
     def idle(self, u):
-        """Looks to one side and to the other, shifts from foot to foot."""
+        """Stands there as if the place were theirs, and lets the eyes wander."""
         d = self.d
-        self.stand(u)
-        look = at(u, (0, 0), (0.12, 0), (0.18, 42, 'over'), (0.40, 42), (0.47, -38, 'over'), (0.70, -38), (0.78, 0, 'over'), (1, 0))
-        nod = at(u, (0, 0), (0.12, 0), (0.15, 7), (0.2, -3), (0.40, 0), (0.435, 8), (0.49, -3), (0.7, 0), (0.74, 6), (0.8, 0), (1, 0))
-        shift = at(u, (0, 0), (0.10, 0), (0.22, 1), (0.42, 1), (0.52, -1), (0.72, -1), (0.82, 0), (1, 0))
-        d.turn('head', nod, look, -shift * 5)
-        d.turn('body', 0, look * 0.18, shift * 4)
+        b = self.stand(u)
+        look = at(u, (0, 0), (0.14, 0), (0.18, 38, 'out'), (0.42, 38), (0.46, -34, 'out'), (0.70, -34), (0.75, 0, 'out'), (1, 0))
+        nod = at(u, (0, 0), (0.42, 0), (0.44, 6), (0.48, 0), (0.80, 0), (0.83, 9, 'out'), (0.88, 0), (1, 0))
+        shift = at(u, (0, 0), (0.12, 0), (0.24, 1), (0.40, 1), (0.52, -1), (0.70, -1), (0.82, 0), (1, 0))
+        d.turn('body', -3 - 1.2 * b, -8 + look * 0.22, shift * 3)
+        d.turn('head', 2 + nod, 8 + look * 0.78, -shift * 4)
         if self.mount:
-            self.seat(5 * wave(u, 0, 2))
+            self.seat(4 * wave(u, 0, 2))
 
-    def scratch(self, u):
-        """Scratches the head, and wonders."""
+    def flourish(self, u):
+        """Lets the weapon whirl round in the hand, catches it and looks whether anybody saw that."""
         d = self.d
         self.stand(u)
-        up = at(u, (0, 0), (0.10, 0), (0.20, 1, 'over'), (0.72, 1), (0.82, 0), (1, 0))
-        rub = up * wave(u * 9) * (1 if 0.2 < u < 0.72 else 0)
-        free = 'L'
-        rest = np.array((0.80, -0.48, 0.38) if self.big else (0.82, -0.62, 0.05))
-        d.arm(free, rest + (np.array((0.42, 0.95, 0.10 + 0.22 * rub)) - rest) * up)
-        d.turn('head', -8 * up + 2 * rub, -10 * up, -16 * up + 3 * rub)
-        d.turn('body', -3 * up, 0, -4 * up)
-        if self.big:
-            self.guard((0.3 * up, 1, -0.6 * up), (0.45 + up, 0, 1))
-        if not self.mount:
-            d.turn('leg.R', 0, 0, 0)
+        out = at(u, (0, 0), (0.10, 0), (0.20, 1, 'out'), (0.62, 1), (0.74, 0), (1, 0))
+        catch = bump(u, 0.52, 0.62)
+        smug = at(u, (0, 0), (0.60, 0), (0.66, 1, 'out'), (0.88, 1), (0.95, 0), (1, 0))
+        d.turn('body', -3 - 4 * out + 7 * catch, -8 + 14 * out, 0)
+        d.turn('head', 3 - 6 * smug + 6 * catch, 8 - 26 * out * (1 - smug) + 26 * smug, 8 * smug)
+        if self.style in ('bow', 'sling'):  # plucks the string instead
+            pull = at(u, (0, 0), (0.22, 0), (0.44, 0.7), (0.50, 0.72), (0.515, 0), (1, 0)) + 0.10 * wave(u * 26) * at(u, (0, 0), (0.515, 0), (0.52, 1), (0.66, 0), (1, 0))
+            d.arm('L', np.array((0.42, -0.72, 0.42)) + np.array((-0.2, 0.62, 0.45)) * out)
+            d.hold('bow', (0.10, 1, 0.1), (0, 0, 1))
+            d.arm('R', np.array((0.42, -0.78, 0.10)) + np.array((0.1, 0.72, 0.6 - 0.4 * pull)) * out)
+            self.arrow(None)
+            d.turn('string', move=(0, 0, -pull * 0.17))
+            return
+        a = math.radians(at(u, (0, 0), (0.20, 0), (0.24, -30), (0.54, 720, 'out'), (1, 720)))
+        d.arm('R', np.array((0.42, -0.72, 0.42)) + np.array((0.25, 0.62 + 0.1 * catch, 0.35)) * out)
+        for t in ('weapon', 'pick'):
+            d.hold(t, (0.12, math.cos(a), 0.25 * (1 - out) + math.sin(a)), (0, -math.sin(a), math.cos(a)))
 
     def tap(self, u):
         """Taps a foot, waiting: when does something happen here at last?"""
         d = self.d
         self.stand(u)
-        on = at(u, (0, 0), (0.08, 0), (0.16, 1), (0.80, 1), (0.88, 0), (1, 0))
+        on = at(u, (0, 0), (0.08, 0), (0.14, 1, 'out'), (0.80, 1), (0.88, 0), (1, 0))
         beat = max(0.0, wave(u * 8)) if 0.16 < u < 0.80 else 0
         if self.mount:
-            self.seat(26 * beat * on, 6 * beat)
+            self.seat(14 * beat * on, 5 * beat)
         else:
-            d.turn('leg.L', -30 * beat * on, 0, 6 * on)
-        look = at(u, (0, 0), (0.3, 0), (0.36, 30, 'over'), (0.55, 30), (0.62, 0), (1, 0))
-        d.turn('head', 6 * on - 14 * bump(u, 0.34, 0.6), look, 9 * on)
-        d.turn('body', -4 * on, 6 * on, 3 * on)
+            d.turn('leg.L', -9 - 16 * beat * on, 0, 7 + 4 * on)
+        look = at(u, (0, 0), (0.3, 0), (0.34, 34, 'out'), (0.55, 34), (0.60, 0, 'out'), (1, 0))
+        d.turn('body', -3 - 4 * on, -8 + 8 * on, 3 * on)
+        d.turn('head', 5 * on - 16 * bump(u, 0.60, 0.80), 8 + look, 8 * on)
 
-    def yawn(self, u):
-        """Yawns with the whole body, sags, and shakes itself awake."""
+    def sneeze(self, u):
+        """It comes, it comes not ... it comes. Then a look to both sides, whether anybody noticed."""
         d = self.d
-        up = at(u, (0, 0), (0.08, 0), (0.30, 1), (0.46, 1), (0.56, 0, 'in'), (1, 0))
-        sag = at(u, (0, 0), (0.50, 0), (0.60, 1), (0.74, 1), (0.80, 0), (1, 0))
-        shake = wave(u * 14) * at(u, (0, 0), (0.76, 0), (0.80, 1), (0.92, 0), (1, 0))
         self.stand(u)
-        d.turn('root', size=(1 - 0.05 * up + 0.04 * sag, 1 + 0.09 * up - 0.07 * sag, 1 - 0.05 * up + 0.04 * sag))
-        rest_r, rest_l = np.array((0.74, -0.42, 0.48)), np.array((0.80, -0.48, 0.38) if self.big else (0.82, -0.62, 0.05))
-        d.arm('L', rest_l + (np.array((0.75, 0.9, -0.1)) - rest_l) * up + np.array((0, -0.4, 0.2)) * sag)
+        rise = at(u, (0, 0), (0.08, 0), (0.16, 0.45, 'out'), (0.24, 0.35), (0.30, 0.75, 'out'), (0.36, 0.62), (0.43, 1.1, 'out'), (0.455, 0, 'in'), (1, 0))
+        out = at(u, (0, 0), (0.44, 0), (0.465, 1, 'out'), (0.52, 0.8), (0.60, 0), (1, 0))
+        look = at(u, (0, 0), (0.62, 0), (0.65, 40, 'out'), (0.74, 40), (0.77, -40, 'out'), (0.87, -40), (0.93, 0), (1, 0))
+        d.turn('body', -3 - 15 * rise + 38 * out, -8, 0)
+        d.turn('head', 2 - 24 * rise + 26 * out, 8 + look, 0)
+        low, up = np.array((0.42, -0.72, 0.42)), 0.35 * rise
+        d.arm('L', low + np.array((0.25, up, -0.3 * rise)) + np.array((0.2, 0.1, -1.1)) * out)
         if self.style not in ('gun', 'bow', 'sling'):
-            d.arm('R', rest_r + (np.array((0.75, 0.8, -0.1)) - rest_r) * up + np.array((0, -0.4, 0.2)) * sag)
+            d.arm('R', low + np.array((0.25, up, -0.3 * rise)) + np.array((0.2, 0.1, -1.1)) * out)
             for t in ('weapon', 'pick'):
-                d.hold(t, (0.10 + 0.6 * up, 1, 0.18 + 0.5 * sag))
-        d.turn('head', -26 * up + 24 * sag, 22 * shake, 0)
-        d.turn('body', -9 * up + 9 * sag, -10 * shake, 0)
+                d.hold(t, (0.15, 1, 0.2 + 0.7 * out))
+        d.hop = 0.10 * bump(u, 0.45, 0.53)
+        if not self.mount:
+            d.turn('leg.R', 9 - 22 * out, 0, -7)
+            d.turn('leg.L', -9 - 14 * out, 0, 7)
 
     # -- going
 
     def walk(self, u, load=False):
-        """A waddle: stiff legs, the whole body tips from side to side, a little hop in each step."""
+        """A run on stiff legs: they swing from the hips like scissors, the arms against them, the chest ahead."""
         d = self.d
         c, s = math.cos(2 * math.pi * u), math.sin(2 * math.pi * u)
         if self.mount:
             self.ride(u)
             return
-        a = self.leg * (0.85 if load else 1)
+        a = self.leg * (0.8 if load else 1)
         # The right leg is ahead at 0; it stands while it goes back (0 to 0.5).
-        d.turn('leg.R', -a * c, 0, 4 * max(0, -s))
-        d.turn('leg.L', a * c, 0, -4 * max(0, s))
+        d.turn('leg.R', -a * c - 3, 0, -2)
+        d.turn('leg.L', a * c - 3, 0, 2)
         step = abs(s)
-        d.hop = 0.05 * (abs(c) ** 3)
-        size = 1 + 0.05 * step - 0.035 * abs(c)
+        d.hop = (0.03 if load else 0.055) * abs(c) ** 2
+        size = 1 + 0.03 * step - 0.03 * abs(c)
         d.turn('root', size=(1 / math.sqrt(size), size, 1 / math.sqrt(size)))
-        tip = 11 if load else 9
-        d.turn('body', 9 if not load else 13, -13 * c, -tip * s * -1)
-        d.turn('head', -5 + 5 * math.cos(4 * math.pi * u + 0.6), 10 * c, -tip * 0.55 * s + 3 * wave(u, 0.1))
+        d.turn('body', 15 if load else 12, -17 * c, 3 * s)
+        d.turn('head', -8 + 3 * math.cos(4 * math.pi * u + 0.6), 15 * c, -2 * s)
         self.carry(u, 0, 0)
-        # Arms swing against the legs, stiff like the rest.
-        swing_ = 0.55 * c
-        if self.style in ('bonk', 'work', 'throw', 'smash', 'blow', 'staff'):
-            far = 1 if self.style in ('bonk', 'work', 'throw') else 0.35
-            d.arm('R', (0.72, -0.55 + 0.10 * step, 0.32 + swing_ * -far))
+        # Arms swing as far as the legs, stiff like the rest.
+        far = {'bonk': 0.75, 'work': 0.8, 'throw': 0.8, 'smash': 0.25, 'staff': 0.4, 'blow': 0.5}.get(self.style, 0)
+        if far:
+            d.arm('R', (0.36, -0.80, 0.25 - 0.95 * c * far))
             for t in ('weapon', 'pick'):
                 if self.style == 'smash':
-                    d.hold(t, (0.50, 0.80, -0.55 + 0.1 * s))
+                    d.hold(t, (0.40, 0.85, -0.55 + 0.08 * s))
                 else:
-                    d.hold(t, (0.12 + 0.10 * s, 1, 0.22 - 0.25 * c * far))
-        d.arm('L', (0.80, -0.55 + 0.12 * step, (0.30 if self.big else 0.05) + swing_)) if self.style not in ('gun', 'bow', 'sling') else None
+                    d.hold(t, (0.10, 1, 0.50 - 0.40 * c * far))
+        if self.style not in ('gun', 'bow', 'sling'):
+            d.arm('L', (0.40, -0.80, (0.35 + 0.35 * c) if self.big else 0.10 + 0.95 * c))
         if self.big:
-            self.guard((0, 1, 0), (0.45, 0, 1))
+            self.guard((0, 1, 0), (0.55, 0, 1))
 
     def haul(self, u):
         self.walk(u, True)
@@ -572,7 +591,6 @@ class Ways:
         r = math.radians(a)
         d.arm('R', (0.45, math.cos(r) * 0.9, math.sin(r) * 0.9))
         d.hold('weapon', (0.05, math.cos(r - 0.5), math.sin(r - 0.5)), (0, -math.sin(r - 0.5), math.cos(r - 0.5)))
-        d.turn('weapon', size=(at(u, (0, 1), (0.405, 1), (0.42, 1e-3), (0.84, 1e-3), (0.94, 1, 'over'), (1, 1)),) * 3) if False else None
         i = d.of.get('weapon')
         if i is not None:
             d.size[i] = at(u, (0, 1), (0.42, 1), (0.44, 1e-3), (0.84, 1e-3), (0.95, 1, 'over'), (1, 1))
@@ -713,117 +731,69 @@ class Ways:
             d.turn('leg.L', -26 * max(0, -hip), 0, 6 + 16 * max(0, -hip))
         d.hop = 0.04 * abs(beat)
 
-    # -- mounts: `mount` is horse, ball or deer
+    # -- mounts: `mount` is horse, wolf or stag, on four stiff legs (hoof.FR and so on), with a neck and a tail
 
-    def wheels(self, turns):
-        for n in self.d.names:
-            if n.startswith('wheel'):
-                self.d.turn(n, turns * 360)
-
-    def rear(self, degrees, lift=0.0, ahead=0.0):
-        """Tips the mount up around its hind wheels."""
-        d = self.d
-        d.grounded = False
-        back = np.array((0, 0, self.how.get('hind', -0.22)))
-        r = turn(-degrees, 0, 0)
-        d.turn('mount', -degrees)
-        i = d.of['mount']
-        d.move[i] = back * d.H - r @ (back * d.H - d.pivot[i]) - d.pivot[i] + np.array((0, lift, ahead)) * d.H
+    def hoofs(self, front, back, apart=0.0):
+        """Swings the legs of the mount in pairs, by degrees ahead; `apart`: how far the two of a pair are from each other."""
+        for n, a in (('FR', front + apart), ('FL', front - apart), ('BR', back + apart), ('BL', back - apart)):
+            self.d.turn(f'hoof.{n}', -a)
 
     def ride(self, u):
+        """A gallop: the front pair reaches out while the hind pair pushes, then all four are in the air."""
         d = self.d
-        d.grounded = False
         self.carry()
-        if self.mount == 'horse':  # rattles along on its wheels
-            self.wheels(self.how.get('turns', 3) * u)
-            jolt = abs(wave(u, 0, 2)) ** 3
-            self.rear(5 * wave(u, 0, 2) + 1.5, 0.015 * jolt)
-            d.turn('body', 6 - 9 * wave(u, 0.12, 2), 3 * wave(u), 5 * wave(u, 0.2), move=(0, 0.045 * max(0, wave(u, 0.10, 2)), 0))
-            d.turn('head', -4 + 8 * wave(u, 0.22, 2), 0, -5 * wave(u, 0.3))
-            self.seat(10 * wave(u, 0.1, 2), 8 * max(0, wave(u, 0.15, 2)))
-            if self.style == 'lance':
-                d.arm('R', (0.72, -0.35 + 0.10 * wave(u, 0.2, 2), 0.55))
-                d.hold('weapon', (0.02, 0.85 + 0.1 * wave(u, 0.2, 2), 0.55), (0, -0.5, 1))
-        elif self.mount == 'ball':  # one big bounce a round, on the floor from 0.86 to 0.14
-            self.bounce(u, 0.42)
-        else:  # rocks on its curved rockers, and that carries it on
-            a = 15 * math.sin(2 * math.pi * u)
-            self.rock(a, 0.03 * abs(math.cos(2 * math.pi * u)))
-            d.turn('body', 4 - 0.9 * a, 0, 0, move=(0, 0.015 * abs(wave(u, 0.1)), 0))
-            d.turn('head', -2 + 0.5 * a, 0, 5 * wave(u, 0.2))
-            self.seat(9 * wave(u, 0.15), 5 * max(0, wave(u)))
-        d.arm('L', (0.40, -0.35, 0.85))
+        far = self.how.get('step', 40)
+        # Ahead with the front legs at 0.25, with the hind legs at 0.75.
+        self.hoofs(far * wave(u) + 6, -far * wave(u, 0.06), 7 * wave(u, 0.2))
+        pitch = -8 * wave(u, 0.10)
+        d.turn('mount', pitch)
+        d.hop = 0.09 * abs(wave(u, 0.02)) ** 2
+        d.turn('neck', 10 * wave(u, 0.18) - 2)
+        d.turn('tail', 20 + 16 * wave(u, -0.1))
+        up = max(0.0, wave(u, 0.30))
+        d.turn('body', 10 - pitch * 0.7 - 5 * wave(u, 0.2), 3 * wave(u), 0, move=(0, 0.035 * up, 0))
+        d.turn('head', -8 + 6 * wave(u, 0.28), 0, 0)
+        self.seat(8 * wave(u, 0.2), 6 * up)
+        if self.style == 'lance':
+            d.arm('R', (0.42, -0.62 + 0.10 * wave(u, 0.2), 0.45))
+            d.hold('weapon', (0.03, 0.75 + 0.1 * wave(u, 0.2), 0.70), (0, -0.5, 1))
+        d.arm('L', (0.30, -0.55, 0.75))
         self.guard()
 
-    def rock(self, a, lift=0.0, ahead=0.0):
-        """Tips the deer forward by `a` degrees, rolling on rockers of radius `radius`."""
-        d = self.d
-        d.grounded = False
-        r = self.how.get('radius', 0.9)
-        d.turn('mount', a)
-        i = d.of['mount']
-        top = np.array((0, r, 0)) * d.H  # the middle of the circle stays at one height
-        m = turn(a, 0, 0)
-        d.move[i] = top - m @ (top - d.pivot[i]) - d.pivot[i] + np.array((0, lift, math.radians(a) * r + ahead)) * d.H
-
-    def bounce(self, u, high, squash=0.34, ahead=0.0):
-        d = self.d
-        d.grounded = False
-        air = (u - 0.14) / 0.72
-        if 0 <= air <= 1:
-            y = high * 4 * air * (1 - air)
-            k = 1 + 0.16 * abs(1 - 2 * air) ** 2 * (1 if air < 0.5 else 0.8)
-        else:
-            t = (u - 0.86) / 0.28 if u > 0.5 else (u + 0.14) / 0.28
-            y, k = 0, 1 - squash * math.sin(math.pi * t)
-            k += 0.13 * abs(1 - 2 * t) ** 6
-        w = 1 / math.sqrt(k)
-        d.turn('mount', 0, 0, 0, move=(0, y, ahead), size=(w, k, w))
-        # What sits on it isn't squashed with it, but gets there a little late.
-        i = d.of['body']
-        d.size[i] = (1 / w, 1 / k, 1 / w)
-        v = math.cos(math.pi * air) if 0 <= air <= 1 else 0
-        lag = 0.035 * v
-        d.turn('body', 8 - 14 * v, 0, 0, move=(0, -lag / k, 0))
-        d.size[i] = (1 / w, 1 / k, 1 / w)
-        d.turn('head', -6 + 16 * v, 0, 4 * wave(u))
-        self.seat(-18 * v, 14 * max(0, -v))
-
     def rest_mount(self, u):
+        """Standing: it breathes, shakes its head, swishes its tail and stamps a foot."""
         d = self.d
-        d.grounded = False
-        if self.mount == 'ball':  # never quite still
-            k = 1 + 0.045 * wave(u, 0, 4)
-            w = 1 / math.sqrt(k)
-            d.turn('mount', 0, 0, 3 * wave(u), size=(w, k, w))
-            d.size[d.of['body']] = (1 / w, 1 / k, 1 / w)
-        elif self.mount == 'deer':
-            self.rock(3.5 * wave(u, 0, 2))
-        else:
-            self.wheels(0)
-            d.turn('mount', 0, 0, 0)
+        shake = wave(u * 9) * at(u, (0, 0), (0.60, 0), (0.64, 1), (0.74, 0), (1, 0))
+        stamp = bump(u, 0.26, 0.34) + bump(u, 0.36, 0.44)
+        d.turn('mount', 0.8 * wave(u, 0, 2))
+        d.turn('neck', 3 * wave(u, 0.1, 2) + at(u, (0, 0), (0.05, 0), (0.12, 12), (0.24, 12), (0.30, 0), (1, 0)), 9 * shake, 12 * shake)
+        d.turn('tail', 0, 14 * wave(u, 0, 3), 12 * wave(u, 0.1, 3))
+        self.hoofs(0, 0)
+        d.turn('hoof.FL', -30 * stamp)
 
     def charge(self, u):
-        """What the mount does in a blow."""
+        """What the mount does in a blow: rears up high, paws the air and comes down with all its weight."""
         d = self.d
-        if self.mount == 'horse':
-            up = at(u, (0, 0), (0.28, 30, 'out'), (0.36, 34), (0.49, 0, 'in'), (0.60, 7, 'out'), (0.72, 0), (1, 0))
-            self.rear(up, 0, at(u, (0, 0), (0.36, -0.10), (0.50, 0.16, 'in'), (0.62, 0.17), (1, 0)))
-            self.wheels(at(u, (0, 0), (0.36, -0.2), (0.50, 0.3, 'in'), (1, 0)))
-            self.seat(0, up * 0.5)
-        elif self.mount == 'deer':
-            a = at(u, (0, 0), (0.28, -24, 'out'), (0.36, -27), (0.50, 23, 'in'), (0.60, 25), (0.78, -7), (0.90, 3), (1, 0))
-            self.rock(a)
-            self.seat(0, abs(a) * 0.4)
-        elif self.mount == 'ball':
-            q = at(u, (0, 0.0), (0.06, 0.0), (0.14, 0.14, 'line'), (0.36, 0.50, 'out'), (0.50, 0.86, 'in'), (0.62, 1.0, 'line'), (0.68, 1.0), (1, 1.0))
-            arm, rest = (d.R[d.of['arm.R']].copy(), d.R[d.of['weapon']].copy()) if d.has('weapon') else (None, None)
-            lean = d.R[d.of['body']].copy()
-            self.bounce(q, 0.36, 0.42, at(u, (0, 0), (0.36, -0.05), (0.50, 0.14, 'in'), (0.62, 0.14), (1, 0)))
-            d.R[d.of['body']] = lean
-            if arm is not None:
-                d.R[d.of['arm.R']], d.R[d.of['weapon']] = arm, rest
-        d.grounded = False
+        high = self.how.get('rear', 34)
+        up = at(u, (0, 0), (0.24, high, 'out'), (0.36, high * 1.08), (0.49, -7, 'in'), (0.58, -9, 'out'), (0.74, 2), (0.84, 0), (1, 0))
+        paw = at(u, (0, 0), (0.12, 1), (0.36, 1), (0.46, 0), (1, 0))
+        d.turn('mount', -up)
+        self.hoofs(0, 0)
+        for n, side in (('R', 1), ('L', -1)):
+            d.turn(f'hoof.F{n}', -(38 + 24 * side * wave(u * 9)) * paw + up * (1 - paw))
+            d.turn(f'hoof.B{n}', up + at(u, (0, 0), (0.40, 0), (0.52, 26, 'in'), (0.62, 26), (0.80, 0), (1, 0)))
+        d.turn('neck', at(u, (0, 0), (0.30, -16), (0.36, -18), (0.50, 24, 'in'), (0.62, 26), (0.82, 0), (1, 0)))
+        d.turn('tail', 26 * paw)
+        # The rider leans into it; the hind feet stay where they are, and the blow goes ahead.
+        i = d.of['body']
+        d.R[i] = turn(up * 0.55) @ d.R[i]
+        self.seat(-up * 0.4, abs(up) * 0.2)
+        hind = [d.of[n] for n in ('hoof.BR', 'hoof.BL') if n in d.of]
+        if hind:
+            all_ = d.everywhere()
+            now = np.mean([(np.append(d.pivot[j] * (1, 0, 1), 1) @ all_[j].T)[2] for j in hind])
+            d.move[0, 2] -= now - np.mean([d.pivot[j][2] for j in hind])
+        d.move[0, 2] += at(u, (0, 0), (0.36, -0.04), (0.50, 0.16, 'in'), (0.64, 0.17), (1, 0)) * d.H
 
     # -- all of them, with their length in seconds and whether they go round
 
@@ -832,10 +802,10 @@ class Ways:
         blow = lambda u: u / STRUCK * lead if u < STRUCK else lead + (u - STRUCK) / (LANDED - STRUCK) * STRIKE if u < LANDED else lead + STRIKE + (u - LANDED) / (1 - LANDED) * after
         out = {
             'Idle': (self.idle, 4.0, True, None),
-            'Idle2': (self.scratch, 3.2, True, None),
+            'Idle2': (self.flourish, 2.6, True, None),
             'Idle3': (self.tap, 3.4, True, None),
-            'Idle4': (self.yawn, 4.2, True, None),
-            'Walk': (self.walk, self.how.get('round', 0.4), True, None),
+            'Idle4': (self.sneeze, 4.0, True, None),
+            'Walk': (self.walk, self.how.get('round', 0.5 if self.mount else 0.4), True, None),
             'Ready': (self.ready, 0.62, True, None),
             'Attack': (self.attack, lead + STRIKE + after, False, blow),
             'Cheer': (self.cheer, 1.3, True, None),
@@ -928,6 +898,11 @@ def make(name, how):
             about[k] = how[k]
         else:
             about.pop(k, None)
+    if 'stride' not in how and doll.feet:
+        legs = [n for n in doll.names if n.startswith('hoof' if how.get('mount') else 'leg')]
+        long_ = float(np.mean([doll.pivot[doll.of[n]][1] for n in legs]))
+        # Two steps (or one leap of the four legs), and what is flown between them.
+        about['stride'] = round(4 * long_ * math.sin(math.radians(how.get('step', 40 if how.get('mount') else 44))) * (1.35 if how.get('mount') else 1.18), 3)
     about['works'] = how.get('clips') == 'work'
     about['mount'] = bool(how.get('mount'))
     with open(path, 'w', encoding='utf-8', newline='\n') as f:

@@ -68,7 +68,7 @@ public sealed partial class FigureModel
     {
         string key = type is "duck" or "bones" ? $"human_{type}" : $"{faction}_{type}";
         if (all.TryGetValue(key, out var m)) return m;
-        return all[key] = PAINTED.TryGetValue(key, out var p) ? new FigureModel(p, type) : new FigureModel(key, faction, type);
+        return all[key] = MakeToy(key) ?? (PAINTED.TryGetValue(key, out var p) ? new FigureModel(p, type) : new FigureModel(key, faction, type));
     }
 
     FigureModel(Painted p, string type)
@@ -188,6 +188,13 @@ public sealed partial class FigureModel
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, to, null, null, format);
         mesh.SurfaceSetMaterial(0, Material);
         return mesh;
+    }
+
+    /// <summary>The same, but not rounded: the toys' shader mixes two rows, which is smoother on fast screens.</summary>
+    public float Between(string clip, float at)
+    {
+        var c = Clips[clip];
+        return c.First + Math.Clamp(at, 0, 1) * c.Steps;
     }
 
     public float Row(string clip, float at)
