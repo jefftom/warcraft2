@@ -34,6 +34,7 @@ TEXTURE = 1024
 STRIP = 0.03  # of the texture is kept for plain colors
 PALETTE = ['#e01010', '#f7f7f2', '#141414', '#ffd02e', '#6b3f22', '#2f8fe0', '#35b04a', '#ff8a1e', '#b9bec6', '#f2a7c3', '#8b5cd6', '#e8c89a']
 FOOT = ('leg.R', 'leg.L')
+HOOF = ('hoof.FR', 'hoof.FL', 'hoof.BR', 'hoof.BL')
 
 
 def say(*words):
@@ -201,18 +202,32 @@ def pieces(me):
 
 
 def sorted_parts(obj, gear):
-    """Which part of the second model each point belongs to, by where its piece lies from left to right."""
+    """Which part of the second model each point belongs to: they lie side by side in the order of the entry, with gaps between."""
     co = points_of(obj.data)
-    low, wide = co[:, 0].min(), max(1e-6, np.ptp(co[:, 0]))
     label = pieces(obj.data)
-    part = np.full(len(co), -1)
-    for one in np.unique(label):
-        its = label == one
-        middle = ((co[its, 0].min() + co[its, 0].max()) / 2 - low) / wide
+    ones, which = np.unique(label, return_inverse=True)
+    low = np.full(len(ones), 9.0)
+    high = -low
+    np.minimum.at(low, which, co[:, 0])
+    np.maximum.at(high, which, co[:, 0])
+    start = co[:, 0].min()
+    wide = max(1e-6, np.ptp(co[:, 0]))
+    if all('at' in how for how in gear.values()):
+        middle = ((low + high) / 2 - start) / wide
+        of = np.full(len(ones), -1)
         for i, how in enumerate(gear.values()):
-            if how['at'][0] <= middle <= how['at'][1]:
-                part[its] = i
-    return part
+            of[(middle >= how['at'][0]) & (middle <= how['at'][1])] = i
+        return of[which]
+    # Pieces that overlap from left to right are one thing; the widest gaps are between things.
+    order, end, gaps = np.argsort(low), -9.0, []
+    for j in order:
+        if low[j] > end and end > -9:
+            gaps.append((low[j] - end, (low[j] + end) / 2))
+        end = max(end, high[j])
+    if len(gaps) < len(gear) - 1:
+        raise SystemExit(f'the gear has {len(gaps) + 1} things side by side, the entry names {len(gear)}: ' + ', '.join(gear) + '. Give each its "at".')
+    walls = sorted(at for _, at in sorted(gaps, reverse=True)[:len(gear) - 1])
+    return np.searchsorted(walls, (low + high) / 2)[which]
 
 
 def lower(name):
@@ -302,8 +317,6 @@ def lower(name):
     bake(low, highs)
     for h in highs:
         bpy.data.objects.remove(h)
-    for _ in range(3):
-        bpy.ops.outliner.orphans_purge(do_recursive=True) if False else None
     for block in (bpy.data.meshes, bpy.data.materials, bpy.data.images):
         for b in list(block):
             if b.users == 0:
@@ -331,7 +344,7 @@ def spread(low, spec):
     model = tags(me, 'model')
     mid, normal = centres(me), flat_normals(me)
     neck = spec.get('neck') or measure(low)['neck']
-    wide, bottom, top = spec.get('face', (0.27, neck, neck + 0.33))
+    wide, bottom, top = spec.get('face', (0.22, neck, neck + 0.30))
     front = (model == 0) & (np.abs(mid[:, 0]) < wide) & (mid[:, 2] > bottom) & (mid[:, 2] < top) & (normal[:, 1] < -0.45)
     tree = BVHTree.FromPolygons([v.co for v in me.vertices], [p.vertices for p in me.polygons])
     for i in np.nonzero(front)[0]:
@@ -477,7 +490,7 @@ def measure(obj):
 
     rows = [runs(r) for r in seen]
     width = np.array([(r[-1][1] - r[0][0]) if r else 0 for r in rows])
-    lo, hi = int(0.34 * N), int(0.60 * N)
+    lo, hi = int(0.40 * N), int(0.80 * N)
     neck = lo + int(np.argmin(np.convolve(width[lo:hi], np.ones(3) / 3, 'same')[2:-2])) + 2
     gaps = {-1: [], 1: []}
     for i in range(int(0.12 * N), neck):
@@ -499,7 +512,7 @@ def measure(obj):
     legs = [i for i in range(int(0.02 * N), int(0.45 * N)) if any(abs((e0 + s1) / 2) < 0.05 for (s0, e0), (s1, e1) in zip(rows[i], rows[i][1:]))]
     crotch = max(legs) if legs else int(0.12 * N)
     # The hem: where the outline over the legs suddenly gets wider.
-    outer = np.array([max([min(abs(s), abs(e)) if s * e > 0 and max(abs(s), abs(e)) > 0.17 and False else max(abs(s), abs(e)) for s, e in r if min(abs(s), abs(e)) < 0.13] or [0]) for r in rows])
+    outer = np.array([max([max(abs(s), abs(e)) for s, e in r if min(abs(s), abs(e)) < 0.13] or [0]) for r in rows])
     hem, best = crotch, 0
     for i in range(int(0.08 * N), int(0.40 * N)):
         jump = outer[i + 3] - outer[i - 1]
@@ -519,7 +532,9 @@ class Cutter:
         self.nod = spec.get('neck_slope', 0.0)  # how much higher the cut is for each unit further back
         self.arm = spec.get('arm', found['arm'])
         self.hem = spec.get('hem', found['hem'])
-        self.own = spec.get('own', [])
+        self.own = list(spec.get('own', []))
+        if 'apron' in spec:  # cloth in front of the legs belongs to the body, not to them
+            self.own.append({'box': spec['apron']['box'], 'part': 'body'})
         self.split = spec.get('legs', True)
         self.cape = spec.get('cape')
 
@@ -538,10 +553,6 @@ class Cutter:
             x0, x1, d0, d1, h0, h1 = own['box']
             box = (x0 - 0.05, x1 + 0.05, -d1 - 0.05, -d0 + 0.05, h0 - 0.05, h1 + 0.05)
             out += [((x0, 0, 0), (1, 0, 0), box), ((x1, 0, 0), (1, 0, 0), box), ((0, -d0, 0), (0, 1, 0), box), ((0, -d1, 0), (0, 1, 0), box), ((0, 0, h0), (0, 0, 1), box), ((0, 0, h1), (0, 0, 1), box)]
-        if self.cape:
-            c = self.cape
-            for h, d in c['back']:
-                pass
         return out
 
     def part(self, p):
@@ -563,6 +574,8 @@ class Cutter:
         for own in self.own:
             x0, x1, d0, d1, h0, h1 = own['box']
             out[(x > x0) & (x < x1) & (-y > d0) & (-y < d1) & (z > h0) & (z < h1)] = own['part']
+        if self.cape:  # hangs from the shoulders, also where it passes arms and legs
+            out[caped(p, self.cape)] = 'body'
         return out
 
 
@@ -715,6 +728,10 @@ def cut(obj, spec, found, image, fine=True):
             how = {}
             if name.startswith('leg') and size > 0.02 and pts[:, 2].mean() > cutter.hem - 0.02:
                 how = dict(bulge=0.8, stem=up * spec.get('stem', 0.05))
+            elif name.startswith('hoof') and size > 0.02:
+                how = dict(bulge=0.8, stem=up * spec['mount'].get('stem', 0.08))
+            elif name == 'neck' and size > 0.02:
+                how = dict(bulge=0.6)
             elif name.startswith('arm') and size > 0.02:
                 how = dict(bulge=0.7)
             elif name == 'body' and pts[:, 2].mean() > cutter.neck - 0.03 and size > 0.03:
@@ -756,30 +773,50 @@ def crumbs(faces, part):
                 g[part] = to
 
 
+def boxes(spec):
+    """The parts of a mount, in the room they are cut in: (name, low corner, high corner, slanted line or None)."""
+    k = spec.get('mount', {}).get('size', 1)
+    for name, how in spec.get('mount', {}).get('parts', {}).items():
+        how = how if isinstance(how, dict) else {'box': how}
+        x0, x1, d0, d1, h0, h1 = (v * k for v in how['box'])
+        line = [(-d * k, h * k - 4) for d, h in how['line']] if 'line' in how else None
+        yield name, (x0, -d1, h0 - 4), (x1, -d0, h1 - 4), line
+
+
 def mounted(bm, spec, model, part):
-    """Wheels and whatever else moves on a mount: everything in a box, cut off at its sides."""
-    for name, box in spec.get('mount', {}).get('parts', {}).items():
-        x0, x1, d0, d1, h0, h1 = box
-        low, high = (x0, -d1, h0 - 4), (x1, -d0, h1 - 4)
+    """Legs, neck and tail of a mount: everything in a box, cut off at its sides, or along a slanted line seen from the side."""
+
+    def slice_(low, high, co, no):
+        faces = [f for f in bm.faces if f[model] == 100 and all(low[a] - 0.06 < f.calc_center_median()[a] < high[a] + 0.06 for a in range(3))]
+        geom = list({v for f in faces for v in f.verts}) + list({e for f in faces for e in f.edges}) + faces
+        bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-5, plane_co=co, plane_no=no)
+
+    for name, low, high, line in boxes(spec):
         for axis in range(3):
             for v in (low[axis], high[axis]):
-                faces = [f for f in bm.faces if f[model] == 100 and all(low[a] - 0.06 < f.calc_center_median()[a] < high[a] + 0.06 for a in range(3))]
-                geom = list({v_ for f in faces for v_ in f.verts}) + list({e for f in faces for e in f.edges}) + faces
                 co, no = [0, 0, 0], [0, 0, 0]
                 co[axis], no[axis] = v, 1
-                bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-5, plane_co=co, plane_no=no)
+                slice_(low, high, co, no)
+        ahead = None
+        if line:  # the part is what lies ahead of it and above
+            (y0, z0), (y1, z1) = line
+            ahead = np.array((0, z1 - z0, y0 - y1))
+            ahead = ahead * (1 if ahead[2] - ahead[1] > 0 else -1)
+            slice_(low, high, (0, y0, z0), tuple(ahead))
         bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
         for f in bm.faces:
-            if f[model] == 100 and all(low[a] < f.calc_center_median()[a] < high[a] for a in range(3)):
+            c = f.calc_center_median()
+            if f[model] == 100 and all(low[a] < c[a] < high[a] for a in range(3)) and (ahead is None or ahead @ (np.array(c) - (0, *line[0])) > 0):
                 f[part] = NAMES.index(name)
+    crumbs([f for f in bm.faces if f[model] == 100], part)
 
 
 # All parts there are, in the order of their bones: what hangs from something comes right after it.
-NAMES = ['root', 'mount', 'body', 'cape', 'hem', 'head', 'plume', 'hat', 'tache', 'arm.R', 'arm.L', 'leg.R', 'leg.L',
-         'weapon', 'shield', 'bow', 'string', 'arrow', 'pick', 'sack', 'logs', 'wing.R', 'wing.L', 'wheel.FR', 'wheel.FL', 'wheel.BR', 'wheel.BL']
-OVER = {'cape': 'body', 'hem': 'cape', 'head': 'body', 'plume': 'head', 'hat': 'head', 'tache': 'head', 'arm.R': 'body', 'arm.L': 'body', 'leg.R': 'body', 'leg.L': 'body',
+NAMES = ['root', 'mount', 'neck', 'tail', 'hoof.FR', 'hoof.FL', 'hoof.BR', 'hoof.BL', 'body', 'cape', 'hem', 'apron', 'head', 'plume', 'hat', 'tache', 'arm.R', 'arm.L', 'leg.R', 'leg.L',
+         'weapon', 'shield', 'bow', 'string', 'arrow', 'pick', 'sack', 'logs', 'wing.R', 'wing.L']
+OVER = {'cape': 'body', 'apron': 'body', 'hem': 'cape', 'head': 'body', 'plume': 'head', 'hat': 'head', 'tache': 'head', 'arm.R': 'body', 'arm.L': 'body', 'leg.R': 'body', 'leg.L': 'body',
         'weapon': 'arm.R', 'shield': 'arm.L', 'bow': 'arm.L', 'string': 'bow', 'arrow': 'bow', 'pick': 'arm.R', 'sack': 'body', 'logs': 'body',
-        'wing.R': 'body', 'wing.L': 'body', 'mount': 'root', 'wheel.FR': 'mount', 'wheel.FL': 'mount', 'wheel.BR': 'mount', 'wheel.BL': 'mount'}
+        'wing.R': 'body', 'wing.L': 'body', 'mount': 'root', 'neck': 'mount', 'tail': 'mount', 'hoof.FR': 'mount', 'hoof.FL': 'mount', 'hoof.BR': 'mount', 'hoof.BL': 'mount'}
 
 
 # ---- putting it together ---------------------------------------------------------------------------
@@ -884,7 +921,7 @@ def moustache(at, wide, fine=True):
     co, no, uv, tri = [], [], [], []
     for s in (-1, 1):
         for i, (x, z, r) in enumerate([(0.18, 0.0, 0.17), (0.38, -0.03, 0.15), (0.58, 0.0, 0.12), (0.76, 0.09, 0.09), (0.88, 0.22, 0.06)]):
-            ball(co, no, uv, tri, (at[0] + s * x * wide, at[1] - 0.004 + 0.06 * x * wide, at[2] + z * wide), (r * wide * 1.05, r * wide * 0.7, r * wide * 0.8), 4, *((7, 4) if fine else (5, 2)))
+            ball(co, no, uv, tri, (at[0] + s * x * wide, at[1] - 0.055 * wide + 0.10 * x * x * wide, at[2] + z * wide), (r * wide * 1.05, r * wide * 0.7, r * wide * 0.8), 4, *((7, 4) if fine else (5, 2)))
     return co, no, uv, tri
 
 
@@ -895,7 +932,7 @@ def eyes_of(obj, spec, cutter, image):
     tree = BVHTree.FromPolygons([v.co for v in me.vertices], [p.vertices for p in me.polygons])
     uvs = me.uv_layers.active.data
     model = tags(me, 'model')
-    wide, low, high = spec.get('face', (0.27, cutter.neck, cutter.neck + 0.33))
+    wide, low, high = spec.get('face', (0.22, cutter.neck, cutter.neck + 0.30))
     step = 0.004
     xs, hs = np.arange(-wide, wide, step), np.arange(low, high, step)
     color = np.zeros((len(hs), len(xs), 3))
@@ -933,7 +970,7 @@ def eyes_of(obj, spec, cutter, image):
         s = np.array(spots)
         (h0, x0), (h1, x1) = s.min(0), s.max(0)
         box = ((x1 - x0 + 1) * step, (h1 - h0 + 1) * step)
-        if 0.025 < box[0] < 0.13 and 0.035 < box[1] < 0.17 and box[1] > box[0] * 0.8 and len(s) * step * step > 0.6 * box[0] * box[1] * 0.785:
+        if 0.018 < box[0] < 0.13 and 0.02 < box[1] < 0.17 and box[1] > box[0] * 0.7 and len(s) * step * step > 0.6 * box[0] * box[1] * 0.785:
             best.append((xs[x0] + box[0] / 2, hs[h0] + box[1] / 2, box[0] / 2, box[1] / 2))
     pair = None
     for a in best:
@@ -950,7 +987,7 @@ def eyes_of(obj, spec, cutter, image):
         i = int((e[0] + wide) / step)
         patch = color[max(0, j - 2):j + 3, max(0, i - 4):i + 5].reshape(-1, 3)
         out['lid'] = [round(float(v), 4) for v in np.median(patch, 0)]
-        mouth = mouth or e[1] - e[3] - 0.035
+        mouth = mouth or e[1] - e[3] * 2 - 0.01
     mouth = mouth or cutter.neck + 0.12
     j = int(np.clip((mouth - low) / step, 0, len(hs) - 1))
     row = middle[max(0, j - 2):j + 3]
@@ -960,7 +997,7 @@ def eyes_of(obj, spec, cutter, image):
 
 def even_face(obj, spec, faces):
     """Eyes and mouth are printed, not carved: takes the dents that they left out of the light on the face."""
-    if not faces['eyes'] or spec.get('even') is False:
+    if not faces['eyes'] or not spec.get('even'):
         return
     me = obj.data
     co = points_of(me)
@@ -1052,6 +1089,11 @@ def assemble(obj, spec, cutter, faces, joints):
             p = p + joints['seat']
         if name == 'body' and 'cape' in spec:
             bone = hang(p - (joints['seat'] if 'mount' in spec else 0), spec['cape'], bone, index)
+        if name == 'body' and 'apron' in spec:
+            x0, x1, d0, d1, h0, h1 = spec['apron']['box']
+            q = p - (joints['seat'] if 'mount' in spec else 0)
+            on = (q[:, 0] > x0 - 0.004) & (q[:, 0] < x1 + 0.004) & (-q[:, 1] > d0 - 0.004) & (q[:, 2] < h1)
+            bone = np.where(on, float(index('apron')), bone)
         if name == 'head' and 'plume' in spec:
             x, d, h = spec['plume']['from']
             q = p - (joints['seat'] if 'mount' in spec else 0)
@@ -1063,14 +1105,16 @@ def assemble(obj, spec, cutter, faces, joints):
     return soup
 
 
+def caped(p, cape):
+    """What of the body is its cape: everything further behind than the line `back` (height, how far behind the middle)."""
+    hs, bs = np.array(sorted(cape['back'])).T
+    on = (p[:, 1] > np.interp(p[:, 2], hs, bs)) & (p[:, 2] < cape['top'] + 0.02)
+    return on & (np.abs(p[:, 0]) < cape['wide']) if 'wide' in cape else on
+
+
 def hang(p, cape, bone, index):
     """A cape goes over from the body to its own two bones on the way down."""
-    (h0, d0), (h1, d1) = cape['back'][0], cape['back'][-1]
-    hs, ds = np.array(sorted(cape['back'])).T
-    line = np.interp(p[:, 2], hs, ds)
-    on = (p[:, 1] > line) & (p[:, 2] < h0 + 0.02)
-    if 'wide' in cape:
-        on &= np.abs(p[:, 0]) < cape['wide']
+    on = caped(p, cape)
     top, end = cape['top'], cape['end']
     mid = (top + end) / 2
     much = smooth((top - p[:, 2]) / (top - mid)) + smooth((mid - p[:, 2]) / (mid - end)) * 0.999
@@ -1110,7 +1154,7 @@ def build(name):
     if 'mount' in spec:
         x, d, h = spec['mount']['seat']
         seat = np.array((x, -d, h - cutter.hem))
-        pivots['mount'] = np.array((0, 0, spec['mount'].get('pivot', 0.2)))
+        pivots['mount'] = np.array((0, 0, spec['mount'].get('pivot', h * 0.7)))
     neck = co[(part == NAMES.index('body'))]
     top = neck[neck[:, 2] > cutter.neck - 0.02]
     pivots['head'] = np.array((0, spec.get('neck_d', 0) * -1 or (middle(top)[1] if len(top) else 0), cutter.neck - 0.005))
@@ -1145,17 +1189,30 @@ def build(name):
             pivots[n] = fists['L' if n in ('shield', 'bow', 'arrow') else 'R']
     if 'bow' in gear:
         pivots['string'] = fists['L'].copy()
-    for n, p in has.items():
-        if n.startswith('wheel'):
-            pivots[n] = middle(p) + [0, 0, 4]
+    for n, low_, high_, line in boxes(spec):
+        if n not in has:
+            say(f'nothing of the mount lies in the box of {n}')
+            continue
+        p = has[n] + [0, 0, 4]
+        if n.startswith('hoof'):
+            edge = p[p[:, 2] > p[:, 2].max() - 0.06]
+            pivots[n] = np.array((*middle(edge)[:2], p[:, 2].max()))
+        elif line:
+            pivots[n] = np.array((0, (line[0][0] + line[1][0]) / 2, (line[0][1] + line[1][1]) / 2 + 4))
+        else:  # a tail hangs from its front end
+            pivots[n] = np.array((0, p[:, 1].min(), p[p[:, 1] < p[:, 1].min() + 0.03][:, 2].mean()))
     flaps = []
     if 'cape' in spec:
         c = spec['cape']
         mid = (c['top'] + c['end']) / 2
-        at = lambda h: -float(np.interp(h, *np.array(sorted(c['back'])).T)) if False else float(np.interp(h, *np.array(sorted(c['back'])).T))
+        at = lambda h: float(np.interp(h, *np.array(sorted(c['back'])).T))
         pivots['cape'] = np.array((0, at(c['top']), c['top'])) + seat
         pivots['hem'] = np.array((0, at(mid), mid)) + seat
         flaps += [dict(bone='cape', tip=pivots['hem'], stiff=130, damp=11, most=70, back=1), dict(bone='hem', tip=np.array((0, at(c['end']), c['end'])) + seat, stiff=110, damp=9, most=60, back=1)]
+    if 'apron' in spec:
+        x0, x1, d0, d1, h0, h1 = spec['apron']['box']
+        front = has['body'][(np.abs(has['body'][:, 0] - (x0 + x1) / 2) < 0.05) & (np.abs(has['body'][:, 2] - h1) < 0.03)]
+        pivots['apron'] = np.array(((x0 + x1) / 2, front[:, 1].min() + 0.02 if len(front) else -d1, h1)) + seat
     if 'plume' in spec:
         x, d, h = spec['plume']['from']
         pivots['plume'] = np.array((x, -d, h)) + seat
@@ -1176,7 +1233,7 @@ def build(name):
         soup = assemble(obj, spec, cutter, faces, joints)
         c = cone(0.085, 0.21, (0, 1), n=12 if which == 'Full' else 7, lean=14, at=pivots['hat'] - [0, 0, 0.012], bands=5 if which == 'Full' else 3)
         soup.add(*c[:3], order.index('hat'), c[3])
-        c = moustache(pivots['tache'], spec.get('tache', 0.125), which == 'Full')
+        c = moustache(pivots['tache'], spec.get('tache', 0.115), which == 'Full')
         soup.add(*c[:3], order.index('tache'), c[3])
         if 'bow' in gear:
             pivots['string'] = string(soup, joints['bow'], order.index('bow'), order.index('string'), fists['L'])
@@ -1194,7 +1251,7 @@ def build(name):
     full = out['Full']
     where = game(full[0]) * H
     owner = np.floor(full[3] + 1e-4).astype(int)
-    group = {'cape': 'body', 'hem': 'body', 'plume': 'head', 'hat': 'head', 'tache': 'head', 'string': 'bow'}
+    group = {'cape': 'body', 'hem': 'body', 'apron': 'body', 'plume': 'head', 'hat': 'head', 'tache': 'head', 'string': 'bow'}
     whole = [group.get(n, n) for n in order]
     kinds = sorted(set(whole) - {'root'}, key=order.index)
     parts = []
@@ -1205,9 +1262,11 @@ def build(name):
             continue
         p = where[its]
         c = (p.min(0) + p.max(0)) / 2
-        parts.append([kinds.index(whole[i]), *r(c), round(float(np.ptp(p[:, 2]) / 2), 4)])
+        # How high its middle lies when it has come to rest: on its front or back, or (below 0) on its top or bottom if it is long.
+        high, deep = np.ptp(p[:, 1]) / 2, np.ptp(p[:, 2]) / 2
+        parts.append([kinds.index(whole[i]), *r(c), round(float(deep if deep <= high * 1.15 else -high), 4)])
     feet = {}
-    for n in FOOT:
+    for n in HOOF if 'mount' in spec else FOOT:
         if n in order:
             p = where[owner == order.index(n)]
             low_ = p[p[:, 1] < np.percentile(p[:, 1], 45)]
@@ -1221,8 +1280,6 @@ def build(name):
         eyes=[[round(e[0] * H, 4), round((e[1] + seat[2]) * H, 4), round(e[2] * H, 4), round(e[3] * H, 4)] for e in faces['eyes']],
         lid=faces['lid'] or [0.9, 0.7, 0.5],
     )
-    if 'mount' not in spec and 'cape' in spec:
-        pass
     data = os.path.join(BOX, 'data', 'figures')
     os.makedirs(data, exist_ok=True)
     path = os.path.join(data, f'{name}.json')
@@ -1296,66 +1353,125 @@ def look(name):
     found = measure(low)
     c = Cutter(spec, found)
     scene = bpy.context.scene
-    lines = []
-    for s in (-1, 1):
-        lines += [((x0 * s, h0), (x1 * s, h1)) for (x0, h0), (x1, h1) in zip(c.arm, c.arm[1:])]
-    lines += [((-0.36, c.neck), (0.36, c.neck)), ((-0.24, c.hem), (0.24, c.hem))]
-    red = bpy.data.materials.new('line')
-    red.diffuse_color = (1, 0, 1, 1)
-
-    def bar(a, b, y=None, x=None):
-        a, b = (Vector((p[0], y, p[1])) if y is not None else Vector((x, -p[0], p[1])) for p in (a, b))
-        d = b - a
-        bpy.ops.mesh.primitive_cube_add(size=1, location=(a + b) / 2)
-        o = bpy.context.active_object
-        o.scale = (0.004, 0.004, d.length)
-        o.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
-        o.data.materials.append(red)
-        o.color = (1, 0, 1, 1)
-
-    for a, b in lines:
-        bar(a, b, y=-1.5)
     scene.render.engine = 'BLENDER_WORKBENCH'
     scene.display.shading.light = 'STUDIO'
     scene.display.shading.color_type = 'TEXTURE'
     scene.view_settings.view_transform = 'Standard'
-    scene.render.resolution_x, scene.render.resolution_y = 1000, 1000
+    scene.render.resolution_x = scene.render.resolution_y = SIDE
     cam = bpy.data.objects.new('c', bpy.data.cameras.new('c'))
     scene.collection.objects.link(cam)
     scene.camera = cam
-    cam.data.type, cam.data.ortho_scale = 'ORTHO', 1.1
-    # Only the body, with a scale at the side; then from its left.
-    shots = []
-    for turn_, pos in ((0, (0, -5, 0.5)), (90, (5, 0, 0.5)), (180, (0, 5, 0.5))):
-        cam.location = pos
+    cam.data.type = 'ORTHO'
+
+    def alone(on):
+        """A copy of the lowered mesh with one model only."""
+        o = low.copy()
+        o.data = low.data.copy()
+        scene.collection.objects.link(o)
+        o.hide_render = False
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        layer = bm.faces.layers.int['model']
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if not on(f[layer])], context='FACES')
+        bm.to_mesh(o.data)
+        bm.free()
+        return o
+
+    def shot(turn_, middle, wide):
+        far = Matrix.Rotation(math.radians(turn_), 3, 'Z') @ Vector((0, -5, 0))
+        cam.location = far + Vector((0, 0, middle))
         cam.rotation_euler = (math.radians(90), 0, math.radians(turn_))
-        if turn_ == 90:
-            for o in list(scene.objects):
-                if o.type == 'MESH' and o is not low:
-                    bpy.data.objects.remove(o)
-            bar((-0.4, c.neck - c.nod * -0.4 * -1), (0.4, c.neck), x=1.0) if False else None
-        cam.data.clip_end = 5.9 if True else 100
+        cam.data.ortho_scale = wide
         scene.render.filepath = os.path.join(RAW, name, 'work', f'look{turn_}.png')
         bpy.ops.render.render(write_still=True)
         im = bpy.data.images.load(scene.render.filepath, check_existing=False)
-        shots.append(pixels(im).reshape(1000, 1000, 4).copy())
-    big = np.concatenate(shots, 1)
-    for k in range(1, 10):  # a tenth of the height each
-        y = int((k / 10 - 0.5) / 1.1 * 1000 + 500)
-        big[y, ::6, :3] = [0.2, 0.9, 1]
-        for v in range(3):
-            for s in (-1, 1):
-                x = int(k / 20 * s / 1.1 * 1000 + 500) + v * 1000
-                if 0 < x < 3000 and k % 2 == 0:
-                    big[::6, x, :3] = [0.2, 0.9, 1]
-    big[..., 3] = 1
-    out = os.path.join(WORK, 'shots', os.path.basename(REPO), f'{name}_cuts.png')
+        a = pixels(im).reshape(SIDE, SIDE, 4).copy()
+        bpy.data.images.remove(im)
+        return a
+
+    def grid(a, unit, wide):
+        """Thin lines at every tenth: the middle is brighter."""
+        for k in range(-10, 21):
+            y = int((k / 10 * unit / wide + (0.5 - 0.5 * unit / wide)) * SIDE)
+            x = int((k / 10 * unit / wide + 0.5) * SIDE)
+            if 0 <= y < SIDE and k >= 0:
+                a[y, ::6, :3] = [0.2, 0.9, 1]
+            if 0 <= x < SIDE:
+                a[::6 if k else 3, x, :3] = [0.2, 0.9, 1]
+
+    def line(a, p, q, unit, wide, color=(1, 0, 1)):
+        for t in np.linspace(0, 1, 1500):
+            x = ((p[0] + (q[0] - p[0]) * t) / wide + 0.5) * SIDE
+            y = (((p[1] + (q[1] - p[1]) * t) - 0.5 * unit) / wide + 0.5) * SIDE
+            x, y = int(x), int(y)
+            if 1 < x < SIDE - 2 and 1 < y < SIDE - 2:
+                a[y - 1:y + 2, x - 1:x + 2, :3] = color
+
+    def frame_(a, u0, u1, h0, h1, unit, wide, color):
+        for p, q in (((u0, h0), (u1, h0)), ((u1, h0), (u1, h1)), ((u1, h1), (u0, h1)), ((u0, h1), (u0, h0))):
+            line(a, p, q, unit, wide, color)
+
+    W = 1.1
+    low.hide_render = True
+    body = alone(lambda m: m == 0)
+    front, side, back = (shot(t, 0.5, W) for t in (0, 90, 180))
+    for a in (front, side, back):
+        grid(a, 1, W)
+    for s in (-1, 1):
+        for (x0, h0), (x1, h1) in zip(c.arm, c.arm[1:]):
+            line(front, (x0 * s, h0), (x1 * s, h1), 1, W)
+    line(front, (-0.36, c.neck), (0.36, c.neck), 1, W)
+    line(side, (-0.36, c.neck - c.nod * 0.36), (0.36, c.neck + c.nod * 0.36), 1, W)
+    for a in (front, side):
+        line(a, (-0.24, c.hem), (0.24, c.hem), 1, W)
+    for own in c.own:  # in green what belongs to somebody else
+        x0, x1, d0, d1, h0, h1 = own['box']
+        frame_(front, x0, x1, h0, h1, 1, W, (0.2, 1, 0.2))
+        frame_(side, -d1, -d0, h0, h1, 1, W, (0.2, 1, 0.2))
+    if 'cape' in spec:  # in yellow, behind it is cape
+        pts = sorted(spec['cape']['back'])
+        for (h0, b0), (h1, b1) in zip(pts, pts[1:]):
+            line(side, (b0, h0), (b1, h1), 1, W, (1, 1, 0))
+        for h in (spec['cape']['top'], spec['cape']['end']):
+            line(side, (0, h), (0.4, h), 1, W, (1, 1, 0))
+    if 'plume' in spec:
+        a, b = spec['plume']['from'], spec['plume']['to']
+        line(front, (a[0], a[2]), (b[0], b[2]), 1, W, (1, 0.6, 0))
+        line(side, (-a[1], a[2]), (-b[1], b[2]), 1, W, (1, 0.6, 0))
+    sheet(np.concatenate([front, side, back], 1), f'{name}_cuts.png')
+    say(f'{name}: neck {c.neck}, arm {c.arm}, hem {c.hem} (found: {found})')
+    if 'mount' in spec:
+        bpy.data.objects.remove(body)
+        mount = alone(lambda m: m == 100)
+        k = spec['mount']['size']
+        co = points_of(mount.data) + [0, 0, 4]
+        set_points(mount.data, co)
+        W = max(np.ptp(co[:, 1]), k) * 1.1
+        side, front = shot(90, 0.5 * k, W), shot(0, 0.5 * k, W)
+        for a in (side, front):
+            grid(a, k, W)
+        for part, lo, hi, slant in boxes(spec):
+            frame_(side, lo[1], hi[1], lo[2] + 4, hi[2] + 4, k, W, (0.2, 1, 0.2))
+            frame_(front, lo[0], hi[0], lo[2] + 4, hi[2] + 4, k, W, (0.2, 1, 0.2))
+            if slant:
+                line(side, (slant[0][0], slant[0][1] + 4), (slant[1][0], slant[1][1] + 4), k, W)
+        x, d, h = spec['mount']['seat']
+        line(side, (-d - 0.05, h), (-d + 0.05, h), k, W, (1, 1, 0))
+        sheet(np.concatenate([side, front], 1), f'{name}_mount.png')
+
+
+SIDE = 1000
+
+
+def sheet(a, file):
+    a[..., 3] = 1
+    out = os.path.join(WORK, 'shots', os.path.basename(REPO), file)
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    im = bpy.data.images.new('sheet', big.shape[1], big.shape[0])
-    im.pixels.foreach_set(big.astype(np.float32).ravel())
+    im = bpy.data.images.new('sheet', a.shape[1], a.shape[0])
+    im.pixels.foreach_set(a.astype(np.float32).ravel())
     im.filepath_raw, im.file_format = out, 'PNG'
     im.save()
-    say(f'{name}: neck {c.neck}, arm {c.arm}, hem {c.hem} (found: {found}); picture: {out}')
+    say('picture:', out)
 
 
 def main():

@@ -11,7 +11,7 @@ render_mode specular_schlick_ggx;
 global uniform float wind_time;
 uniform sampler2D poses : filter_nearest, repeat_disable;
 uniform sampler2D skin : source_color, filter_linear_mipmap_anisotropic;
-uniform vec4 parts[32]; // the middle of the part that a bone belongs to, and half its depth
+uniform vec4 parts[32]; // the middle of the part that a bone belongs to, and how high that lies in the end, see figure.py
 uniform int part_of[32];
 uniform ivec4 tools = ivec4(-1);
 uniform ivec4 marks = ivec4(-1); // the bones of the head, of what swings on it, of the hat and of the moustache
@@ -99,7 +99,7 @@ void vertex() {
 		float id = float(part) + 1.0;
 		vec4 mid = parts[bone];
 		vec3 c = moved(m, mid.xyz);
-		float low = mid.w;
+		float low = abs(mid.w);
 		float side = dice(seed, id) * 6.2832;
 		float speed = mix(0.5, 1.5, dice(seed, id + 20.0)) * (bone == marks.x || head ? 1.5 : 1.0);
 		vec3 go = vec3(sin(side), 0.0, cos(side)) * speed + vec3(0.0, 0.0, -0.5);
@@ -124,10 +124,11 @@ void vertex() {
 			if (i == 3) y = low;
 		}
 		at.y = y;
-		// Turns come to rest on a side, not on an edge.
+		// Everything comes to rest on a broad side, and heads with the face up.
 		float air = 1.0 - exp(-t * 2.6);
-		float turns = floor(1.0 + dice(seed, id + 60.0) * 3.0) + (head ? 1.0 : 0.5);
-		mat3 spin = about_y((dice(seed, id + 80.0) - 0.5) * 7.0 * air) * about_x(turns * 3.14159 * air * (dice(seed, id + 5.0) > 0.5 ? 1.0 : -1.0));
+		float turns = floor(1.0 + dice(seed, id + 60.0) * 3.0) + (mid.w < 0.0 ? 0.0 : 0.5);
+		turns = head ? -(0.5 + 2.0 * floor(1.0 + dice(seed, id + 60.0) * 2.0)) : dice(seed, id + 5.0) > 0.5 ? turns : -turns;
+		mat3 spin = about_y((dice(seed, id + 80.0) - 0.5) * 7.0 * air) * about_x(turns * 3.14159 * air);
 		// In the end they hop back into nothing, one after the other.
 		float away = clamp((t - LIES - dice(seed, id + 90.0) * 0.9) / 0.45, 0.0, 1.0);
 		float size = 1.0 - away * away;

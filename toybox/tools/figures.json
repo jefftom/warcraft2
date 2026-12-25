@@ -1,10 +1,175 @@
 {
   "human_footman": {
-    "clips": "bonk", "height": 1.14,
-    "plume": {"from": [0, 0, 0.865], "to": [0.12, -0.06, 0.95]},
+    "clips": "bonk", "height": 1.24,
+    "plume": {"from": [0, 0, 0.87], "to": [0.08, -0.05, 0.95]},
+    "apron": {"box": [-0.1, 0.1, 0.03, 0.3, 0.17, 0.37]},
     "gear": {
-      "weapon": {"at": [0, 0.45], "size": 0.62, "grip": -0.32, "faces": 420},
-      "shield": {"at": [0.5, 1], "size": 0.34, "faces": 420}
+      "weapon": {"size": 0.6, "grip": -0.36},
+      "shield": {"size": 0.46}
     }
+  },
+  "human_peasant": {
+    "clips": "work", "height": 1.14,
+    "gear": {
+      "weapon": {"from": "worker_tools", "size": 0.42, "grip": -0.3},
+      "pick": {"from": "worker_tools", "size": 0.42, "grip": -0.3},
+      "sack": {"from": "worker_tools", "size": 0.26},
+      "logs": {"from": "worker_tools", "size": 0.22}
+    }
+  },
+  "human_archer": {
+    "clips": "bow", "height": 1.18,
+    "gear": {
+      "bow": {"size": 0.66},
+      "arrow": {"size": 0.42}
+    }
+  },
+  "human_knight": {
+    "clips": "lance", "height": 1.12, "straddle": 38, "hem": 0.23,
+    "plume": {"from": [0, 0, 0.87], "to": [0.1, -0.15, 0.93]},
+    "cape": {"top": 0.46, "end": 0.17, "back": [[0.47, 0.06], [0.17, 0.068]]},
+    "gear": {
+      "weapon": {"size": 1.15, "grip": -0.28}
+    },
+    "mount": {
+      "size": 1.0,
+      "seat": [0, -0.17, 0.62],
+      "parts": {
+        "hoof.FR": [-0.3, 0, -0.01, 0.26, 0, 0.3], "hoof.FL": [0, 0.3, -0.01, 0.26, 0, 0.3],
+        "hoof.BR": [-0.3, 0, -0.52, -0.255, 0, 0.3], "hoof.BL": [0, 0.3, -0.52, -0.255, 0, 0.3],
+        "tail": [-0.2, 0.2, -0.7, -0.4, 0.34, 0.65],
+        "neck": {"box": [-0.3, 0.3, -0.1, 0.56, 0.45, 1.01], "line": [[-0.01, 0.63], [0.21, 0.49]]}
+      }
+    }
+  },
+  "human_champion": {
+    "clips": "smash", "height": 1.32, "lead": 0.42, "after": 0.44,
+    "gear": {
+      "weapon": {"size": 0.72, "grip": -0.3}
+    }
+  },
+  "human_captain": {
+    "clips": "bonk", "height": 1.3,
+    "gear": {
+      "weapon": {"size": 0.6, "grip": -0.36}
+    }
+  },
+  "human_caster": {
+    "clips": "staff", "height": 1.24, "casts": true,
+    "gear": {
+      "weapon": {"size": 0.95, "grip": 0.0}
+    }
+  },
+  "orc_grunt": {
+    "clips": "bonk", "height": 1.26,
+    "gear": {
+      "weapon": {"size": 0.62, "grip": -0.3}
+    }
+  },
+  "orc_peon": {
+    "clips": "work", "height": 1.12,
+    "gear": {
+      "weapon": {"from": "worker_tools", "size": 0.42, "grip": -0.3},
+      "pick": {"from": "worker_tools", "size": 0.42, "grip": -0.3},
+      "sack": {"from": "worker_tools", "size": 0.26},
+      "logs": {"from": "worker_tools", "size": 0.22}
+    }
+  },
+  "orc_axe_thrower": {
+    "clips": "throw", "height": 1.22,
+    "gear": {
+      "weapon": {"size": 0.42, "grip": -0.25}
+    }
+  },
+  "orc_wolf_rider": {
+    "clips": "bonk", "height": 1.1, "straddle": 42, "rear": 26,
+    "gear": {
+      "weapon": {"size": 0.62, "grip": -0.3}
+    },
+    "mount": {
+      "size": 0.9,
+      "seat": [0, 0, 0.62],
+      "parts": {}
+    }
+  },
+  "orc_champion": {
+    "clips": "smash", "height": 1.36, "lead": 0.42, "after": 0.44,
+    "gear": {
+      "weapon": {"size": 0.72, "grip": -0.3}
+    }
+  },
+  "orc_captain": {
+    "clips": "smash", "height": 1.36,
+    "gear": {
+      "weapon": {"size": 0.72, "grip": -0.3}
+    }
+  },
+  "orc_caster": {
+    "clips": "staff", "height": 1.2, "casts": true,
+    "gear": {
+      "weapon": {"size": 0.95, "grip": 0.0}
+    }
+  },
+  "elf_briar_guard": {
+    "clips": "bonk", "height": 1.3,
+    "gear": {
+      "weapon": {"size": 0.6, "grip": -0.36},
+      "shield": {"size": 0.46}
+    }
+  },
+  "elf_forager": {
+    "clips": "work", "height": 1.14,
+    "gear": {
+      "weapon": {"from": "worker_tools", "size": 0.42, "grip": -0.3},
+      "pick": {"from": "worker_tools", "size": 0.42, "grip": -0.3},
+      "sack": {"from": "worker_tools", "size": 0.26},
+      "logs": {"from": "worker_tools", "size": 0.22}
+    }
+  },
+  "elf_longbow": {
+    "clips": "bow", "height": 1.24,
+    "gear": {
+      "bow": {"size": 0.8},
+      "arrow": {"size": 0.42}
+    }
+  },
+  "elf_stag_rider": {
+    "clips": "lance", "height": 1.12, "straddle": 36,
+    "gear": {
+      "weapon": {"size": 1.1, "grip": -0.25}
+    },
+    "mount": {
+      "size": 1.45,
+      "seat": [0, 0, 0.72],
+      "parts": {}
+    }
+  },
+  "elf_champion": {
+    "clips": "bonk", "height": 1.36,
+    "gear": {
+      "weapon": {"size": 0.6, "grip": -0.36}
+    }
+  },
+  "elf_captain": {
+    "clips": "bow", "height": 1.3,
+    "gear": {
+      "bow": {"size": 0.8},
+      "arrow": {"size": 0.42}
+    }
+  },
+  "elf_caster": {
+    "clips": "staff", "height": 1.26, "casts": true,
+    "gear": {
+      "weapon": {"size": 0.95, "grip": 0.0}
+    }
+  },
+  "bones": {
+    "clips": "bonk", "height": 1.16,
+    "gear": {
+      "weapon": {"size": 0.6, "grip": -0.36}
+    }
+  },
+  "duck": {
+    "clips": "duck", "height": 0.6, "legs": false
   }
 }
