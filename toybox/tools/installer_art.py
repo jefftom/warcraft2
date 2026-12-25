@@ -19,7 +19,7 @@ GOLD, DARK = (240, 200, 104), (28, 20, 14)
 
 def icon():
     """Small sizes as plain bitmaps, which every program can read, the largest packed."""
-    source = Image.open(HERE.parent / 'web/icons/icon-512.png').convert('RGBA')
+    source = Image.open(OUT / 'icon.png').convert('RGBA')
     images = []
     for size in (16, 24, 32, 48, 64, 128, 256):
         file = io.BytesIO()
@@ -61,4 +61,5 @@ FONT = 'grenze-gotisch.woff2'
 if __name__ == '__main__':
     OUT.mkdir(exist_ok=True)
     icon()
-    pictures(sys.argv[1])
+    if len(sys.argv) > 1:
+        pictures(sys.argv[1])
