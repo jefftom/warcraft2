@@ -1,0 +1,123 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The game's icon</title>
+<!-- Draws the icon: a small brick keep. tools/icon.mjs saves it in every size to web/icons/. -->
+<style>body { margin: 0; background: #888; } canvas { display: block; }</style>
+<script type="importmap">
+{ "imports": { "three": "../node_modules/three/build/three.module.js", "three/addons/": "../node_modules/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { BRICK, BRICK_COLORS as C, PITCH, PLATE, brick, conePiece, cyl, merge, part, rbox, roundBrick, sphere, stud } from '../src/three/brick/kit.js';
+
+const BLUE = '#2f6fe0';
+const parts = [];
+// A round lawn, so that nothing sticks out of the icon.
+parts.push(cyl(1.02, 1.02, PLATE, 64, C.green, { y: -PLATE / 2 }));
+for (let i = -5; i < 5; i++) for (let j = -5; j < 5; j++) {
+  const x = (i + 0.5) * PITCH;
+  const z = (j + 0.5) * PITCH;
+  if (x * x + z * z < 0.82 && Math.max(Math.abs(x), Math.abs(z)) > 0.4) parts.push(stud(C.green, x, 0, z, 16));
+}
+// Courses of bricks, every other one turned.
+const COURSES = 5;
+for (let k = 0; k < COURSES; k++) {
+  const y = k * BRICK;
+  const long = k % 2 === 0;
+  const tone = (n) => ((k * 3 + n) % 5 === 0 ? C.lightGrey : '#b9b8ba');
+  for (const s of [-1, 1]) {
+    if (long) {
+      parts.push(brick(2, 1, 3, tone(s + 1), -PITCH, y, s * 1.5 * PITCH), brick(2, 1, 3, tone(s + 2), PITCH, y, s * 1.5 * PITCH));
+      parts.push(brick(1, 2, 3, tone(s + 3), s * 1.5 * PITCH, y, 0));
+    } else {
+      parts.push(brick(1, 2, 3, tone(s + 1), s * 1.5 * PITCH, y, -PITCH), brick(1, 2, 3, tone(s + 2), s * 1.5 * PITCH, y, PITCH));
+      parts.push(brick(2, 1, 3, tone(s + 3), 0, y, s * 1.5 * PITCH));
+    }
+  }
+}
+const front = 2 * PITCH;
+// The gate, and a lit window above it.
+parts.push(rbox(0.34, 0.36, 0.05, '#4a2b17', { y: 0.18, z: front }), part(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 24), '#4a2b17', { y: 0.36, z: front, rx: Math.PI / 2 }));
+for (const x of [-0.09, 0, 0.09]) parts.push(rbox(0.06, 0.42, 0.03, C.reddishBrown, { x, y: 0.21, z: front + 0.025 }));
+parts.push(sphere(0.026, C.yellow, { x: 0.1, y: 0.24, z: front + 0.05 }));
+const glow = [rbox(0.16, 0.2, 0.05, '#ffd45e', { y: 0.83, z: front }), part(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 20), '#ffd45e', { y: 0.93, z: front, rx: Math.PI / 2 })];
+// Battlements.
+const top = COURSES * BRICK;
+parts.push(brick(6, 6, 1, C.darkGrey, 0, top, 0));
+for (let i = -2.5; i <= 2.5; i++) for (const s of [-2.5, 2.5]) {
+  if (i % 2 === 0.5 || i === -1.5 || Math.abs(i) === 2.5) {
+    if (Math.abs(i) === 2.5 || Math.abs(i) === 0.5) {
+      parts.push(brick(1, 1, 3, '#b9b8ba', i * PITCH, top + PLATE, s * PITCH));
+      if (Math.abs(i) !== 2.5) parts.push(brick(1, 1, 3, '#b9b8ba', s * PITCH, top + PLATE, i * PITCH));
+    }
+  }
+}
+// The roof and its flag.
+const roof = top + PLATE;
+parts.push(cyl(0.36, 0.36, BRICK * 1.1, 40, C.tan, { y: roof + BRICK * 0.55 }));
+parts.push(conePiece(0.54, 0.06, 0.62, BLUE, 0, roof + BRICK * 1.1, 0, false, 48));
+const tip = roof + BRICK * 1.1 + 0.62;
+parts.push(cyl(0.03, 0.03, 0.5, 12, C.yellow, { y: tip + 0.2 }), sphere(0.055, C.yellow, { y: tip + 0.46 }));
+const flag = new THREE.Shape([[0, 0], [0.52, -0.15], [0, -0.3]].map(([x, y]) => new THREE.Vector2(x, y)));
+parts.push(part(new THREE.ExtrudeGeometry(flag, { depth: 0.03, bevelEnabled: false }), '#e0382c', { x: 0.015, y: tip + 0.42, z: -0.015 }));
+// Two bushes.
+parts.push(roundBrick(3, C.darkGreen, 0.72, 0, 0.3), roundBrick(3, C.brightGreen, -0.7, 0, 0.42), roundBrick(1, C.brightGreen, 0.62, 0, 0.56));
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setSize(1024, 1024);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.32;
+const mesh = new THREE.Mesh(merge(parts), new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.2 }));
+mesh.castShadow = mesh.receiveShadow = true;
+const lit = new THREE.Mesh(merge(glow), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+const model = new THREE.Group().add(mesh, lit);
+model.rotation.y = -0.5;
+scene.add(model);
+const sun = new THREE.DirectionalLight('#fff0d8', 2.6);
+sun.position.set(-1.2, 4, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.01;
+Object.assign(sun.shadow.camera, { left: -2, right: 2, top: 3, bottom: -2 });
+scene.add(sun);
+const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
+camera.position.set(0, 3.1, 6.6);
+camera.lookAt(0, 1.02, 0);
+renderer.render(scene, camera);
+
+/** `full` fills the square, for systems that cut out a shape of their own. */
+window.draw = (size, full) => {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  x.scale(size / 512, size / 512);
+  const shape = new Path2D();
+  if (full) shape.rect(0, 0, 512, 512);
+  else shape.roundRect(10, 10, 492, 492, 104);
+  const g = x.createRadialGradient(256, 210, 20, 256, 256, 330);
+  g.addColorStop(0, '#f3c667');
+  g.addColorStop(0.55, '#c07a33');
+  g.addColorStop(1, '#5a2f1a');
+  x.fillStyle = g;
+  x.fill(shape);
+  x.save();
+  x.clip(shape);
+  const s = full ? 450 : 500;
+  x.drawImage(renderer.domElement, 256 - s / 2, (full ? 256 : 258) - s / 2, s, s);
+  x.restore();
+  if (!full) {
+    x.lineWidth = 12;
+    x.strokeStyle = '#ffdf8e';
+    x.stroke(shape);
+  }
+  return c.toDataURL('image/png');
+};
+document.body.append(Object.assign(new Image(), { src: window.draw(512, false) }));
+</script>

@@ -1,0 +1,17 @@
+{
+  "name": "kingdoms-of-plastic-desktop",
+  "version": "0.1.0",
+  "description": "Kingdoms of Plastic in a window of its own.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "app": "node assemble.mjs",
+    "start": "node assemble.mjs && electron app",
+    "pack": "node assemble.mjs && node pack.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  }
+}

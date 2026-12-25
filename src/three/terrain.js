@@ -1,16 +1,19 @@
-// Ground mesh, lakes and the dark skirt around the map.
+// Ground mesh, the sea and the dark skirt around the map.
 //
 // The ground is one grid mesh with a vertex at every tile corner, painted with
-// the same procedural tile art the classic view uses (minus trees and rocks,
-// which are real 3D props here). Lake beds are pushed down and covered by an
-// animated water surface.
+// procedural grass (or snow, or baked earth: see seasons.js), dirt, forest floor
+// and gravel. Beds of lakes and seas are
+// pushed down under one flat sheet of water. The beach and the water get their
+// looks from the coast field (see water.js), so when land floods only the
+// heights and that small field change, and they ease into place.
 
 import * as THREE from 'three';
 import { T, TILE } from '../config.js';
 import { makeCanvas } from '../sprites.js';
 import { hash } from './geo.js';
+import { CoastField, WATER_LEVEL, seaTexture, shoreDistance, shoreGround, waterGeometry, waterMaterial } from './water.js';
 
-const WATER_LEVEL = -0.2;
+const FLOOD_TIME = 1.8; // seconds for drowned land to sink
 
 export class Terrain {
   /** @param {import('./index.js').LayerContext} ctx */
@@ -20,11 +23,26 @@ export class Terrain {
     this.w = map.w;
     this.h = map.h;
     this.heights = this.computeHeights(map);
+    this.shore = this.computeShore(this.heights);
+    this.wet = Uint8Array.from(map.tiles, (t) => (t === T.WATER ? 1 : 0));
+    this.flood = null; // { t, h0, h1, s0, s1 } while land is sinking
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
+    this.seaTex = seaTexture(ctx.look.water.web);
+    this.coast = new CoastField(map.w, map.h);
+    this.coast.set(this.heights, this.shore);
+    this.uniforms = { uCoast: { value: this.coast.texture }, uSea: { value: this.seaTex }, uTide: { value: 0 } };
     this.buildGround(ctx, map);
-    this.buildWater(ctx, map);
+    this.water = new THREE.Mesh(waterGeometry(map.w, map.h), waterMaterial(ctx.fog, this.uniforms, ctx.look.water, ctx.look.gone));
+    this.water.receiveShadow = true;
+    this.water.renderOrder = 2;
+    this.water.visible = this.wet.includes(1);
+    this.group.add(this.water);
     this.buildSkirt();
+  }
+
+  computeShore(heights) {
+    return shoreDistance(Uint8Array.from(heights, (v) => (v < WATER_LEVEL ? 1 : 0)), this.w + 1, this.h + 1);
   }
 
   computeHeights(map) {
@@ -56,8 +74,18 @@ export class Terrain {
     return hts;
   }
 
+  /** Height of the ground, or of the water where it covers the ground. */
+  surfaceAt(x, z) {
+    return Math.max(WATER_LEVEL, this.heightAt(x, z));
+  }
+
+  /** Where the ground will be once the current flood has settled. */
+  settledAt(x, z) {
+    return this.heightAt(x, z, this.flood ? this.flood.h1 : this.heights);
+  }
+
   /** Ground height at world position (x, z); x/z are in tiles. */
-  heightAt(x, z) {
+  heightAt(x, z, h = this.heights) {
     const W = this.w + 1;
     const cx = Math.max(0, Math.min(this.w - 0.001, x));
     const cz = Math.max(0, Math.min(this.h - 0.001, z));
@@ -65,7 +93,6 @@ export class Terrain {
     const z0 = Math.floor(cz);
     const fx = cx - x0;
     const fz = cz - z0;
-    const h = this.heights;
     const a = h[z0 * W + x0];
     const b = h[z0 * W + x0 + 1];
     const c = h[(z0 + 1) * W + x0];
@@ -75,15 +102,11 @@ export class Terrain {
 
   // Paints the ground one pixel at a time from smooth fields rather than tile
   // by tile, so there is no checkerboard: grass shade drifts with noise, and
-  // dirt, forest floor, shore sand and gravel blend in with ragged soft edges.
-  paintGround(map) {
+  // dirt, forest floor and gravel blend in with ragged soft edges.
+  // Returns paint(x0, y0, x1, y1), which paints those tiles onto `canvas`.
+  painter(map, canvas) {
     const S = TILE;
-    const W = map.w * S;
-    const H = map.h * S;
-    const canvas = makeCanvas(W, H);
     const g = canvas.getContext('2d');
-    const img = g.createImageData(W, H);
-    const d = img.data;
 
     // Per-tile indicator fields, sampled bilinearly between tile centres.
     const field = (pred) => {
@@ -92,9 +115,9 @@ export class Terrain {
       return f;
     };
     const dirt = field((t) => t === T.DIRT);
-    const tree = field((t) => t === T.TREE);
-    const water = field((t) => t === T.WATER);
+    const tree = field((t) => t === T.TREE); // stays as it was: felled woods keep their floor
     const rock = field((t) => t === T.ROCK);
+    this.fields = { dirt, rock };
     const sample = (f, fx, fy) => {
       const x = Math.min(map.w - 1.001, Math.max(0, fx - 0.5));
       const y = Math.min(map.h - 1.001, Math.max(0, fy - 0.5));
@@ -138,74 +161,70 @@ export class Terrain {
       const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
       return t * t * (3 - 2 * t);
     };
-    const GRASS_A = [70, 118, 40];
-    const GRASS_B = [104, 148, 56];
-    const GRASS_DRY = [128, 140, 62];
-    const FOREST = [40, 64, 26];
-    const NEEDLES = [86, 66, 38];
-    const DIRT_A = [128, 96, 58];
-    const DIRT_B = [156, 122, 78];
-    const SAND = [204, 184, 130];
-    const BED = [66, 92, 80];
-    const GRAVEL = [132, 126, 114];
+    const { low, high, patch, forest, needles, dirt: soil, gravel, blades, grit } = this.ctx.look.ground;
 
-    for (let py = 0; py < H; py++) {
-      const fy = (py + 0.5) / S;
-      for (let px = 0; px < W; px++) {
-        const fx = (px + 0.5) / S;
-        const nb = broad(fx, fy);
-        const nm = mid(fx, fy);
-        const nf = fine(fx, fy);
-        // Grass: broad drifts of lush and drier green.
-        let c = mixc(GRASS_A, GRASS_B, smooth(0.25, 0.85, nb * 0.7 + nm * 0.3));
-        c = mixc(c, GRASS_DRY, smooth(0.62, 0.95, nm) * 0.45);
-        // Forest floor under trees, with fallen needles.
-        const tr = smooth(0.25, 0.75, sample(tree, fx, fy) + (nm - 0.5) * 0.4);
-        if (tr > 0) c = mixc(c, nf > 0.55 ? NEEDLES : FOREST, tr * 0.8);
-        // Dirt patches with ragged edges.
-        const dr = smooth(0.4, 0.6, sample(dirt, fx, fy) + (nm - 0.5) * 0.5 + (nf - 0.5) * 0.18);
-        if (dr > 0) c = mixc(c, mixc(DIRT_A, DIRT_B, nf), dr);
-        // Gravel around rocks.
-        const rk = smooth(0.2, 0.7, sample(rock, fx, fy) + (nf - 0.5) * 0.4);
-        if (rk > 0) c = mixc(c, GRAVEL, rk * 0.85);
-        // Shores: sand at the waterline, a dark bed under the water.
-        const wt = sample(water, fx, fy) + (nm - 0.5) * 0.18;
-        if (wt > 0.08) {
-          c = mixc(c, SAND, smooth(0.08, 0.3, wt));
-          c = mixc(c, BED, smooth(0.42, 0.75, wt));
+    // Nobody sees the bed out at sea, so leave it blank.
+    const open = (x, y) => {
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (map.inBounds(x + dx, y + dy) && map.get(x + dx, y + dy) !== T.WATER) return false;
+      return true;
+    };
+
+    const paintTile = (d, stride, ox, oy, tx, ty) => {
+      for (let py = ty * S; py < (ty + 1) * S; py++) {
+        const fy = (py + 0.5) / S;
+        for (let px = tx * S; px < (tx + 1) * S; px++) {
+          const fx = (px + 0.5) / S;
+          const nb = broad(fx, fy);
+          const nm = mid(fx, fy);
+          const nf = fine(fx, fy);
+          // Grass: broad drifts of lush and drier green. Or snow with bare patches, or rust and ash.
+          let c = mixc(low, high, smooth(0.25, 0.85, nb * 0.7 + nm * 0.3));
+          c = mixc(c, patch.color, smooth(patch.from, patch.to, nm + (nf - 0.5) * patch.ragged) * patch.amount);
+          // Forest floor under trees, with fallen needles.
+          const tr = smooth(0.25, 0.75, sample(tree, fx, fy) + (nm - 0.5) * 0.4);
+          if (tr > 0) c = mixc(c, nf > 0.55 ? needles : forest, tr * 0.8);
+          // Dirt patches with ragged edges.
+          const dr = smooth(0.4, 0.6, sample(dirt, fx, fy) + (nm - 0.5) * 0.5 + (nf - 0.5) * 0.18);
+          if (dr > 0) c = mixc(c, mixc(soil[0], soil[1], nf), dr);
+          // Gravel around rocks.
+          const rk = smooth(0.2, 0.7, sample(rock, fx, fy) + (nf - 0.5) * 0.4);
+          if (rk > 0) c = mixc(c, gravel, rk * 0.85);
+          // Per-pixel grain so close-ups are not smeared.
+          const grain = 0.92 + hash(px * 73856093 ^ py * 19349663) * 0.16;
+          const i = ((py - oy) * stride + px - ox) * 4;
+          d[i] = c[0] * grain;
+          d[i + 1] = c[1] * grain;
+          d[i + 2] = c[2] * grain;
+          d[i + 3] = 255;
         }
-        // Per-pixel grain so close-ups are not smeared.
-        const grain = 0.92 + hash(px * 73856093 ^ py * 19349663) * 0.16;
-        const i = (py * W + px) * 4;
-        d[i] = c[0] * grain;
-        d[i + 1] = c[1] * grain;
-        d[i + 2] = c[2] * grain;
-        d[i + 3] = 255;
       }
-    }
-    g.putImageData(img, 0, 0);
+    };
 
     // Hand-drawn detail on top: grass blades, pebbles and the odd flower.
-    for (let y = 0; y < map.h; y++) {
-      for (let x = 0; x < map.w; x++) {
-        const t = map.get(x, y);
-        if (t === T.WATER) continue;
-        const k = y * map.w + x;
-        for (let n = 0; n < 7; n++) {
-          const r = hash(k * 31 + n * 7);
-          const bx = x * S + hash(k * 13 + n * 3) * (S - 2);
-          const by = y * S + r * (S - 4);
-          if (t === T.DIRT || t === T.ROCK) {
-            g.fillStyle = r > 0.5 ? 'rgba(80,60,36,0.45)' : 'rgba(190,165,120,0.4)';
-            g.fillRect(bx, by, 2, 2);
-          } else {
-            g.fillStyle = r > 0.5 ? 'rgba(150,190,80,0.35)' : 'rgba(30,60,20,0.35)';
-            g.fillRect(bx, by, 1, 3);
-          }
+    const detail = (x, y) => {
+      const t = map.get(x, y);
+      if (t === T.WATER) return;
+      const k = y * map.w + x;
+      for (let n = 0; n < 7; n++) {
+        const r = hash(k * 31 + n * 7);
+        const bx = x * S + hash(k * 13 + n * 3) * (S - 2);
+        const by = y * S + r * (S - 4);
+        if (t === T.DIRT || t === T.ROCK) {
+          g.fillStyle = grit[r > 0.5 ? 0 : 1];
+          g.fillRect(bx, by, 2, 2);
+        } else {
+          g.fillStyle = blades[r > 0.5 ? 0 : 1];
+          g.fillRect(bx, by, 1, 3);
         }
       }
-    }
-    return canvas;
+    };
+
+    return (x0, y0, x1, y1) => {
+      const img = g.createImageData((x1 - x0) * S, (y1 - y0) * S);
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (!open(x, y)) paintTile(img.data, img.width, x0 * S, y0 * S, x, y);
+      g.putImageData(img, x0 * S, y0 * S);
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) detail(x, y);
+    };
   }
 
   buildGround(ctx, map) {
@@ -239,86 +258,100 @@ export class Terrain {
     geo.setIndex(index);
     geo.computeVertexNormals();
 
-    const tex = new THREE.CanvasTexture(this.paintGround(map));
+    const canvas = makeCanvas(map.w * TILE, map.h * TILE);
+    this.paint = this.painter(map, canvas);
+    this.paint(0, 0, map.w, map.h);
+    const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.flipY = false;
     tex.anisotropy = ctx.renderer.capabilities.getMaxAnisotropy();
     tex.generateMipmaps = true;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.groundTexture = tex;
-    const mat = ctx.fog.patch(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 }), { key: 'ground' });
+    const mat = shoreGround(ctx.fog.patch(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 }), { key: 'ground' }), this.uniforms, ctx.look.shore);
     this.ground = new THREE.Mesh(geo, mat);
     this.ground.receiveShadow = true;
     this.group.add(this.ground);
   }
 
-  buildWater(ctx, map) {
-    // A tiling normal map from summed waves gives the surface its glints.
-    const S = 128;
-    const c = makeCanvas(S, S);
-    const g = c.getContext('2d');
-    const img = g.createImageData(S, S);
-    const height = (x, y) =>
-      Math.sin((x / S) * Math.PI * 2 * 3 + Math.sin((y / S) * Math.PI * 2 * 2)) * 0.5 +
-      Math.sin((y / S) * Math.PI * 2 * 4 + (x / S) * Math.PI * 2) * 0.35 +
-      Math.sin(((x + y) / S) * Math.PI * 2 * 5) * 0.15;
-    for (let y = 0; y < S; y++) {
-      for (let x = 0; x < S; x++) {
-        const dx = height(x + 1, y) - height(x - 1, y);
-        const dy = height(x, y + 1) - height(x, y - 1);
-        const n = new THREE.Vector3(-dx * 2.2, -dy * 2.2, 1).normalize();
-        const i = (y * S + x) * 4;
-        img.data[i] = (n.x * 0.5 + 0.5) * 255;
-        img.data[i + 1] = (n.y * 0.5 + 0.5) * 255;
-        img.data[i + 2] = (n.z * 0.5 + 0.5) * 255;
-        img.data[i + 3] = 255;
-      }
+  /** Paints the ground anew where rocks have gone, and sends only those pixels to the graphics card. */
+  clearRocks(indices) {
+    const { map } = this.ctx.game;
+    const { dirt, rock } = this.fields;
+    const areas = [];
+    for (const i of indices) {
+      const t = map.tiles[i];
+      if (!rock[i] || t === T.ROCK) continue;
+      rock[i] = 0;
+      dirt[i] = t === T.DIRT ? 1 : 0;
+      if (t === T.WATER) continue;
+      // Gravel spreads one tile, so its neighbours change too. What lies close together is done in one go.
+      const x = i % map.w;
+      const y = (i / map.w) | 0;
+      const a = areas.find((b) => x >= b[0] - 1 && x <= b[2] && y >= b[1] - 1 && y <= b[3]);
+      if (!a) areas.push([Math.max(0, x - 1), Math.max(0, y - 1), Math.min(map.w, x + 2), Math.min(map.h, y + 2)]);
+      else a.splice(0, 4, Math.max(0, Math.min(a[0], x - 1)), Math.max(0, Math.min(a[1], y - 1)), Math.min(map.w, Math.max(a[2], x + 2)), Math.min(map.h, Math.max(a[3], y + 2)));
     }
-    g.putImageData(img, 0, 0);
-    const normal = new THREE.CanvasTexture(c);
-    normal.wrapS = THREE.RepeatWrapping;
-    normal.wrapT = THREE.RepeatWrapping;
-    normal.repeat.set(map.w / 3, map.h / 3);
-    this.waterNormal = normal;
+    for (const [x0, y0, x1, y1] of areas) {
+      this.paint(x0, y0, x1, y1);
+      const patch = makeCanvas((x1 - x0) * TILE, (y1 - y0) * TILE);
+      patch.getContext('2d').drawImage(this.groundTexture.image, -x0 * TILE, -y0 * TILE);
+      this.ctx.renderer.copyTextureToTexture(new THREE.CanvasTexture(patch), this.groundTexture, null, new THREE.Vector2(x0 * TILE, y0 * TILE));
+    }
+  }
 
-    let any = false;
-    for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === T.WATER) any = true;
-    if (!any) return;
-    const mat = ctx.fog.patch(
-      new THREE.MeshStandardMaterial({
-        color: 0x2f6c98,
-        roughness: 0.18,
-        metalness: 0.05,
-        transparent: true,
-        opacity: 0.86,
-        normalMap: normal,
-        normalScale: new THREE.Vector2(0.45, 0.45),
-      }),
-      { key: 'water' },
-    );
-    const geo = new THREE.PlaneGeometry(map.w, map.h);
-    geo.rotateX(-Math.PI / 2);
-    geo.translate(map.w / 2, WATER_LEVEL, map.h / 2);
-    this.water = new THREE.Mesh(geo, mat);
-    this.water.receiveShadow = true;
-    this.water.renderOrder = 2;
-    this.group.add(this.water);
+  /**
+   * Takes in terrain changes made during the game (tile indices). Land that
+   * turned to water sinks out of sight over a second or two; where a rock was
+   * blown up there is dirt.
+   * @returns {boolean} whether the coast changed
+   */
+  onTilesChanged(indices) {
+    const { map } = this.ctx.game;
+    this.clearRocks(indices);
+    let changed = false;
+    for (const i of indices) {
+      const wet = map.tiles[i] === T.WATER ? 1 : 0;
+      if (wet !== this.wet[i]) changed = true;
+      this.wet[i] = wet;
+    }
+    if (!changed) return false;
+    const h1 = this.computeHeights(map);
+    this.flood = { t: 0, h0: this.heights.slice(), h1, s0: this.shore.slice(), s1: this.computeShore(h1) };
+    this.water.visible = true;
+    return true;
+  }
+
+  sink(dt) {
+    const f = this.flood;
+    f.t = Math.min(1, f.t + dt / FLOOD_TIME);
+    const k = f.t * f.t * (3 - 2 * f.t);
+    const pos = this.ground.geometry.attributes.position;
+    for (let i = 0; i < this.heights.length; i++) {
+      this.heights[i] = f.h0[i] + (f.h1[i] - f.h0[i]) * k;
+      this.shore[i] = f.s0[i] + (f.s1[i] - f.s0[i]) * k;
+      pos.setY(i, this.heights[i]);
+    }
+    pos.needsUpdate = true;
+    this.ground.geometry.computeVertexNormals();
+    this.coast.set(this.heights, this.shore);
+    if (f.t >= 1) this.flood = null;
   }
 
   buildSkirt() {
     // Dark woodland floor beyond the map edge, so the camera never sees a void.
     const geo = new THREE.PlaneGeometry(this.w + 120, this.h + 120);
     geo.rotateX(-Math.PI / 2);
-    geo.translate(this.w / 2, -0.35, this.h / 2);
-    const mat = new THREE.MeshBasicMaterial({ color: 0x0b0d07 });
+    geo.translate(this.w / 2, -0.9, this.h / 2);
+    const mat = new THREE.MeshBasicMaterial({ color: this.ctx.look.void, fog: false });
     this.skirt = new THREE.Mesh(geo, mat);
     this.group.add(this.skirt);
   }
 
   update(clock) {
-    if (this.waterNormal) {
-      this.waterNormal.offset.set(clock * 0.012, clock * 0.007);
-    }
+    const dt = Math.min(0.1, Math.max(0, clock - this.uniforms.uTide.value));
+    this.uniforms.uTide.value = clock;
+    if (this.flood) this.sink(dt);
   }
 
   dispose() {
@@ -328,7 +361,8 @@ export class Terrain {
       if (o.material) o.material.dispose();
     });
     this.groundTexture.dispose();
-    if (this.waterNormal) this.waterNormal.dispose();
+    this.coast.texture.dispose();
+    this.seaTex.dispose();
   }
 }
 

@@ -3,6 +3,8 @@
 //   node tools/shot.mjs --focus units [--out DIR] [--wait 3000] [--fog]
 //   node tools/shot.mjs --page game [--view 3d|2d] [--out DIR]
 //   node tools/shot.mjs --focus all            (every showcase preset)
+//   --query "skip=2&select=1" adds options to the showcase's address
+//   --frames 4 shoots a showcase after 4 frames instead of waiting --wait ms
 //   node tools/shot.mjs --url /.shots/x/test.html --name test   (any page in the repo)
 //
 // Prints console errors and renderer stats (draw calls, triangles) as JSON.
@@ -39,7 +41,7 @@ async function loadPlaywright() {
   throw new Error('Playwright not found. Install it with `npm i -D playwright`.');
 }
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg' };
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
   const file = join(root, path.endsWith('/') ? `${path}index.html` : path);
@@ -63,12 +65,14 @@ async function shoot(url, name, prepare) {
   const page = await browser.newPage({ viewport: { width, height } });
   const errors = [];
   page.on('console', (m) => {
-    if ((m.type() === 'error' || m.type() === 'warning') && !/ERR_CERT|fonts\.g/.test(m.text())) errors.push(`${m.type()}: ${m.text()}`);
+    if ((m.type() === 'error' || m.type() === 'warning') && !/ERR_CERT/.test(m.text())) errors.push(`${m.type()}: ${m.text()}`);
   });
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message} ${e.stack?.split('\n')[1] || ''}`));
   await page.goto(url);
   if (prepare) await prepare(page);
-  await page.waitForTimeout(wait);
+  // A showcase is ready after a few frames; anything else gets a fixed wait.
+  if (args.frames) await page.waitForFunction((n) => window.__showcase?.frames >= n, Number(args.frames), { timeout: 120000 });
+  else await page.waitForTimeout(wait);
   const file = join(out, `${name}.png`);
   await page.screenshot({ path: file, timeout: 180000 });
   const stats = await page.evaluate(() => window.__showcase || null).catch(() => null);
@@ -83,11 +87,11 @@ try {
   } else if (args.page === 'game') {
     const view = args.view || '3d';
     await shoot(`${base}/index.html`, `game-title-${view}`, async (page) => {
-      await page.evaluate((v) => localStorage.setItem('ironvale.settings', JSON.stringify({ view: v })), view);
+      await page.evaluate((v) => localStorage.setItem('ironvale.settings', JSON.stringify({ view: v, foe: 'orc' })), view);
       await page.reload();
     });
     await shoot(`${base}/index.html`, `game-start-${view}`, async (page) => {
-      await page.evaluate((v) => localStorage.setItem('ironvale.settings', JSON.stringify({ view: v })), view);
+      await page.evaluate((v) => localStorage.setItem('ironvale.settings', JSON.stringify({ view: v, foe: 'orc' })), view);
       await page.reload();
       await page.waitForTimeout(1500);
       await page.click('#btn-start');
@@ -98,7 +102,7 @@ try {
     for (const f of focuses) {
       const fog = f === 'fog' || args.fog ? '&fog=1' : '';
       const st = args.style ? `&style=${args.style}` : '';
-      await shoot(`${base}/tools/showcase.html?focus=${f}${fog}${st}`, `showcase-${f}${args.style ? `-${args.style}` : ''}`);
+      await shoot(`${base}/tools/showcase.html?focus=${f}${fog}${st}${args.query ? `&${args.query}` : ''}`, `showcase-${f}${args.style ? `-${args.style}` : ''}`);
     }
   }
 } finally {

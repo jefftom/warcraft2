@@ -1,5 +1,62 @@
 /* Layout: an oak war-console on the left (minimap, dispatches, orders) beside
    the open battlefield, all set inside a soot-dark frame. Single dark world. */
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url(assets/fonts/alegreya-sans-400-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url(assets/fonts/alegreya-sans-400.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 500;
+  font-display: swap;
+  src: url(assets/fonts/alegreya-sans-500-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 500;
+  font-display: swap;
+  src: url(assets/fonts/alegreya-sans-500.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 700;
+  font-display: swap;
+  src: url(assets/fonts/alegreya-sans-700-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 700;
+  font-display: swap;
+  src: url(assets/fonts/alegreya-sans-700.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Grenze Gotisch';
+  font-weight: 500 700;
+  font-display: swap;
+  src: url(assets/fonts/grenze-gotisch-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Grenze Gotisch';
+  font-weight: 500 700;
+  font-display: swap;
+  src: url(assets/fonts/grenze-gotisch.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
   color-scheme: dark;
   --soot: #14100c;
@@ -25,7 +82,7 @@
   --step-2: 1.5rem;
   --step-4: clamp(2.75rem, 7vw, 4.5rem);
 
-  --console-w: 248px;
+  --console-w: 15.5rem;
 }
 
 html,
@@ -40,8 +97,7 @@ body {
   font-family: var(--font-body);
   font-size: var(--step-0);
   line-height: 1.45;
-  padding-inline: 16px;
-  padding-block: 12px;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   box-sizing: border-box;
   overflow: hidden;
 }
@@ -184,7 +240,8 @@ button {
   text-transform: uppercase;
 }
 
-.hp {
+.hp,
+.mana {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -203,6 +260,16 @@ button {
 .bar i {
   position: absolute;
   inset: 0 auto 0 0;
+}
+
+.mana i {
+  background: #a678ff;
+}
+
+.mana span:last-child {
+  color: #c9b3f5;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .hpt {
@@ -285,7 +352,8 @@ button {
   height: 30px;
 }
 
-.multi {
+.multi,
+.cargo {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: 4px;
@@ -375,6 +443,19 @@ button.cmd img {
   pointer-events: none;
 }
 
+/* Drains away while a hero's ability recovers. */
+.cooling {
+  position: absolute;
+  inset: auto 0 0;
+  background: rgba(230, 184, 79, 0.28);
+  border-top: 1px solid var(--gold);
+  pointer-events: none;
+}
+
+button.cmd:not(.disabled) .cooling {
+  display: none;
+}
+
 button.cmd kbd {
   position: absolute;
   right: 3px;
@@ -406,6 +487,16 @@ button.cmd kbd {
   flex-wrap: wrap;
 }
 
+@media (max-width: 1100px) {
+  #topbar {
+    gap: 9px;
+  }
+
+  #topbar .bar-btn {
+    padding-inline: 9px;
+  }
+}
+
 .res {
   display: flex;
   align-items: center;
@@ -434,6 +525,12 @@ button.cmd kbd {
   background:
     radial-gradient(circle at 50% 50%, #e3c08a 0 3px, #9b6b3c 3px 5px, transparent 5px),
     linear-gradient(180deg, #7a5230, #5a3a1e);
+}
+
+.g-oil {
+  border-radius: 2px 60% 55% 55%;
+  transform: rotate(45deg) scale(0.85);
+  background: radial-gradient(circle at 60% 60%, #9fb4c9, #3b4552 40%, #14181e);
 }
 
 .g-food {
@@ -556,6 +653,8 @@ button.cmd kbd {
 
 .c-gold,
 .c-wood,
+.c-oil,
+.c-mana,
 .c-food {
   display: inline-flex;
   align-items: center;
@@ -571,12 +670,22 @@ button.cmd kbd {
   color: var(--lumber);
 }
 
+.c-oil {
+  color: #9fb4c9;
+}
+
+.c-mana {
+  color: #b892ff;
+}
+
 .c-food {
   color: #d9c77a;
 }
 
 .c-gold::before,
 .c-wood::before,
+.c-oil::before,
+.c-mana::before,
 .c-food::before {
   content: '';
   width: 9px;
@@ -644,7 +753,7 @@ button.cmd kbd {
 }
 
 .sheet h1 {
-  font-size: var(--step-4);
+  font-size: clamp(2.2rem, 6vw, 3.1rem);
   letter-spacing: 0.01em;
 }
 
@@ -661,16 +770,50 @@ button.cmd kbd {
 
 .options {
   display: grid;
-  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 24px;
   margin-bottom: 20px;
 }
 
 .opt {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+}
+
+.opt .seg + .seg {
+  margin-top: 1px;
+}
+
+.opt .seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
+}
+
+/* Six choices in two rows. */
+.opt .seg.three {
+  grid: auto-flow / repeat(3, minmax(max-content, 1fr));
+}
+
+.seg.three button:nth-child(3n + 1) {
+  border-left: 0;
+}
+
+.seg.three button:nth-child(n + 4) {
+  border-top: 1px solid var(--brass-dim);
+}
+
+/* The columns are wider than the words, unless room is short. */
+.opt:not(.inline) .seg button {
+  padding-inline: 4px;
+}
+
+.opt.inline {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 16px;
 }
 
 .opt-label {
@@ -688,7 +831,7 @@ button.cmd kbd {
 }
 
 .seg button {
-  padding: 5px 14px;
+  padding: 5px 10px;
   background: var(--oak-deep);
   border: 0;
   border-left: 1px solid var(--brass-dim);
@@ -740,8 +883,842 @@ button.cmd kbd {
 }
 
 .stack.row {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   margin-top: 16px;
+}
+
+.stack.pair {
+  grid-template-columns: 1fr 1fr;
+  margin-top: 12px;
+}
+
+.stack.pair button {
+  font-size: var(--step-0);
+  padding: 9px 12px;
+}
+
+.stack.pair .primary {
+  font-size: var(--step-1);
+}
+
+.stack .wide {
+  grid-column: 1 / -1;
+}
+
+/* Two or three buttons to a row. */
+#screen-title .stack.pair {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+#screen-title .stack.pair button:not(.wide) {
+  grid-column: span 3;
+}
+
+#screen-title .stack.pair .third:not(.wide) {
+  grid-column: span 2;
+}
+
+.stack button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.screen.wide {
+  width: min(100%, 640px);
+}
+
+/* Lists of maps, saved games and seats. */
+.rows {
+  display: grid;
+  gap: 8px;
+  max-height: 44vh;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.rows li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  background: var(--oak-deep);
+  border: 1px solid var(--brass-dim);
+  border-radius: 3px;
+}
+
+.rows .grow {
+  flex: 1;
+  min-width: 180px;
+}
+
+.rows b {
+  display: block;
+  font-size: var(--step-0);
+}
+
+.rows small {
+  color: var(--ash);
+  font-size: var(--step--1);
+}
+
+.rows button,
+.say button {
+  padding: 5px 12px;
+  background: var(--oak);
+  border: 1px solid var(--brass);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.rows button:hover,
+.say button:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.swatch {
+  flex: none;
+  width: 12px;
+  height: 28px;
+  border-radius: 2px;
+}
+
+.note-line {
+  min-height: 1.45em;
+  margin: 10px 0 0;
+  color: var(--ash);
+  font-size: var(--step--1);
+}
+
+.note-line.bad {
+  color: var(--blood);
+}
+
+#screen-settings h2 {
+  margin-bottom: 18px;
+}
+
+#screen-settings h3 {
+  margin: 0;
+  color: var(--ash);
+  font-size: var(--step--1);
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+#screen-settings .note-line {
+  min-height: 0;
+  margin: -8px 0 16px;
+}
+
+#screen-settings .note-line:empty {
+  display: none;
+}
+
+#screen-settings .stack {
+  margin-top: 20px;
+}
+
+#offline h3 {
+  margin-top: 18px;
+}
+
+#offline .note-line {
+  margin: 4px 0 0;
+}
+
+#screen-settings #offline .stack {
+  margin-top: 10px;
+}
+
+#offline .stack button {
+  padding: 8px 12px;
+  font-size: var(--step-0);
+}
+
+.fields {
+  display: grid;
+  gap: 10px;
+}
+
+.fields.inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+
+.fields label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ash);
+  font-size: var(--step--1);
+}
+
+.fields input {
+  flex: 0 1 260px;
+}
+
+#net-code {
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+}
+
+.sheet input[type='text'],
+.sheet input[type='number'],
+.sheet select,
+#chat input,
+#editor input,
+#editor select,
+#editor textarea {
+  min-width: 0;
+  padding: 6px 9px;
+  background: #0d0a07;
+  color: var(--vellum);
+  border: 1px solid var(--brass-dim);
+  border-radius: 3px;
+  font: inherit;
+  font-size: var(--step-0);
+}
+
+#room-code {
+  letter-spacing: 0.18em;
+}
+
+.chat-log {
+  height: 84px;
+  margin-top: 10px;
+  padding: 6px 10px;
+  overflow-y: auto;
+  background: #0d0a07;
+  border: 1px solid var(--brass-dim);
+  border-radius: 3px;
+  font-size: var(--step--1);
+}
+
+.chat-log b {
+  color: var(--gold);
+}
+
+.say {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.say input {
+  flex: 1;
+}
+
+.volumes {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.volumes label {
+  display: grid;
+  grid-template-columns: 6em 1fr;
+  align-items: center;
+  gap: 12px;
+  color: var(--ash);
+  font-size: var(--step--1);
+}
+
+.volumes input {
+  width: 100%;
+  accent-color: var(--gold);
+}
+
+#objective {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  max-width: 300px;
+  padding: 8px 12px;
+  background: var(--veil);
+  border: 1px solid var(--brass-dim);
+  border-left: 3px solid var(--gold);
+  border-radius: 3px;
+  font-size: var(--step--1);
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+#objective b {
+  display: block;
+  color: var(--gold);
+  font-size: var(--step-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hints for newcomers, under the objective. */
+#btn-idle {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+#btn-hero .star {
+  color: var(--gold);
+}
+#btn-hero.low {
+  color: var(--blood);
+  border-color: var(--blood);
+}
+
+/* A game controller: its pointer, and what the buttons do. */
+#pad-pointer {
+  position: fixed;
+  left: -15px;
+  top: -15px;
+  z-index: 50;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6), inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+  background: radial-gradient(circle, #fff 0 2px, rgba(0, 0, 0, 0.7) 2.5px 4px, transparent 4.5px);
+  pointer-events: none;
+}
+
+#pad-pointer.aiming {
+  border-style: dashed;
+  border-color: #fff;
+}
+
+.pad,
+.pad * {
+  cursor: none !important;
+}
+
+.pad-over,
+.cmd.pointed {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+#pad-hints {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 14px;
+  padding: 5px 10px;
+  background: var(--veil);
+  border-radius: 3px;
+  font-size: var(--step--1);
+  pointer-events: none;
+}
+
+#pad-hints kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  padding: 0 5px;
+  border: 1px solid var(--brass);
+  border-radius: 999px;
+  background: var(--soot);
+  color: var(--gold);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* They all share the lower edge. */
+.pad #coach,
+.pad #talk,
+.pad #replay {
+  bottom: 54px;
+}
+
+/* What fingers have no other way to do. */
+#touchbar {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: none;
+  gap: 8px;
+}
+
+.touch #touchbar {
+  display: flex;
+}
+
+.touch .bar-btn {
+  min-height: 44px;
+  padding-inline: 16px;
+}
+
+/* Fingers on the orders and the map must not zoom the page. */
+#console,
+#topbar {
+  touch-action: pan-x pan-y;
+}
+
+#game,
+#minimap,
+#commands {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* The controls under a replay. */
+#replay {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: min(720px, calc(100% - 24px));
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgba(20, 15, 10, 0.92);
+  border: 1px solid var(--brass);
+  border-radius: 4px;
+}
+
+#replay .track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+#replay input {
+  flex: 1;
+  min-width: 120px;
+  accent-color: var(--gold);
+}
+
+#replay .time {
+  min-width: 100px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#replay .track > button,
+#replay select {
+  padding: 5px 12px;
+  background: var(--oak-deep);
+  border: 1px solid var(--brass);
+  border-radius: 3px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+#replay .track > button:not(:disabled):hover,
+#replay select:hover {
+  border-color: var(--gold);
+}
+
+#replay .track > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#replay .play {
+  width: 46px;
+  text-align: center;
+}
+
+#replay .seg button {
+  padding: 5px 10px;
+}
+
+#replay select {
+  margin-left: auto;
+}
+
+#replay:not([hidden]) ~ #chat,
+#stage:has(#replay:not([hidden])) #talk,
+#stage:has(#replay:not([hidden])) #tooltip {
+  bottom: 112px;
+}
+
+.pad #replay:not([hidden]) ~ #chat,
+.pad #stage:has(#replay:not([hidden])) #talk,
+.pad #stage:has(#replay:not([hidden])) #tooltip {
+  bottom: 154px;
+}
+
+#coach {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: min(18.5rem, 40%);
+  padding: 10px 14px 12px;
+  background: linear-gradient(180deg, rgba(58, 43, 30, 0.96), rgba(29, 22, 16, 0.96));
+  border: 1px solid var(--gold);
+  border-radius: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  animation: coach-in 0.35s ease-out;
+}
+
+@keyframes coach-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+#coach b {
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+  line-height: 1.1;
+  color: var(--gold);
+}
+
+#coach p {
+  margin: 4px 0 8px;
+  line-height: 1.4;
+}
+
+button.text,
+#coach button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ash);
+  font-size: var(--step--1);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+button.text:hover,
+#coach button:hover {
+  color: var(--gold);
+}
+
+/* Deeds: the page, and the note when one is done. */
+.medal {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 42px;
+}
+
+.medal::before {
+  content: '';
+  position: absolute;
+  inset: 0 9px 16px;
+  background: linear-gradient(90deg, #a5342b 0 33%, #ead9b5 33% 67%, #2f5f9e 67%);
+  clip-path: polygon(0 0, 100% 0, 100% 78%, 50% 100%, 0 78%);
+}
+
+.medal::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  bottom: 0;
+  width: 26px;
+  height: 26px;
+  border: 3px solid #b8862f;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff0bd, var(--gold) 45%, #a8741f);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+#deed {
+  position: absolute;
+  right: 12px;
+  top: 4.75rem;
+  display: flex;
+  gap: 14px;
+  width: min(21rem, 60%);
+  padding: 12px 16px;
+  background: linear-gradient(180deg, rgba(58, 43, 30, 0.96), rgba(29, 22, 16, 0.96));
+  border: 1px solid var(--gold);
+  border-radius: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  animation: coach-in 0.35s ease-out;
+}
+
+#deed[hidden] {
+  display: none;
+}
+
+#deed small,
+.deeds small {
+  color: var(--ash);
+  font-size: var(--step--1);
+}
+
+#deed b,
+.deeds b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+  line-height: 1.15;
+}
+
+#deed b,
+.deeds .done b {
+  color: var(--gold);
+}
+
+#deed p,
+.deeds p {
+  margin: 3px 0 0;
+  line-height: 1.35;
+}
+
+#deeds-list {
+  max-height: 56vh;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+#deeds-list h3 {
+  margin: 14px 0 8px;
+}
+
+#deeds-list h3:first-child {
+  margin-top: 0;
+}
+
+.deeds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.deeds li {
+  display: flex;
+  gap: 14px;
+  padding: 10px 14px 10px 12px;
+  background: var(--oak-deep);
+  border: 1px solid var(--brass-dim);
+  border-radius: 3px;
+}
+
+.deeds li.done {
+  border-color: var(--brass);
+}
+
+.deeds li:not(.done) .medal {
+  filter: grayscale(1) brightness(0.55);
+  opacity: 0.6;
+}
+
+.deeds small {
+  display: block;
+  margin-top: 4px;
+}
+
+.deeds-new {
+  margin: -8px 0 16px;
+  color: var(--gold);
+}
+
+#screen-deeds .stack {
+  margin-top: 16px;
+}
+
+/* Conversations in the campaign. */
+#talk {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  width: min(calc(100% - 32px), 640px);
+  padding: 12px 18px 12px 12px;
+  background: linear-gradient(180deg, rgba(58, 43, 30, 0.96), rgba(29, 22, 16, 0.96));
+  border: 1px solid var(--brass);
+  border-radius: 4px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  animation: rise 220ms ease-out both;
+  translate: 0 0;
+}
+
+#talk-face {
+  width: 88px;
+  height: 88px;
+  border: 2px solid var(--brass);
+  border-radius: 3px;
+  background: #0d0a07;
+}
+
+#talk b {
+  font-family: var(--font-display);
+  font-size: var(--step-1);
+  line-height: 1;
+  color: var(--gold);
+}
+
+#talk p {
+  margin: 4px 0 0;
+  font-size: var(--step-1);
+  line-height: 1.35;
+}
+
+/* With a conversation open, the tooltip moves up out of its way. */
+#talk:not([hidden]) ~ #tooltip {
+  bottom: 140px;
+}
+
+#screen-campaign {
+  width: min(100%, 900px);
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  margin-bottom: 18px;
+}
+
+.side {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.side header {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: center;
+  align-content: start;
+  min-height: 140px;
+}
+
+.side header div {
+  display: contents;
+}
+
+.side header p {
+  grid-column: 1 / -1;
+}
+
+.side header canvas {
+  width: 72px;
+  height: 72px;
+  border: 2px solid var(--brass);
+  border-radius: 3px;
+}
+
+.side h3,
+#screen-brief h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  line-height: 1;
+  color: var(--gold);
+}
+
+.side p {
+  margin: 4px 0 0;
+  color: var(--ash);
+  font-size: var(--step--1);
+}
+
+.side ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side li button {
+  display: grid;
+  grid-template-columns: 1.4em minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 8px 12px;
+  text-align: left;
+  background: var(--oak-deep);
+  border: 1px solid var(--brass-dim);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.side li button:not(:disabled):hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.side li button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.side li button.next {
+  border-color: var(--gold);
+}
+
+.side li small {
+  color: var(--ash);
+}
+
+.brief {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  margin: 12px 0 16px;
+}
+
+.brief canvas {
+  width: 100%;
+  border: 2px solid var(--brass);
+  border-radius: 3px;
+  background: #1c3a52;
+}
+
+.brief p {
+  margin: 0;
+  font-size: var(--step-1);
+}
+
+.goals {
+  margin: 6px 0 16px;
+  padding-left: 20px;
+}
+
+.goals li::marker {
+  color: var(--gold);
+}
+
+#chat {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(90%, 460px);
+  padding: 6px 12px;
+  background: var(--veil);
+  border: 1px solid var(--brass);
+  border-radius: 3px;
+}
+
+#chat input {
+  flex: 1;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .touch-note {
@@ -768,6 +1745,15 @@ button.cmd kbd {
   overflow-y: auto;
   padding-right: 4px;
   font-size: var(--step--1);
+}
+
+/* As many maps as fit: the last one is easily missed below the edge. */
+#maps-list {
+  max-height: max(46vh, calc(100vh - 290px));
+}
+
+#title-back {
+  margin: 14px 0 0;
 }
 
 .help-body table {
@@ -807,6 +1793,120 @@ button.cmd kbd {
 
 .table-wrap {
   overflow-x: auto;
+}
+
+/* On a phone the choices matter more than the welcome. */
+#app.flat #screen-title .lede {
+  display: none;
+}
+
+/* The end screen: numbers, or lines over time. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--brass-dim);
+}
+
+.tabs[hidden] {
+  display: none;
+}
+
+.tabs button {
+  padding: 7px 14px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--ash);
+  cursor: pointer;
+}
+
+.tabs button[aria-selected='true'] {
+  border-bottom-color: var(--gold);
+  color: var(--vellum);
+  font-weight: 700;
+}
+
+#end-caption {
+  margin: 0 0 8px;
+  color: var(--ash);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-bottom: 6px;
+}
+
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.chart-plot {
+  position: relative;
+}
+
+.chart-plot > svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  touch-action: pan-y;
+}
+
+.chart-plot text {
+  fill: var(--ash);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-plot .grid {
+  stroke: rgba(138, 106, 60, 0.3);
+}
+
+.chart-plot .hair {
+  stroke: var(--ash);
+}
+
+.chart-plot .dot {
+  stroke: #241a14;
+  stroke-width: 2;
+}
+
+#end-chart .line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: butt;
+}
+
+.chart-tip {
+  position: absolute;
+  top: 10px;
+  padding: 7px 10px;
+  background: rgba(20, 16, 12, 0.94);
+  border: 1px solid var(--brass-dim);
+  border-radius: 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.chart-tip .chart-time {
+  color: var(--ash);
+}
+
+.chart-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chart-row b {
+  min-width: 3.4em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 #end-stats {
@@ -853,15 +1953,144 @@ button.cmd kbd {
   visibility: hidden;
 }
 
+/* ---- low windows ------------------------------------------------------- */
+
+/* Small laptops: a smaller map leaves room for all the orders. */
+@media (min-width: 761px), (orientation: landscape) {
+  .low #console {
+    gap: 7px;
+    padding: 8px 12px;
+  }
+
+  .low .crest {
+    font-size: 1.05rem;
+  }
+
+  .low .minimap-frame {
+    align-self: center;
+    width: clamp(112px, calc(26vh - (1rem - 16px) * 10), 190px);
+  }
+
+  /* With larger text there may be more to say than there is room for. */
+  .low .plate {
+    min-height: 124px;
+    padding: 7px 9px;
+    overflow-y: auto;
+  }
+}
+
+/* A phone held sideways: the map and the orders stand side by side. */
+@media (orientation: landscape) {
+  body:has(> .flat) {
+    padding: 0 max(0px, env(safe-area-inset-right)) max(0px, env(safe-area-inset-bottom)) max(0px, env(safe-area-inset-left));
+  }
+
+  .flat {
+    --console-w: 316px;
+  }
+
+  .flat #console {
+    display: grid;
+    grid-template-columns: 122px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .flat .crest,
+  .flat .stats,
+  .flat .clock,
+  .flat #btn-sound {
+    display: none;
+  }
+
+  .flat .minimap-frame {
+    width: auto;
+    padding: 2px;
+    align-self: start;
+  }
+
+  .flat .plate {
+    grid-row: 2;
+    align-self: stretch;
+    overflow-y: auto;
+    padding: 6px;
+  }
+
+  .flat .single {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .flat .portrait {
+    width: 44px;
+    height: 44px;
+  }
+
+  .flat .portrait canvas,
+  .flat .portrait img {
+    max-width: 40px;
+    max-height: 40px;
+  }
+
+  .flat .ident {
+    flex-basis: 100%;
+  }
+
+  .flat .multi,
+  .flat .cargo {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .flat #commands {
+    grid-row: 1 / 3;
+    grid-column: 2;
+    margin-top: 0;
+  }
+
+  .flat #topbar {
+    gap: 10px;
+    padding: 4px 8px;
+    flex-wrap: nowrap;
+  }
+
+  .flat .res {
+    gap: 5px;
+    font-size: var(--step-0);
+  }
+
+  .flat .bar-btn {
+    min-height: 38px;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+
+  .flat #coach {
+    width: min(15rem, 52%);
+    padding: 6px 10px 8px;
+    font-size: var(--step--1);
+  }
+
+  .flat #overlay {
+    padding: 8px;
+    place-items: start center;
+  }
+
+  .flat .sheet {
+    padding: 16px 20px;
+  }
+}
+
 /* ---- narrow screens ---------------------------------------------------- */
 
-@media (max-width: 760px), (pointer: coarse) {
+@media (pointer: coarse) {
   .touch-note {
     display: block;
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait) {
   body {
     overflow: auto;
     height: auto;
@@ -899,7 +2128,10 @@ button.cmd kbd {
     align-items: start;
   }
 
-  .stack.row {
+  .stack.row,
+  .options,
+  .sides,
+  .brief {
     grid-template-columns: 1fr;
   }
 }
@@ -913,4 +2145,261 @@ button.cmd kbd {
   .msg {
     transition: none;
   }
+}
+
+/* ---- map editor ----------------------------------------------------------- */
+
+#app.editing > :not(#editor) {
+  visibility: hidden;
+}
+
+#editor {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 240px minmax(0, 1fr) 312px;
+  background: var(--soot);
+}
+
+.ed-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: linear-gradient(180deg, var(--oak-hi), var(--oak));
+  border-bottom: 1px solid var(--brass-dim);
+}
+
+.ed-bar b {
+  margin-right: 10px;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  color: var(--gold);
+}
+
+.ed-status {
+  flex: 1;
+  min-width: 0;
+  margin: 0 8px;
+  overflow: hidden;
+  color: var(--ash);
+  font-size: var(--step--1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-status.bad {
+  color: var(--blood);
+}
+
+#editor button {
+  padding: 5px 11px;
+  background: var(--oak-deep);
+  border: 1px solid var(--brass-dim);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+#editor button:hover {
+  border-color: var(--gold);
+}
+
+#editor button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#editor button.primary,
+#editor button[aria-pressed='true'] {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--soot);
+  font-weight: 700;
+}
+
+.ed-stage {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.ed-stage canvas {
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.ed-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+  background: var(--oak);
+  border-right: 1px solid var(--brass-dim);
+  font-size: var(--step--1);
+}
+
+.ed-side.right {
+  border-right: 0;
+  border-left: 1px solid var(--brass-dim);
+}
+
+.ed-side > * {
+  flex: none;
+}
+
+.ed-side h3 {
+  margin: 8px 0 0;
+  color: var(--gold);
+  font-size: var(--step-0);
+}
+
+.ed-mini {
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--brass-dim);
+  image-rendering: pixelated;
+  cursor: pointer;
+}
+
+.ed-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ed-row > button {
+  flex: 1;
+  padding-inline: 6px !important;
+}
+
+.ed-row > select,
+.ed-row > input {
+  flex: 1 1 100px;
+}
+
+.ed-part .ed-row > button {
+  flex: none;
+}
+
+.ed-grounds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.ed-grounds button {
+  border-left: 14px solid var(--ground) !important;
+  text-align: left;
+}
+
+.ed-owners {
+  display: flex;
+  gap: 6px;
+}
+
+.ed-owners button {
+  width: 34px;
+  height: 26px;
+}
+
+.ed-owners button[aria-pressed='true'] {
+  outline: 2px solid var(--vellum);
+  outline-offset: 1px;
+}
+
+.ed-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.ed-grid button {
+  padding: 3px !important;
+  line-height: 0;
+}
+
+.ed-grid canvas {
+  width: 100%;
+}
+
+.ed-note {
+  margin: 0;
+  color: var(--ash);
+}
+
+.ed-problems {
+  margin: 0;
+  padding-left: 18px;
+  color: #ffb199;
+}
+
+.ed-card {
+  display: grid;
+  gap: 6px;
+  padding: 9px 10px;
+  background: var(--oak-deep);
+  border: 1px solid var(--brass-dim);
+  border-left-width: 4px;
+  border-radius: 3px;
+}
+
+.ed-card.ed-row {
+  display: flex;
+}
+
+.ed-card.picked {
+  border-color: var(--gold);
+}
+
+.ed-card h3 {
+  margin: 2px 0;
+}
+
+.ed-part {
+  display: grid;
+  gap: 5px;
+  padding: 7px 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 3px;
+}
+
+.ed-side label {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.ed-side label > span {
+  color: var(--ash);
+}
+
+.ed-side label.check {
+  grid-template-columns: auto 1fr;
+}
+
+.ed-side input:not([type='checkbox']),
+.ed-side select,
+.ed-side textarea {
+  width: 100%;
+  font-size: var(--step--1) !important;
+  padding: 4px 7px !important;
+}
+
+.ed-side textarea {
+  resize: vertical;
+}
+
+.ed-side input[type='checkbox'] {
+  accent-color: var(--gold);
+}
+
+#editor .ed-closed {
+  text-align: left;
 }

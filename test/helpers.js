@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import { Game } from '../src/game.js';
 import { STEP } from '../src/config.js';
 
 export function run(game, seconds) {
@@ -45,4 +47,24 @@ export function checkOccupancy(game) {
     if (!u || u.dead || u.hidden) problems.push(`grid tile ${i} points at missing/hidden unit ${id}`);
   }
   return problems;
+}
+
+/** Open ground in the middle of nowhere, with nobody else around. */
+export function field(factions = ['human', 'orc']) {
+  const g = new Game({ seed: 7, ai: false, players: factions.map((faction) => ({ faction, controller: 'human' })) });
+  g.elimination = false;
+  for (const u of [...g.units]) g.kill(u);
+  g.cleanup();
+  for (const p of g.players) p.stats.unitsLost = 0;
+  const { w, h } = g.map;
+  let spot = null;
+  for (let y = 12; y < h - 24 && !spot; y++) {
+    for (let x = 12; x < w - 24 && !spot; x++) {
+      let clear = true;
+      for (let j = -6; j <= 6 && clear; j++) for (let i = -6; i <= 6 && clear; i++) clear = g.isPassable(x + i, y + j);
+      if (clear) spot = { x, y };
+    }
+  }
+  assert.ok(spot, 'there is open ground');
+  return { g, ...spot };
 }

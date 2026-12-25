@@ -55,6 +55,10 @@ void main() {
   vec4 mv = viewMatrix * wp;
   gl_Position = projectionMatrix * mv;
   gl_PointSize = aSize * uScale / max( 0.001, -mv.z );
+  // Judge depth a little nearer the eye, or the ground and the sea would cut
+  // off the lower half of every puff that lies on them.
+  vec4 near = projectionMatrix * vec4( mv.xyz + normalize( -mv.xyz ) * aSize * 0.45, 1.0 );
+  gl_Position.z = near.z / near.w * gl_Position.w;
 }`;
 
 const FRAG = `

@@ -88,6 +88,31 @@ export function pyramid(w, d, h, color, t = {}) {
   return finish(g, color, t);
 }
 
+/**
+ * Flat polygons given as [colour, point, point, point...] with the points
+ * counterclockwise as seen from outside; `both` paints the back as well.
+ */
+export function polys(list, both = false) {
+  const pos = [];
+  const col = [];
+  for (const [color, ...pts] of list) {
+    _color.set(color);
+    for (let i = 1; i + 1 < pts.length; i++) {
+      for (const tri of both ? [[pts[0], pts[i], pts[i + 1]], [pts[0], pts[i + 1], pts[i]]] : [[pts[0], pts[i], pts[i + 1]]]) {
+        for (const p of tri) {
+          pos.push(p[0], p[1], p[2]);
+          col.push(_color.r, _color.g, _color.b);
+        }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Merges geometries made by the helpers above into one. */
 export function merge(geos) {
   const list = geos.filter(Boolean);

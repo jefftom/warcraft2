@@ -37,7 +37,7 @@ export class FogOfWar {
 
   update(dt, time, snap = false) {
     const fog = this.game.fog;
-    const reveal = this.game.revealMap;
+    const reveal = this.game.revealMap || this.game.seeAll;
     const k = snap ? 1 : Math.min(1, dt * 5);
     const { level, data } = this;
     for (let i = 0, n = level.length; i < n; i++) {

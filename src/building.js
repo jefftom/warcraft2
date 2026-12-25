@@ -1,14 +1,15 @@
 // Buildings: construction progress, production/research queues and towers.
 
-import { TILE, BUILDINGS } from './config.js';
+import { TILE, defsOf } from './config.js';
 import { rectRectDist } from './util.js';
 
 export class Building {
-  constructor(id, type, owner, x, y) {
+  constructor(id, type, owner, x, y, faction = 'human') {
     this.id = id;
     this.kind = 'building';
     this.type = type;
-    this.def = BUILDINGS[type];
+    this.faction = faction;
+    this.def = defsOf(faction).buildings[type];
     this.owner = owner;
     this.x = x;
     this.y = y;
@@ -18,18 +19,30 @@ export class Building {
     this.dead = false;
     this.hidden = false;
 
+    this.tier = 1; // 2 for a town hall that has been turned into a keep, or a tower that got a gun
     this.constructing = false;
     this.progress = 1;
     this.builder = 0;
     this.queue = [];
     this.rally = null;
     this.gold = 0;
+    this.oil = 0;
 
     this.cooldown = 0;
     this.scanTimer = 0;
     this.target = 0;
     this.flash = 0;
-    this.seen = false;
+    this.seenBy = 0; // one bit per player who has laid eyes on it
+  }
+
+  /** Turns a town hall into a keep, or gives a tower its gun. */
+  promote() {
+    this.tier = 2;
+    this.def = this.def.keep;
+    this.hp += this.def.hp - this.maxHp;
+    this.maxHp = this.def.hp;
+    this.target = 0;
+    this.cooldown = 0;
   }
 
   rect() {
@@ -52,6 +65,10 @@ export class Building {
     return !!this.def.attack && !this.constructing;
   }
 
+  get antiAir() {
+    return !!this.def.attack?.antiAir;
+  }
+
   update(game, dt) {
     if (this.flash > 0) this.flash -= dt;
     if (this.constructing) {
@@ -61,6 +78,8 @@ export class Building {
       if (this.progress >= 1) game.completeConstruction(this);
       return;
     }
+    // What the elves build is alive, and heals.
+    if (this.def.mends && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + this.def.mends * dt);
     if (this.queue.length) {
       const item = this.queue[0];
       item.elapsed = Math.min(item.time, item.elapsed + dt);
@@ -69,7 +88,8 @@ export class Building {
           if (game.spawnTrained(this, item.type)) this.queue.shift();
         } else {
           this.queue.shift();
-          game.completeResearch(this.owner, item.type);
+          if (item.kind === 'keep') game.completeKeep(this);
+          else game.completeResearch(this.owner, item.type);
         }
       }
     }
@@ -80,7 +100,7 @@ export class Building {
     const atk = this.def.attack;
     if (this.cooldown > 0) this.cooldown -= dt;
     let t = this.target ? game.get(this.target) : null;
-    if (!t || t.dead || t.hidden || rectRectDist(this.rect(), t.rect()) > atk.range) {
+    if (!t || t.dead || t.hidden || !game.isHostile(this, t) || !game.canHit(this, t) || !game.makesOut(this.owner, t) || rectRectDist(this.rect(), t.rect()) > atk.range) {
       this.target = 0;
       t = null;
       this.scanTimer -= dt;
@@ -92,7 +112,7 @@ export class Building {
     }
     if (this.cooldown <= 0) {
       this.cooldown = atk.cooldown;
-      game.spawnProjectile(this, t, 'bolt');
+      game.spawnProjectile(this, t, atk.projectile || 'bolt');
     }
   }
 }

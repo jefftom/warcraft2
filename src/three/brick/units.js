@@ -1,12 +1,29 @@
-// Minifigure units for the brick style. Proportions follow the real toy
-// (about four bricks tall); arms and legs swing stiffly on their hinges.
+// Units for the brick style. Foot soldiers and riders come from Blender
+// (figures.js); the block figures built here are the stand-ins while those
+// load, or if they can't. Arms and legs swing stiffly on their hinges. Ships,
+// boats that dive, flyers, siege engines, powder kegs, heroes and spellcasters
+// are built in code, each in its own file, and so is the rubber duck that anybody can be turned into.
 // Models face +Z and stand on y = 0; one Group per unit with hinged parts.
 
 import * as THREE from 'three';
 import { TILE } from '../../config.js';
 import { teamColors } from '../palette.js';
-import { BRICK_COLORS, BRICK, PLATE, PITCH, brick, cyl, merge, part, plastic, rbox, roundBrick, sphere, torus } from './kit.js';
-import { GltfFigure, figureKey, loadFigures } from './figures.js';
+import { BRICK_COLORS, cyl, merge, part, plastic, rbox, roundBrick, sphere, torus } from './kit.js';
+import { GltfFigure, factionOf, loadFigures } from './figures.js';
+import { Bits } from './bits.js';
+import { SHIPS, ShipFigure, shipModel } from './ships.js';
+import { FlyerFigure, flyerModel } from './flyers.js';
+import { ScoutFigure, scoutModel } from './scouts.js';
+import { SiegeFigure, siegeModel } from './siege.js';
+import { PowderFigure, powderModel } from './powder.js';
+import { DiverFigure, deepPlastic, diverModel } from './divers.js';
+import { HeroFigure, heroModel, isHero } from './heroes.js';
+import { MagicFigure, isMagic, magicModel } from './magic.js';
+import { ELF_RINGS, snore, veil } from './elf-spells.js';
+import { ELF_FIGURES, elfLook } from './elf-unit-list.js';
+import { DuckFigure } from './duck.js';
+import { thin } from './thin.js';
+import { blobPlate, bubbleDome } from './spells.js';
 
 const MM = 0.025; // world units per millimetre at this scale
 const SKIN = BRICK_COLORS.yellow;
@@ -214,11 +231,11 @@ function sack(kind) {
 }
 
 class Minifig {
-  constructor(layer, u) {
+  constructor(layer, key, u) {
     const k = kit(u.type, u.owner);
     const mat = layer.mat;
     this.type = u.type;
-    this.key = figureKey(u);
+    this.key = key;
     this.root = new THREE.Group();
     this.rider = new THREE.Group();
     this.root.add(this.rider);
@@ -298,13 +315,81 @@ class Minifig {
   }
 }
 
+// Signs under a unit's feet: the gold ring a hero stands on, and the ring of
+// studs that circles whoever a hero has blessed or roused. All one tile wide.
+function heroRing() {
+  const out = [torus(0.44, 0.022, BRICK_COLORS.yellow, { rx: Math.PI / 2, sz: 0.7 })];
+  for (let i = 0; i < 8; i++) out.push(cyl(0.05, 0.055, 0.04, 10, i % 2 ? BRICK_COLORS.yellow : '#fff2b8', { x: Math.sin((i * Math.PI) / 4) * 0.44, y: 0.012, z: Math.cos((i * Math.PI) / 4) * 0.44 }));
+  return merge(out);
+}
+
+function buffRing(color, pale, spiky) {
+  const out = [torus(0.4, 0.018, color, { rx: Math.PI / 2 })];
+  for (let i = 0; i < 6; i++) {
+    const at = { x: Math.sin((i * Math.PI) / 3) * 0.4, z: Math.cos((i * Math.PI) / 3) * 0.4 };
+    out.push(spiky ? cyl(0.004, 0.05, 0.16, 6, i % 2 ? color : pale, { ...at, y: 0.08 }) : cyl(0.05, 0.05, 0.05, 10, i % 2 ? color : pale, { ...at, y: 0.02 }));
+  }
+  return merge(out);
+}
+
+/** A puddle that has hold of somebody's feet, with bubbles in it. */
+function mireRing() {
+  const out = [blobPlate(0.52, 0.045, '#23401c', 3), blobPlate(0.39, 0.06, '#3a5f26', 8)];
+  for (const [a, r, size] of [[0.4, 0.43, 0.085], [1.5, 0.37, 0.05], [2.5, 0.44, 0.07], [3.7, 0.38, 0.055], [4.6, 0.43, 0.08], [5.6, 0.37, 0.045]]) {
+    out.push(bubbleDome(size, '#7fae3a').translate(Math.sin(a) * r, 0.045, Math.cos(a) * r));
+  }
+  return merge(out);
+}
+
+// `look` picks the material; `turn` is how fast a ring goes round.
+const RINGS = {
+  hero: { max: 8, geometry: heroRing },
+  guard: { max: 96, geometry: () => buffRing('#6fb8f2', '#d8f0ff', false), look: 'glowMat' },
+  warcry: { max: 96, geometry: () => buffRing('#d8301f', '#ff8a5a', true), look: 'glowMat' },
+  mire: { max: 96, geometry: mireRing, look: 'slimeMat', turn: 0.12 },
+  ...ELF_RINGS,
+};
+
+const CROWD = 40; // figures
+const HIGH_UP = 34; // tiles between the camera and the ground
+
+/** Swaps the meshes of a figure for thinner ones, or back. */
+function dress(f, thinned) {
+  f.thinned = thinned;
+  f.root.traverse((o) => {
+    if (!o.isMesh) return;
+    const full = o.userData.full || o.geometry;
+    o.geometry = thinned ? thin(full) : full;
+    o.userData.full = full;
+  });
+}
+
 export class BrickUnitLayer {
   constructor(ctx) {
     this.ctx = ctx;
     this.mat = plastic(ctx.fog, { key: 'brick-units' });
+    // Lit from within: potion bottles and magic rings.
+    this.glowMat = ctx.fog.patch(new THREE.MeshBasicMaterial({ vertexColors: true }), { key: 'brick-glow' });
+    // The shiniest plastic there is, for ducks; and see-through green, for slime.
+    this.rubberMat = plastic(ctx.fog, { key: 'brick-rubber', roughness: 0.2, clearcoat: 1 });
+    this.rubberMat.clearcoatRoughness = 0.06;
+    this.slimeMat = plastic(ctx.fog, { key: 'brick-slime', roughness: 0.22, clearcoat: 0.9, transparent: true, opacity: 0.85 });
     this.group = new THREE.Group();
     ctx.scene.add(this.group);
+    this.bits = ctx.bits = new Bits(ctx);
+    this.rings = {};
+    for (const [kind, { max, geometry, look = 'mat' }] of Object.entries(RINGS)) {
+      const mesh = new THREE.InstancedMesh(geometry(), this[look], max);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      this.group.add(mesh);
+      this.rings[kind] = mesh;
+    }
+    this._m = new THREE.Matrix4();
+    this._v = new THREE.Vector3();
     this.figs = new Map();
+    this.thinned = false; // see sync
     // Blender-made figures replace the built-in ones as soon as they load.
     this.assets = {};
     loadFigures(ctx.assetBase || '').then((assets) => {
@@ -318,51 +403,148 @@ export class BrickUnitLayer {
     });
   }
 
+  /** Height above where the unit is drawn from (ground, water or air), and radius, in tiles. */
   metrics(u) {
-    return u.type === 'knight' ? { height: 1.5, radius: 0.48 } : { height: 1.0, radius: 0.26 };
+    const { type, owner } = u;
+    if (u.buff?.kind === 'duck') return { height: 0.95, radius: 0.36 };
+    if (type in ELF_FIGURES && factionOf(this.ctx.game, owner) === 'elf') {
+      const { height, radius } = elfLook(type, owner);
+      return { height, radius };
+    }
+    if (type in SHIPS.human) {
+      const [L, , H] = shipModel(factionOf(this.ctx.game, owner), type, owner).size;
+      return { height: H, radius: L * 0.4 };
+    }
+    if (type === 'diver') {
+      const [L, , H] = diverModel(factionOf(this.ctx.game, owner), owner).size;
+      return { height: H, radius: L * 0.42 };
+    }
+    if (type === 'barrow') {
+      const { height, radius } = powderModel(factionOf(this.ctx.game, owner), owner);
+      return { height, radius };
+    }
+    const m = type === 'flyer' ? flyerModel(factionOf(this.ctx.game, owner), owner) : type === 'scout' ? scoutModel(factionOf(this.ctx.game, owner), owner) : type === 'catapult' ? siegeModel(factionOf(this.ctx.game, owner), owner) : null;
+    if (m) return { height: m.height, radius: m.radius };
+    if (isMagic(type)) {
+      const { height, radius } = magicModel(factionOf(this.ctx.game, owner), type, owner);
+      return { height, radius };
+    }
+    if (isHero(type)) return { height: heroModel(factionOf(this.ctx.game, owner), type, owner).height, radius: 0.36 };
+    return type === 'knight' ? { height: 1.5, radius: 0.48 } : { height: 1.0, radius: 0.26 };
+  }
+
+  /** For boats that go under water; made when the first one shows up. */
+  get deepMats() {
+    return (this.deep ??= deepPlastic(this.ctx.fog));
+  }
+
+  /** A mesh of solid plastic that casts a shadow. */
+  solid(geometry) {
+    const m = new THREE.Mesh(geometry, this.mat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
+  }
+
+  /** A posable figure for `u` ({ type, owner, id, dirX, dirY }). */
+  createFigure(u) {
+    const faction = factionOf(this.ctx.game, u.owner);
+    const key = `${faction}:${u.type}`;
+    if (faction === 'elf' && u.type in ELF_FIGURES) return new ELF_FIGURES[u.type](this, key, u);
+    if (u.type in SHIPS[faction]) return new ShipFigure(this, key, u, faction);
+    if (u.type === 'flyer') return new FlyerFigure(this, key, u, faction);
+    if (u.type === 'scout') return new ScoutFigure(this, key, u, faction);
+    if (u.type === 'catapult') return new SiegeFigure(this, key, u, faction);
+    if (u.type === 'barrow') return new PowderFigure(this, key, u, faction);
+    if (u.type === 'diver') return new DiverFigure(this, key, u, faction);
+    if (isHero(u.type)) return new HeroFigure(this, key, u, faction);
+    if (isMagic(u.type)) return new MagicFigure(this, key, u, faction);
+    const asset = this.assets[key];
+    if (asset) return new GltfFigure(asset, key, u, this.mat, sack);
+    const f = new Minifig(this, key, u);
+    f.carryMat = this.mat;
+    f.yaw = Math.atan2(u.dirX || 0, u.dirY || 1);
+    return f;
   }
 
   sync(frame, clock) {
-    const { game, heightAt } = this.ctx;
+    const { game } = this.ctx;
     const dt = Math.min(0.1, frame.dt || 0);
     const seen = new Set();
+    for (const mesh of Object.values(this.rings)) mesh.count = 0;
+    // In a crowd, or from high up, nobody sees the finer points of a figure.
+    this.thinned = this.ctx.away() > HIGH_UP || this.figs.size > (this.thinned ? CROWD * 0.8 : CROWD);
     for (const u of game.units) {
       if (!this.ctx.visible(u)) continue;
       seen.add(u.id);
-      let f = this.figs.get(u.id);
-      if (!f) {
-        const asset = this.assets[figureKey(u)];
-        if (asset) f = new GltfFigure(asset, u, this.mat);
-        else {
-          f = new Minifig(this, u);
-          f.carryMat = this.mat;
-          f.yaw = Math.atan2(u.dirX || 0, u.dirY || 1);
+      const was = this.figs.get(u.id);
+      const duck = u.buff?.kind === 'duck';
+      let f = was;
+      if (!f || !!f.isDuck !== duck) {
+        // New here, or changing into a duck or back again.
+        f = duck ? new DuckFigure(this, u, !!was) : this.createFigure(u);
+        if (was) {
+          f.yaw = was.yaw;
+          this.drop(was);
         }
         this.figs.set(u.id, f);
         this.group.add(f.root);
       }
+      if (!!f.thinned !== this.thinned) dress(f, this.thinned);
+      f.root.position.set(u.x / TILE, this.ctx.baseOf(u), u.y / TILE);
       this.pose(f, u, dt, clock);
-      const x = u.x / TILE;
-      const z = u.y / TILE;
-      f.root.position.set(x, heightAt(x, z), z);
+      if (u.def?.hero) this.ring('hero', u, 1, 0, 0.03);
+      if (u.buff) this.ring(u.buff.kind, u, 0.92 + Math.sin(clock * 5 + u.id) * 0.05, clock * (RINGS[u.buff.kind]?.turn ?? 1.6), 0.05);
+      if (u.buff?.kind === 'mire' && Math.random() < dt * 3) this.ooze(u);
+      if (u.buff?.kind === 'sleep') snore(this, u, f.root.position.x, f.root.position.y, f.root.position.z, clock);
+      veil(this, f, u.buff?.kind === 'hush');
     }
+    for (const mesh of Object.values(this.rings)) mesh.instanceMatrix.needsUpdate = true;
+    this.bits.update(dt);
     for (const [id, f] of this.figs) {
       if (seen.has(id)) continue;
-      if (f.dispose) f.dispose();
-      else f.root.removeFromParent();
+      this.drop(f);
       this.figs.delete(id);
     }
+  }
+
+  /** Takes a figure off the table. */
+  drop(f) {
+    if (f.dispose) f.dispose();
+    else f.root.removeFromParent();
+  }
+
+  /** A gob of mud works loose from somebody's boots. */
+  ooze(u) {
+    const a = Math.random() * 6.28;
+    const r = this.metrics(u).radius + 0.1;
+    this.bits.emit('dome', { x: u.x / TILE + Math.cos(a) * r, y: this.ctx.baseOf(u) + 0.1, z: u.y / TILE + Math.sin(a) * r, vy: 0.35, life: 0.7, size: 0.03, size1: 0.09, color: ['#7fae3a', '#4f7a2c'][u.id % 2] });
+  }
+
+  /** Lays a ring on the ground or water around a unit, as wide as the unit is. */
+  ring(kind, u, scale, turn, lift) {
+    const mesh = this.rings[kind];
+    if (!mesh || mesh.count >= mesh.instanceMatrix.count) return;
+    const x = u.x / TILE;
+    const z = u.y / TILE;
+    const r = Math.max(0.85, this.metrics(u).radius * 2.5) * scale;
+    const air = u.def?.moves === 'air';
+    this._m.makeRotationY(turn).scale(this._v.set(r, 1, r));
+    this._m.setPosition(x, air ? this.ctx.baseOf(u) : this.ctx.surfaceAt(x, z) + lift, z);
+    mesh.setMatrixAt(mesh.count++, this._m);
   }
 
   pose(f, u, dt, clock) {
     // Turn toward the heading, the short way round.
     if (u.dirX || u.dirY) {
-      const target = Math.atan2(u.dirX, u.dirY);
-      let d = target - f.yaw;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      f.yaw += d * Math.min(1, dt * 12);
+      const d = (f.goalYaw ? f.goalYaw(u) : Math.atan2(u.dirX, u.dirY)) - f.yaw;
+      f.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * (f.turn || 12));
     }
     f.root.rotation.y = f.yaw;
+    if (f.body) {
+      f.update(u, dt, clock, this.bits);
+      return;
+    }
     if (f instanceof GltfFigure) {
       f.update(u, dt);
       f.root.rotation.x = u.flash > 0 ? -0.15 : 0;
@@ -389,7 +571,7 @@ export class BrickUnitLayer {
     // Arms: swing while walking, hold weapons ready otherwise.
     let armR = walking ? swing * 0.5 : -0.25 + idle;
     let armL = walking ? -swing * 0.5 : -0.35 - idle;
-    const chopping = u.order && u.order.type === 'harvest' && u.order.phase === 'chopping';
+    const chopping = u.isHammering;
     if (chopping) {
       const k = (u.workAnim % 0.55) / 0.55;
       armR = k < 0.6 ? -2.6 * (k / 0.6) : -2.6 + 3.0 * ((k - 0.6) / 0.4);
@@ -419,9 +601,13 @@ export class BrickUnitLayer {
     this.disposed = true;
     for (const f of this.figs.values()) if (f.dispose) f.dispose();
     for (const a of Object.values(this.assets)) a.dispose();
+    for (const mesh of Object.values(this.rings)) {
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    this.bits.dispose();
     this.group.removeFromParent();
-    this.mat.dispose();
+    this.veilMat?.dispose();
+    for (const mat of [this.mat, this.glowMat, this.rubberMat, this.slimeMat, ...Object.values(this.deep || {})]) mat.dispose();
   }
 }
-
-export { BRICK, PLATE, PITCH, brick };

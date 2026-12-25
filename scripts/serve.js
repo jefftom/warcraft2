@@ -1,8 +1,10 @@
-// Minimal static file server for local play: `npm start`.
+// Serves the game for local play and hosts network games: `npm start`.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Relay } from '../server/relay.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const port = Number(process.env.PORT) || 8080;
@@ -11,13 +13,21 @@ const types = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.glb': 'model/gltf-binary',
+  '.mp3': 'audio/mpeg',
 };
 
-createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
-  let path = normalize(decodeURIComponent(url.pathname));
+const server = createServer(async (req, res) => {
+  let path;
+  try {
+    path = normalize(decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
+  } catch {
+    res.writeHead(400).end('Bad request');
+    return;
+  }
   if (path.endsWith('/')) path += 'index.html';
   const file = join(root, path);
   if (!file.startsWith(root)) {
@@ -31,6 +41,11 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end('Not found');
   }
-}).listen(port, () => {
+});
+
+new Relay(server);
+server.listen(port, () => {
   console.log(`Kingdoms of Plastic running at http://localhost:${port}`);
+  const others = Object.values(networkInterfaces()).flat().filter((n) => n.family === 'IPv4' && !n.internal);
+  for (const { address } of others) console.log(`Friends on the same network can open http://${address}:${port}`);
 });
