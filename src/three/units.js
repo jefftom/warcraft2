@@ -1639,8 +1639,9 @@ export class UnitLayer {
       e.color1.splice(0, 4, 1, 0.35, 0.08, 0);
       particles.glow.emit(e);
     }
-    if (flame && often(50)) {
-      Object.assign(e, { x: x + (Math.random() - 0.5) * 0.03, y: y + 0.02, z: z + (Math.random() - 0.5) * 0.03, vx: 0, vy: 0.5, vz: 0, life: 0.1, size: lerp(0.16, 0.3, rush) * (0.7 + 0.6 * Math.random()), size1: 0.06, gravity: 0, drag: 0 });
+    // Lives longer than the longest step of a frame, or a slow computer would never draw it.
+    if (flame && often(36)) {
+      Object.assign(e, { x: x + (Math.random() - 0.5) * 0.03, y: y + 0.02, z: z + (Math.random() - 0.5) * 0.03, vx: 0, vy: 0.5, vz: 0, life: 0.16, size: lerp(0.17, 0.36, rush) * (0.7 + 0.6 * Math.random()), size1: 0.06, gravity: 0, drag: 0 });
       e.color.splice(0, 4, 1, 0.9, 0.55, 1);
       e.color1.splice(0, 4, 1, 0.45, 0.08, 0.6);
       particles.spark.emit(e);
