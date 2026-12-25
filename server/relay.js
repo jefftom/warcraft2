@@ -570,13 +570,15 @@ export class Relay {
     const { waiting, allWaiting } = this.limits;
     if (ws.bufferedAmount + size > waiting) return false;
     if (ws.bufferedAmount + size < SMALL) return true; // as nearly always
-    const open = [...this.wss.clients].filter((x) => x.readyState === 1).sort((a, b) => b.bufferedAmount - a.bufferedAmount);
-    let all = open.reduce((n, x) => n + x.bufferedAmount, size);
-    for (const x of open) {
+    // Those that are only just closing hold theirs as well.
+    const holding = [...this.wss.clients].filter((x) => !x.sentAway).sort((a, b) => b.bufferedAmount - a.bufferedAmount);
+    let all = holding.reduce((n, x) => n + x.bufferedAmount, size);
+    for (const x of holding) {
       if (all <= allWaiting) break;
       all -= x.bufferedAmount;
       if (x === ws) return false;
       this.log('sent somebody away who fetched too little');
+      x.sentAway = true;
       x.terminate();
     }
     return true;

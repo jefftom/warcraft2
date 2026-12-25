@@ -58,8 +58,10 @@ by what is written on them.
 
 ## Playing with others
 
-"Play with others" on the title page. Whoever hosts is also the place where the others meet: nobody needs a server on the same
-network. The host's game turns up in the others' list by itself; where it doesn't, and in the browser, they type the address and the
+"Play with others" on the title page. "Host online" opens a game that friends anywhere join with its four letters: everybody meets on
+our own small server (`server/meeting/README.md`), so nobody has to open a port or allow anything in a firewall.
+
+"Host on this network" needs no internet: the host's computer is then the place where the others meet. The host's game turns up in the others' list by itself; where it doesn't, and in the browser, they type the address and the
 four letters that stand in the room. The first time, Windows asks whether the game may use the network: say yes for private networks. It asks only once. Afterwards it is
 under "Allow an app through Windows Firewall", where the game's line needs a tick at "Private".
 
@@ -69,8 +71,7 @@ went astray, it gets the host's copy. If a connection breaks, the others wait up
 the player is back. Somebody whose program ended in the middle finds "Back into your match" on the title page. When the host's program
 ends, everybody else plays on alone.
 
-Over the internet, the host's port 8081 (TCP) has to be reachable from outside, or everybody meets on a server that runs
-`npm run relay`: type its address and choose "Host there". A browser page opened over https reaches only servers with a certificate (`wss://`).
+For a server of your own instead, which runs `npm run relay`, type its address and choose "Host there". A browser page opened over https reaches only servers with a certificate (`wss://`).
 
 ## What is where
 
@@ -108,6 +109,8 @@ dotnet run -c Release --project godot/tests -- crossplay /tmp/cross     # the sa
 node godot/tools/crossplay.mjs check /tmp/cross        # and copies of running games, on from where they are
 node godot/tools/table.mjs                             # 34 whole matches between both versions, with everything that can go wrong
 node godot/tools/windows.mjs people=3 cut=8            # copies of the game itself that find each other, press their buttons and play
+node godot/tools/windows.mjs online people=3 cut=8     # the same, meeting on the internet
+node server/meeting/check.mjs                          # whether the server on the internet is well, and how fast it answers
 dotnet run -c Release --project godot/tests -- fuzz 3000 7      # spoilt messages and spoilt copies
 ```
 
