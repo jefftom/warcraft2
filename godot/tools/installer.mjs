@@ -49,7 +49,11 @@ const defines = {
   OUT: fresh,
 };
 execFileSync(makensis, ['-V2', '-WX', ...Object.entries(defines).map(([k, v]) => `-D${k}=${v}`), join(godot, 'installer/windows.nsi')], { stdio: 'inherit' });
-renameSync(fresh, out);
+try {
+  renameSync(fresh, out);
+} catch {
+  throw new Error(`Something still uses ${out}, perhaps because it runs. The new one is here: ${fresh}`);
+}
 
 const MB = (n) => `${Math.round(n / 2 ** 20)} MB`;
 console.log(`version ${version}: ${files.length} files, ${MB(bytes)}, packed into ${MB(statSync(out).size)}`);
