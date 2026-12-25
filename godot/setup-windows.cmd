@@ -56,8 +56,18 @@ try {
 
     Say '4 of 5: the game'
     if (-not (Test-Path "$repo\.git")) {
-        git clone --branch $branch https://github.com/jefftom/warcraft2.git $repo
+        # Fetched beside it and moved there once it is whole, so that a run that was cut off is no trouble.
+        $fresh = "$home_\fetching"
+        if (Test-Path $fresh) { Remove-Item $fresh -Recurse -Force }
+        if (Test-Path $repo) {
+            $aside = "$repo-unfinished-$(Get-Date -Format yyyyMMdd-HHmmss)"
+            try { Move-Item $repo $aside } catch { throw "Something still uses the folder $repo. Restart the computer and start this again." }
+            Write-Host "There was an unfinished folder. It is now called $aside"
+        }
+        Write-Host 'Some 200 MB. This can take a few minutes.'
+        git clone --progress --single-branch --branch $branch https://github.com/jefftom/warcraft2.git $fresh
         Done 'Fetching the game'
+        Move-Item $fresh $repo
     } elseif ((git -C $repo status --porcelain) -or ((git -C $repo branch --show-current) -ne $branch)) {
         Write-Host 'There is work in progress in this folder, so it stays as it is.'
     } else {
