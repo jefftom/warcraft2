@@ -23,12 +23,13 @@ const types = {
 const server = createServer(async (req, res) => {
   let path;
   try {
-    path = normalize(decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
+    path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    if (path.endsWith('/')) path += 'index.html'; // before Windows turns the slash around
+    path = normalize(path);
   } catch {
     res.writeHead(400).end('Bad request');
     return;
   }
-  if (path.endsWith('/')) path += 'index.html';
   const file = join(root, path);
   if (!file.startsWith(root)) {
     res.writeHead(403).end('Forbidden');

@@ -29,7 +29,7 @@ public static class Keep
     const int REPLAYS = 12;
 
     /// <summary>Whatever is started with options is a check, and stays away from what the player has kept.</summary>
-    public static string Home => Main.Args.Count == 0 ? OS.GetUserDataDir() : Directory.CreateDirectory(Path.Combine(OS.GetUserDataDir(), "checks")).FullName;
+    public static string Home => Main.Args.Count == 0 ? OS.GetUserDataDir() : Directory.CreateDirectory(Path.Combine(OS.GetUserDataDir(), "checks", Main.Args.TryGetValue("meet", out _) && Main.Args.TryGetValue("name", out var who) ? who : "")).FullName;
     static string Folder(string name) => Directory.CreateDirectory(Path.Combine(Home, name)).FullName;
     static string Slot(string slot) => Path.Combine(Folder("saves"), $"{slot}.save");
 
@@ -89,6 +89,47 @@ public static class Keep
     {
         Write(Path.Combine(Folder("replays"), name + ".replay"), Now(about, g), r.Finish(about.Label, about.Id));
         foreach (var (old, _) in Replays().Skip(REPLAYS)) DropReplay(old);
+    }
+
+    // ---- the place in a match with others -------------------------------------------------------
+
+    /// <summary>Where one sits in a match, to find back there after the program has ended in the middle of it.</summary>
+    public sealed class Place
+    {
+        public string Url { get; set; }
+        public string Code { get; set; }
+        public string Key { get; set; }
+        public DateTime When { get; set; }
+    }
+
+    static string SeatFile => Path.Combine(Home, "seat.json");
+
+    public static Place Seat
+    {
+        get
+        {
+            try
+            {
+                var p = JsonSerializer.Deserialize<Place>(File.ReadAllText(SeatFile));
+                return p?.Url != null && p.Code != null && p.Key != null && DateTime.UtcNow - p.When < TimeSpan.FromHours(3) ? p : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+        set
+        {
+            try
+            {
+                if (value == null) File.Delete(SeatFile);
+                else File.WriteAllText(SeatFile, JsonSerializer.Serialize(value));
+            }
+            catch (Exception e)
+            {
+                GD.PushWarning(e.Message); // then there is no way back
+            }
+        }
     }
 
     // ---- the campaign ---------------------------------------------------------------------------

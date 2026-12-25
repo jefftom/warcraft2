@@ -400,7 +400,7 @@ public sealed partial class Pad : CanvasLayer
 
     // ---- on the pages -------------------------------------------------------------------------------
 
-    static List<Control> Pressable(Node page) => page.FindChildren("*", "BaseButton", true, false).Concat(page.FindChildren("*", "Slider", true, false)).Cast<Control>().Where(c => c.IsVisibleInTree() && c is not BaseButton { Disabled: true }).ToList();
+    static List<Control> Pressable(Node page) => page.FindChildren("*", "BaseButton", true, false).Concat(page.FindChildren("*", "Slider", true, false)).Concat(page.FindChildren("*", "LineEdit", true, false)).Cast<Control>().Where(c => c.IsVisibleInTree() && c is not BaseButton { Disabled: true }).ToList();
 
     void Page(float dt, Vector2 left)
     {
@@ -414,11 +414,32 @@ public sealed partial class Pad : CanvasLayer
         }
         Move(left, dt);
         if (left != Vector2.Zero) jumped = false;
+        var keyboard = main.Typing;
         foreach (var k in hit)
         {
+            if (keyboard != null && k == Knob.X)
+            {
+                keyboard.Delete();
+                continue;
+            }
+            if (keyboard != null && k == Knob.Y)
+            {
+                keyboard.Space();
+                continue;
+            }
+            if (keyboard != null && k == Knob.Start)
+            {
+                keyboard.Done();
+                return;
+            }
             var here = Pressable(front).Find(c => c.GetGlobalRect().HasPoint(at));
             // Lists don't open for a controller: each press takes the next choice.
             if (k == Knob.A && here is OptionButton) Turn(here, 1);
+            else if (k == Knob.A && here is LineEdit to)
+            {
+                main.Type(to);
+                return;
+            }
             else if (k == Knob.A) Press(false);
             else if (k is Knob.B or Knob.Start)
             {
@@ -477,7 +498,7 @@ public sealed partial class Pad : CanvasLayer
         overlay.Visible = true;
         overlay.Spot = place >= 0 || settle > 0 || (front != null && jumped) ? null : at;
         overlay.Aiming = front == null && b != null && b.Controls.Aiming != Aim.None;
-        overlay.Frame = place >= 0 ? b.Hud.SlotAt(place) : over is BaseButton { Disabled: false } or Slider ? over.GetGlobalRect() : null;
+        overlay.Frame = place >= 0 ? b.Hud.SlotAt(place) : over is BaseButton { Disabled: false } or Slider or LineEdit ? over.GetGlobalRect() : null;
         overlay.QueueRedraw();
         Hint(b);
     }

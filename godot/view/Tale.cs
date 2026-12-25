@@ -203,6 +203,11 @@ public sealed partial class Hud
     void SaveTo(string slot)
     {
         if (battle.Watching || G.Winner != null) return;
+        if (battle.Net != null)
+        {
+            Say("A game with others can't be saved.");
+            return;
+        }
         Say(Keep.Save(slot, G, About) ? "Saved." : "It could not be saved: is the disk full?");
     }
 

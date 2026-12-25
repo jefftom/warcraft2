@@ -44,10 +44,12 @@ static class Program
         RuleData.Load(File.ReadAllText(Path.Combine(Here(), "../data/rules.json")));
         if (args.Contains("bench")) return Bench.Run();
         if (args.Length > 1 && args[0] == "crossplay") return Crossplay.Run(args[1]);
-        if (args.Length > 0 && args[0] is "relay" or "seat")
+        if (Net.Protocol.Load(File.ReadAllText(Path.Combine(Here(), "../data/net.json"))) is { } odd) throw new Exception("data/net.json: " + odd);
+        if (args.Length > 0 && args[0] is "relay" or "seat") return args[0] == "relay" ? Table.Relay(args) : Table.Seat(args);
+        if (args.Length > 0 && args[0] == "fuzz")
         {
-            if (Net.Protocol.Load(File.ReadAllText(Path.Combine(Here(), "../data/net.json"))) is { } odd) throw new Exception("data/net.json: " + odd);
-            return args[0] == "relay" ? Table.Relay(args) : Table.Seat(args);
+            Spoilt(args.Length > 1 ? int.Parse(args[1]) : 3000, args.Length > 2 ? int.Parse(args[2]) : 1);
+            return failed;
         }
         if (!args.Contains("maps") && !args.Contains("saves")) Golden(args.Contains("some") ? "some.json" : "golden.json");
         if (args.Contains("some")) return failed;
@@ -68,8 +70,17 @@ static class Program
         Orders();
         Economy();
         Search();
+        Addresses();
+        Spoilt(400, 1);
         Console.WriteLine(failed == 0 ? "All tests passed." : $"{failed} failed.");
         return failed == 0 ? 0 : 1;
+    }
+
+    static void Spoilt(int times, int seed)
+    {
+        void Tell(string name, List<string> bad) => Check(name, bad.Count == 0, bad.Count == 0 ? "" : $"{bad.Count} times\n  " + string.Join("\n  ", bad.Take(40)));
+        Tell("spoilt copies of a game are refused or can be played", Fuzz.Copies(times, seed));
+        Tell("spoilt messages bring no room down but one's own", Fuzz.Meeting(times / 10, seed));
     }
 
     /// <summary>The same battles as the original, order for order, down to the last digit.</summary>
@@ -253,6 +264,13 @@ static class Program
         var again = Game.Battle(3, [Human(), Computer()]);
         Run(again, 1500);
         Check("the same seed gives the same battle", again.Checksum() == g.Checksum());
+    }
+
+    static void Addresses()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Here(), "addresses.json")));
+        var wrong = doc.RootElement.EnumerateArray().Where(a => Net.Protocol.Address(a[0].GetString())?.AbsoluteUri != a[1].GetString()).Select(a => $"\"{a[0]}\" becomes {Net.Protocol.Address(a[0].GetString())?.AbsoluteUri ?? "nothing"}").ToList();
+        Check("a server can be typed the short way", wrong.Count == 0, string.Join(", ", wrong));
     }
 
     static void Orders()

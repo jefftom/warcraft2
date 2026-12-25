@@ -25,6 +25,7 @@ public sealed partial class Main : Node
         }
         GetTree().AutoAcceptQuit = false;
         RuleData.Load(FileAccess.GetFileAsString("res://data/rules.json"));
+        if (Net.Protocol.Load(FileAccess.GetFileAsString("res://data/net.json")) is { } odd) GD.PushError("data/net.json: " + odd);
         Settings.Load();
         if (Args.TryGetValue("quality", out var q)) Settings.Quality = int.Parse(q);
         Engine.MaxFps = 0;
@@ -45,6 +46,8 @@ public sealed partial class Main : Node
         if (leaving) return;
         leaving = true;
         Finish();
+        CloseKeyboard();
+        if (Farewell()) await ToSignal(GetTree().CreateTimer(0.3), SceneTreeTimer.SignalName.Timeout); // so that it still gets out
         foreach (var child in GetChildren()) child.QueueFree();
         battle = null;
         page = null;
@@ -105,6 +108,11 @@ public sealed partial class Main : Node
         {
             Begin(PlayTest.Ground(Args.GetValueOrDefault("sides", "human")), new About(), Play);
             AddChild(new PadTest(this));
+        }
+        else if (Args.ContainsKey("meet"))
+        {
+            Title();
+            AddChild(new NetTest(this));
         }
         else if (Args.TryGetValue("mission", out var id)) StartMission(id);
         else if (Args.TryGetValue("special", out var map)) StartSpecial(map);
@@ -177,7 +185,7 @@ public sealed partial class Main : Node
         Title();
         foreach (var n in names)
         {
-            Action open = n switch { "battle" => NewBattle, "campaign" => Campaigns, "maps" => Specials, "settings" => SettingsPage, "saves" => SavedGames, "replays" => ReplayList, "first" => First, "signs" => Signs, _ when n.EndsWith("_end") => () => Finale(n[..^4]), _ => () => Brief(n) };
+            Action open = n switch { "battle" => NewBattle, "campaign" => Campaigns, "maps" => Specials, "settings" => SettingsPage, "saves" => SavedGames, "replays" => ReplayList, "first" => First, "signs" => Signs, "online" => Online, _ when n.EndsWith("_end") => () => Finale(n[..^4]), _ => () => Brief(n) };
             open();
             if (!Args.TryGetValue("out", out var file)) return;
             for (int i = 0; i < 4 || (!Ui.Developed && i < 12); i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -200,6 +208,7 @@ public sealed partial class Main : Node
 
     public void Clear()
     {
+        CloseKeyboard();
         page?.QueueFree();
         page = null;
         battle?.QueueFree();
@@ -218,7 +227,7 @@ public sealed partial class Main : Node
     public Battle Field => battle;
 
     /// <summary>The page in front, or null while a battle is played.</summary>
-    public Node Front => page == null ? battle?.Hud?.Front : sheet ?? page;
+    public Node Front => keyboard != null ? keyboard.Sheet : page == null ? battle?.Hud?.Front : sheet ?? page;
 
     /// <summary>One page back, by whatever button leads there.</summary>
     public void Back()

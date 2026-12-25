@@ -63,9 +63,15 @@ sealed class Line
             open = false;
             // What has been said last, and the goodbye, still go out.
             out_.Writer.TryComplete();
-            if (was) Closed?.Invoke(code);
-            if (!was || code == ABNORMAL) socket.Dispose();
-            else _ = Task.Delay(2000).ContinueWith(_ => socket.Dispose());
+            try
+            {
+                if (was) Closed?.Invoke(code);
+            }
+            finally
+            {
+                if (!was || code == ABNORMAL) socket.Dispose();
+                else _ = Task.Delay(2000).ContinueWith(_ => socket.Dispose());
+            }
         }
     }
 

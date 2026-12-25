@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { FACTIONS, MAX_PLAYERS, SEASONS, TALE_LEVELS } from '../src/config.js';
 import { LANDS } from '../src/lands.js';
-import { AWAY_MS, CLOSED_MS, PROTOCOL, DELAY, MAX_SEATS, SPEEDS, sizesOf } from '../src/protocol.js';
+import { AWAY_MS, CLOSED_MS, PROTOCOL, DELAY, MAX_SEATS, PORT, SPEEDS, sizesOf } from '../src/protocol.js';
 
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
 const MAX_ROOMS = 500;
@@ -252,12 +252,13 @@ class Room {
     this.send({ t: 'waiting', names: late.map((c) => c.name), ...(left.length ? { left: Math.max(...left) } : {}) });
   }
 
-  /** The host's game, for everybody else. */
+  /** The host's game, for everybody else. Only of a turn at which it was asked for: these are long. */
   copy(state) {
+    const turn = this.sent.find((m) => m.n === state.n);
+    if (!turn?.sync && !turn?.back) return;
     this.copies.set(state.n, state);
     for (const n of this.copies.keys()) if (n < this.turn - KEPT_TURNS) this.copies.delete(n);
-    const all = this.sent.find((m) => m.n === state.n)?.sync;
-    for (const c of this.clients) if (c !== this.host && (all || c.copyAt === state.n)) c.send(state);
+    for (const c of this.clients) if (c !== this.host && (turn.sync || c.copyAt === state.n)) c.send(state);
   }
 
   /** The connection broke, but perhaps only for a moment. */
@@ -542,7 +543,7 @@ export class Relay {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT) || 8081;
+  const port = Number(process.env.PORT) || PORT;
   const server = createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/plain' }).end('Kingdoms of Plastic relay server\n'));
   new Relay(server);
   server.listen(port, () => console.log(`Relay server on ws://localhost:${port}/play`));

@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { WebSocket } from 'ws';
 import { Relay } from '../server/relay.js';
 import { dropSeat, findSeat, keepSeat, seatKept } from '../src/lobby.js';
 import { Link, NetGame } from '../src/net.js';
+import { addressOf } from '../src/protocol.js';
 import { checksum, saveGame } from '../src/save.js';
 import { checkScenario } from '../src/scenario.js';
 import { lastStand } from '../src/maps/last-stand.js';
@@ -401,6 +403,10 @@ test('and is told if they never return', async (t) => {
   assert.equal(a.answer, 'gone');
   assert.equal(a.link.gone, true);
   assert.equal(relay.rooms.size, 0);
+});
+
+test('a server can be typed the short way, and the Godot version takes the same', () => {
+  for (const [typed, url] of JSON.parse(readFileSync(new URL('../godot/tests/addresses.json', import.meta.url), 'utf8'))) assert.equal(addressOf(typed), url, `"${typed}"`);
 });
 
 test('a page finds the way back into its game, also when the server is out of reach at first', async (t) => {

@@ -42,6 +42,12 @@ public static class Ui
         t.SetColor("font_hover_color", "Button", new Color("#fff3d2"));
         t.SetColor("font_pressed_color", "Button", new Color("#fff3d2"));
         t.SetColor("font_disabled_color", "Button", new Color("#6d614d"));
+        t.SetStylebox("normal", "LineEdit", Box("#17110c", "#7b5f38", 1, 5, 9));
+        t.SetStylebox("focus", "LineEdit", Box("#17110c", "#e9bf5a", 1, 5, 9));
+        t.SetStylebox("read_only", "LineEdit", Box("#17110c", "#3b2f20", 1, 5, 9));
+        t.SetColor("font_color", "LineEdit", Paper);
+        t.SetColor("font_placeholder_color", "LineEdit", new Color("#7d705a"));
+        t.SetColor("caret_color", "LineEdit", Gold);
         Theme = t;
     }
 

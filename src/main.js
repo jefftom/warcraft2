@@ -1438,7 +1438,8 @@ function frame(now) {
   if (returning && elsewhere()) giveUpSeat(returning);
   if (session && !els.app.classList.contains('editing')) {
     $('title-back').hidden = !returning && !looking;
-    advance(dt);
+    // In a network game everybody would have to wait for a page whose picture is slow.
+    advance(session.net ? Math.min(0.5, gap) : dt);
     // A network game may have been replaced by the host's copy just now.
     const { game, controller, renderer, minimap, ui, demo } = session;
     if (demo) panDemo(dt);

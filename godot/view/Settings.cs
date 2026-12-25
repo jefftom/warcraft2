@@ -12,6 +12,8 @@ public static class Settings
     public static int Quality = 2;
     public static bool Fullscreen = true, VSync = true;
     public static string TaleLevel = "easy";
+    /// <summary>What others see in a game with them, and the server typed last.</summary>
+    public static string PlayerName = "", Server = "";
     public static readonly Skirmish Skirmish = new();
     public static float Effects = 0.8f, Voices = 0.9f, Music = 0.5f;
     /// <summary>How fast a controller moves the pointer, 1 being usual.</summary>
@@ -30,6 +32,8 @@ public static class Settings
         Fullscreen = (bool)f.GetValue("video", "fullscreen", Fullscreen);
         VSync = (bool)f.GetValue("video", "vsync", VSync);
         TaleLevel = (string)f.GetValue("game", "tale", TaleLevel);
+        PlayerName = (string)f.GetValue("online", "name", "");
+        Server = (string)f.GetValue("online", "server", "");
         foreach (var n in Skirmish.Names) if (typeof(Skirmish).GetField(n) is { } at) at.SetValue(Skirmish, (string)f.GetValue("battle", n, (string)at.GetValue(Skirmish)));
         Skirmish.Heroes = (bool)f.GetValue("battle", "Heroes", false);
         Effects = (float)f.GetValue("sound", "effects", Effects);
@@ -46,6 +50,8 @@ public static class Settings
         f.SetValue("video", "fullscreen", Fullscreen);
         f.SetValue("video", "vsync", VSync);
         f.SetValue("game", "tale", TaleLevel);
+        f.SetValue("online", "name", PlayerName);
+        f.SetValue("online", "server", Server);
         foreach (var n in Skirmish.Names) f.SetValue("battle", n, (string)typeof(Skirmish).GetField(n).GetValue(Skirmish));
         f.SetValue("battle", "Heroes", Skirmish.Heroes);
         f.SetValue("sound", "effects", Effects);

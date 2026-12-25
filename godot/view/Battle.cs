@@ -25,6 +25,8 @@ public sealed partial class Battle : Node3D
     /// <summary>Somebody only looks on: at a replay, or at computers among themselves.</summary>
     public bool Watching;
     public Replay Replay;
+    /// <summary>Others play along: their clock decides, and orders go to everybody.</summary>
+    public Net.Match Net;
     public bool Open => Demo || Watching;
     /// <summary>Whether this is a place for ships.</summary>
     public bool Coast;
@@ -212,7 +214,8 @@ public sealed partial class Battle : Node3D
         float dt = (float)Math.Min(delta, 0.1);
         FrameRulesMs = 0;
         Steps = 0;
-        if (!Frozen)
+        if (Net != null) Together(Math.Min(delta, 0.5), dt);
+        else if (!Frozen)
         {
             owed += dt * Speed;
             // After a hitch, rather fall behind than choke on what is owed.
@@ -251,6 +254,30 @@ public sealed partial class Battle : Node3D
             if (heat > 8) Sounds.Music("battle");
             else if (heat <= 0) Sounds.Music(Coast ? "sea" : Game.Players[Me].Faction);
         }
+    }
+
+    /// <summary>A frame of a match with others. Everybody's clock runs by itself; one that lags behind catches up.</summary>
+    void Together(double time, float dt)
+    {
+        const int MOST = 24;
+        owed += time * Net.Speed * (Net.Behind > 4 ? 2 : 1);
+        for (; owed >= Util.STEP && Steps < MOST; owed -= Util.STEP)
+        {
+            long before = Stopwatch.GetTimestamp();
+            // Another game now, copied from the host: that needs a new picture, which Main makes.
+            if (Net.Game != Game || !Net.Step() || Net.Game != Game)
+            {
+                owed = 0;
+                break;
+            }
+            RulesMs = Stopwatch.GetElapsedTime(before).TotalMilliseconds;
+            FrameRulesMs += RulesMs;
+            Steps++;
+            Crowd.Step();
+            Hear();
+        }
+        if (owed > 0.2) owed = 0;
+        Clock += dt;
     }
 
     /// <summary>Passes on what the rules had to tell since the last step.</summary>

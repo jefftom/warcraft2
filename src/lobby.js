@@ -3,7 +3,7 @@
 
 import { DIFFICULTY, FACTIONS, SEASONS, TEAM_COLORS } from './config.js';
 import { LANDS } from './lands.js';
-import { AWAY_MS, sizesOf } from './protocol.js';
+import { addressOf, AWAY_MS, sizesOf } from './protocol.js';
 import { Link } from './net.js';
 import { allMaps } from './maps.js';
 import { checkScenario } from './scenario.js';
@@ -148,9 +148,11 @@ export class Lobby {
     const stale = () => this.attempt !== attempt || $('screen-online').hidden;
     let link;
     try {
-      link = await Link.connect(server);
+      const url = addressOf(server);
+      if (!url) throw new Error('That is not a valid server address.');
+      link = await Link.connect(url);
     } catch (err) {
-      if (!stale()) this.note('net-note', `${err.message} Someone has to run one: see "Playing together" in the README.`, true);
+      if (!stale()) this.note('net-note', `${err.message} Somebody has to host: in the desktop game, or see "Playing together" in the README.`, true);
       return;
     }
     try {

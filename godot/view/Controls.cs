@@ -66,11 +66,21 @@ public sealed partial class Controls : Node3D
     public bool Issue(Command c, bool answer = true)
     {
         if (battle.Watching) return false;
-        bool ok = G.Issue(battle.Me, c);
+        // Among others an order is carried out a little later, on every computer at once.
+        bool ok = true;
+        if (battle.Net != null) battle.Net.Order(c);
+        else ok = G.Issue(battle.Me, c);
         if (ok && answer && c.Ids?.Length > 0 && G.Get(c.Ids[0]) is Unit u) battle.Sounds?.Ordered(u, c.T == "attack" || c.Attack);
         else if (ok && c.T is "rally" or "train" or "research" or "keep" or "trade") battle.Sounds?.Play("ack");
         Changed?.Invoke();
         return ok;
+    }
+
+    /// <summary>Goes on where the hands of another view of the same battle were.</summary>
+    public void TakeOver(Controls old)
+    {
+        for (int i = 0; i < groups.Length; i++) groups[i] = old.groups[i];
+        Pick(old.Selected.Where(id => G.Get(id) is { Dead: false }).ToList(), false);
     }
 
     // ---- finding what is under the pointer -------------------------------------------------------
@@ -513,6 +523,9 @@ public sealed partial class Controls : Node3D
             case Godot.Key.F5:
                 battle.Hud.QuickSave();
                 return;
+            case Godot.Key.Enter or Godot.Key.KpEnter when battle.Net != null:
+                battle.Hud.Write();
+                return;
             case Godot.Key.F10:
                 battle.Hud.Menu();
                 return;
@@ -575,10 +588,13 @@ public sealed partial class Controls : Node3D
         var size = GetViewport().GetVisibleRect().Size;
         mouse = Pad.At ?? GetViewport().GetMousePosition();
         var push = Vector2.Zero;
-        if (Input.IsKeyPressed(Godot.Key.Left)) push.X--;
-        if (Input.IsKeyPressed(Godot.Key.Right)) push.X++;
-        if (Input.IsKeyPressed(Godot.Key.Up)) push.Y--;
-        if (Input.IsKeyPressed(Godot.Key.Down)) push.Y++;
+        if (!battle.Hud.Writing)
+        {
+            if (Input.IsKeyPressed(Godot.Key.Left)) push.X--;
+            if (Input.IsKeyPressed(Godot.Key.Right)) push.X++;
+            if (Input.IsKeyPressed(Godot.Key.Up)) push.Y--;
+            if (Input.IsKeyPressed(Godot.Key.Down)) push.Y++;
+        }
         if (!dragging && !panning && Pad.At == null && battle.Hud.EdgeScroll && GetWindow().HasFocus() && new Rect2(-4, -4, size.X + 8, size.Y + 8).HasPoint(mouse))
         {
             if (mouse.X < 3) push.X--;

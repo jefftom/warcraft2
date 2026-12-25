@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Kop.Rules;
+using NetMatch = Kop.Net.Match;
 
 namespace Kop;
 
@@ -85,14 +86,16 @@ public sealed partial class Main
             go.TooltipText = last.Label;
             box.AddChild(go);
         }
+        if (Keep.Seat != null && match == null) box.AddChild(Ui.Button("Back into your match", ComeBack, 24));
         box.AddChild(Ui.Button("Campaign", Campaigns, 24));
         box.AddChild(Ui.Button("New battle", NewBattle, 24));
+        box.AddChild(Ui.Button("Play with others", Online, 24));
         box.AddChild(Ui.Button("Special maps", Specials, 20));
         box.AddChild(Ui.Button("Saved games", SavedGames, 20));
         box.AddChild(Ui.Button("Replays", ReplayList, 20));
         box.AddChild(Ui.Button("Settings", SettingsPage, 20));
         box.AddChild(Ui.Button("Stress test", Stress, 17));
-        box.AddChild(Ui.Button("Quit", () => Leave(), 17));
+        box.AddChild(Ui.Button("Quit", AskToLeave, 17));
         box.AddChild(Ui.Label($"{RenderingServer.GetVideoAdapterName()}   {Renderer}", 14, Ui.Dim));
     }
 
@@ -411,7 +414,7 @@ public sealed partial class Main
 
     // ---- into the battle, and out of it ---------------------------------------------------------------------
 
-    void Begin(Game g, About what, Action again)
+    void Begin(Game g, About what, Action again, NetMatch net = null)
     {
         bool watch = what.Kind == "watch";
         Finish();
@@ -422,8 +425,8 @@ public sealed partial class Main
         recorder = watch ? null : new Recorder(g);
         recording = $"{DateTime.Now:yyyyMMdd-HHmmss}";
         saveAgain = 180;
-        var b = Show(new Battle(g, false, sounds) { Watching = watch });
-        var hud = new Hud(b) { About = what, Leave = () => Title(what.Kind switch { "mission" => Campaigns, "map" => Specials, _ => null }), Again = again };
+        var b = Show(new Battle(g, false, sounds) { Watching = watch, Net = net });
+        var hud = new Hud(b) { Type = Type, HostsOthers = () => Needed, About = what, Leave = net != null ? LeaveMatch : () => Title(what.Kind switch { "mission" => Campaigns, "map" => Specials, _ => null }), Again = again };
         if (what.Kind == "mission")
         {
             hud.NextLabel = Story.Told.Next(what.Id) != null ? "Next mission" : "How it ends";
@@ -462,7 +465,7 @@ public sealed partial class Main
     {
         if (battle != null && about != null && recorder != null && Args.Count == 0 && battle.Game.Time > 30)
         {
-            if (!ended && battle.Game.Winner == null) Keep.Save("auto", battle.Game, about);
+            if (!ended && battle.Game.Winner == null && battle.Net == null) Keep.Save("auto", battle.Game, about);
             Keep.SaveReplay(recording, recorder, battle.Game, about);
         }
         recorder = null;
@@ -471,7 +474,9 @@ public sealed partial class Main
 
     public override void _Process(double delta)
     {
-        if (recorder == null || ended || Args.Count > 0 || battle == null || battle.Frozen || (saveAgain -= delta) > 0) return;
+        if (leaving) return;
+        MindOthers(delta);
+        if (battle?.Net != null || recorder == null || ended || Args.Count > 0 || battle == null || battle.Frozen || (saveAgain -= delta) > 0) return;
         saveAgain = 180;
         if (battle.Game.Winner == null) Keep.Save("auto", battle.Game, about);
     }

@@ -338,6 +338,93 @@ public sealed partial class PadTest(Main main) : Node
         Check("and the next press wakes it again", Pad.At != null && Picked == "caster", Picked);
     }
 
+    // ---- playing with others -------------------------------------------------------------------------------
+
+    /// <summary>For what comes over the network, which knows nothing of the frames' time.</summary>
+    async Task<bool> Wait(Func<bool> done, double seconds = 8)
+    {
+        ulong end = Time.GetTicksMsec() + (ulong)(seconds * 1000);
+        while (!done() && Time.GetTicksMsec() < end) await Frames();
+        return done();
+    }
+
+    Control Button(string text) => main.Front.FindChildren("*", "Button", true, false).Cast<Button>().FirstOrDefault(b => b.Text == text && b.IsVisibleInTree());
+
+    async Task PressOn(Control c)
+    {
+        await To(() => c.GetGlobalRect().GetCenter());
+        await Tap(JoyButton.A);
+        await Frames(6);
+    }
+
+    async Task Others()
+    {
+        for (int i = 0; i < 12 && Over != "Play with others"; i++) await Tap(JoyButton.DpadDown);
+        await Tap(JoyButton.A);
+        await Frames(6);
+        Check("playing with others, at its main button", Over == "Host a game", Over);
+        string name = Settings.PlayerName;
+        for (int i = 0; i < 4 && Over != "LineEdit"; i++) await Tap(JoyButton.DpadUp);
+        await Tap(JoyButton.A);
+        await Frames(6);
+        Check("A on a field opens the letters", main.Typing != null && Over.ToLowerInvariant() == "g", Over);
+        for (int i = 0; i < 24; i++) await Tap(JoyButton.X);
+        await PressOn(Button("H") ?? Button("h"));
+        await PressOn(Button("i"));
+        await PressOn(Button("x"));
+        await Tap(JoyButton.X);
+        await Picture("letters");
+        await Tap(JoyButton.B);
+        Check("B forgets what was typed", main.Typing == null && Settings.PlayerName == name, Settings.PlayerName);
+        await Frames(6);
+        for (int i = 0; i < 4 && Over != "LineEdit"; i++) await Tap(JoyButton.DpadUp);
+        await Tap(JoyButton.A);
+        await Frames(6);
+        for (int i = 0; i < 24; i++) await Tap(JoyButton.X);
+        await PressOn(Button("H") ?? Button("h"));
+        await PressOn(Button("i"));
+        await Tap(JoyButton.Start);
+        Check("a name is written, and Menu is done with it", main.Typing == null && Settings.PlayerName.ToLowerInvariant() == "hi", Settings.PlayerName);
+        await Frames(6);
+        await PressOn(Button("Host a game"));
+        Check("a room opens", await Wait(() => main.Code != null));
+        await Frames(6);
+        Check("at the button that starts the game", Over == "Start the game", Over);
+        await PressOn(Button("Open for a friend"));
+        Check("A takes the next choice: the computer", await Wait(() => Button("Computer") != null));
+        await PressOn((Control)main.Front.FindChild("Say", true, false));
+        await PressOn(Button("O") ?? Button("o"));
+        await PressOn(Button("k"));
+        await Tap(JoyButton.Start);
+        Check("a word to the others", await Wait(() => main.Front.FindChildren("*", "Label", true, false).Cast<Label>().Any(l => l.Text.EndsWith(": Ok"))));
+        await Picture("room");
+        await PressOn(Button("Start the game"));
+        Check("the game begins", await Wait(() => B?.Net != null && main.Front == null));
+        await Wait(() => G.Tick > 60);
+        Check("its clock runs", G.Tick > 60, $"{G.Tick}");
+        await Tap(JoyButton.Start);
+        await Frames(6);
+        int then = G.Tick;
+        Check("and doesn't stop for the menu", B.Hud.Front != null && await Wait(() => G.Tick > then + 30), $"{then}, {G.Tick}");
+        await Picture("together");
+        await PressOn(Button("Write to the others"));
+        Check("letters over the battle", main.Typing != null);
+        await PressOn(Button("Y") ?? Button("y"));
+        await PressOn(Button("o"));
+        await Picture("write");
+        await Tap(JoyButton.Start);
+        Check("and it is said", await Wait(() => B.Hud.Heard(": Yo")), B.Hud.LastSaid);
+        await Tap(JoyButton.Start);
+        await Frames(6);
+        await PressOn(Button("Leave the game"));
+        Check("back from the game", main.Together == null && Over == "Host a game", Over);
+        await Tap(JoyButton.B);
+        await Frames(6);
+        Settings.PlayerName = name;
+        Settings.Save();
+        for (int i = 0; i < 12 && Over is not ("Campaign" or "Go on where you left off"); i++) await Tap(JoyButton.DpadUp);
+    }
+
     // ---- the pages ---------------------------------------------------------------------------------------
 
     string Over => GetViewport().GuiGetHoveredControl() switch { Button b => b.Text, HSlider => "a slider", null => "nothing", var c => c.GetType().Name };
@@ -416,6 +503,7 @@ public sealed partial class PadTest(Main main) : Node
         await Tap(JoyButton.B);
         await Frames(6);
         Check("B: the title page again", Over is "Campaign" or "Go on where you left off", Over);
+        await Others();
         Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, Pressed = true });
         await Frames(3);
         Check("on the title page, Escape does nothing", main.Front != null);

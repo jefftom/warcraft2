@@ -45,6 +45,13 @@ public sealed partial class Hud : CanvasLayer
     readonly List<Control> oilRow = [];
     public Action Leave;
     Control menu;
+    /// <summary>Opens letters on the screen for a field, for somebody without keys.</summary>
+    public Action<LineEdit> Type;
+    /// <summary>Whether others meet on this computer.</summary>
+    public Func<bool> HostsOthers;
+    PanelContainer notice;
+    Label noticeText;
+    LineEdit line;
     /// <summary>The menu, or whatever else lies over the battle and wants an answer.</summary>
     public Control Front => menu;
 
@@ -65,6 +72,7 @@ public sealed partial class Hud : CanvasLayer
         MakeTop();
         MakeBottom();
         MakeTale();
+        MakeTalk();
         C.Changed = () => dirty = true;
         ProcessMode = ProcessModeEnum.Always;
     }
@@ -180,6 +188,79 @@ public sealed partial class Hud : CanvasLayer
         hint.AddThemeConstantOverride("outline_size", 6);
         hint.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.75f));
         root.AddChild(hint);
+    }
+
+    // ---- the others in a match ------------------------------------------------------------------------
+
+    void MakeTalk()
+    {
+        notice = new PanelContainer { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        notice.AddThemeStyleboxOverride("panel", Ui.Box("#1d150e", "#a5803f", 2, 8, 14, 0.92f));
+        notice.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
+        notice.GrowHorizontal = Control.GrowDirection.Both;
+        notice.OffsetTop = 110;
+        root.AddChild(notice);
+        notice.AddChild(noticeText = Ui.Label("", 22, Ui.Gold, Ui.Bold));
+        noticeText.HorizontalAlignment = HorizontalAlignment.Center;
+        line = new LineEdit { Visible = false, MaxLength = 200, PlaceholderText = "To all: Enter sends it, Escape leaves it" };
+        line.AddThemeFontSizeOverride("font_size", 20);
+        line.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
+        line.OffsetLeft = 18;
+        line.OffsetRight = 640;
+        line.OffsetTop = -262;
+        line.OffsetBottom = -222;
+        line.TextSubmitted += t =>
+        {
+            if (t.Trim() != "") battle.Net?.Chat(t.Trim());
+            CloseLine();
+        };
+        line.GuiInput += e =>
+        {
+            if (e is not InputEventKey { Pressed: true, Keycode: Key.Escape }) return;
+            line.AcceptEvent();
+            CloseLine();
+        };
+        line.FocusExited += CloseLine;
+        root.AddChild(line);
+    }
+
+    /// <summary>Somebody's connection broke, or the like: it stays there until that is over.</summary>
+    public void Notice(string text)
+    {
+        notice.Visible = text != null;
+        if (text != null && noticeText.Text != text)
+        {
+            noticeText.Text = text;
+            notice.ResetSize();
+        }
+    }
+
+    public string Noticed => notice.Visible ? noticeText.Text : null;
+    public bool Writing => line.Visible;
+    public LineEdit FindLine() => line;
+    public bool Heard(string part) => said.Exists(s => s.l.Text.Contains(part));
+
+    /// <summary>A line to write to the others.</summary>
+    public void Write()
+    {
+        if (battle.Net == null) return;
+        line.Clear();
+        if (Pad.At != null)
+        {
+            Type?.Invoke(line);
+            return;
+        }
+        line.Visible = true;
+        messages.OffsetBottom = -274;
+        line.Edit();
+    }
+
+    void CloseLine()
+    {
+        if (!line.Visible) return;
+        line.Visible = false;
+        messages.OffsetBottom = -220;
+        line.Clear();
     }
 
     // ---- telling things ------------------------------------------------------------------------------
@@ -651,10 +732,16 @@ public sealed partial class Hud : CanvasLayer
             CloseMenu();
             return;
         }
-        battle.Frozen = true;
-        menu = Sheet("The battle waits", out var box);
+        bool others = battle.Net != null; // they don't wait
+        battle.Frozen = !others;
+        menu = Sheet(others ? "The battle goes on" : "The battle waits", out var box);
         box.AddChild(Ui.Button("Go on", CloseMenu, 21, 340));
-        if (!battle.Watching)
+        if (others) box.AddChild(Ui.Button("Write to the others", () =>
+        {
+            CloseMenu();
+            Write();
+        }, 19));
+        else if (!battle.Watching)
         {
             box.AddChild(Ui.Button("Save", SaveSheet, 19));
             if (Again != null) box.AddChild(Ui.Button("Start over", () => Again(), 19));
@@ -663,9 +750,14 @@ public sealed partial class Hud : CanvasLayer
         if (!battle.Watching) box.AddChild(Ui.Button("Give up this battle", () =>
         {
             CloseMenu();
-            G.Issue(battle.Me, new Command { T = "surrender" });
+            C.Issue(new Command { T = "surrender" });
         }, 19));
-        box.AddChild(Ui.Button(battle.Watching ? "Leave" : "Save and leave", () => Leave?.Invoke(), 19));
+        box.AddChild(Ui.Button(others ? "Leave the game" : battle.Watching ? "Leave" : "Save and leave", () => Leave?.Invoke(), 19));
+        if (!others) return;
+        bool here = HostsOthers?.Invoke() == true;
+        var after = Ui.Label(here ? "The others can play on without you as long as Kingdoms\nof Plastic stays open: they meet on your computer." : "The computer plays on in your place.", 16, Ui.Dim);
+        after.HorizontalAlignment = HorizontalAlignment.Center;
+        box.AddChild(after);
     }
 
     public void CloseMenu()
@@ -720,8 +812,8 @@ public sealed partial class Hud : CanvasLayer
         if (G.Triggers?.Result(battle.Me) is { } score) box.AddChild(Ui.Label($"{score.Label}: {score.Value:0}", 24, Ui.Gold, Ui.Bold));
         if (won && Next != null) box.AddChild(Ui.Button(NextLabel, () => Next(), 23, 340));
         if (Again != null) box.AddChild(Ui.Button(won ? "Play it again" : "Try again", () => Again(), won ? 18 : 23, 340));
-        box.AddChild(Ui.Button("Look at the map", CloseMenu, 18));
-        box.AddChild(Ui.Button(About.Kind == "mission" ? "All missions" : battle.Replay != null ? "All replays" : "Back to the title page", () => Leave?.Invoke(), 20, 340));
+        box.AddChild(Ui.Button(battle.Net != null && G.Winner == null ? "Watch the others" : "Look at the map", CloseMenu, 18));
+        box.AddChild(Ui.Button(battle.Net != null ? "Leave the game" : About.Kind == "mission" ? "All missions" : battle.Replay != null ? "All replays" : "Back to the title page", () => Leave?.Invoke(), 20, 340));
     }
 
     // ---- every frame ------------------------------------------------------------------------------------------------

@@ -124,7 +124,17 @@ public static class Script
 /// <summary>Takes from JSON what fits and something harmless for the rest.</summary>
 public static class Loose
 {
-    public static JsonElement Get(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) ? v : default;
+    public static JsonElement Get(JsonElement e, string name)
+    {
+        try
+        {
+            return e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) ? v : default;
+        }
+        catch (InvalidOperationException)
+        {
+            return default; // half a character in one of the names
+        }
+    }
 
     public static string Text(JsonElement e, string name, int most, string or = "") => Text(Get(e, name), most, or);
 

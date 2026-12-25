@@ -227,6 +227,7 @@ public sealed partial class Unit
         u.Plans.AddRange(Given.List(e, "plans").Select(p => ReadOrder(p)));
         if (Given.Has(e, "path")) u.Path = Given.List(e, "path").Select(Given.Tile).ToArray();
         u.PathIndex = Given.Int(e, "pathIndex");
+        if (u.PathIndex < 0) throw Given.Damaged;
         u.PathFinal = Given.Flag(e, "pathFinal");
         if (Given.Text(e, "navKey", "") is { Length: > 0 } key)
         {
@@ -420,7 +421,7 @@ public sealed partial class Game
     Projectile ReadProjectile(JsonElement e)
     {
         var kind = Given.Text(e, "kind", "");
-        if (!Data.Projectiles.ContainsKey(kind) || Given.Get(e, "stats") is not { } stats) throw Given.Damaged;
+        if (!Data.Projectiles.ContainsKey(kind) || Given.Get(e, "stats") is not { } stats || Given.Int(e, "owner") is var owner && (owner < NEUTRAL || owner >= Players.Length)) throw Given.Damaged;
         return new Projectile
         {
             Id = nextShot++, Kind = kind, X = Given.Num(e, "x"), Y = Given.Num(e, "y"), Sx = Given.Num(e, "sx"), Sy = Given.Num(e, "sy"), Target = Given.Int(e, "target"), Tx = Given.Num(e, "tx"), Ty = Given.Num(e, "ty"), Speed = Given.Num(e, "speed"),

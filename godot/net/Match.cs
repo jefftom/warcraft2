@@ -24,8 +24,13 @@ public sealed class Match
     /// <summary>`Game` is another one now. True if that was to come back, false if the games had drifted apart.</summary>
     public Action<bool> Replaced;
     public Action<int> Dropped, CameBack;
+    /// <summary>For checks: the turn and the checksum that has just been sent.</summary>
+    public Action<int, uint> Summed;
     /// <summary>The copy was no good, or something else that must not happen did.</summary>
     public Action<Exception> Failed;
+
+    /// <summary>The host's copy can't be read here: there is no going on together.</summary>
+    public bool Broken { get; private set; }
 
     int copyAt; // the turn before which the host's game is copied, until the copy is here
     int latest, sentFor;
@@ -100,7 +105,15 @@ public sealed class Match
         var data = states[n];
         states.Clear();
         bool back = copyAt > 0;
-        Game = Game.FromBrowser(data, Me);
+        try
+        {
+            Game = Game.FromBrowser(data, Me);
+        }
+        catch (FormatException)
+        {
+            Broken = true;
+            throw;
+        }
         copyAt = 0;
         Copies++;
         Replaced?.Invoke(back);
@@ -122,17 +135,22 @@ public sealed class Match
     /// <summary>Runs one tick. Returns false if it has to wait for the other players.</summary>
     public bool Step()
     {
+        if (Broken) return false;
         if (copyAt > 0)
         {
             Link.Listen();
             return false;
         }
-        if (Game.Tick % Protocol.TURN_TICKS == 0 && !BeginTurn(Game.Tick / Protocol.TURN_TICKS))
+        bool ready = true;
+        if (Game.Tick % Protocol.TURN_TICKS == 0) Try(() => ready = BeginTurn(Game.Tick / Protocol.TURN_TICKS));
+        if (!ready || Broken)
         {
             Link.Listen();
             return false;
         }
-        Game.Update();
+        // A copy from somewhere else may hold what nobody thought of. The clock runs on, and if the games
+        // are no longer the same, that will be noticed.
+        Try(Game.Update);
         return true;
     }
 
@@ -163,7 +181,12 @@ public sealed class Match
         if (n + Protocol.DELAY > sentFor)
         {
             var m = new JsonObject { ["t"] = "turn", ["n"] = n + Protocol.DELAY, ["c"] = new JsonArray(queue.Select(c => (JsonNode)c.Write()).ToArray()) };
-            if (n % Protocol.SUM_EVERY == 0) m["sum"] = new JsonArray(n, Game.NetSum());
+            if (n % Protocol.SUM_EVERY == 0)
+            {
+                uint sum = Game.NetSum();
+                m["sum"] = new JsonArray(n, sum);
+                Summed?.Invoke(n, sum);
+            }
             Say(Relay.Write(m));
             queue = [];
             sentFor = n + Protocol.DELAY;

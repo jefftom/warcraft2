@@ -1,0 +1,17 @@
+[
+ ["192.168.1.20", "ws://192.168.1.20:8081/play"],
+ [" 192.168.1.20 ", "ws://192.168.1.20:8081/play"],
+ ["192.168.1.20:8083", "ws://192.168.1.20:8083/play"],
+ ["example.com", "ws://example.com:8081/play"],
+ ["example.com:80", "ws://example.com/play"],
+ ["ws://localhost:8080/play", "ws://localhost:8080/play"],
+ ["ws://localhost:8080", "ws://localhost:8080/play"],
+ ["http://192.168.1.20:8080", "ws://192.168.1.20:8080/play"],
+ ["HTTP://192.168.1.20:8080/", "ws://192.168.1.20:8080/play"],
+ ["https://example.com", "wss://example.com/play"],
+ ["wss://example.com/kingdoms/play", "wss://example.com/kingdoms/play"],
+ ["[::1]:8081", "ws://[::1]:8081/play"],
+ ["", null],
+ ["ftp://example.com", null],
+ ["two words", null]
+]

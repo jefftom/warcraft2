@@ -50,7 +50,7 @@ sealed class Room
 
     readonly Dictionary<(int Turn, int Player), string[]> orders = [];
     readonly Dictionary<int, long> sums = [];
-    readonly List<(int Turn, bool Sync, string Text)> sent = []; // the last turns
+    readonly List<(int Turn, bool Sync, bool Copied, string Text)> sent = []; // the last turns; Copied: the host hands out the game at it
     readonly SortedDictionary<int, string> copies = []; // turn -> the host's game as it stood then, of the last turns
     readonly Dictionary<string, (Seat Seat, int I, int Player)> left = []; // by key: the places of those who left
     readonly List<Client> players = []; // who plays, with their Player number
@@ -82,13 +82,14 @@ sealed class Room
     {
         var p = MapPlayer(i);
         var side = Word(p?["faction"]);
-        return new Seat { Faction = Sides.Contains(side) ? side : p != null ? "human" : Sides[i % Sides.Length], Team = p?["team"] is JsonValue v && v.TryGetValue(out int team) ? team : i };
+        return new Seat { Faction = Sides.Contains(side) ? side : p != null ? "human" : Sides[i % Sides.Length], Team = p?["team"] is JsonValue v && v.TryGetValue(out double team) && team is >= 0 and < 100 ? (int)team : i };
     }
 
     IEnumerable<Client> Clients => seats.Select(s => s.Client).Where(c => c != null);
     public int Count => Clients.Count();
+    public bool HasRoom => !Playing && FreeSeat() >= 0;
 
-    void Send(string text)
+    public void Send(string text)
     {
         foreach (var c in Clients.ToArray()) c.Send(text);
     }
@@ -124,7 +125,7 @@ sealed class Room
 
     static string OneOf(JsonElement m, string name, IEnumerable<string> list, string or) => Loose.Get(m, name) is { ValueKind: JsonValueKind.String } && Loose.Text(m, name, 40) is var s && list.Contains(s) ? s : or;
     static int OneOf(JsonElement m, string name, int[] list, int or) => Loose.Get(m, name) is { ValueKind: JsonValueKind.Number } v && v.TryGetDouble(out double d) && Array.Exists(list, x => x == d) ? (int)d : or;
-    static bool Has(JsonElement m, string name) => m.TryGetProperty(name, out _);
+    static bool Has(JsonElement m, string name) => Loose.Get(m, name).ValueKind != JsonValueKind.Undefined;
 
     public void ChangeSetup(JsonElement m)
     {
@@ -144,17 +145,52 @@ sealed class Room
         Lobby();
     }
 
-    bool ChangeMap(JsonElement s)
+    /// <summary>The same JSON in new pieces. What came over the wire may have a name twice or half a character in it, and would trip us up later.</summary>
+    static JsonNode Clean(JsonElement e)
     {
-        level = "normal";
+        switch (e.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var o = new JsonObject();
+                foreach (var p in e.EnumerateObject()) if (NameOf(p) is { } name) o[name] = Clean(p.Value); // the last one counts, as in the browser
+                return o;
+            case JsonValueKind.Array:
+                return new JsonArray(e.EnumerateArray().Select(Clean).ToArray());
+            case JsonValueKind.String:
+                return Loose.Text(e, int.MaxValue);
+            case JsonValueKind.Number:
+                return e.TryGetDouble(out double d) && double.IsFinite(d) ? JsonValue.Create(d) : null;
+            case JsonValueKind.True or JsonValueKind.False:
+                return e.GetBoolean();
+            default:
+                return null;
+        }
+    }
+
+    static string NameOf(JsonProperty p)
+    {
+        try
+        {
+            return p.Name;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    bool ChangeMap(JsonElement given)
+    {
+        var map = Clean(given) as JsonObject;
+        var s = map == null ? default : map.Deserialize<JsonElement>();
         bool ok = s.ValueKind == JsonValueKind.Object && s.TryGetProperty("players", out var people) && people.ValueKind == JsonValueKind.Array && people.GetArrayLength() <= 5 && people.EnumerateArray().All(p => p.ValueKind == JsonValueKind.Object);
         if (ok && !s.GetProperty("players").EnumerateArray().Take(Protocol.MAX_SEATS).Any(p => Loose.Text(p, "controller", 40) == "human"))
         {
             Host.Fail("Nobody can play on that map.");
             return false;
         }
-        scenario = ok ? JsonObject.Create(s.Clone()) : null;
-        if (ok) (scenario["name"], scenario["description"]) = (Relay.Text(s, "name", 60), Relay.Text(s, "description", 400));
+        if (ok) (map["name"], map["description"]) = (Relay.Text(s, "name", 60), Relay.Text(s, "description", 400));
+        (scenario, level) = (ok ? map : null, "normal");
         // Move people out of seats this map keeps for the computer. The host sits down first,
         // so there is always somebody left to start the game.
         var sitting = seats.Where(x => x.Client != null).OrderByDescending(x => x.Client == Host).ToArray();
@@ -283,7 +319,7 @@ sealed class Room
             // Those of somebody who has just come back anew don't count.
             foreach (var c in players) orders.Remove((Turn, c.Player));
             Send(text.ToString());
-            sent.Add((Turn, syncNext, text.ToString()));
+            sent.Add((Turn, syncNext, syncNext || back.Count > 0, text.ToString()));
             if (sent.Count > KEPT_TURNS) sent.RemoveAt(0);
             dropped = [];
             back = [];
@@ -327,9 +363,10 @@ sealed class Room
         Send(Relay.Write(m));
     }
 
-    /// <summary>The host's game, for everybody else.</summary>
+    /// <summary>The host's game, for everybody else. Only of a turn at which it was asked for: these are long.</summary>
     public void Copy(int n, string text)
     {
+        if (!sent.Exists(m => m.Turn == n && m.Copied)) return;
         copies[n] = text;
         foreach (int old in copies.Keys.Where(k => k < Turn - KEPT_TURNS).ToArray()) copies.Remove(old);
         bool all = sent.Exists(m => m.Turn == n && m.Sync);
@@ -434,6 +471,17 @@ sealed class Room
         return Array.Find(fit, c => c.Away == 0) ?? fit.FirstOrDefault();
     }
 
+    /// <summary>Nobody can go on here.</summary>
+    public void End()
+    {
+        Playing = false;
+        foreach (var c in Clients.Union(pending).Union(players).ToArray())
+        {
+            c.Room = null;
+            c.Send(GONE);
+        }
+    }
+
     public void Leave(Client client)
     {
         int i = SeatOf(client);
@@ -446,12 +494,7 @@ sealed class Room
         if (Host == null)
         {
             relay.Close(this);
-            Playing = false;
-            foreach (var c in Clients.Union(pending).ToArray())
-            {
-                c.Room = null;
-                c.Send(GONE);
-            }
+            End();
             return;
         }
         if (!Playing)
@@ -624,6 +667,7 @@ public sealed class Relay : IDisposable
     readonly List<Client.Seat> lines = [];
     readonly TcpListener listener;
     readonly Timer timer;
+    readonly Answerer answerer;
     long lastPing;
     bool over;
 
@@ -649,6 +693,19 @@ public sealed class Relay : IDisposable
         Port = ((IPEndPoint)listener.LocalEndpoint).Port;
         timer = new Timer(_ => Beat(), null, 500, 500);
         _ = Task.Run(Welcome);
+        answerer = new Answerer(Protocol.PORT, Port, Waiting);
+    }
+
+    /// <summary>The rooms that still have a seat, for those who look for a game on the same network.</summary>
+    JsonArray Waiting()
+    {
+        lock (turnstile) return new JsonArray(rooms.Values.Where(r => r.HasRoom).Take(8).Select(r => (JsonNode)new JsonObject { ["code"] = r.Code, ["host"] = r.Host?.Name ?? "", ["people"] = r.Count }).ToArray());
+    }
+
+    /// <summary>How many people are here, in all rooms.</summary>
+    public int People
+    {
+        get { lock (turnstile) return rooms.Values.Sum(r => r.Count); }
     }
 
     async Task Welcome()
@@ -700,8 +757,8 @@ public sealed class Relay : IDisposable
                 catch (Exception e)
                 {
                     Log?.Invoke($"dropped a player: {e}");
-                    client.Room?.Leave(client);
                     line.Cut();
+                    Safely(client.Room, r => r.Leave(client));
                 }
             }
         };
@@ -714,9 +771,25 @@ public sealed class Relay : IDisposable
             lock (turnstile)
             {
                 lines.Remove(seat);
-                if (!over) seat.Client?.Lost(code);
+                if (!over && seat.Client is { } client) Safely(client.Room, _ => client.Lost(code));
             }
         };
+    }
+
+    /// <summary>If something goes wrong in a room, that is the end of this room and not of the others.</summary>
+    void Safely(Room room, Action<Room> what)
+    {
+        if (room == null) return;
+        try
+        {
+            what(room);
+        }
+        catch (Exception e)
+        {
+            Log?.Invoke($"closed room {room.Code}: {e}");
+            Close(room);
+            room.End();
+        }
     }
 
     void Beat()
@@ -724,7 +797,7 @@ public sealed class Relay : IDisposable
         lock (turnstile)
         {
             if (over) return;
-            foreach (var r in rooms.Values.ToArray()) r.Check();
+            foreach (var r in rooms.Values.ToArray()) Safely(r, x => x.Check());
             long now = Environment.TickCount64;
             if (now - lastPing < PING_MS) return;
             lastPing = now;
@@ -833,7 +906,10 @@ public sealed class Relay : IDisposable
             if (over) return;
             over = true;
             timer.Dispose();
+            answerer.Dispose();
             listener.Stop();
+            // There is nothing to come back to, so nobody needs to try.
+            foreach (var r in rooms.Values) r.Send(Room.GONE);
             foreach (var s in lines) s.Line.Close(1001);
             rooms.Clear();
         }
