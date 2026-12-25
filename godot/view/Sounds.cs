@@ -14,6 +14,7 @@ public sealed partial class Sounds : Node
     // As in the current game: everything a little down, and a limiter behind it. Without one, a big battle crackles.
     const float MASTER = 0.8f, FADE = 2.5f;
     static readonly string[] STINGS = ["victory", "defeat"]; // played once
+    static readonly string[] WHOLE = ["title", "human"]; // with an end of their own: the next round doesn't fade in
 
     Dictionary<string, int> takes;
     readonly Dictionary<string, AudioStream> clips = [];
@@ -198,7 +199,7 @@ public sealed partial class Sounds : Node
         if (name != null) StartTrack();
     }
 
-    void StartTrack()
+    void StartTrack(bool again = false)
     {
         deck ^= 1;
         var m = music[deck];
@@ -207,11 +208,12 @@ public sealed partial class Sounds : Node
         bool once = Array.IndexOf(STINGS, track) >= 0;
         var s = GD.Load<AudioStreamMP3>($"res://assets/audio/music_{track}.mp3");
         s.Loop = false; // the next round fades in over the end of this one
+        bool full = once || (Array.IndexOf(WHOLE, track) >= 0 && (again || !music[deck ^ 1].Playing));
         m.Stream = s;
-        m.VolumeDb = once ? 0 : -60;
-        m.SetMeta("v", once ? 1f : 0f);
+        m.VolumeDb = full ? 0 : -60;
+        m.SetMeta("v", full ? 1f : 0f);
         m.SetMeta("track", track);
-        m.Play();
+        m.Play(again ? 0 : float.Parse(Main.Args.GetValueOrDefault("from", "0"), System.Globalization.CultureInfo.InvariantCulture));
     }
 
     static double Left(AudioStreamPlayer m) => m.Stream.GetLength() - m.GetPlaybackPosition();
@@ -258,7 +260,7 @@ public sealed partial class Sounds : Node
         if (track != null && Array.IndexOf(STINGS, track) < 0 && (!music[deck].Playing || Left(music[deck]) < FADE))
         {
             fade = FADE;
-            StartTrack();
+            StartTrack(true);
         }
     }
 }

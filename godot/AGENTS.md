@@ -15,7 +15,8 @@ menus, every order in the panel, and game controllers. The checklist is in `READ
 Next, in this order:
 
 1. What still needs a person: how it sounds. The levels are measured (nothing clips, voices lie above the music), but nobody has
-   listened to the mixing since it was redone. A real controller and a Steam Deck: `Pad` has only been tried with made-up presses.
+   listened to the mixing since it was redone. The owner is choosing new music, one track at a time: the title page and the humans have
+   theirs (dark, proud marches, nothing toy-like), the other seven wait for a choice. A real controller and a Steam Deck: `Pad` has only been tried with made-up presses.
    And play some missions to the end: only their opening has been tried on screen.
 2. The Windows build on another PC, one without .NET and with a weaker graphics card. On the owner's PC it runs, passes all checks
    and is as fast as the game from the editor. It is not signed, so Windows warns about it.

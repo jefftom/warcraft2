@@ -1,5 +1,6 @@
 // Measures a real battle with everything in it, panels and sound included, which the stress test
 // leaves out:   -- fight=300 gauge=10 wav=/tmp/a.wav     (or battle, mission=h2 in place of fight)
+// To hear how a piece of music begins anew:   -- page=first gauge=12 from=118 wav=/tmp/a.wav
 using System;
 using System.Collections.Generic;
 using System.Linq;

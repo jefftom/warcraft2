@@ -77,6 +77,7 @@ node godot/tools/sounds.mjs                            # one file for each clip 
 node godot/tools/export_buildings.mjs <folder>         # the buildings made in code, as triangles
 python3.11 godot/tools/buildings.py <folder> godot/assets/buildings     # refined in Blender (bpy 5.0)
 python3 godot/tools/textures.py godot/assets/textures  # every texture, computed (numpy, scipy, pillow)
+python3 godot/tools/music.py title.wav title 0.137 126.932   # a new piece of music, cut and as loud as the others (numpy, scipy, av)
 ```
 
 ## Pictures and checks without anybody there
@@ -97,6 +98,10 @@ godot --headless --path godot -- rounds                                         
 godot --path godot -- scene=parade sides=orc season=wastes cam=50,32,24 out=/tmp/d.png   # everything a side has
 godot --path godot -- page=first,campaign,h2,battle out=/tmp/p.png                 # the pages of the title screen
 ```
+
+The music of the title page and of the humans was made with Suno, the rest with ElevenLabs. Both marches have an end of their own, so
+they stand in `Sounds.WHOLE` and begin anew right after it, on the beat; the others fade into themselves. `-- page=first gauge=14 from=118
+wav=/tmp/a.wav` records how the title begins anew.
 
 `gauge` and `wav` go with everything that starts a battle or a page, such as `mission=h1` or `page=first`. Saved games, settings and
 summaries of whatever is started with options go into a folder `checks`, away from the player's own.
