@@ -94,8 +94,8 @@ export class Site {
       }
     };
     for (; b1 - b0 + 1 - 2 * k > 4; k++, yy += BRICK) {
-      const shade = typeof color === 'function' ? color(k) : color;
       strips((w, a) => {
+        const shade = typeof color === 'function' ? color(k, a) : color;
         const [fx, fz] = pos(a, b1 - k - 0.5);
         this.add(slope(w, 2, shade, fx, yy, fz, ry, { studs: false }));
         const [bx, bz] = pos(a, b0 + k + 0.5);
@@ -148,8 +148,9 @@ export class Site {
 
   /** A round roof from radius r to `top`, `h` high, tiled in rows; or one piece, if it is small. */
   cone(x, z, r, h, color, y, top = 0.2, segs = 18) {
+    const tile = (k, i) => (typeof color === 'function' ? color(k, i) : color);
     const at = { x: this.at(x), z: this.at(z) };
-    if (r < 1.1 || segs < 8) return this.add(cyl(top * PITCH, r * PITCH, h, segs < 8 ? segs : 14, color, { ...at, y: y + h / 2 }));
+    if (r < 1.1 || segs < 8) return this.add(cyl(top * PITCH, r * PITCH, h, segs < 8 ? segs : 14, tile(0, 0), { ...at, y: y + h / 2 }));
     const rows = Math.max(1, Math.round(h / 0.17));
     for (let k = 0; k < rows; k++) {
       const [t0, t1] = [k / rows, (k + 1) / rows];
@@ -158,15 +159,15 @@ export class Site {
       const n = Math.max(4, Math.round((r0 * Math.PI * 2) / 0.34));
       const step = (Math.PI * 2) / n;
       if (r1 < 0.07) {
-        this.add(cyl(Math.max(0.004, r1), r0, h / rows, 14, color, { ...at, y: y + (h * (t0 + t1)) / 2 }));
+        this.add(cyl(Math.max(0.004, r1), r0, h / rows, 14, tile(k, 0), { ...at, y: y + (h * (t0 + t1)) / 2 }));
         continue;
       }
       for (let i = 0; i < n; i++) {
         const a = (i + (k % 2) / 2) * step;
-        this.add(arc(r0, r1, Math.max(0.02, r1 - 0.1), h / rows + 0.004, a, a + step, color, { ...at, y: y + h * t0 }));
+        this.add(arc(r0, r1, Math.max(0.02, r1 - 0.1), h / rows + 0.004, a, a + step, tile(k, i), { ...at, y: y + h * t0 }));
       }
     }
-    if (top * PITCH > 0.1) this.add(cyl(top * PITCH - 0.08, top * PITCH - 0.08, 0.04, 12, color, { ...at, y: y + h - 0.02 }));
+    if (top * PITCH > 0.1) this.add(cyl(top * PITCH - 0.08, top * PITCH - 0.08, 0.04, 12, tile(rows, 0), { ...at, y: y + h - 0.02 }));
     return this;
   }
 

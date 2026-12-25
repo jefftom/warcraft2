@@ -9,6 +9,7 @@ render_mode cull_back, specular_schlick_ggx, diffuse_burley;
 void vertex() {
 	float shown;
 	DRESS
+	wave(VERTEX, NORMAL, CUSTOM0, CUSTOM1, CUSTOM2);
 	with_brick(VERTEX, NORMAL, CUSTOM0, CUSTOM1, CUSTOM2, shown);
 	light = mix(1.0, light, shown);
 }

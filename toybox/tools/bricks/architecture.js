@@ -14,6 +14,7 @@ import * as sanctum from './sanctum.js';
 import { town as glade } from './elf-town.js';
 import { outskirts } from './elf-harbour.js';
 import { piggyBank } from './bedroom-mine.js';
+import * as town from './human-town.js';
 
 // ---- humans -----------------------------------------------------------------
 
@@ -767,12 +768,12 @@ function orcWall(tc) {
 }
 
 const DESIGNS = {
-  human: { wall: humanWall, townhall: humanTownhall, farm: humanFarm, barracks: humanBarracks, lumbermill: humanLumbermill, blacksmith: humanBlacksmith, tower: humanTower, ...harbour.human, ...sanctum.human },
+  human: { ...sanctum.human, ...town.human },
   orc: { wall: orcWall, townhall: orcTownhall, farm: orcFarm, barracks: orcBarracks, lumbermill: orcLumbermill, blacksmith: orcBlacksmith, tower: orcTower, ...harbour.orc, ...sanctum.orc },
   elf: { ...glade, ...outskirts },
 };
 // The same whoever owns them.
-const COMMON = { goldmine, piggybank: piggyBank, cannon, belltower: harbour.belltower, oilpatch: harbour.oilpatch };
+const COMMON = { ...town.anybody, piggybank: piggyBank };
 
 /**
  * Builds a design, or returns null if there isn't one for this building.

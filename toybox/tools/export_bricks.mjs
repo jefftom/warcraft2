@@ -303,7 +303,7 @@ function colorOf(r, g, b, mark) {
   const team = teamKey[[r, g, b].map((v) => Math.round(v * 255)).join()];
   let hex;
   if (team !== undefined) {
-    if (kind === KINDS.plastic) kind = KINDS.team;
+    if (kind === KINDS.plastic || kind === KINDS.gold || kind === KINDS.chrome) kind = KINDS.team;
     hex = `#${team.map((v) => Math.round(srgb(v) * 255).toString(16).padStart(2, '0')).join('')}00`;
   } else hex = `#${[r, g, b].map((v) => Math.round(Math.min(1, Math.max(0, srgb(v))) * 255).toString(16).padStart(2, '0')).join('')}`;
   const key = hex + kind;
@@ -528,7 +528,7 @@ if (process.argv[1]?.endsWith('export_bricks.mjs')) {
       continue;
     }
     const heap = write(name, d, folder);
-    const tiles = { townhall: 4, keep: 4, farm: 2, tower: 2, guntower: 2, wall: 1, cannon: 2, belltower: 2 }[type] || 3;
+    const tiles = { townhall: 4, keep: 4, farm: 2, tower: 2, guntower: 2, wall: 1, cannon: 2 }[type] || 3;
     places[name] = placesOf(d, heap, tiles);
   }
   writeFileSync(file, JSON.stringify(places, null, 1));
