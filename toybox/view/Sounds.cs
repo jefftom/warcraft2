@@ -1,4 +1,5 @@
-// Voices, effects and music: the recordings of the current game, and its manners.
+// Voices, effects and music. Everything sounds like toys: bricks that click and tumble, plungers,
+// party poppers, rubber chickens. A big fight has to stay pleasant, so there is a limit to everything.
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -9,23 +10,43 @@ namespace Kop;
 
 public sealed partial class Sounds : Node
 {
-    static readonly Dictionary<string, double> GAP = new() { ["chop"] = 0.09, ["hit"] = 0.06, ["bow"] = 0.07, ["axe"] = 0.07, ["bolt"] = 0.07, ["hitBuilding"] = 0.09, ["death"] = 0.08, ["cannon"] = 0.08, ["burst"] = 0.07, ["splash"] = 0.09, ["fire"] = 0.09, ["board"] = 0.12, ["alert"] = 4 };
-    static readonly Dictionary<string, (string use, float rate, float gain)> ALIAS = new() { ["bolt"] = ("bow", 0.72f, 1.1f), ["complete"] = ("build", 1.1f, 0.7f), ["burst"] = ("collapse", 1.7f, 0.45f) };
-    // As in the current game: everything a little down, and a limiter behind it. Without one, a big battle crackles.
+    // How many seconds have to pass before the same sound may start again.
+    static readonly Dictionary<string, double> GAP = new()
+    {
+        ["chop"] = 0.12, ["hit"] = 0.07, ["bow"] = 0.09, ["axe"] = 0.18, ["bolt"] = 0.09, ["hitBuilding"] = 0.11, ["death"] = 0.1, ["cannon"] = 0.12, ["burst"] = 0.1,
+        ["splash"] = 0.11, ["fire"] = 0.12, ["shot"] = 0.1, ["spark"] = 0.12, ["build"] = 0.08, ["gold"] = 0.12, ["board"] = 0.12, ["alert"] = 4,
+        ["hover"] = 0.05, ["squeak"] = 0.1, ["hooray"] = 1, ["aww"] = 1, ["windup"] = 0.8, ["chug"] = 1, ["marble"] = 0.8,
+    };
+    // What there is most of in a fight: it gives way when much is going on.
+    static readonly HashSet<string> SMALL = ["chop", "hit", "hitBuilding", "bow", "axe", "bolt", "shot", "cannon", "fire", "spark", "death", "burst", "splash", "build", "gold", "treefall", "catapult"];
+    static readonly HashSet<string> SHOTS = ["bow", "bolt", "shot", "cannon", "catapult", "fire", "spark", "storm"];
+    const int CROWD = 9, SAME = 3; // so many small sounds at a time, and so many of one kind
+    // These climb a scale when they come quickly one after the other, or pick any note of it.
+    static readonly HashSet<string> CLIMBS = ["stud", "star"], NOTES = ["build", "snap"];
+    static readonly int[] SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+    // Everything a little down, and a limiter behind it. Without one, a big battle crackles.
     const float MASTER = 0.8f, FADE = 2.5f;
     static readonly string[] STINGS = ["victory", "defeat"]; // played once
-    static readonly string[] WHOLE = ["title", "human"]; // with an end of their own: the next round doesn't fade in
+    static readonly string[] WHOLE = ["title"]; // with an end of their own: the next round doesn't fade in
+    // What follows when a piece has been played: a quiet one gives everybody a rest.
+    static readonly Dictionary<string, string[]> ROUNDS = new()
+    {
+        ["human"] = ["human", "quiet"], ["orc"] = ["orc", "quiet"], ["elf"] = ["elf", "quiet"], ["sea"] = ["sea", "quiet"], ["battle"] = ["battle", "battle2"],
+    };
 
+    static Sounds now;
     Dictionary<string, int> takes;
     readonly Dictionary<string, AudioStream> clips = [];
     readonly Dictionary<string, double> last = [];
     readonly Dictionary<string, int> lastTake = [];
+    readonly Dictionary<string, int> climbed = [];
     readonly List<AudioStreamPlayer> pool = [];
     readonly AudioStreamPlayer voice = new(), around = new();
     readonly AudioStreamPlayer[] music = [new(), new()];
     int deck;
+    int round;
     string track;
-    float fade = FADE, duckTo = 1;
+    float fade = FADE, duckTo = 1, quiet = 1;
     readonly List<(double at, Action what)> later = [];
     double clock, duckUntil;
     int priority;
@@ -36,11 +57,12 @@ public sealed partial class Sounds : Node
     public override void _Ready()
     {
         ProcessMode = ProcessModeEnum.Always;
+        now = this;
         MakeBuses();
         takes = JsonSerializer.Deserialize<Dictionary<string, int>>(FileAccess.GetFileAsString("res://data/audio.json"));
-        for (int i = 0; i < 20; i++)
+        for (int i = 0; i < 24; i++)
         {
-            var p = new AudioStreamPlayer { Bus = "Effects" };
+            var p = new AudioStreamPlayer();
             pool.Add(p);
             AddChild(p);
         }
@@ -50,12 +72,6 @@ public sealed partial class Sounds : Node
         voice.Bus = "Voices";
         around.Bus = "Effects";
         foreach (var m in music) m.Bus = "Music";
-        // Small signals that nobody has recorded: src/synth.js, at the volume they have there.
-        clips["select_0"] = Tones((660, 0.05f, 0.15f, 0, false));
-        clips["ack_0"] = Tones((520, 0.06f, 0.15f, 0, false), (780, 0.06f, 0.12f, 0.05f, false));
-        clips["ready_0"] = Tones((440, 0.08f, 0.08f, 0, true), (660, 0.12f, 0.08f, 0.08f, true));
-        clips["error_0"] = Tones((140, 0.15f, 0.12f, 0, true));
-        foreach (var name in new[] { "select", "ack", "ready", "error" }) takes[name] = 1;
     }
 
     static void MakeBuses()
@@ -67,6 +83,12 @@ public sealed partial class Sounds : Node
                 AudioServer.AddBus();
                 AudioServer.SetBusName(AudioServer.BusCount - 1, name);
             }
+            // The noise of the battle by itself: it is pressed together when it swells, and steps back while somebody speaks.
+            AudioServer.AddBus();
+            int field = AudioServer.BusCount - 1;
+            AudioServer.SetBusName(field, "Field");
+            AudioServer.SetBusSend(field, "Effects");
+            AudioServer.AddBusEffect(field, new AudioEffectCompressor { Threshold = -20, Ratio = 3, AttackUs = 800, ReleaseMs = 180 });
             AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { PreGainDb = Db(MASTER), CeilingDb = -1 });
         }
         Mix();
@@ -76,25 +98,6 @@ public sealed partial class Sounds : Node
     public static void Mix()
     {
         foreach (var (name, v) in new[] { ("Effects", Settings.Effects), ("Voices", Settings.Voices), ("Music", Settings.Music) }) AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex(name), Db(v));
-    }
-
-    /// <summary>Beeps that die away: how high, how long, how loud, after how many seconds, and whether harsh or soft.</summary>
-    static AudioStreamWav Tones(params (float Pitch, float Long, float Loud, float After, bool Harsh)[] tones)
-    {
-        const int RATE = 44100;
-        float all = 0;
-        foreach (var t in tones) all = Math.Max(all, t.After + t.Long);
-        var wave = new float[(int)((all + 0.02f) * RATE)];
-        foreach (var t in tones)
-            for (int i = 0; i < t.Long * RATE; i++)
-            {
-                float at = i / (float)RATE, k = at * t.Pitch % 1;
-                float form = t.Harsh ? k < 0.5f ? 1 : -1 : 1 - 4 * Math.Abs(k - 0.5f);
-                wave[(int)(t.After * RATE) + i] += form * 0.45f * t.Loud * Mathf.Pow(0.001f / t.Loud, at / t.Long);
-            }
-        var data = new byte[wave.Length * 2];
-        for (int i = 0; i < wave.Length; i++) BitConverter.TryWriteBytes(data.AsSpan(i * 2), (short)(Math.Clamp(wave[i], -1, 1) * 32767));
-        return new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = RATE, Data = data };
     }
 
     /// <summary>Does something in so many seconds, unless another battle or page comes first.</summary>
@@ -121,20 +124,72 @@ public sealed partial class Sounds : Node
         return s;
     }
 
+    /// <summary>A sound of the battle or of the room. Names that nobody has recorded are silent.</summary>
     public void Play(string name, float volume = 1)
     {
-        double gap = GAP.GetValueOrDefault(name, 0.04);
-        if (last.TryGetValue(name, out double at) && clock - at < gap) return;
-        last[name] = clock;
-        var (use, rate, gain) = ALIAS.GetValueOrDefault(name, (name, 1, 1));
-        var s = Clip(use);
-        var p = pool.Find(x => !x.Playing);
-        if (s == null || p == null) return;
-        p.Stream = s;
-        p.VolumeDb = Db(volume * gain);
-        p.PitchScale = rate * (0.94f + 0.12f * (float)rng.NextDouble());
-        p.Play();
+        if (Extras.On("chickens") && SHOTS.Contains(name)) name = "axe";
+        if (Extras.On("confetti") && name == "hit") Start("pop", volume * 0.5f, "Field");
+        Start(name, volume, "Field");
     }
+
+    /// <summary>A sound of the menus and panels. May be called from anywhere, at any time.</summary>
+    public static void Ui(string name)
+    {
+        if (IsInstanceValid(now)) now.Start(name, 1, "Effects");
+    }
+
+    /// <summary>A sound at a place: only where the camera looks, and softer the further away it is.</summary>
+    public void At(string name, Vector3 at, float volume = 1)
+    {
+        var cam = GetViewport()?.GetCamera3D();
+        if (cam == null || !cam.IsPositionInFrustum(at)) return;
+        Play(name, volume * Mathf.Clamp(1.2f - cam.GlobalPosition.DistanceTo(at) / 70, 0.3f, 1));
+    }
+
+    void Start(string name, float volume, string bus)
+    {
+        double gap = GAP.GetValueOrDefault(name, 0.04);
+        bool before = last.TryGetValue(name, out double at);
+        if (before && clock - at < gap) return;
+        int crowd = 0, same = 0;
+        AudioStreamPlayer free = null;
+        foreach (var p in pool)
+        {
+            if (!p.Playing)
+            {
+                free ??= p;
+                continue;
+            }
+            string plays = (string)p.GetMeta("name", "");
+            if (SMALL.Contains(plays)) crowd++;
+            if (plays == name) same++;
+        }
+        bool small = SMALL.Contains(name);
+        if (free == null || same >= SAME || (small && crowd >= CROWD)) return;
+        var s = Clip(name);
+        if (s == null) return;
+        last[name] = clock;
+        if (small) volume *= 1 - 0.05f * crowd;
+        float pitch = 0.95f + 0.1f * (float)rng.NextDouble();
+        if (CLIMBS.Contains(name))
+        {
+            int step = before && clock - at < 0.9 ? Math.Min(climbed.GetValueOrDefault(name) + 1, SCALE.Length - 1) : 0;
+            climbed[name] = step;
+            pitch = Note(SCALE[step]);
+        }
+        else if (NOTES.Contains(name)) pitch = Note(SCALE[rng.Next(5)] - 3);
+        free.SetMeta("name", name);
+        free.Bus = bus;
+        free.Stream = s;
+        free.VolumeDb = Db(volume);
+        free.PitchScale = pitch;
+        free.Play();
+    }
+
+    static float Note(int halves) => Mathf.Pow(2, halves / 12f);
+
+    /// <summary>Somebody let go of the balloon gas: everybody speaks higher, and is done sooner.</summary>
+    static float Throat => Extras.On("squeaky") ? 1.45f : 1;
 
     /// <summary>A line of the story. Returns how long it is, or 0 if nobody has recorded it.</summary>
     public double Tell(string name)
@@ -145,9 +200,11 @@ public sealed partial class Sounds : Node
         priority = 4;
         voice.Stream = s;
         voice.VolumeDb = 0;
+        voice.PitchScale = Throat;
         voice.Play();
-        (duckUntil, duckTo) = (clock + s.GetLength(), 0.4f);
-        return s.GetLength();
+        double takes = s.GetLength() / Throat;
+        (duckUntil, duckTo) = (clock + takes, 0.4f);
+        return takes;
     }
 
     public void StopTelling()
@@ -167,8 +224,9 @@ public sealed partial class Sounds : Node
         priority = matters;
         voice.Stream = s;
         voice.VolumeDb = Db(volume);
+        voice.PitchScale = Throat;
         voice.Play();
-        (duckUntil, duckTo) = (clock + s.GetLength(), 0.55f);
+        (duckUntil, duckTo) = (clock + s.GetLength() / Throat, 0.55f);
         return true;
     }
 
@@ -196,6 +254,7 @@ public sealed partial class Sounds : Node
         if (track == name) return;
         fade = name == "battle" ? 0.8f : FADE;
         track = name;
+        round = name != null && ROUNDS.TryGetValue(name, out var all) && name == "battle" ? rng.Next(all.Length) : 0;
         if (name != null) StartTrack();
     }
 
@@ -206,7 +265,13 @@ public sealed partial class Sounds : Node
         // It may still be fading out from a moment ago: then it just comes back.
         if (m.Playing && (string)m.GetMeta("track", "") == track && Left(m) > 3 * FADE) return;
         bool once = Array.IndexOf(STINGS, track) >= 0;
-        var s = GD.Load<AudioStreamMP3>($"res://assets/audio/music_{track}.mp3");
+        string piece = track;
+        if (ROUNDS.TryGetValue(track, out var all))
+        {
+            if (again) round = (round + 1) % all.Length;
+            if (ResourceLoader.Exists($"res://assets/audio/music_{all[round]}.mp3")) piece = all[round];
+        }
+        var s = GD.Load<AudioStreamMP3>($"res://assets/audio/music_{piece}.mp3");
         s.Loop = false; // the next round fades in over the end of this one
         bool full = once || (Array.IndexOf(WHOLE, track) >= 0 && (again || !music[deck ^ 1].Playing));
         m.Stream = s;
@@ -244,8 +309,10 @@ public sealed partial class Sounds : Node
             later.RemoveAt(i);
             what();
         }
-        // Voices push the music down a little, so that they stay clear.
+        // Voices push the music and the battle down a little, so that they stay clear.
         float duck = clock < duckUntil ? duckTo : 1;
+        quiet = Mathf.Lerp(quiet, Mathf.Sqrt(duck), Math.Min(1, (float)delta * 6));
+        AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex("Field"), Db(quiet));
         for (int i = 0; i < 2; i++)
         {
             var m = music[i];

@@ -49,7 +49,7 @@ public sealed partial class Houses : Node3D
 
     static Dictionary<string, Places> places;
     static readonly Dictionary<string, ShaderMaterial> materials = [];
-    static readonly StringName BUILD = "build", PACE = "pace", HURT = "hurt", FALL = "fall", ORIGIN = "origin", JOLT = "jolt", TEAM = "team", HIDDEN = "hidden", SHADE = "shade";
+    static readonly StringName BUILD = "build", PACE = "pace", HURT = "hurt", FALL = "fall", ORIGIN = "origin", JOLT = "jolt", TEAM = "team", HIDDEN = "hidden";
 
     readonly Battle battle;
     readonly Dictionary<int, House> houses = [];
@@ -113,7 +113,12 @@ public sealed partial class Houses : Node3D
             var p = Put(part.Name, part.Seen, paint, GeometryInstance3D.ShadowCastingSetting.Off, part);
             if (part.Name == "spin") spin = p;
             if (ghost) continue;
-            if (part.Hidden != null) Put($"hidden_{part.Name}", part.Hidden, paint, GeometryInstance3D.ShadowCastingSetting.Off, part).SetMeta(HIDDEN, true);
+            if (part.Hidden != null)
+            {
+                var under = Put($"hidden_{part.Name}", part.Hidden, paint, GeometryInstance3D.ShadowCastingSetting.Off, part);
+                under.SetMeta(HIDDEN, true);
+                under.Visible = false;
+            }
             if (part.Shade != null && !part.Name.StartsWith("glass") && !part.Name.StartsWith("glow")) Put($"shade_{part.Name}", part.Shade, "bricks_shade", GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, part);
         }
         return (root, parts, spin);

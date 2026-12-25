@@ -111,6 +111,16 @@ public sealed class Shots(Main main)
                 await Parade();
                 return;
             }
+            if (Arg("scene", "") == "model")
+            {
+                await Easel.Run(main);
+                return;
+            }
+            if (Arg("scene", "") == "effect")
+            {
+                await Showcase.Run(main);
+                return;
+            }
             bool play = Arg("scene", "") == "play";
             Game g;
             if (Arg("scene", "") == "field") g = Stress.Field(int.Parse(Arg("n", "200")), 7);
