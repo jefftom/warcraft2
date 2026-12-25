@@ -357,7 +357,7 @@ public sealed partial class Battle : Node3D
                     Crowd.Bury(e);
                     break;
                 case EventType.Dust:
-                    if (SeesPlace(x, y)) Puffs.Finished(new Vector3(x, Land.Height(x, y), y), e.Size);
+                    if (SeesPlace(x, y)) Puffs.Settled(new Vector3(x, Land.Height(x, y), y), e);
                     break;
                 case EventType.Explosion:
                     if (SeesPlace(x, y)) Puffs.Collapse(new Vector3(x, Land.Height(x, y), y), e.Size);

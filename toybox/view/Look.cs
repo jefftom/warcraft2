@@ -63,8 +63,15 @@ public static class Look
                 break;
         }
         if (shader == "engine") m.SetShaderParameter("stuff_tex", stuff);
-        if (shader is not ("bricks_shade" or "bits" or "toy" or "engine" or "figure" or "figure_toy" or "figure_bones" or "mark" or "fog" or "window" or "room" or "slick" or "bubbles" or "solid" or "scenery")) m.SetShaderParameter("noise_tex", Noise);
+        if (Asks(s, "noise_tex")) m.SetShaderParameter("noise_tex", Noise);
         return m;
+    }
+
+    /// <summary>Whether a shader has a uniform of that name.</summary>
+    static bool Asks(Shader s, string name)
+    {
+        foreach (var u in s.GetShaderUniformList()) if (u.AsGodotDictionary()["name"].AsString() == name) return true;
+        return false;
     }
 
     static ShaderMaterial solid;
