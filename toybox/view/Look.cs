@@ -52,12 +52,12 @@ public static class Look
             case "leaves":
                 m.SetShaderParameter("tex", Leaves);
                 break;
-            case "building" or "solid":
+            case "solid":
                 m.SetShaderParameter("stuff_tex", stuff);
                 break;
         }
         if (shader == "engine") m.SetShaderParameter("stuff_tex", stuff);
-        if (shader is not ("engine" or "figure" or "figure_bones" or "mark" or "fog" or "solid" or "leaves")) m.SetShaderParameter("noise_tex", Noise);
+        if (shader is not ("bricks_shade" or "bits" or "toy" or "engine" or "figure" or "figure_bones" or "mark" or "fog" or "solid" or "leaves")) m.SetShaderParameter("noise_tex", Noise);
         return m;
     }
 
