@@ -197,15 +197,22 @@ public sealed class Story
 
     public Dictionary<string, Campaign> Campaigns { get; set; }
     public Dictionary<string, string> Speakers { get; set; }
+    public Dictionary<string, string[]> Lines { get; set; } // of every recording: who speaks, and what
     public Special[] Maps { get; set; }
 
     static Story told;
     public static Story Told => told ??= JsonSerializer.Deserialize<Story>(Godot.FileAccess.GetFileAsString("res://data/story.json"), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
+    /// <summary>Who says what when a map lets somebody talk: the map itself has the other game's words.</summary>
+    public (string Who, string Text) Line(Kop.Rules.GameEvent e) => e.Name != null && Lines.TryGetValue(e.Name, out var l) ? (l[0], l[1]) : (e.Unit, ToyNames.Words(e.Text));
+
+    // The villain never walks about on a map. His own figure is only there to be looked at while he talks.
+    public static readonly string REGENT = Godot.ResourceLoader.Exists("res://assets/figures/human_regent.glb") ? "regent" : "knight";
+
     /// <summary>Who lends a speaker their face.</summary>
     public static (string Faction, string Type) Face(string who) => who switch
     {
-        "thorne" => ("human", "champion"), "wren" => ("human", "captain"), "regent" => ("human", "knight"), "peasant" => ("human", "peasant"), "footman" => ("human", "footman"),
+        "thorne" => ("human", "champion"), "wren" => ("human", "captain"), "regent" => ("human", REGENT), "peasant" => ("human", "peasant"), "footman" => ("human", "footman"),
         "gorra" => ("orc", "champion"), "mog" => ("orc", "captain"), "peon" => ("orc", "peasant"), "grunt" => ("orc", "footman"),
         "ilsabet" => ("elf", "champion"), "nettle" => ("elf", "captain"), "forager" => ("elf", "peasant"), "briar" => ("elf", "footman"),
         _ => (null, null),

@@ -1,25 +1,25 @@
 {
  "human_catapult": {
-  "bones": 14,
+  "bones": 11,
   "clips": {
    "Idle": [
     0,
-    198,
-    3.3
+    360,
+    6
    ],
    "Walk": [
-    199,
-    88,
-    1.467
+    361,
+    101,
+    1.6755
    ],
    "Attack": [
-    288,
-    215,
+    463,
+    216,
     3.6
    ]
   },
-  "height": 0.95,
-  "radius": 0.55,
+  "height": 1.3,
+  "radius": 0.6,
   "turn": 5,
   "depth": 0,
   "broadside": false,
@@ -28,7 +28,9 @@
   "stacks": [],
   "light": null,
   "fuse": false,
-  "sea": false
+  "sea": false,
+  "float": 0.5,
+  "force": 1.15
  },
  "human_barrow": {
   "bones": 11,

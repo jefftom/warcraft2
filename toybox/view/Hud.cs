@@ -300,7 +300,7 @@ public sealed partial class Hud : CanvasLayer
 
     public void Pointer(Entity e)
     {
-        hoverText.Text = e == null ? "" : e.Owner < 0 ? $"{e.Def.Name}: {(e.Type == "oilpatch" ? $"{(e as Building)?.Oil} oil" : $"{(e as Building)?.Gold} gold left")}" : $"{e.Def.Name}  {Math.Ceiling(e.Hp)}/{e.MaxHp}{(e.Owner == battle.Me ? "" : $"  ({G.Players[e.Owner].Name})")}";
+        hoverText.Text = e == null ? "" : e.Owner < 0 ? $"{e.Def.Name}: {(e.Type == "oilpatch" ? $"{(e as Building)?.Oil} oil" : $"{(e as Building)?.Gold} gold left")}" : $"{e.Def.Name}  {Math.Ceiling(e.Hp)}/{e.MaxHp}{(e.Owner == battle.Me ? "" : $"  ({ToyNames.Words(G.Players[e.Owner].Name)})")}";
         hint.Text = C.Aiming switch
         {
             Aim.None => "",
@@ -489,7 +489,7 @@ public sealed partial class Hud : CanvasLayer
         var why = a.Refuse?.Invoke();
         if (why != null)
         {
-            Say(why.Message);
+            Say(ToyNames.Words(why.Message));
             battle.Sounds?.Play("error");
             if (why.Cue != "") battle.Sounds?.Say($"{Side}_herald", why.Cue, 2);
             return;
@@ -528,7 +528,7 @@ public sealed partial class Hud : CanvasLayer
         tipCost.Text = string.Join("   ", cost);
         tipCost.Visible = cost.Count > 0;
         var why = a.Refuse?.Invoke();
-        tipText.Text = why != null ? $"{a.Desc}\n{why.Message}" : a.Desc;
+        tipText.Text = why != null ? $"{a.Desc}\n{ToyNames.Words(why.Message)}" : a.Desc;
         tipText.AddThemeColorOverride("font_color", why != null ? Ui.Bad : Ui.Paper);
         tipText.Visible = tipText.Text != "";
         tip.ResetSize();
@@ -801,7 +801,7 @@ public sealed partial class Hud : CanvasLayer
         }
         grid.Columns = G.Players.Length + 1;
         void All(string what, Func<Player, object> of) => Row(what, G.Players.Select(p => $"{of(p)}").ToArray());
-        All("", p => p.Name);
+        All("", p => ToyNames.Words(p.Name));
         All("Trained", p => p.UnitsTrained);
         All("Beaten in battle", p => p.Kills);
         All("Buildings razed", p => p.Razed);
@@ -809,7 +809,7 @@ public sealed partial class Hud : CanvasLayer
         All("Lumber cut", p => p.WoodHarvested);
         if (G.Players.Any(p => p.OilPumped > 0)) All("Oil pumped", p => p.OilPumped);
         box.AddChild(Ui.Label($"After {(int)G.Time / 60}:{(int)G.Time % 60:00} minutes", 17, Ui.Dim));
-        if (G.Triggers?.Result(battle.Me) is { } score) box.AddChild(Ui.Label($"{score.Label}: {score.Value:0}", 24, Ui.Gold, Ui.Bold));
+        if (G.Triggers?.Result(battle.Me) is { } score) box.AddChild(Ui.Label($"{ToyNames.Words(score.Label)}: {score.Value:0}", 24, Ui.Gold, Ui.Bold));
         if (won && Next != null) box.AddChild(Ui.Button(NextLabel, () => Next(), 23, 340));
         if (Again != null) box.AddChild(Ui.Button(won ? "Play it again" : "Try again", () => Again(), won ? 18 : 23, 340));
         box.AddChild(Ui.Button(battle.Net != null && G.Winner == null ? "Watch the others" : "Look at the map", CloseMenu, 18));
