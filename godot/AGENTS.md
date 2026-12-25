@@ -26,6 +26,10 @@ Next, in this order:
 4. The map editor (`src/editor.js`), then Steam's SDK. For playing over the internet, the owner has to decide where a meeting point
    shall run (`npm run relay`, small, but it costs a server), or whether Steam's own network does it.
 
+Set aside by the owner for now: Linux and Mac. On GitHub, the rules came out the same as in the browser on Linux, Mac and Windows, and
+copies of the game itself played each other on Linux. On a Mac the game itself has not got that far: importing takes over ten minutes there.
+No build for either has been made.
+
 Not coming along unless somebody misses them: the brick, bedroom and flat looks, and playing in a browser.
 
 Measured on the owner's PC (RTX 5070 Ti, 3440x1369), with 200 and 1000 soldiers in the stress test: Ultra 112 and 84 frames a second,
