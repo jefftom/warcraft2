@@ -50,6 +50,16 @@ vec3 thrown(vec3 from, vec3 speed, float t, vec3 half_size, float r, float groun
 	return vec3(from.x + speed.x * run, y, from.z + speed.z * run);
 }
 
+// Cloth waves, the more the further it is from its pole.
+void wave(inout vec3 v, inout vec3 n, vec4 middle, vec4 about, vec4 size) {
+	if (abs(about.g * 15.9375 - 7.5) > 0.4) return;
+	float far = max(0.0, v.x - middle.x + size.x * 1.5 - 0.03);
+	float a = wind_time * 5.5 - far * 11.0 + about.r * 30.0;
+	v.z += sin(a) * far * 0.2;
+	v.y -= far * far * 0.12 + cos(a * 0.7) * far * 0.03;
+	n = normalize(n - vec3(sign(n.z) * (sin(a) * 0.2 - cos(a) * far * 2.2), 0.0, 0.0));
+}
+
 // Moves a corner with its brick. `shown` is less than 1 where the brick is not in its place.
 void with_brick(inout vec3 v, inout vec3 n, vec4 middle, vec4 about, vec4 size, out float shown) {
 	shown = 1.0;

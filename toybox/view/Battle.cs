@@ -30,6 +30,8 @@ public sealed partial class Battle : Node3D
     public Replay Replay;
     /// <summary>Others play along: their clock decides, and orders go to everybody.</summary>
     public Net.Match Net;
+    /// <summary>Whether everything here is from this computer. In a match with others, or a record of one, the map is somebody else's.</summary>
+    public bool Ours => Net == null && Replay == null;
     public bool Open => Demo || Watching;
     /// <summary>Whether this is a place for ships.</summary>
     public bool Coast;
@@ -340,7 +342,7 @@ public sealed partial class Battle : Node3D
                     else Hud?.Say($"{ToyNames.Words(Game.Players[e.Owner].Name)} is out of the game, and gone for a snack.");
                     break;
                 case EventType.Message when e.Owner == Me && !Demo:
-                    Hud?.Say(ToyNames.Words(e.Text));
+                    if (ToyNames.Told(e.Text, Ours) is { Length: > 0 } told) Hud?.Say(told);
                     if (e.Name == "built") Sounds?.Say($"{side}_peasant", "done");
                     else if (!string.IsNullOrEmpty(e.Name)) Sounds?.Say($"{side}_herald", e.Name, 2);
                     break;

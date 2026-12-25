@@ -15,10 +15,14 @@ public sealed class UnitLook
     public float X, Y, Z, Yaw;
     public float Swing = -1, Shot, Row, From, Share;
     public int Mode, Beat = -1, Frame;
-    public float Seed;
+    public float Seed, Tool; // what it has in its hand, see figure_toy.gdshader
     public bool Seen;
     public float Air, Rise, Heel, Cast = -1, Recharge; // height above the ground, out of the water, a caster's gesture
     public string Shape; // whose figure it was drawn with last
+    public string Pastime = "Idle"; // how it stands about, and for how long already
+    public float Rest;
+    public int Fancy; // how often it has chosen
+    public float Glad; // cheers for so long
 }
 
 public abstract partial class CrowdBase : Node3D
@@ -84,6 +88,13 @@ public abstract partial class CrowdBase : Node3D
             else if (st.Cast >= 0 && (st.Cast += dt) > m.Clips["Cast"].Seconds) st.Cast = -1;
             st.Recharge = (float)u.Recharge;
         }
+        if (m.Toy)
+        {
+            // Whoever has just beaten somebody and has nothing else to do is glad about it.
+            if (st.Mode is 1 or 8 && u.Order == null && !u.Moving && !u.IsDuck && battle.Game.Winner == null && Look.Hash(u.Id * 31 + ++st.Fancy * 977) < 0.6f) st.Glad = m.Clips["Cheer"].Seconds;
+            else if (st.Glad > 0) st.Glad = u.Moving || u.Order != null ? 0 : st.Glad - dt;
+            st.Rest += dt;
+        }
         if (m.Depth > 0) st.Rise = Mathf.MoveToward(st.Rise, u.Surfaced > 0 ? 1 : 0, dt * (u.Surfaced > 0 ? 2.4f : 1.1f));
     }
 
@@ -91,10 +102,19 @@ public abstract partial class CrowdBase : Node3D
     protected (string clip, float at, int mode) Doing(Unit u, UnitLook st, FigureModel m, float clock)
     {
         if (m.Engine) return Working(u, st, m, clock);
+        if (st.Cast >= 0 && m.Clips.TryGetValue("Cast", out var gesture)) return ("Cast", st.Cast / gesture.Seconds, 7);
+        // The battle is won: everybody dances, and the others jump for joy.
+        if (m.Toy && battle.Game.Winner is int team && !u.Moving && battle.Game.Players[u.Owner].Team == team)
+        {
+            string joy = st.Seed < 0.6f ? "Dance" : "Cheer";
+            return (joy, (clock / m.Clips[joy].Seconds + (joy == "Cheer" ? st.Seed * 5 : 0)) % 1, 10);
+        }
         bool swings = st.Swing >= 0 && !u.Moving;
         if (swings || InCombat(u))
         {
             float at = 0;
+            // Between two blows they hop from foot to foot.
+            if (m.Toy && !swings && (u.AttackAnim > 0 || u.Cooldown >= m.Lead) && m.Clips.TryGetValue("Ready", out var ready)) return ("Ready", (clock / ready.Seconds + st.Seed) % 1, 8);
             if (swings) at = st.Swing < STRIKE ? Mathf.Lerp(STRUCK, LANDED, st.Swing / STRIKE) : Mathf.Lerp(LANDED, 1, (st.Swing - STRIKE) / m.After);
             else if (u.AttackAnim <= 0)
             {
@@ -106,8 +126,26 @@ public abstract partial class CrowdBase : Node3D
         if (m.Works && u.IsHammering) return ("Work", (float)(u.WorkAnim / 0.55) % 1, 2);
         bool loaded = m.Works && u.Carry != Res.None;
         if (u.Moving) return (loaded ? "Haul" : "Walk", ((float)u.WalkAnim / m.Stride + st.Seed) % 1, loaded ? 4 : 3);
+        if (m.Toy && !loaded) return Pastime(u, st, m, clock);
         string rest = loaded ? "Load" : "Idle";
         return (rest, (clock / m.Clips[rest].Seconds + st.Seed) % 1, loaded ? 6 : 5);
+    }
+
+    /// <summary>Standing about: they look around, scratch their heads, yawn, one thing after the other.</summary>
+    static (string, float, int) Pastime(Unit u, UnitLook st, FigureModel m, float clock)
+    {
+        if (st.Glad > 0) return ("Cheer", 1 - st.Glad / m.Clips["Cheer"].Seconds, 9);
+        if (Extras.On("disco")) return ("Dance", clock / m.Clips["Dance"].Seconds % 1, 10);
+        if (st.Mode != 5) (st.Pastime, st.Rest) = ("Idle", st.Seed * m.Clips["Idle"].Seconds);
+        float long_ = m.Clips[st.Pastime].Seconds;
+        if (st.Rest >= long_)
+        {
+            st.Rest %= long_;
+            float dice = Look.Hash(u.Id * 131 + ++st.Fancy * 7577);
+            int which = dice < 0.4f ? 1 : 1 + (int)((dice - 0.4f) / 0.6f * m.Idles);
+            st.Pastime = which <= 1 ? "Idle" : $"Idle{which}";
+        }
+        return (st.Pastime, Math.Min(1, st.Rest / m.Clips[st.Pastime].Seconds), 5);
     }
 
     /// <summary>The same for engines: they are at it all the time between two shots.</summary>
@@ -185,6 +223,7 @@ public sealed partial class Crowd : CrowdBase
         public float Row, Tool, Fall; // how fast it comes down out of the sky
         public Moves Moves;
         public bool Engine;
+        public float Lot; // makes every fall another one
     }
 
     readonly Dictionary<(string, string), Kinds> kinds = [];
@@ -229,6 +268,15 @@ public sealed partial class Crowd : CrowdBase
             return;
         }
         if (moves == Moves.Sea) battle.Puffs.Wreck(new Vector3(st.X, Land.WATER, st.Z), true);
+        if (model.Toy && moves == Moves.Land)
+        {
+            // Nobody lies down here: head, arms and legs fly apart, and some loose bricks with them.
+            var at = new Vector3(st.X, st.Y, st.Z);
+            bodies.Add(new Body { Kind = Of(e.Faction, e.Unit), At = at, Yaw = st.Yaw, Team = Look.TeamPaint(e.Owner), Row = st.Row, Tool = st.Tool, Moves = moves, Lot = 1 + Look.Hash(e.Id * 7919) * 50 });
+            battle.Rubble.Burst(at, 0.6f, 0.9f, model.Mount ? 18 : 9, [Look.Team(e.Owner), Look.Team(e.Owner), new Color("#f2cd37"), new Color("#f4f4f4")], 1);
+            if (bodies.Count > 160) bodies.RemoveAt(0);
+            return;
+        }
         bodies.Add(new Body { Engine = model.Engine, Moves = moves, Kind = Of(e.Faction, e.Unit), At = new Vector3(st.X, st.Y, st.Z), Yaw = st.Yaw, Team = Look.TeamPaint(e.Owner), Row = st.Row, Tool = 1 });
         if (bodies.Count > 160) bodies.RemoveAt(0);
     }
@@ -237,6 +285,8 @@ public sealed partial class Crowd : CrowdBase
     {
         frame++;
         foreach (var k in kinds.Values) k.Near.Begin();
+        FigureModel.Dress();
+        bool tiny = Extras.On("tiny");
         paint ??= battle.Game.Players.Select(p => Look.TeamPaint(p.Id)).ToArray();
         var view = battle.Rig.View;
         Drawn = 0;
@@ -259,12 +309,12 @@ public sealed partial class Crowd : CrowdBase
             battle.Puffs.Trail(u, st, k.Model, dt, clock);
             if (mode != st.Mode)
             {
-                st.From = st.Row;
+                st.From = k.Model.Toy ? Mathf.Round(st.Row) : st.Row;
                 st.Share = st.Mode == 0 ? 0 : 1;
                 st.Mode = mode;
             }
             st.Share = Math.Max(0, st.Share - dt / 0.16f);
-            st.Row = k.Model.Row(clip, at);
+            st.Row = k.Model.Toy ? k.Model.Between(clip, at) : k.Model.Row(clip, at);
             if (mode == 2)
             {
                 int beat = (int)(u.WorkAnim / 0.55);
@@ -277,7 +327,13 @@ public sealed partial class Crowd : CrowdBase
             var c = paint[u.Owner];
             c.A = 1 - Math.Clamp((float)u.Flash / 0.12f, 0, 1);
             var turned = new Basis(Vector3.Up, st.Yaw);
-            if (k.Model.Poses != null && Extras.On("tiny")) turned = turned.Scaled(Vector3.One * 0.62f);
+            if ((k.Model.Toy || k.Model.Poses != null) && tiny) turned = turned.Scaled(Vector3.One * 0.62f);
+            if (k.Model.Toy)
+            {
+                st.Tool = (k.Model.Works ? ToolOf(u) : 8) + 0.02f + st.Seed * 0.95f;
+                k.Near.Add(new Transform3D(turned, new Vector3(st.X, st.Y, st.Z)), c, st.Row, st.From, st.Share * st.Share * (3 - 2 * st.Share), st.Tool);
+                continue;
+            }
             k.Near.Add(new Transform3D(turned, new Vector3(st.X, st.Y, st.Z)), c, st.Row, st.From, st.Share * st.Share * (3 - 2 * st.Share), k.Model.Works ? ToolOf(u) : k.Model.Engine ? (Game.IsConcealed(u) ? 0.5f : 0) : -1);
         }
         for (int i = bodies.Count - 1; i >= 0; i--)
@@ -287,6 +343,12 @@ public sealed partial class Crowd : CrowdBase
             if (b.T > 14)
             {
                 bodies.RemoveAt(i);
+                continue;
+            }
+            if (b.Kind.Model.Toy)
+            {
+                if (b.T > 8.6f) bodies.RemoveAt(i);
+                else if (view.Holds(b.At.X, b.At.Y, b.At.Z, 2.5f)) b.Kind.Near.Add(new Transform3D(tiny ? new Basis(Vector3.Up, b.Yaw).Scaled(Vector3.One * 0.62f) : new Basis(Vector3.Up, b.Yaw), b.At), b.Team, b.Row, b.Lot, -b.T - 0.001f, b.Tool);
                 continue;
             }
             if (b.Moves == Moves.Sea)
@@ -363,7 +425,7 @@ public sealed partial class SkeletonCrowd : CrowdBase
         {
             if (!Looks.TryGetValue(u.Id, out var st)) continue;
             var m = ShapeOf(u);
-            if (m.Engine) continue; // these have no skeletons
+            if (m.Engine || m.Toy) continue; // these have no skeletons
             Follow(u, st, m, alpha, dt);
             if (u.Hidden || u.Dead || !view.Holds(st.X, 0.5f, st.Z, 1.6f)) continue;
             st.Y = battle.Land.Height(st.X, st.Z);
