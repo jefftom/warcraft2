@@ -43,7 +43,7 @@ public sealed class Order
     public bool Endless => Type is OrderType.Harvest or OrderType.Patrol or OrderType.Hold || HasLeash || (Next != null && Next.Endless);
 }
 
-public sealed class Unit : Entity
+public sealed partial class Unit : Entity
 {
     public const int MAX_PLANS = 12;
     public const int SIDESTEP = 5; // tiles; others further away will have moved on by the time one gets there

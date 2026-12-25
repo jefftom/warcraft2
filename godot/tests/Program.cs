@@ -43,6 +43,12 @@ static class Program
     {
         RuleData.Load(File.ReadAllText(Path.Combine(Here(), "../data/rules.json")));
         if (args.Contains("bench")) return Bench.Run();
+        if (args.Length > 1 && args[0] == "crossplay") return Crossplay.Run(args[1]);
+        if (args.Length > 0 && args[0] is "relay" or "seat")
+        {
+            if (Net.Protocol.Load(File.ReadAllText(Path.Combine(Here(), "../data/net.json"))) is { } odd) throw new Exception("data/net.json: " + odd);
+            return args[0] == "relay" ? Table.Relay(args) : Table.Seat(args);
+        }
         if (!args.Contains("maps") && !args.Contains("saves")) Golden(args.Contains("some") ? "some.json" : "golden.json");
         if (args.Contains("some")) return failed;
         if (args.Contains("saves"))

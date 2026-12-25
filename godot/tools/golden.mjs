@@ -71,16 +71,16 @@ export const dice = (seed) => {
   return (n) => (s = (s * 48271) % 2147483647) % n;
 };
 
-// A person who gives every order there is, wisely or not.
-export function fidget(g, issue, roll) {
-  const mine = g.units.filter((u) => u.owner === 0 && !u.dead);
+// A person who gives every order there is, wisely or not: player `me`, with an eye on `foe`.
+export function fidget(g, issue, roll, me = 0, foe = 1) {
+  const mine = g.units.filter((u) => u.owner === me && !u.dead);
   const workers = mine.filter((u) => u.isWorker);
   const army = mine.filter((u) => !u.isWorker);
-  const own = g.buildings.filter((b) => b.owner === 0);
+  const own = g.buildings.filter((b) => b.owner === me);
   const hall = own.find((b) => b.type === 'townhall');
   if (!hall || !workers.length) return;
   if (g.tick % 60 === 0) {
-    adventure(g, issue, roll, mine, own, hall);
+    adventure(g, issue, roll, mine, own, hall, me, foe);
     return;
   }
   const some = (list, n) => list.filter(() => roll(3) > 0).slice(0, n).map((u) => u.id);
@@ -101,16 +101,16 @@ export function fidget(g, issue, roll) {
     case 11: { const b = own[roll(own.length)]; return issue({ t: 'rally', id: b.id, ...near(9), target: roll(2) ? goldmine.id : 0 }); }
     case 12: { const b = own[roll(own.length)]; return issue({ t: 'cancel', id: b.id }); }
     case 13: { const b = own.find((o) => o.type === 'blacksmith'); return b && issue({ t: 'research', id: b.id, type: ['weapons', 'armor'][roll(2)] }); }
-    case 14: { const foe = g.units.find((u) => u.owner === 1 && !u.hidden); return foe && issue({ t: 'attack', ids: some(army, 12), target: foe.id, queue }); }
+    case 14: { const enemy = g.units.find((u) => u.owner === foe && !u.hidden); return enemy && issue({ t: 'attack', ids: some(army, 12), target: enemy.id, queue }); }
     default: { const b = own.find((o) => o.hp < o.maxHp && !o.constructing); return b ? issue({ t: 'repair', ids: some(workers, 3), target: b.id }) : issue({ t: 'follow', ids: some(army, 3), target: workers[0].id }); }
   }
 }
 
 // The same for ships, flyers, spells, heroes, powder, walls and keeps.
-export function adventure(g, issue, roll, mine, own, hall) {
+export function adventure(g, issue, roll, mine, own, hall, me = 0, them = 1) {
   const near = (x, y, r) => ({ x: x + roll(2 * r + 1) - r, y: y + roll(2 * r + 1) - r });
   const queue = roll(4) === 0;
-  const foes = g.units.filter((u) => u.owner === 1 && !u.hidden);
+  const foes = g.units.filter((u) => u.owner === them && !u.hidden);
   const foe = foes.length ? foes[roll(foes.length)] : null;
   const only = (fits) => mine.filter((u) => fits(u) && !u.hidden);
   const ids = (list) => list.map((u) => u.id);
@@ -122,7 +122,7 @@ export function adventure(g, issue, roll, mine, own, hall) {
   const heroes = only((u) => u.def.ability);
   for (const type of ['captain', 'champion']) if (g.heroes && hall.queue.length < 3 && !g.refuseTrain(hall, type)) issue({ t: 'train', id: hall.id, type });
   const den = own.find((b) => b.type === 'sanctum' && !b.constructing);
-  if (den && g.players[0].upgrades.lore < 1) issue({ t: 'research', id: den.id, type: 'lore' });
+  if (den && g.players[me].upgrades.lore < 1) issue({ t: 'research', id: den.id, type: 'lore' });
   for (const u of casters) {
     const spell = u.def.spells[roll(3)];
     const t = roll(2) ? foe : mine[roll(mine.length)];
@@ -133,7 +133,7 @@ export function adventure(g, issue, roll, mine, own, hall) {
   if (bombs.length && roll(6) === 0) issue({ t: 'blast', ids: ids(bombs), ...near(bombs[0].tx, bombs[0].ty, 8) });
   for (const u of tankers) {
     if (!u.isIdle()) continue;
-    const spot = g.buildings.find((b) => (b.type === 'oilpatch' || (b.type === 'oilplatform' && b.owner === 0)) && roll(3) === 0);
+    const spot = g.buildings.find((b) => (b.type === 'oilpatch' || (b.type === 'oilplatform' && b.owner === me)) && roll(3) === 0);
     if (spot) issue({ t: 'smart', ids: [u.id], x: spot.x + 1, y: spot.y + 1, target: spot.id });
   }
   for (const s of ferries) {
@@ -144,12 +144,12 @@ export function adventure(g, issue, roll, mine, own, hall) {
   const scouts = ids(only((u) => u.def.scout));
   if (scouts.length && roll(5) === 0) issue({ t: 'explore', ids: scouts });
   const kinds = ['shipyard', 'foundry', 'roost', 'sanctum', 'wall', 'wall', 'barracks', 'lumbermill', 'blacksmith', 'farm'];
-  const { food, foodCap } = g.players[0];
+  const { food, foodCap } = g.players[me];
   const type = food + 2 > foodCap ? 'farm' : !den && hall.tier === 2 ? 'sanctum' : kinds[roll(kinds.length)];
   if (workers.length) {
     for (let i = 0; i < 12; i++) {
       const at = type === 'shipyard' ? near(hall.x, hall.y, 20) : near(hall.x, hall.y, 11);
-      if (!g.map.inBounds(at.x, at.y) || !g.canPlace(type, 0, at.x, at.y).ok) continue;
+      if (!g.map.inBounds(at.x, at.y) || !g.canPlace(type, me, at.x, at.y).ok) continue;
       issue({ t: 'build', ids: [workers[roll(workers.length)].id], type, ...at, queue });
       break;
     }
@@ -199,7 +199,7 @@ function landSum(kind, seed, size, players) {
   return { kind, seed, size, players, sum: h >>> 0 };
 }
 
-if (process.argv[1].endsWith('golden.mjs')) {
+if (process.argv[1]?.endsWith('golden.mjs')) {
   const lands = Object.keys(LANDS).flatMap((kind) => [64, 80, 96, 128].flatMap((size) => [2, 4].flatMap((n) => [1, 2, 3].map((seed) => landSum(kind, seed, size, n)))));
   const some = process.argv[2]?.split(',').map(Number);
   const list = some ? games.filter((g) => some.includes(g.seed)) : games;

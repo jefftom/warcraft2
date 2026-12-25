@@ -549,7 +549,7 @@ export class Editor {
     const labels = { owner: 'Player', what: 'Of what', unit: 'Kind of unit', op: 'Compared', count: 'Number', region: 'In region', goto: 'To region', name: 'Counter', text: 'Text', to: 'For', seconds: 'Seconds', percent: 'Health (%)', gold: 'Gold', wood: 'Lumber', oil: 'Oil', who: 'Speaker', clip: 'Recording (campaign only)', attack: 'Attack on the way', peaceful: 'Never fights' };
     const label = labels[key] || key;
     const units = Object.keys(UNITS).map((k) => [k, UNITS[k].name]);
-    if (kind === 'number') return this.numberField(label, part, key, -1e6, 1e6);
+    if (kind === 'number' || kind === 'whole') return this.numberField(label, part, key, -1e6, 1e6);
     if (kind === 'text') return this.textField(label, part, key, { max: 300, area: true });
     if (kind === 'name') return this.textField(label, part, key, { max: 40 });
     if (kind === 'flag') return this.flagField(label, part, key);

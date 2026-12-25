@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Kop.Rules;
 
@@ -13,7 +15,7 @@ public sealed class Command
     public int Y { get; set; } = -1;
     public int Id { get; set; }
     public int Target { get; set; }
-    public int Index { get; set; } = -1;
+    public int? Index { get; set; } // without one, the last
     public string Type { get; set; }
     public string Spell { get; set; }
     public string Res { get; set; }
@@ -21,11 +23,109 @@ public sealed class Command
     public bool Attack { get; set; }
     public bool Buy { get; set; }
     public bool Queue { get; set; }
+
+    const int MAX_WORD = 40;
+
+    /// <summary>
+    /// An order as it travels between computers and stands in replays, or null if this is none.
+    /// As in the original, one with a field of the wrong kind is no order at all, and fields that mean nothing are left out.
+    /// </summary>
+    public static Command Read(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("t", out var t) || t.ValueKind != JsonValueKind.String) return null;
+        var c = new Command { T = Text(t) };
+        if (!Commands.Known.Contains(c.T)) return null;
+        if (e.TryGetProperty("ids", out var ids))
+        {
+            if (ids.ValueKind != JsonValueKind.Array) return null;
+            c.Ids = new int[Math.Min(ids.GetArrayLength(), Commands.MAX_UNITS)];
+            int i = 0;
+            foreach (var id in ids.EnumerateArray())
+            {
+                if (i == c.Ids.Length) break;
+                if (!Whole(id, out c.Ids[i++])) return null;
+            }
+        }
+        bool fits = true;
+        int? Number(string name)
+        {
+            if (!e.TryGetProperty(name, out var v) || v.ValueKind == JsonValueKind.Null) return null;
+            fits &= Whole(v, out int n);
+            return n;
+        }
+        string Word(string name)
+        {
+            if (!e.TryGetProperty(name, out var v) || v.ValueKind == JsonValueKind.Null) return null;
+            var s = v.ValueKind == JsonValueKind.String ? Text(v) : null;
+            fits &= s != null && s.Length <= MAX_WORD;
+            return s;
+        }
+        bool Flag(string name)
+        {
+            if (!e.TryGetProperty(name, out var v) || v.ValueKind == JsonValueKind.Null) return false;
+            fits &= v.ValueKind is JsonValueKind.True or JsonValueKind.False;
+            return v.ValueKind == JsonValueKind.True;
+        }
+        c.X = Number("x") ?? -1;
+        c.Y = Number("y") ?? -1;
+        c.Id = Number("id") ?? 0;
+        c.Target = Number("target") ?? 0;
+        c.Only = Number("only") ?? 0;
+        c.Index = Number("index");
+        c.Type = Word("type");
+        c.Spell = Word("spell");
+        c.Res = Word("res");
+        c.Attack = Flag("attack");
+        c.Buy = Flag("buy");
+        c.Queue = Flag("queue");
+        return fits ? c : null;
+    }
+
+    /// <summary>Half a character, which JSON can hold, is no word of this game either way.</summary>
+    static string Text(JsonElement e)
+    {
+        try
+        {
+            return e.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return "?";
+        }
+    }
+
+    // Numbers that no tile and nobody has stay such.
+    static bool Whole(JsonElement e, out int n)
+    {
+        n = 0;
+        if (e.ValueKind != JsonValueKind.Number || !e.TryGetDouble(out double d) || !double.IsFinite(d) || d != Math.Floor(d)) return false;
+        n = d < int.MinValue ? int.MinValue : d > int.MaxValue ? int.MaxValue : (int)d;
+        return true;
+    }
+
+    public JsonObject Write()
+    {
+        var o = new JsonObject { ["t"] = T };
+        if (Ids != null) o["ids"] = new JsonArray(Ids.Select(id => (JsonNode)id).ToArray());
+        if (X != -1 || Y != -1) (o["x"], o["y"]) = (X, Y);
+        if (Id != 0) o["id"] = Id;
+        if (Target != 0) o["target"] = Target;
+        if (Only != 0) o["only"] = Only;
+        if (Index != null) o["index"] = Index;
+        if (Type != null) o["type"] = Type;
+        if (Spell != null) o["spell"] = Spell;
+        if (Res != null) o["res"] = Res;
+        if (Attack) o["attack"] = true;
+        if (Buy) o["buy"] = true;
+        if (Queue) o["queue"] = true;
+        return o;
+    }
 }
 
 public static class Commands
 {
-    const int MAX_UNITS = 200;
+    internal const int MAX_UNITS = 200;
+    internal static readonly HashSet<string> Known = ["smart", "move", "follow", "patrol", "explore", "repair", "attack", "blast", "stop", "hold", "gold", "wood", "oil", "board", "unload", "cast", "keep", "trade", "return", "build", "abort", "train", "research", "raze", "cancel", "rally", "point", "surrender"];
     static readonly HashSet<string> Queueable = ["smart", "move", "follow", "attack", "patrol", "explore", "repair", "gold", "wood", "oil", "build", "unload", "cast", "blast"];
 
     static List<Unit> Own(Game g, int owner, int[] ids)
@@ -148,10 +248,10 @@ public static class Commands
             case "research":
                 return c.Type != null && OwnBuilding(g, owner, c.Id) is { } s && g.Research(s, c.Type);
             case "trade":
-                return OwnBuilding(g, owner, c.Id) is { } h && (c.Res ?? "wood") is "wood" or "oil" && g.Trade(h, c.Res ?? "wood", c.Buy);
+                return OwnBuilding(g, owner, c.Id) is { } h && c.Res is "wood" or "oil" && g.Trade(h, c.Res, c.Buy);
             case "cancel":
                 if (OwnBuilding(g, owner, c.Id) is not { } q) return false;
-                g.CancelQueueItem(q, c.Index >= 0 ? c.Index : q.Queue.Count - 1);
+                g.CancelQueueItem(q, c.Index ?? q.Queue.Count - 1);
                 return true;
             case "rally":
                 if (OwnBuilding(g, owner, c.Id) is not { } r || !tile) return false;

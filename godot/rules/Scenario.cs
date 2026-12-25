@@ -53,7 +53,7 @@ public sealed class Score
     public string Label { get; set; }
 }
 
-public sealed class Scenario
+public sealed partial class Scenario
 {
     public int Format { get; set; }
     public string Name { get; set; }
@@ -98,7 +98,7 @@ public sealed class Scenario
 
     // How hard a tale is: the computer's level goes down or up by one, and its blows are weaker or stronger.
     static readonly string[] Levels = ["easy", "normal", "hard"];
-    static int Might(string level) => level switch { "easy" => 65, "hard" => 130, _ => 100 };
+    internal static int Might(string level) => level switch { "easy" => 65, "hard" => 130, _ => 100 };
 
     /// <summary>The players of a mission on a level.</summary>
     public PlayerSetup[] MissionSeats(string level)

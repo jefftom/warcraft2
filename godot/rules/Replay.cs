@@ -47,7 +47,7 @@ public sealed class Recorder
         ["ticks"] = game.Tick,
         ["winner"] = game.Winner,
         ["sums"] = new JsonArray(sums.SelectMany(s => new JsonNode[] { s.Item1, s.Item2 }).ToArray()),
-        ["log"] = new JsonArray(log.Select(o => (JsonNode)new JsonArray(o.Tick, o.Owner, JsonSerializer.SerializeToNode(o.Command, Scenario.Json))).ToArray()),
+        ["log"] = new JsonArray(log.Select(o => (JsonNode)new JsonArray(o.Tick, o.Owner, o.Command.Write())).ToArray()),
         ["start"] = start.DeepClone(),
     };
 }
@@ -82,7 +82,7 @@ public class Replay
             Label = (string)data["label"];
             What = (string)data["what"];
             Ticks = (int)data["ticks"];
-            foreach (var o in data["log"].AsArray()) log.Add(new Ordered((int)o[0], (int)o[1], o[2].Deserialize<Command>(Scenario.Json)));
+            foreach (var o in data["log"].AsArray()) log.Add(new Ordered((int)o[0], (int)o[1], Read(o[2])));
             var s = data["sums"].AsArray();
             for (int i = 0; i < s.Count; i += 2) sums[(int)s[i]] = (uint)s[i + 1];
             First = (int)data["start"]["tick"];
@@ -94,6 +94,9 @@ public class Replay
         marks.Add(new Mark { Tick = First, Data = data["start"].ToJsonString() });
         Open(marks[0]);
     }
+
+    // Somebody who left or came back stands among the orders.
+    static Command Read(JsonNode n) => (string)n["t"] is "left" or "back" ? new Command { T = (string)n["t"] } : Command.Read(n.Deserialize<JsonElement>()) ?? new Command { T = "" };
 
     void Open(Mark m)
     {

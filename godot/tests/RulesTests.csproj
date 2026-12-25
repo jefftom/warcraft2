@@ -9,5 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../rules/**/*.cs" />
+    <Compile Include="../net/**/*.cs" />
   </ItemGroup>
 </Project>
