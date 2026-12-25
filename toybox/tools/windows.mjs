@@ -1,19 +1,21 @@
 // Starts several windows of the Godot game that play with each other, and compares what they come to:
 //   node toybox/tools/windows.mjs [people=2] [head] [out=/tmp/m.png] [map=siege] [turns=300]
 //        [online]                                they meet on the internet (server/meeting), not on this computer
+//        [other=../warcraft2/godot]              the second player has the other game, from its project's folder
 //        [cut=15] [quit=8] [spoil=8] [die=8]     what happens to the second player, after so many seconds
 // Every window presses its own buttons (view/NetTest.cs). `head` shows them; otherwise there is
 // nothing to see. GODOT names the program, if it is not where setup-windows.cmd puts it, and GAME a
-// finished build to try instead, such as toybox/build/windows/KingdomsTrial.exe.
+// finished build to try instead, such as toybox/build/windows/ToyBox.exe.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
+import { resolve as whole } from 'node:path';
 
 const project = fileURLToPath(new URL('..', import.meta.url));
-const usual = fileURLToPath(new URL('../../../Godot/Godot_v4.6-stable_mono_win64/Godot_v4.6-stable_mono_win64_console.exe', import.meta.url));
-const godot = process.env.GODOT || (existsSync(usual) ? usual : 'godot');
+const usual = ['../../../', '../../../../'].map((up) => fileURLToPath(new URL(`${up}Godot/Godot_v4.6-stable_mono_win64/Godot_v4.6-stable_mono_win64_console.exe`, import.meta.url))).find(existsSync);
+const godot = process.env.GODOT || usual || 'godot';
 const options = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')).map(([k, v]) => [k, v ?? '1']));
-const { people = '2', online, head, turns = '300', out, map, quit, die, seconds = '25' } = options;
+const { people = '2', online, head, other, turns = '300', out, map, quit, die, seconds = '25' } = options;
 // Several of these can run at the same time, if each has a tag of its own.
 const NAMES = ['Ann', 'Bob', 'Cleo', 'Dan'].map((n) => n + (options.tag ?? ''));
 
@@ -24,7 +26,7 @@ async function open(i, back = false) {
   const extra = i === 0 ? ['meet=host', `people=${people}`] : ['meet=join', `whose=${NAMES[0]}`, ...(i === 1 ? ['cut', 'quit', 'spoil', 'die'].filter((k) => options[k]).map((k) => `${k}=${options[k]}`) : [])];
   if (online && i && !back) extra.push(`code=${await room}`);
   if (back) extra.splice(0, extra.length, 'meet=back');
-  const args = [...(head ? ['--windowed', '--resolution', '1280x720', '--position', `${40 + (i % 2) * 1320},${60 + (i >> 1) * 640}`] : ['--headless']), ...(process.env.GAME ? [] : ['--path', project]), '--', ...extra, `name=${NAMES[i]}`, ...shared.map((s) => (s.startsWith('out=') ? s.replace('.png', `_${NAMES[i]}.png`) : s))];
+  const args = [...(head ? ['--windowed', '--resolution', '1280x720', '--position', `${40 + (i % 2) * 1320},${60 + (i >> 1) * 640}`] : ['--headless']), ...(process.env.GAME ? [] : ['--path', other && i === 1 ? whole(other) : project]), '--', ...extra, `name=${NAMES[i]}`, ...shared.map((s) => (s.startsWith('out=') ? s.replace('.png', `_${NAMES[i]}.png`) : s))];
   return new Promise((resolve) => {
     const p = spawn(process.env.GAME || godot, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let text = '';
