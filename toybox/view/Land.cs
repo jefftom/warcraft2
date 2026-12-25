@@ -52,7 +52,7 @@ public sealed partial class Land : Node3D
     {
         FindShore();
         PaintControl();
-        floor = Look.Make("ground");
+        floor = Look.Make("bedroom");
         floor.SetShaderParameter("tiles", tileTex);
         LayRugs();
         BuildGround();
@@ -303,13 +303,13 @@ public sealed partial class Land : Node3D
     {
         if (Array.IndexOf(map.Tiles, T.Water) < 0) return;
         var plane = new PlaneMesh { Size = new Vector2(w, h) };
-        var sea = new MeshInstance3D { Mesh = plane, Position = new Vector3(w / 2f, WATER, h / 2f), MaterialOverride = Look.Make("water"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        var sea = new MeshInstance3D { Mesh = plane, Position = new Vector3(w / 2f, WATER, h / 2f), MaterialOverride = Look.Make("bath"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         ground.Add(sea);
         AddChild(sea);
         var s = new Sculptor();
         foreach (var line in Coast()) Wall(s, line);
         if (s.Count == 0) return;
-        var wall = new MeshInstance3D { Mesh = s.Build(Look.Toy) };
+        var wall = new MeshInstance3D { Mesh = s.Build(Look.Trinket) };
         ground.Add(wall);
         AddChild(wall);
     }
@@ -394,7 +394,7 @@ public sealed partial class Land : Node3D
         }
         int per = n / parts, first = s.Count;
         var paint = new Color[4];
-        for (int k = 0; k < 4; k++) paint[k] = Sculptor.Toy(Stuff.Vinyl, VINYL[season][k]);
+        for (int k = 0; k < 4; k++) paint[k] = Sculptor.Trinket(Stuff.Vinyl, VINYL[season][k]);
         for (int i = 0; i <= n; i++)
         {
             Vector2 on = p[i % n], way = (p[(i + 1) % n] - p[(i + n - 1) % n]).Normalized();

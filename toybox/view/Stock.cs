@@ -6,7 +6,7 @@ using Godot;
 
 namespace Kop;
 
-/// <summary>What a toy is made of, as shaders/toy.gdshader knows it.</summary>
+/// <summary>What a toy is made of, as shaders/trinket.gdshader knows it.</summary>
 public enum Stuff { Plastic, Vinyl, Wood, Glass, Wool, Metal, Glow }
 
 public static class Stock
@@ -197,25 +197,25 @@ public static class Stock
     {
         int front = up is 1 or 6 ? 2 : 1, right = up is 1 or 6 ? 3 : up is 2 or 5 ? 3 : 2;
         int[] sides = [front, 7 - front, right, 7 - right, up, 7 - up];
-        s.RoundBox(Vector3.One * size, size * 0.15f, at.TranslatedLocal(Vector3.Up * size / 2), Sculptor.Toy(Stuff.Plastic, color), Array.ConvertAll(sides, n => Cell(n - 1)), 3);
+        s.RoundBox(Vector3.One * size, size * 0.15f, at.TranslatedLocal(Vector3.Up * size / 2), Sculptor.Trinket(Stuff.Plastic, color), Array.ConvertAll(sides, n => Cell(n - 1)), 3);
     }
 
     static void Block(Sculptor s, float size, Transform3D at, int first) =>
-        s.RoundBox(Vector3.One * size, size * 0.055f, at.TranslatedLocal(Vector3.Up * size / 2), Sculptor.Toy(Stuff.Wood, "#ffffff"), [Cell(8 + first % 16), Cell(8 + (first + 5) % 16), Cell(8 + (first + 3) % 16), Cell(8 + (first + 9) % 16), Cell(8 + (first + 6) % 16), PLAIN], 2);
+        s.RoundBox(Vector3.One * size, size * 0.055f, at.TranslatedLocal(Vector3.Up * size / 2), Sculptor.Trinket(Stuff.Wood, "#ffffff"), [Cell(8 + first % 16), Cell(8 + (first + 5) % 16), Cell(8 + (first + 3) % 16), Cell(8 + (first + 9) % 16), Cell(8 + (first + 6) % 16), PLAIN], 2);
 
     static void Cube(Sculptor s, float size, Transform3D at) =>
-        s.RoundBox(Vector3.One * size, size * 0.05f, at.TranslatedLocal(Vector3.Up * size / 2), Sculptor.Toy(Stuff.Plastic, "#ffffff"), [Cell(32), Cell(33), Cell(34), Cell(35), Cell(36), Cell(37)], 2);
+        s.RoundBox(Vector3.One * size, size * 0.05f, at.TranslatedLocal(Vector3.Up * size / 2), Sculptor.Trinket(Stuff.Plastic, "#ffffff"), [Cell(32), Cell(33), Cell(34), Cell(35), Cell(36), Cell(37)], 2);
 
     static void Domino(Sculptor s, float size, Transform3D at, int look)
     {
-        var body = Sculptor.Toy(Stuff.Plastic, "#ffffff");
+        var body = Sculptor.Trinket(Stuff.Plastic, "#ffffff");
         var edge = Cell(24 + look * 2);
         edge = new Rect2(edge.Position + edge.Size * 0.02f, edge.Size * 0.04f);
         s.RoundBox(new Vector3(size * 2, size, size * 0.3f), size * 0.06f, at.TranslatedLocal(Vector3.Up * size / 2), body, [Cell(24 + look * 2, 2), edge, edge, edge, edge, edge], 2);
     }
 
     static void Marble(Sculptor s, float r, float x, float z, string color, float y = 0) =>
-        s.Ball(new Vector3(x, y + r, z), Vector3.One * r, Sculptor.Toy(Stuff.Glass, color), 12, 18);
+        s.Ball(new Vector3(x, y + r, z), Vector3.One * r, Sculptor.Trinket(Stuff.Glass, color), 12, 18);
 
     /// <summary>What lies on a tile of rock.</summary>
     public static ArrayMesh[] Rocks()
@@ -225,7 +225,7 @@ public static class Stock
         {
             var s = new Sculptor();
             make(s);
-            all.Add(s.Build(Look.Toy));
+            all.Add(s.Build(Look.Trinket));
         }
         Add(s =>
         {
@@ -279,7 +279,7 @@ public static class Stock
             else Block(s, 0.80f, Put(-0.03f, 0.92f, 0.04f, 1.1f), 12);
             if (k == 0) Die(s, 0.44f, Put(0.02f, 1.68f, 0, 0.3f), "#8cc45a", 6);
             if (k == 3) Block(s, 0.56f, Put(0.02f, 1.72f, 0, 0.4f), 7);
-            all.Add(s.Build(Look.Toy));
+            all.Add(s.Build(Look.Trinket));
         }
         return [.. all];
     }
@@ -330,7 +330,7 @@ public static class Stock
         arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
         bubbles = new ArrayMesh();
         bubbles.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        bubbles.SurfaceSetMaterial(0, Look.Make("slick"));
+        bubbles.SurfaceSetMaterial(0, Look.Make("bubbles"));
         return bubbles;
     }
 
@@ -346,7 +346,7 @@ public static class Stock
     /// <summary>Two by two studs; one stud is a fifth of a tile.</summary>
     static void Brick(Sculptor s, Transform3D at, string color, int wide, int deep, float stud = 0.15f)
     {
-        var c = Sculptor.Toy(Stuff.Plastic, color);
+        var c = Sculptor.Trinket(Stuff.Plastic, color);
         var size = new Vector3(wide * stud, stud * 1.15f, deep * stud);
         s.RoundBox(size, stud * 0.08f, at.TranslatedLocal(Vector3.Up * size.Y / 2), c, null, 2);
         for (int i = 0; i < wide; i++)
@@ -365,27 +365,27 @@ public static class Stock
         {
             var s = new Sculptor();
             make(s);
-            all.Add((s.Build(Look.Toy), share, flat));
+            all.Add((s.Build(Look.Trinket), share, flat));
         }
         static float H(int i) => Look.Hash(i * 7 + 31);
-        string[] gay = season == 1 ? ["#eef4fa", "#a9cfe6", "#d8e6f2", "#c3b6e4"] : season == 2 ? ["#d9a441", "#a8552e", "#7f8a3c", "#e8d3a0"] : ["#ffd34d", "#46b8c8", "#f48fb1", "#7cc55c"];
+        string[] tints = season == 1 ? ["#eef4fa", "#a9cfe6", "#d8e6f2", "#c3b6e4"] : season == 2 ? ["#d9a441", "#a8552e", "#7f8a3c", "#e8d3a0"] : ["#ffd34d", "#46b8c8", "#f48fb1", "#7cc55c"];
         // Paper confetti.
         Add(season == 1 ? 0.12f : 0.20f, true, s =>
         {
-            for (int i = 0; i < 7; i++) Scrap(s, (H(i) - 0.5f) * 0.8f, (H(i + 20) - 0.5f) * 0.8f, 0.030f + 0.015f * H(i + 40), H(i + 60) * 6, Sculptor.Toy(Stuff.Wool, gay[i % 4]), PLAIN, 0.014f + 0.01f * H(i + 80), (H(i + 90) - 0.5f) * 0.5f);
+            for (int i = 0; i < 7; i++) Scrap(s, (H(i) - 0.5f) * 0.8f, (H(i + 20) - 0.5f) * 0.8f, 0.030f + 0.015f * H(i + 40), H(i + 60) * 6, Sculptor.Trinket(Stuff.Wool, tints[i % 4]), PLAIN, 0.014f + 0.01f * H(i + 80), (H(i + 90) - 0.5f) * 0.5f);
         });
         // Crumbs of a biscuit.
         Add(season == 2 ? 0.26f : 0.16f, false, s =>
         {
-            for (int i = 0; i < 8; i++) s.Lump(new Vector3((H(i + 100) - 0.5f) * 0.5f, 0.005f, (H(i + 120) - 0.5f) * 0.5f), Vector3.One * (0.018f + 0.035f * H(i + 140)), 90 + i, 0.35f, Sculptor.Toy(Stuff.Wool, i % 3 == 0 ? "#8a5a32" : "#d6a263"), 4, 6);
+            for (int i = 0; i < 8; i++) s.Lump(new Vector3((H(i + 100) - 0.5f) * 0.5f, 0.005f, (H(i + 120) - 0.5f) * 0.5f), Vector3.One * (0.018f + 0.035f * H(i + 140)), 90 + i, 0.35f, Sculptor.Trinket(Stuff.Wool, i % 3 == 0 ? "#8a5a32" : "#d6a263"), 4, 6);
         });
         // Stickers; in winter, snowflakes cut from paper. Which one is up to the shader.
-        Add(season == 1 ? 0.30f : 0.14f, true, s => Scrap(s, 0, 0, 0.36f, 0, Sculptor.Toy(Stuff.Wool, "#ffffff"), season == 1 ? Cell(48) : Cell(40)));
+        Add(season == 1 ? 0.30f : 0.14f, true, s => Scrap(s, 0, 0, 0.36f, 0, Sculptor.Trinket(Stuff.Wool, "#ffffff"), season == 1 ? Cell(48) : Cell(40)));
         // A button with four holes.
         Add(0.12f, false, s =>
         {
-            var c = Sculptor.Toy(Stuff.Plastic, season == 1 ? "#8fb8d8" : season == 2 ? "#a86a3a" : "#5cc0b0");
-            var dark = Sculptor.Toy(Stuff.Wool, "#2a2620");
+            var c = Sculptor.Trinket(Stuff.Plastic, season == 1 ? "#8fb8d8" : season == 2 ? "#a86a3a" : "#5cc0b0");
+            var dark = Sculptor.Trinket(Stuff.Wool, "#2a2620");
             s.Tube([new(0, 0, 0), new(0, 0.045f, 0), new(0, 0.06f, 0)], [0.155f, 0.16f, 0.14f], 20, c, false);
             s.Tube([new(0, 0.06f, 0), new(0, 0.045f, 0)], [0.14f, 0.11f], 20, c);
             for (int i = 0; i < 4; i++)
@@ -413,17 +413,17 @@ public static class Stock
             line.Add(new Vector3(0.085f, 0.035f, 0.08f));
             var r = new float[line.Count];
             Array.Fill(r, 0.013f);
-            s.Tube([.. line], r, 6, Sculptor.Toy(Stuff.Metal, "#c9d0d8"));
+            s.Tube([.. line], r, 6, Sculptor.Trinket(Stuff.Metal, "#c9d0d8"));
         });
         // Loose bricks.
-        Add(0.13f, false, s => Brick(s, Put(0, 0, 0), gay[0], 2, 2));
+        Add(0.13f, false, s => Brick(s, Put(0, 0, 0), tints[0], 2, 2));
         Add(0.10f, false, s =>
         {
-            Brick(s, Put(0, 0, 0), gay[1], 4, 2, 0.13f);
-            Brick(s, Put(0.36f, 0, 0.2f, 0.8f), gay[3], 1, 1, 0.13f);
+            Brick(s, Put(0, 0, 0), tints[1], 4, 2, 0.13f);
+            Brick(s, Put(0.36f, 0, 0.2f, 0.8f), tints[3], 1, 1, 0.13f);
         });
         // A ball of wool and a marble.
-        Add(0.07f, false, s => s.Ball(new Vector3(0, 0.13f, 0), Vector3.One * 0.14f, Sculptor.Toy(Stuff.Wool, gay[2]), 8, 12));
+        Add(0.07f, false, s => s.Ball(new Vector3(0, 0.13f, 0), Vector3.One * 0.14f, Sculptor.Trinket(Stuff.Wool, tints[2]), 8, 12));
         Add(0.06f, false, s => Marble(s, 0.12f, 0, 0, season == 2 ? "#c98a3c" : "#4aa7d9"));
         return [.. all];
     }

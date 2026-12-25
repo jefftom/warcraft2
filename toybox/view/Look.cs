@@ -41,18 +41,18 @@ public static class Look
         var m = new ShaderMaterial { Shader = s };
         switch (shader)
         {
-            case "ground":
+            case "bedroom":
                 m.SetShaderParameter("foam_tex", foam);
                 m.SetShaderParameter("felt_tex", felt);
                 m.SetShaderParameter("boards_tex", boards);
                 m.SetShaderParameter("inlays_tex", inlays);
                 m.SetShaderParameter("waves", Waves);
                 break;
-            case "water":
+            case "bath":
                 m.SetShaderParameter("waves", Waves);
                 m.SetShaderParameter("suds", Suds);
                 break;
-            case "toy":
+            case "trinket":
                 m.SetShaderParameter("faces", toys);
                 break;
             case "building" or "solid":
@@ -60,16 +60,16 @@ public static class Look
                 break;
         }
         if (shader == "engine") m.SetShaderParameter("stuff_tex", stuff);
-        if (shader is not ("engine" or "figure" or "figure_bones" or "mark" or "window" or "room" or "slick" or "solid")) m.SetShaderParameter("noise_tex", Noise);
+        if (shader is not ("engine" or "figure" or "figure_bones" or "mark" or "window" or "room" or "slick" or "bubbles" or "solid")) m.SetShaderParameter("noise_tex", Noise);
         return m;
     }
 
     static ShaderMaterial solid;
     public static ShaderMaterial Solid => solid ??= Make("solid");
 
-    static ShaderMaterial toy, pencil;
+    static ShaderMaterial trinket, pencil;
     /// <summary>For things of plastic, wood, glass and wool whose mesh says which by the alpha of its color: see Stuff.</summary>
-    public static ShaderMaterial Toy => toy ??= Make("toy");
+    public static ShaderMaterial Trinket => trinket ??= Make("trinket");
     public static ShaderMaterial Pencil => pencil ??= Make("pencil");
 
     static StandardMaterial3D glass;
@@ -115,8 +115,8 @@ public sealed class Sculptor
         return new Color(c.R * shade, c.G * shade, c.B * shade, ((int)k + 0.5f) / 16f);
     }
 
-    /// <summary>The same for toys, drawn with Look.Toy.</summary>
-    public static Color Toy(Stuff k, string hex)
+    /// <summary>The same for toys, drawn with Look.Trinket.</summary>
+    public static Color Trinket(Stuff k, string hex)
     {
         var c = new Color(hex).SrgbToLinear();
         return new Color(c.R, c.G, c.B, ((int)k + 0.5f) / 8f);
