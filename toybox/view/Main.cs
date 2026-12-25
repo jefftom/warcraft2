@@ -25,7 +25,9 @@ public sealed partial class Main : Node
         }
         GetTree().AutoAcceptQuit = false;
         if (Args.Count > 0) OS.AddLogger(slips = new Slips());
-        RuleData.Load(ToyNames.Over(FileAccess.GetFileAsString("res://data/rules.json")));
+        var rules = FileAccess.GetFileAsString("res://data/rules.json");
+        var hash = RuleData.Load(rules).Hash;
+        RuleData.Load(ToyNames.Over(rules)).Hash = hash; // other words don't make other rules: saved games go on
         if (Net.Protocol.Load(FileAccess.GetFileAsString("res://data/net.json")) is { } odd) GD.PushError("data/net.json: " + odd);
         Settings.Load();
         if (Args.TryGetValue("quality", out var q)) Settings.Quality = int.Parse(q);

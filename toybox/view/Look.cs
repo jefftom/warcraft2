@@ -48,6 +48,9 @@ public static class Look
                 m.SetShaderParameter("inlays_tex", inlays);
                 m.SetShaderParameter("waves", Waves);
                 break;
+            case "ground" or "water":
+                m.SetShaderParameter("waves", Waves);
+                break;
             case "bath":
                 m.SetShaderParameter("waves", Waves);
                 m.SetShaderParameter("suds", Suds);
@@ -55,12 +58,12 @@ public static class Look
             case "trinket":
                 m.SetShaderParameter("faces", toys);
                 break;
-            case "building" or "solid":
+            case "solid":
                 m.SetShaderParameter("stuff_tex", stuff);
                 break;
         }
         if (shader == "engine") m.SetShaderParameter("stuff_tex", stuff);
-        if (shader is not ("engine" or "figure" or "figure_bones" or "mark" or "window" or "room" or "slick" or "bubbles" or "solid")) m.SetShaderParameter("noise_tex", Noise);
+        if (shader is not ("bricks_shade" or "bits" or "toy" or "engine" or "figure" or "figure_bones" or "mark" or "fog" or "window" or "room" or "slick" or "bubbles" or "solid" or "scenery")) m.SetShaderParameter("noise_tex", Noise);
         return m;
     }
 
@@ -68,7 +71,7 @@ public static class Look
     public static ShaderMaterial Solid => solid ??= Make("solid");
 
     static ShaderMaterial trinket, pencil;
-    /// <summary>For things of plastic, wood, glass and wool whose mesh says which by the alpha of its color: see Stuff.</summary>
+    /// <summary>For things of plastic, wood, glass and wool whose mesh says which by the alpha of its color: see Matter.</summary>
     public static ShaderMaterial Trinket => trinket ??= Make("trinket");
     public static ShaderMaterial Pencil => pencil ??= Make("pencil");
 
@@ -116,7 +119,7 @@ public sealed class Sculptor
     }
 
     /// <summary>The same for toys, drawn with Look.Trinket.</summary>
-    public static Color Trinket(Stuff k, string hex)
+    public static Color Trinket(Matter k, string hex)
     {
         var c = new Color(hex).SrgbToLinear();
         return new Color(c.R, c.G, c.B, ((int)k + 0.5f) / 8f);

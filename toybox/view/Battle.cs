@@ -1,6 +1,7 @@
 // One battle on the screen: runs the rules sixty times a second and shows what they come to.
 // The rules know nothing of this; whatever the player wants goes through Game.Issue.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using Godot;
@@ -17,6 +18,7 @@ public sealed partial class Battle : Node3D
     public Houses Houses;
     public Puffs Puffs;
     public Rubble Rubble;
+    public Room Room;
     public Marks Marks;
     public CameraRig Rig;
     public Controls Controls;
@@ -70,9 +72,11 @@ public sealed partial class Battle : Node3D
         int w = Game.Map.W, h = Game.Map.H;
         Look.Load();
         Coast = Game.Buildings.Exists(b => b.Type is "oilpatch" or "oilplatform" or "shipyard") || Game.Units.Exists(u => u.Def.Moves == Moves.Sea);
+        Land.Bedroom = Main.Args.GetValueOrDefault("place") == "bedroom";
         MakeLight();
         Season(SeasonOf(Game.Map.Season));
         AddChild(Land = new Land(Game.Map));
+        if (Main.Args.GetValueOrDefault("place") == "bedroom") AddChild(Room = Room.For(Game.Map));
         AddChild(Rig = new CameraRig(w, h));
         AddChild(Houses = new Houses(this));
         AddChild(Puffs = new Puffs(this, w, h));
@@ -91,11 +95,12 @@ public sealed partial class Battle : Node3D
 
     void MakeLight()
     {
-        // The morning sun through the window, from the upper left and behind.
+        // Warm and rather low, from the upper left and behind; in the bedroom it comes through the window.
+        bool room = Land.Bedroom, old = Main.Renderer == "Compatibility";
         Sun = new DirectionalLight3D
         {
-            LightColor = new Color(1.0f, 0.90f, 0.74f),
-            LightEnergy = 1.75f,
+            LightColor = room ? new Color(1.0f, 0.90f, 0.74f) : new Color(1.0f, 0.85f, 0.64f),
+            LightEnergy = old ? 1.1f : room ? 1.75f : 2.1f,
             ShadowEnabled = true,
             DirectionalShadowMaxDistance = 75,
             ShadowBias = 0.03f,
@@ -105,18 +110,17 @@ public sealed partial class Battle : Node3D
             DirectionalShadowBlendSplits = true,
             DirectionalShadowFadeStart = 0.95f,
         };
-        if (Main.Renderer == "Compatibility") Sun.LightEnergy = 1.1f;
         AddChild(Sun);
-        Sun.LookAtFromPosition(new Vector3(-20, 31, -13), Vector3.Zero, Vector3.Up);
-        // What shiny things mirror, and the light the walls give back.
-        var sky = new Sky { SkyMaterial = Look.Make("room"), RadianceSize = Sky.RadianceSizeEnum.Size256, ProcessMode = Sky.ProcessModeEnum.Quality };
+        Sun.LookAtFromPosition(room ? new Vector3(-20, 31, -13) : new Vector3(-22, 21, -14), Vector3.Zero, Vector3.Up);
+        // What shiny things mirror, and the light that comes from all around.
+        Material above = room ? Look.Make("room") : new ProceduralSkyMaterial { SkyTopColor = new Color(0.24f, 0.45f, 0.80f), SkyHorizonColor = new Color(0.92f, 0.80f, 0.66f), GroundBottomColor = new Color(0.20f, 0.24f, 0.12f), GroundHorizonColor = new Color(0.62f, 0.58f, 0.42f), SunAngleMax = 24 };
         Env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color,
-            BackgroundColor = new Color(0.55f, 0.47f, 0.38f),
-            Sky = sky,
+            BackgroundColor = room ? new Color(0.55f, 0.47f, 0.38f) : new Color(0.55f, 0.62f, 0.70f),
+            Sky = new Sky { SkyMaterial = above, RadianceSize = Sky.RadianceSizeEnum.Size256 },
             AmbientLightSource = Godot.Environment.AmbientSource.Sky,
-            AmbientLightEnergy = Main.Renderer == "Compatibility" ? 0.8f : 0.5f,
+            AmbientLightEnergy = old ? 0.8f : room ? 0.5f : 0.85f,
             AmbientLightSkyContribution = 1,
             ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
             TonemapMode = Godot.Environment.ToneMapper.Filmic,
@@ -134,10 +138,10 @@ public sealed partial class Battle : Node3D
             GlowHdrThreshold = 1.3f,
             GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Additive,
             AdjustmentEnabled = true,
-            AdjustmentSaturation = 1.08f,
-            AdjustmentContrast = 1.02f,
+            AdjustmentSaturation = 1.06f,
+            AdjustmentContrast = 1.03f,
         };
-        if (Main.Renderer == "Compatibility") (Env.AmbientLightSource, Env.AmbientLightColor, Env.AmbientLightSkyContribution) = (Godot.Environment.AmbientSource.Color, new Color(0.66f, 0.72f, 0.82f), 0);
+        if (old) (Env.AmbientLightSource, Env.AmbientLightColor, Env.AmbientLightSkyContribution) = (Godot.Environment.AmbientSource.Color, new Color(0.66f, 0.72f, 0.82f), 0);
         if (Main.Args.TryGetValue("tone", out var tone))
         {
             // tone=mapper,exposure,saturation,contrast,ambient,sun: for trying out the light
@@ -146,8 +150,7 @@ public sealed partial class Battle : Node3D
             (Env.TonemapExposure, Env.AdjustmentSaturation, Env.AdjustmentContrast, Env.AmbientLightEnergy, Sun.LightEnergy) = (v[1], v[2], v[3], v[4], v[5]);
         }
         AddChild(new WorldEnvironment { Environment = Env });
-        panes = Look.Make("window");
-        AddChild(Overlay(panes, 99));
+        if (room) AddChild(Overlay(panes = Look.Make("window"), 99));
     }
 
     ShaderMaterial panes;
@@ -251,11 +254,12 @@ public sealed partial class Battle : Node3D
         Rig.Update(dt);
         Drift();
         Controls.Update(dt);
-        Land.Update(move, Puffs);
+        Land.Update(move, Puffs, Rubble);
         Houses.Update(move, Clock);
         Crowd.Draw((float)(owed / Util.STEP), move, Clock);
         Puffs.Draw(move, (float)owed, Clock);
         Rubble.Draw(move);
+        Room?.Draw(dt);
         Marks.Draw(move, Clock);
         UpdateFog(dt);
         heat = Math.Clamp(heat - dt * 1.2, 0, 30);
@@ -325,18 +329,18 @@ public sealed partial class Battle : Node3D
                 case EventType.Point when Game.IsAlly(e.Owner, Me) && !Demo:
                     Sounds?.Play("guard");
                     Marks.Note(new Vector3(x, 0, y), new Color(1, 0.85f, 0.3f), 3);
-                    if (e.Owner != Me) Hud?.Say($"{Game.Players[e.Owner].Name} points at something. Press N to look.");
+                    if (e.Owner != Me) Hud?.Say($"{ToyNames.Words(Game.Players[e.Owner].Name)} found something and is pointing at it. Press N to look.");
                     Hud?.Alarm(x, y);
                     break;
                 case EventType.Adrift when !Demo:
-                    Hud?.Say(e.Owner == Me && !Watching ? "Nothing is left ashore. The fleet can hold out for five more minutes." : $"{Game.Players[e.Owner].Name} has nothing left but a few ships.");
+                    Hud?.Say(e.Owner == Me && !Watching ? "There is nothing left of yours on dry land. The ships can bob about for five more minutes." : $"{ToyNames.Words(Game.Players[e.Owner].Name)} has nothing left but a few boats.");
                     break;
                 case EventType.Defeated when !Demo:
                     if (e.Owner == Me && !Watching) Over?.Invoke(-1);
-                    else Hud?.Say($"{Game.Players[e.Owner].Name} is out of the game.");
+                    else Hud?.Say($"{ToyNames.Words(Game.Players[e.Owner].Name)} is out of the game, and gone for a snack.");
                     break;
                 case EventType.Message when e.Owner == Me && !Demo:
-                    Hud?.Say(e.Text);
+                    Hud?.Say(ToyNames.Words(e.Text));
                     if (e.Name == "built") Sounds?.Say($"{side}_peasant", "done");
                     else if (!string.IsNullOrEmpty(e.Name)) Sounds?.Say($"{side}_herald", e.Name, 2);
                     break;

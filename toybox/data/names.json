@@ -1,0 +1,868 @@
+{
+ "_": "The toys' names over those of rules.json, and under `said` what the rules and the maps say, in the toys' words: old text, new text (or several, which take turns). {gaps} are filled in.",
+ "factions": {
+  "human": {
+   "name": "Castle Crew",
+   "units": {
+    "peasant": {
+     "name": "Fixit",
+     "desc": "Fetches coins and pencils, and builds everything. There are always three bits left over."
+    },
+    "footman": {
+     "name": "Sir Bonk",
+     "desc": "A sturdy knight with a foam sword and a shield. Runs towards trouble, sometimes past it."
+    },
+    "archer": {
+     "name": "Plunger Archer",
+     "desc": "Shoots toilet plungers from afar. Thwop! Needs a Pencil Sharpener."
+    },
+    "knight": {
+     "name": "Wheelie Knight",
+     "desc": "Fast, in thick armor, and on wheels. Please don't ask about the brakes. Needs a Clank Shop."
+    },
+    "catapult": {
+     "name": "Spoon-a-Pult",
+     "desc": "Lobs great big dollops over walls. Slow, and helpless up close. Needs a Toy Factory."
+    },
+    "barrow": {
+     "name": "Popper Cart",
+     "desc": "One party popper, one string, one trip. Blows holes in buildings, woods and rocks, and knocks over whoever stands there. Needs a Toy Factory."
+    },
+    "flyer": {
+     "name": "Propeller Eagle",
+     "desc": "Flies over trees, walls and water. Only archers, towers and frigates can reach it. The propeller is on its hat."
+    },
+    "scout": {
+     "name": "Party Balloon",
+     "desc": "Can't bonk anybody, but sees farther than everybody, also what swims under water. Can explore the map by itself. Keep away from pins."
+    },
+    "tanker": {
+     "name": "Bubble Tanker",
+     "desc": "A bathtub with big plans. Builds pumps on bubble patches and carries the bubbles home."
+    },
+    "transport": {
+     "name": "Shoebox Ferry",
+     "desc": "Carries up to six toys that can't swim. Right-click it with your army to board, right-click a shore to land. Still smells a bit of shoe."
+    },
+    "destroyer": {
+     "name": "Squirt Frigate",
+     "desc": "Quick little ship with a water pistol. Can also squirt whatever flies."
+    },
+    "battleship": {
+     "name": "HMS Rubber Duck",
+     "desc": "Slow and mighty, and it squeaks. Reaches farther than every tower. Needs a Toy Factory."
+    },
+    "diver": {
+     "name": "Wind-up Submarine",
+     "desc": "Two sailors and a big key. Only towers, flyers and others of its kind can spot it, until it fires. Pops ships and pumps; no use against land. Needs a Toy Factory."
+    },
+    "caster": {
+     "name": "Night-Light Wizard",
+     "desc": "Patches up friends without being asked, and turns foes into rubber ducks when told to. Usually half asleep."
+    },
+    "bones": {
+     "name": "Rattlebones",
+     "desc": "A toy skeleton with no guts at all, and very brave for it. Falls apart again after a while."
+    },
+    "champion": {
+     "name": "Sir Clankalot",
+     "desc": "Hero of the Castle Crew. He has never run away from anything, because he can't hear it coming.",
+     "ability": {
+      "name": "Group Hug",
+      "desc": "Friends close by get 30 health back, and bonks only hurt half as much for 8 seconds."
+     }
+    },
+    "captain": {
+     "name": "Captain Cork",
+     "desc": "Smuggler, sailor and the best shot in the whole paddling pool. The biscuits were like that when she found them.",
+     "ability": {
+      "name": "The Big Pop",
+      "desc": "Throws an enormous cork that goes POP on every foe where it lands."
+     }
+    }
+   },
+   "buildings": {
+    "townhall": {
+     "name": "Castle",
+     "desc": "Makes Fixits. Coins and pencils are brought here.",
+     "keep": {
+      "name": "Big Castle",
+      "desc": "Stronger walls, a fifth more coins from every load, and room for a Night-Light House. Also, more flags."
+     }
+    },
+    "farm": {
+     "name": "Snack Farm",
+     "desc": "Snacks for 4 more toys. The cheese puffs are nearly ripe."
+    },
+    "barracks": {
+     "name": "Knight School",
+     "desc": "Teaches Sir Bonks, Plunger Archers, Wheelie Knights, Spoon-a-Pults and Popper Carts. Homework: bonking."
+    },
+    "lumbermill": {
+     "name": "Pencil Sharpener",
+     "desc": "Pencils can be brought here. Unlocks Plunger Archers and Watch Towers."
+    },
+    "blacksmith": {
+     "name": "Clank Shop",
+     "desc": "Invents better swords and padding. Unlocks Wheelie Knights. Clank, clank, ow."
+    },
+    "tower": {
+     "name": "Watch Tower",
+     "desc": "Shoots at foes nearby, and spots what swims under water. Has not blinked since Tuesday.",
+     "keep": {
+      "name": "Confetti Tower",
+      "desc": "Its confetti hits every foe near where it lands. No use against flyers. Needs a Toy Factory."
+     }
+    },
+    "shipyard": {
+     "name": "Bath Dock",
+     "desc": "Builds ships and takes in bubbles. Goes on the coast, half in the water."
+    },
+    "foundry": {
+     "name": "Toy Factory",
+     "desc": "Makes the big, loud things. Unlocks Spoon-a-Pults, Popper Carts, Confetti Towers, the HMS Rubber Duck, Wind-up Submarines and the Eagle Loft."
+    },
+    "roost": {
+     "name": "Eagle Loft",
+     "desc": "Hatches Propeller Eagles. Mind your hat."
+    },
+    "sanctum": {
+     "name": "Night-Light House",
+     "desc": "Wakes up Night-Light Wizards, who mend, make ducks and throw glitter. Needs a Big Castle."
+    },
+    "wall": {
+     "name": "Brick Wall",
+     "desc": "Keeps everybody out on foot, your own toys too: leave a gap. Drag to lay a whole line."
+    },
+    "oilplatform": {
+     "name": "Bubble Pump",
+     "desc": "Sucks up bubbles from a patch in the pool. Bubble Tankers fill up here."
+    },
+    "belltower": {
+     "name": "Tide Alarm Clock",
+     "desc": "The alarm clock that calls the water. It has no snooze button. People have looked."
+    },
+    "cannon": {
+     "name": "Confetti Cannon",
+     "desc": "Lobs big balls of confetti that go off with a bang. Keep moving, and change direction."
+    },
+    "goldmine": {
+     "name": "Piggy Bank",
+     "desc": "Send Fixits here to fetch coins. The piggy doesn't mind. It's ticklish."
+    },
+    "oilpatch": {
+     "name": "Bubble Patch",
+     "desc": "Soap bubbles! A Bubble Tanker can build a pump here."
+    }
+   },
+   "research": {
+    "weapons": {
+     "name": "Extra Bonk",
+     "desc": "+2 damage for everybody who bonks."
+    },
+    "armor": {
+     "name": "More Padding",
+     "desc": "+2 armor for everybody who gets bonked."
+    },
+    "lore": {
+     "name": "Fresh Batteries",
+     "desc": "First the Glitter Shower, then half as much mana again for every Night-Light Wizard. Batteries were not included."
+    }
+   }
+  },
+  "orc": {
+   "name": "Grumblins",
+   "units": {
+    "peasant": {
+     "name": "Goob",
+     "desc": "Digs up coins, drags pencils about and builds the place. Has probably licked it."
+    },
+    "footman": {
+     "name": "Bash",
+     "desc": "Big, loud, and has brought his own spoon. The spoon is bigger."
+    },
+    "archer": {
+     "name": "Chicken Chucker",
+     "desc": "Rubber chickens bonk harder than plungers, but don't fly as far. Needs a Chop Shop."
+    },
+    "knight": {
+     "name": "Boing Rider",
+     "desc": "Fast and bouncy, on a ball with ears. Steering is mostly a wish. Needs a Clonk Shop."
+    },
+    "catapult": {
+     "name": "Fling-a-Ling",
+     "desc": "Flings old boots over walls. Slow, and helpless up close. Needs a Junk Factory."
+    },
+    "barrow": {
+     "name": "Fizz Roller",
+     "desc": "Shakes the can, rolls the can, forgets to let go. Blows holes in buildings, woods and rocks, and soaks whoever stands there. Needs a Junk Factory."
+    },
+    "flyer": {
+     "name": "Balloon Dragon",
+     "desc": "The terror of the skies, filled with warm air. Only chickens, towers and Longspoons can reach it."
+    },
+    "scout": {
+     "name": "Kite Goblin",
+     "desc": "A small goblin under a large kite, and he'd like to come down now. Can't bonk anybody, but sees farther than everybody, also what swims under water. Can explore the map by itself."
+    },
+    "tanker": {
+     "name": "Slurp Barge",
+     "desc": "A barrel with a straw. Builds slurpers on bubble patches and carries the bubbles home."
+    },
+    "transport": {
+     "name": "Bathtub Raft",
+     "desc": "Carries up to six toys that can't swim. Right-click it with your army to board, right-click a shore to land. Don't touch the plug."
+    },
+    "destroyer": {
+     "name": "Longspoon",
+     "desc": "Quick boat, paddled with spoons. Can also hit whatever flies."
+    },
+    "battleship": {
+     "name": "Chatterjaw",
+     "desc": "Slow and mighty, a shark with wind-up teeth. Reaches farther than every tower. Needs a Junk Factory."
+    },
+    "diver": {
+     "name": "Angler Fish",
+     "desc": "A hungry fish with a saddle and a light bulb. Only towers, flyers and others of its kind can spot it, until it spits. Pops ships and pumps; no use against land. Needs a Junk Factory."
+    },
+    "caster": {
+     "name": "Soup Witch",
+     "desc": "Hands friends spicy soup without being asked, and wakes up skeletons when told to. Do not ask what's in it."
+    },
+    "bones": {
+     "name": "Rattlebones",
+     "desc": "A toy skeleton with no guts at all, and very brave for it. Falls apart again after a while."
+    },
+    "champion": {
+     "name": "Big Gorra",
+     "desc": "Boss of the Grumblins. Leads from the front, laughs the loudest, and nobody goes to bed hungry.",
+     "ability": {
+      "name": "Dinner Time!",
+      "desc": "Friends close by run faster and bonk half as often again for 10 seconds. Nobody wants to be last."
+     }
+    },
+    "captain": {
+     "name": "Old Moggy",
+     "desc": "Talks to the weather. The weather is a small paper cloud called Colin.",
+     "ability": {
+      "name": "Go, Colin!",
+      "desc": "Colin the cloud rumbles, tumbles and zaps every foe in the area. He's so proud."
+     }
+    }
+   },
+   "buildings": {
+    "townhall": {
+     "name": "Pot Palace",
+     "desc": "Makes Goobs. Coins and pencils are brought here, and mostly put back where they belong.",
+     "keep": {
+      "name": "Bigger Pot Palace",
+      "desc": "Stronger walls, a fifth more coins from every load, and room for a Soup Kitchen. More pots than anybody needs."
+     }
+    },
+    "farm": {
+     "name": "Mud Kitchen",
+     "desc": "Snacks for 4 more toys. It's mud pie. It's always mud pie."
+    },
+    "barracks": {
+     "name": "Bonk Camp",
+     "desc": "Trains Bashes, Chicken Chuckers, Boing Riders and Fling-a-Lings. Songs at the campfire, bring a pillow."
+    },
+    "lumbermill": {
+     "name": "Chop Shop",
+     "desc": "Pencils can be brought here. Unlocks Chicken Chuckers and Spike Towers."
+    },
+    "blacksmith": {
+     "name": "Clonk Shop",
+     "desc": "Invents bigger spoons and thicker pans. Unlocks Boing Riders."
+    },
+    "tower": {
+     "name": "Spike Tower",
+     "desc": "Flings things at foes nearby, and spots what swims under water. The spikes are toothpicks. Used ones.",
+     "keep": {
+      "name": "Fizz Tower",
+      "desc": "Its fizz hits every foe near where it lands. No use against flyers. Needs a Junk Factory."
+     }
+    },
+    "shipyard": {
+     "name": "Splash Dock",
+     "desc": "Builds boats and takes in bubbles. Goes on the coast, half in the water."
+    },
+    "foundry": {
+     "name": "Junk Factory",
+     "desc": "Makes the big, loud things out of small, broken things. Unlocks Fling-a-Lings, Fizz Rollers, Fizz Towers, Chatterjaws, Angler Fish and the Dragon Den."
+    },
+    "roost": {
+     "name": "Dragon Den",
+     "desc": "Blows up Balloon Dragons, one breath at a time. Everybody in there is dizzy."
+    },
+    "sanctum": {
+     "name": "Soup Kitchen",
+     "desc": "Trains Soup Witches, who spice, rattle and spill gravy. Needs a Bigger Pot Palace."
+    },
+    "wall": {
+     "name": "Toothpick Fence",
+     "desc": "Keeps everybody out on foot, your own goblins too: leave a gap. Drag to lay a whole line."
+    },
+    "oilplatform": {
+     "name": "Bubble Slurper",
+     "desc": "Slurps up bubbles from a patch in the pool. Slurp Barges fill up here."
+    },
+    "belltower": {
+     "name": "Tide Alarm Clock",
+     "desc": "The alarm clock that calls the water. It has no snooze button. People have looked."
+    },
+    "cannon": {
+     "name": "Confetti Cannon",
+     "desc": "Lobs big balls of confetti that go off with a bang. Keep moving, and change direction."
+    },
+    "goldmine": {
+     "name": "Piggy Bank",
+     "desc": "Send Goobs here to fetch coins. The piggy doesn't mind. It's ticklish."
+    },
+    "oilpatch": {
+     "name": "Bubble Patch",
+     "desc": "Soap bubbles! A Slurp Barge can build a slurper here."
+    }
+   },
+   "research": {
+    "weapons": {
+     "name": "Bigger Spoons",
+     "desc": "+2 damage for everybody who bonks."
+    },
+    "armor": {
+     "name": "Thicker Pans",
+     "desc": "+2 armor for everybody who gets bonked."
+    },
+    "lore": {
+     "name": "Secret Recipe",
+     "desc": "First the Gravy Puddle, then half as much mana again for every Soup Witch. The secret is socks."
+    }
+   }
+  },
+  "elf": {
+   "name": "Leaflings",
+   "units": {
+    "peasant": {
+     "name": "Pip",
+     "desc": "Collects coins, asks pencils nicely, and plants buildings. Talks to beetles, and they talk back."
+    },
+    "footman": {
+     "name": "Bramble Guard",
+     "desc": "Quick on her feet, prickly all over, with a rose for a sword and a ladybird for a shield. Costs less than other guards."
+    },
+    "archer": {
+     "name": "Pea Shooter",
+     "desc": "Shoots farther than anybody else on foot. Keep somebody in front of her. Needs a Twig Works."
+    },
+    "knight": {
+     "name": "Rocking Deer Rider",
+     "desc": "Nothing on land is faster, forwards or backwards. Needs a Shiny Shop."
+    },
+    "catapult": {
+     "name": "Acorn Slinger",
+     "desc": "Lobs acorns the size of your head. Slow, and helpless up close. Needs a Glasshouse."
+    },
+    "barrow": {
+     "name": "Puffball Cart",
+     "desc": "One very ripe dandelion. Do not sneeze. Blows holes in buildings, woods and rocks, and knocks over whoever stands there. Needs a Glasshouse."
+    },
+    "flyer": {
+     "name": "Moth Rider",
+     "desc": "Quiet, soft and very fond of lamps. Only peas, plungers, towers and Swan Sloops can reach it."
+    },
+    "scout": {
+     "name": "Dandelion Drifter",
+     "desc": "Hangs on to a seed and hopes for wind. Can't bonk anybody, but sees farther than everybody, also what swims under water. Can explore the map by itself."
+    },
+    "tanker": {
+     "name": "Lily Barge",
+     "desc": "Builds straws on bubble patches and carries the bubbles home. The frog does the steering."
+    },
+    "transport": {
+     "name": "Leafboat",
+     "desc": "Carries up to six toys that can't swim. Right-click it with your army to board, right-click a shore to land. It's a leaf. Sit still."
+    },
+    "destroyer": {
+     "name": "Swan Sloop",
+     "desc": "Quick, graceful and in a terrible mood. Can also reach whatever flies."
+    },
+    "battleship": {
+     "name": "Great Heron",
+     "desc": "Slow and mighty, on very long legs. Its lanterns reach farther than every tower. Needs a Glasshouse."
+    },
+    "diver": {
+     "name": "Nautilus",
+     "desc": "A seashell with a crew of two, both holding their breath. Only towers, flyers and others of its kind can spot it, until it fires. Pops ships and pumps; no use against land. Needs a Glasshouse."
+    },
+    "caster": {
+     "name": "Kazoo Fairy",
+     "desc": "Wraps friends in leaves without being asked, and plays foes to sleep when told to. Has one volume."
+    },
+    "bones": {
+     "name": "Rattlebones",
+     "desc": "A toy skeleton with no guts at all, and very brave for it. Falls apart again after a while."
+    },
+    "champion": {
+     "name": "Queen Petunia",
+     "desc": "Queen of the garden. Has never once raised her voice. She raises an eyebrow, and that's worse.",
+     "ability": {
+      "name": "Watering Can",
+      "desc": "Friends close by get 6 health back every second, for 10 seconds."
+     }
+    },
+    "captain": {
+     "name": "Nettle",
+     "desc": "Can hit a gnat at two hundred paces. The gnat started it.",
+     "ability": {
+      "name": "Berry Splat",
+      "desc": "Fires a whole basket of ripe berries into the air. They come down on every foe in the area."
+     }
+    }
+   },
+   "buildings": {
+    "townhall": {
+     "name": "Teapot Tree",
+     "desc": "Grows Pips. Coins and pencils are brought here. Tea at four.",
+     "keep": {
+      "name": "Grand Teapot Tree",
+      "desc": "Stronger walls, a fifth more coins from every load, and room for Singing Stones. And for cake."
+     }
+    },
+    "farm": {
+     "name": "Berry Garden",
+     "desc": "Snacks for 4 more toys. One for the basket, two for me."
+    },
+    "barracks": {
+     "name": "Muster Glade",
+     "desc": "Trains Bramble Guards, Pea Shooters, Rocking Deer Riders, Acorn Slingers and Puffball Carts. No running with scissors."
+    },
+    "lumbermill": {
+     "name": "Twig Works",
+     "desc": "Pencils can be brought here. Unlocks Pea Shooters and Watch Trees."
+    },
+    "blacksmith": {
+     "name": "Shiny Shop",
+     "desc": "Invents sharper petals and thicker leaves. Unlocks Rocking Deer Riders. Everything in it sparkles."
+    },
+    "tower": {
+     "name": "Watch Tree",
+     "desc": "A tree full of girls with peas. Shoots far, and spots what swims under water.",
+     "keep": {
+      "name": "Thistle Tree",
+      "desc": "Its thistles hit every foe near where they burst. No use against flyers. Needs a Glasshouse."
+     }
+    },
+    "shipyard": {
+     "name": "Willow Dock",
+     "desc": "Grows boats and takes in bubbles. Goes on the coast, half in the water."
+    },
+    "foundry": {
+     "name": "Glasshouse",
+     "desc": "Grows things that ought to be smaller. Unlocks Acorn Slingers, Puffball Carts, Thistle Trees, Great Herons, Nautiluses and the Moth Loft."
+    },
+    "roost": {
+     "name": "Moth Loft",
+     "desc": "Trains Moth Riders. There is one lamp, and nobody may touch it. Especially not Maureen."
+    },
+    "sanctum": {
+     "name": "Singing Stones",
+     "desc": "Trains Kazoo Fairies, who wrap, lull and hide. The stones only know one song. Needs a Grand Teapot Tree."
+    },
+    "wall": {
+     "name": "Hedge",
+     "desc": "Keeps everybody out on foot, your own friends too: leave a gap. Grows back when it is cut. Drag to lay a whole line."
+    },
+    "oilplatform": {
+     "name": "Bubble Straw",
+     "desc": "Sips bubbles from a patch in the pool, very politely. Lily Barges fill up here."
+    },
+    "belltower": {
+     "name": "Tide Alarm Clock",
+     "desc": "The alarm clock that calls the water. It has no snooze button. People have looked."
+    },
+    "cannon": {
+     "name": "Confetti Cannon",
+     "desc": "Lobs big balls of confetti that go off with a bang. Keep moving, and change direction."
+    },
+    "goldmine": {
+     "name": "Piggy Bank",
+     "desc": "Send Pips here to fetch coins. The piggy doesn't mind. It's ticklish."
+    },
+    "oilpatch": {
+     "name": "Bubble Patch",
+     "desc": "Soap bubbles! A Lily Barge can build a straw here."
+    }
+   },
+   "research": {
+    "weapons": {
+     "name": "Pointier Petals",
+     "desc": "+2 damage for everybody who bonks."
+    },
+    "armor": {
+     "name": "Thicker Leaves",
+     "desc": "+2 armor for everybody who gets bonked."
+    },
+    "lore": {
+     "name": "Louder Kazoos",
+     "desc": "First Hide-and-Seek, then half as much mana again for every Kazoo Fairy. Sorry, neighbours."
+    }
+   }
+  }
+ },
+ "spells": {
+  "mend": {
+   "name": "Good as New",
+   "desc": "Clicks a friend's bits back on, 30 health worth. Night-Light Wizards also do this on their own."
+  },
+  "duck": {
+   "name": "Rubber Duck",
+   "desc": "Turns a foe on land into a rubber duck for 10 seconds. Quack. Heroes are too proud for it."
+  },
+  "lightfall": {
+   "name": "Glitter Shower",
+   "desc": "Glitter rains on every foe in the area. It's lovely, it stings, and they'll still find it at Easter."
+  },
+  "frenzy": {
+   "name": "Spicy Soup",
+   "desc": "A friend runs faster and bonks half as often again for 15 seconds. Soup Witches also do this on their own."
+  },
+  "bones": {
+   "name": "Wake the Bones",
+   "desc": "Calls two Rattlebones out of the ground. They fall apart after 45 seconds, and don't mind a bit."
+  },
+  "mire": {
+   "name": "Gravy Puddle",
+   "desc": "Every foe in the area walks and bonks at half speed for 8 seconds. Mmm. Lumpy."
+  },
+  "bark": {
+   "name": "Leaf Blanket",
+   "desc": "Wraps up a friend, and bonks only hurt half as much for 12 seconds. Kazoo Fairies also do this on their own."
+  },
+  "lullaby": {
+   "name": "Nap Time",
+   "desc": "Every foe on foot in the area falls asleep for 8 seconds, or until somebody bonks them. Heroes never want to go to bed."
+  },
+  "hush": {
+   "name": "Hide-and-Seek",
+   "desc": "Friends in the area can't be seen for 25 seconds, until they bonk somebody or come near a tower, a scout or a flyer. No peeking."
+  }
+ },
+ "said": {
+  "{who}: We are under attack ourselves!": "{who}: Sorry, we're being bonked ourselves!",
+  "{who}: We have nobody who could get there.": "{who}: We've got nobody left to send. Good luck!",
+  "{who}: On our way!": [
+   "{who}: Coming! Save us some!",
+   "{who}: On our way, boots and all!"
+  ],
+  "Requires: {what}.": "Needs: {what}.",
+  "Not enough gold.": [
+   "Not enough coins. Shake the piggy.",
+   "Not enough coins. Look under the sofa."
+  ],
+  "Not enough lumber.": [
+   "Not enough pencils.",
+   "Not enough pencils. Somebody chewed them."
+  ],
+  "Not enough oil.": [
+   "Not enough bubbles.",
+   "Not enough bubbles. Somebody popped them."
+  ],
+  "Can't build there.": "That won't stand up there.",
+  "That goes on an oil patch.": "That goes on a bubble patch.",
+  "You must explore that area first.": "Nobody has been there yet. Send somebody to look first.",
+  "That goes on the coast, partly in the water.": "That goes on the coast, with its feet in the water.",
+  "Too close to a gold mine.": "Too close to a piggy bank. It needs room to breathe.",
+  "Something is in the way.": "Something is in the way, and it won't budge.",
+  "{what} complete.": [
+   "{what}: done! Only three bits left over.",
+   "{what}: finished! Don't lean on it.",
+   "{what}: ready, and nearly straight!"
+  ],
+  "{who} has fallen. A {place} can call for help again.": "{who} has come apart! A {place} can put the bits together again.",
+  "A gold mine has collapsed.": "A piggy bank is empty. Thank you, piggy.",
+  "Your {what} is ready.": "Your {what} is ready. Ooh, shiny!",
+  "{what} researched.": "New trick learned: {what}!",
+  "Your base is under attack!": [
+   "Somebody is bonking your castle!",
+   "Oi! They're pulling your bricks off!",
+   "Your castle is being bonked!"
+  ],
+  "Your forces are under attack!": [
+   "Your toys are being bonked!",
+   "Somebody is bonking your friends!"
+  ],
+  "Can't build that.": "Can't build that.",
+  "Not available on this map.": "That stays in the toy box on this map.",
+  "Can't train that here.": "Can't make that here.",
+  "The training queue is full.": "The queue is full, and they're already pushing.",
+  "Food limit reached.": "That's all the toys that fit on the floor.",
+  "Not enough food. Build more {what}.": "Not enough snacks! Build more {what}.",
+  "Can't do that here.": "Can't do that here.",
+  "Already being built.": "They're already building it.",
+  "The queue is full.": "The queue is full, and they're already pushing.",
+  "Can't research that here.": "Can't invent that here.",
+  "Already being researched.": "They're already working on it. Shhh.",
+  "Already fully upgraded.": "It can't get any better than this.",
+  "Only a finished town hall trades.": "Only a finished castle trades.",
+  "Nobody trades that.": "Nobody swaps that.",
+  "Not enough lumber to sell.": "Not enough pencils to swap.",
+  "Not enough oil to sell.": "Not enough bubbles to swap.",
+  "Can't cast that.": "Can't do that trick.",
+  "Ducks can only quack.": "Quack. (Ducks can only quack.)",
+  "Not learned yet. Research {what} first.": "They don't know that trick yet. Get {what} first.",
+  "Not enough mana.": "Not enough mana. Have a little rest.",
+  "{what} has run dry.": "{what}: the bubbles are all gone.",
+  "The ship is full.": "The boat is full. Somebody is already sitting on somebody.",
+  "No ship can land there.": "No boat can land there.",
+  "There is nothing left to explore.": "Everything has been looked at. Even behind the radiator.",
+  "The powder cannot get near enough.": "The popper can't get close enough.",
+  "The building site cannot be reached.": "Nobody can get to that spot.",
+  "There is no room to land here.": "There's no room to land here. Not even on tiptoe.",
+  "Nobody is on board.": "Nobody is on board.",
+  "Mainland": "Play Mat",
+  "Open country with woods and ponds.": "Open floor, with pencil woods and a few puddles.",
+  "River": "The Spill",
+  "A river between you, and only a few fords.": "Somebody spilled something between you, and there are only a few places to get across.",
+  "Lake": "Paddling Pool",
+  "Armies walk around it, fleets fight on it. There is oil in the water and gold on the island.": "Armies walk around it, boats bonk about on it. There are bubbles in the water and coins on the island.",
+  "Forest": "Pencil Forest",
+  "Trails and clearings in deep woods. Axes make new ways.": "Paths and clearings in deep pencil woods. Whoever fetches pencils makes new ways.",
+  "Mountains": "Block Mountains",
+  "A ridge with two passes. Powder can open a third.": "A ridge of toy blocks with two ways through. A great big pop can open a third.",
+  "Islands": "Bath Islands",
+  "Everyone on an island of their own. You will need ships.": "Everybody on an island of their own. You will need boats.",
+  "Shore Guard": "Castle Crew",
+  "Raiders": "Grumblins",
+  "Pebble Cove": "Marble Cove",
+  "Gull Rock": "Soap Rock",
+  "Drowned Clans": "Soggy Grumblins",
+  "Tar Clan": "Bubble Gang",
+  "Hunters": "Campers",
+  "Nobody": "Nobody",
+  "No one": "No one",
+  "Someone else": "Somebody else",
+  "The Grey Fleet": "The Tidy Fleet",
+  "Fishermen": "Paddlers",
+  "Lord Regent": "Lord Walnut",
+  "Split Oak folk": "Wobble Islanders",
+  "Grey army": "The Tidies",
+  "Clansmen": "Cousins",
+  "Halloway's fleet": "Captain Cork's fleet",
+  "The diggers": "The puzzle makers",
+  "Grey clerks": "The Tidies",
+  "The Works": "The Lid Works",
+  "The guns": "The confetti cannons",
+  "Warlord": "The Grumpy Chief",
+  "Rider {n}": "Rider {n}",
+  "Defender {n}": "Pudding guard {n}",
+  "Besieger {n}": "Knocker {n}",
+  "Marshal Thorne has fallen.": "Sir Clankalot has come apart. Has anybody seen his moustache?",
+  "Captain Halloway has fallen.": "Captain Cork has come apart. The hat is fine.",
+  "Warlord Splitoak has fallen.": "Big Gorra has come apart. It took three goblins to lift the bucket.",
+  "Old Mog has fallen.": "Old Moggy has come apart. Colin is raining.",
+  "Old Mog has fallen, and nobody else knows what he knew.": "Old Moggy has come apart, and nobody else speaks weather.",
+  "The town is lost.": "The castle is all in bits.",
+  "The camp is gone, and nobody is left to build another.": "The camp is in bits, and nobody is left to build it up again.",
+  "Follow the road west to Pebble Cove.": "Follow the road west to Marble Cove.",
+  "Select your soldiers, then right-click where they should go.": "Drag a box around your knights, then right-click where they should go.",
+  "Drive the raiders out of the village.": "Chase the soup thieves out of the village.",
+  "Build a Barracks. The gold mine and the woods will pay for it.": "Build a Knight School. The piggy bank and the pencil woods will pay for it.",
+  "Send some Peasants to the mine and some to the woods. One of them can build.": "Send some Fixits to the piggy bank and some to the pencils. One of them can build.",
+  "Train Footmen, then drive the raiders from their camp in the north.": "Train Sir Bonks, then chase the soup thieves from their camp in the north.",
+  "Every Farm feeds four more soldiers. Five or six Footmen should do.": "Every Snack Farm feeds four more toys. Five or six Sir Bonks should do.",
+  "Raiders on the road from the north!": "Soup thieves on the road from the north! They've come back for the bread!",
+  "Three more raiders are coming down from the woods.": "Three more soup thieves are coming down from the pencil woods.",
+  "The raiders are coming back.": "The soup thieves are coming back. Hide the pudding!",
+  "Someone left a chest in the old watchpost: 300 gold and 150 lumber.": "Somebody left a lunchbox in the old lookout: 300 coins and 150 pencils. And half a sandwich.",
+  "They are running. Let them go.": "They're running away. Let them go.",
+  "Pebble Cove is safe.": "Marble Cove is safe. The soup is still missing.",
+  "Build a Lumber Mill, then a Shipyard on the coast.": "Build a Pencil Sharpener, then a Bath Dock on the coast.",
+  "Build a Ferry at the Shipyard.": "Build a Shoebox Ferry at the Bath Dock.",
+  "A Shipyard stands on the coast, half in the water. The bay west of town will do.": "A Bath Dock stands on the coast, half in the water. The bay west of the castle will do.",
+  "Take Marshal Thorne and his soldiers to Gull Rock in the west, and find Captain Halloway.": "Take Sir Clankalot and his knights to Soap Rock in the west, and find Captain Cork.",
+  "A Ferry holds six. Send troops to it to board, then send it to a shore to land.": "A Shoebox Ferry holds six. Send toys to it to board, then send it to a shore to land.",
+  "A longship guards the north channel. Better keep to the south!": "A Longspoon guards the north channel. Better keep to the south!",
+  "The Captain's hut is on the west side of the rock.": "The Captain's hut is on the west side of the rock. It smells of biscuits.",
+  "Bring Marshal Thorne and Captain Halloway home to the mainland.": "Bring Sir Clankalot and Captain Cork home to the mainland.",
+  "The orcs have heard you. Here they come!": "The Grumblins have heard you. Here they come!",
+  "Captain Halloway is ashore, and under arrest. More or less.": "Captain Cork is ashore, and in enormous trouble. More or less.",
+  "A raft has landed on the beach north of town!": "A raft full of Grumblins has landed on the beach north of the castle!",
+  "More orcs on the north beach!": "More Grumblins on the north beach!",
+  "Another raft on the north beach!": "Another raft on the north beach! Where do they park them all?",
+  "Orcs on the north beach again!": "Grumblins on the north beach again!",
+  "Two shipwrecked archers join you, and they have saved 200 gold and 100 lumber.": "Two washed-up Plunger Archers join you, and they have saved 200 coins and 100 pencils.",
+  "The orcs' lookout was sitting on a chest: 400 gold and 200 lumber.": "The Grumblins' lookout was sitting on a lunchbox: 400 coins and 200 pencils.",
+  "The town is lost, and there is no way across.": "The castle is in bits, and there is no way across.",
+  "Build a Shipyard on the coast.": "Build a Bath Dock on the coast.",
+  "Build an Oil Tanker, and let it put an Oil Platform on the black water west of town.": "Build a Bubble Tanker, and let it put a Bubble Pump on the bubbles west of the castle.",
+  "Build Frigates, then burn the orc harbours.\nKeel Yards left: {yards}": "Build Squirt Frigates, then knock down the Grumblins' docks.\nSplash Docks left: {yards}",
+  "The tanker carries the oil to the Shipyard by itself. Frigates cost 120 oil each.": "The tanker brings the bubbles to the Bath Dock by itself. Squirt Frigates cost 120 bubbles each.",
+  "A longship is heading for our harbour!": "A Longspoon is heading for our harbour!",
+  "Longships in the bay!": "Longspoons in the bay!",
+  "One harbour is burning. The other lies in the north-west.": "One dock has come apart. The other is in the north-west.",
+  "Both harbours are burning.": "Both docks have come apart.",
+  "Barrels of lamp oil in an old smugglers' cave: 300 oil and 200 gold.": "Bottles of bubble bath in an old biscuit cave: 300 bubbles and 200 coins.",
+  "Three hunters on this island would like to come along.": "Three Plunger Archers are camping here. They would love to come along.",
+  "Land on the south beach of Hollow Isle, across the strait to the north-west.": "Land on the south beach of Cushion Island, across the water to the north-west.",
+  "Break the orc camp on the hill in the north of the isle.": "Break up the Grumblin camp on the hill in the north of the island.",
+  "A wrecked tea clipper: 400 gold, 200 lumber and 200 oil.": "A sunken tea set: 400 coins, 200 pencils and 200 bubbles.",
+  "A longship is coming for our harbour!": "A Longspoon is coming for our harbour!",
+  "Longships are coming for our harbour!": "Longspoons are coming for our harbour!",
+  "A raft has landed on the beach south-east of our town!": "A raft full of Grumblins has landed on the beach south-east of our castle!",
+  "Look at the water!": "Look at the water! LOOK at it!",
+  "Get Marshal Thorne and Captain Halloway off Hollow Isle!\nThe sea is coming from the north.": "Get Sir Clankalot and Captain Cork off Cushion Island!\nThe water is coming from the north.",
+  "until the wave": "Big splash in",
+  "until the last wave": "Last big splash in",
+  "Two more Ferries are on their way to the south beach.": "Two more Shoebox Ferries are on their way to the south beach.",
+  "Grey frigates are making for the beach. Hurry!": "Tidy frigates are heading for the beach. Hurry!",
+  "Hollow Isle is gone, and everyone who could be saved is afloat.": "Cushion Island is a very wet cushion now, and everybody we could squeeze in is afloat.",
+  "Marshal Thorne is lost.": "Sir Clankalot has floated off, moustache first.",
+  "Captain Halloway is lost.": "Captain Cork has floated off. Corks do that.",
+  "Destroy the Tidebell on the Iron Isle in the east.": "Knock down the Tide Alarm Clock on Tidy Isle in the east.",
+  "until the bell rings": "The alarm rings in",
+  "until the bell rings again": "The alarm rings again in",
+  "The bell takes the sand first. The grass on the hill is safe: build there.": "The water takes the sand first. The green on the hill is safe: build there.",
+  "The Regent's summer house. He won't miss 800 gold, 400 lumber and 400 oil.": "Lord Walnut's secret teapot. He won't miss 800 coins, 400 pencils and 400 bubbles. He has a list, though.",
+  "The bell will ring in half a minute. Clear the outer sand!": "The alarm rings in half a minute. Everybody off the outer sand!",
+  "The bell! Off the sand!": "There goes the alarm! Off the sand!",
+  "The bell! The last of the sand is going!": "There goes the alarm! And there goes the last of the sand!",
+  "Grey sails are heading for our harbour!": "Tidy ships are heading for our harbour, all in a neat row!",
+  "Grey soldiers have landed on our eastern shore!": "Tidies have landed on our eastern shore! They're folding things!",
+  "The Tidebell is broken.": "The Tide Alarm Clock is snoozing. For good.",
+  "Lead everyone east, along the road.\nPeons with you: {peons} (you need 6)": "Lead everybody east, along the road.\nGoobs with you: {peons} (you need 6)",
+  "until the next wave": "Next splash in",
+  "The people of Hogwallow come with you.": "Everybody from Mudpie Corner is coming along. They've packed the pies.",
+  "Hogwallow is gone.": "Mudpie Corner is under water. The folks there have climbed up the curtain. They're waving.",
+  "The people of Low Mill come with you.": "Everybody from Low Drawer is coming along, in their pyjamas.",
+  "Low Mill is gone.": "Low Drawer is under water. The folks there are sitting on the lampshade, quite comfy.",
+  "The people of Stony Nook come with you.": "Everybody from Crumb Nook is coming along. Mind the crumbs.",
+  "Stony Nook is gone.": "Crumb Nook is under water. The folks there have floated off on a flip-flop, singing.",
+  "The people of Oak End come with you.": "Everybody from Far End is coming along. They were nearly ready anyway.",
+  "Oak End is gone.": "Far End is under water. The folks there got the top bunk.",
+  "An ambush! They were waiting in the thicket.": "Surprise! There were Tidies hiding in the pencils!",
+  "Get Gorra and all your Peons aboard: select them and right-click a raft.\nPeons with you: {peons} (you need 6)": "Get Gorra and all your Goobs aboard: select them and right-click a raft.\nGoobs with you: {peons} (you need 6)",
+  "Away, over open water.": "Off we go, over open water.",
+  "Fewer than six Peons are left. The clans are lost.": "There are fewer than six Goobs left. That's not enough for a crew.",
+  "Collect 2000 gold and 1000 lumber, and have both at the same time.\nGorra must survive.": "Collect 2000 coins and 1000 pencils, and have both at the same time.\nGorra must stay in one piece.",
+  "A wreck on the sand, and good timber in it: 100 gold and 200 lumber.": "An old toy boat on the sand, full of useful bits: 100 coins and 200 pencils.",
+  "There is not much gold left by the camp. There is more inland, to the east.": "The piggy by the camp is nearly empty. There's another one inland, to the east.",
+  "A Shore Guard patrol is on the east road.": "Knights are on the east road, clanking this way.",
+  "A blue ferry is coming in from the north-west!": "A Shoebox Ferry is coming in from the north-west!",
+  "Enough for the crossing. North!": "That's plenty for the trip. North!",
+  "Build a Saw Pit and a Keel Yard, then a Tar Barge for the oil.": "Build a Chop Shop and a Splash Dock, then a Slurp Barge for the bubbles.",
+  "Build a Tar Rig on an oil patch. Then build Longships and War Rafts, and land on the prison island in the north-east.\nBoth heroes must survive.": "Build a Bubble Slurper on a bubble patch. Then build Longspoons and Bathtub Rafts, and land on the prison island in the north-east.\nBoth heroes must stay in one piece.",
+  "Castaways of the Broken Mast clan! They will fight for a place on a raft.": "Cousins, washed up on the sand! They'll bonk anybody for a place on a raft.",
+  "A shed full of tar barrels: 300 oil.": "A shed full of bubble bath: 300 bubbles.",
+  "A grey ferry is coming from the south-east!": "A Tidy ferry is coming from the south-east!",
+  "Free Old Mog. His cell is in the middle of the walls: beat the guards in front of it.\nBoth heroes must survive.": "Free Old Moggy. He's in the middle of the walls: beat the guards in front of him.\nBoth heroes must stay in one piece.",
+  "Bring Old Mog back to camp, or leave no grey soldier standing on the prison island.\nBoth heroes must survive.": "Bring Old Moggy back to camp, or leave no Tidy standing on the prison island.\nBoth heroes must stay in one piece.",
+  "Mog hands round something from a bottle, and every wound closes. The guards on the west beach have heard him.": "Old Moggy hands round his cough drops, and everybody feels brand new. The guards on the west beach have heard him.",
+  "Old Mog is free.": "Old Moggy is free. So is Colin.",
+  "Build a Smelter and Rock Lobbers, and break the gatehouse in the wall.\nBoth heroes must survive.": "Build a Junk Factory and Fling-a-Lings, and knock down the gatehouse in the wall.\nBoth heroes must stay in one piece.",
+  "Beat Marshal Thorne in a fair fight. Do not worry: nobody is going to kill him.\nBoth heroes must survive.": "Beat Sir Clankalot in a fair bonking match. Don't worry, he bounces.\nBoth heroes must stay in one piece.",
+  "They carry the Marshal to his keep. He is alive, and furious.": "They're clicking Sir Clankalot back together behind his castle. He's fine. He's furious.",
+  "The Marshal has stopped fighting. Listen.": "Sir Clankalot has stopped bonking. Listen.",
+  "a moment of quiet": "A quiet moment",
+  "The Shore Guard shares its stores: 500 gold and 300 lumber. Its soldiers follow you now.": "The Castle Crew shares its lunch money: 500 coins and 300 pencils. The knights follow you now.",
+  "Hold the east road against the grey army, together with the Shore Guard.\nAttacks beaten off or on their way: {waves} of 4": "Hold the east road against the Tidies, together with the Castle Crew.\nWaves beaten off or on their way: {waves} of 4",
+  "until the first grey attack": "First Tidies in",
+  "until the next grey attack": "More Tidies in",
+  "This is the last of them. Leave no grey soldier on the road!": "These are the last ones. Leave no Tidy on the road!",
+  "The east road is quiet.": "The east road is quiet, and wonderfully untidy.",
+  "Bring Old Mog to the Tidebell, in the middle of the Iron Isle.\nBoth heroes must survive.": "Bring Old Moggy to the Tide Alarm Clock, in the middle of Tidy Isle.\nBoth heroes must stay in one piece.",
+  "Captain Halloway's ships are going in from the south.": "Captain Cork's boats are going in from the south.",
+  "More Shore Guard ships are joining the fight.": "More of Captain Cork's boats are joining in.",
+  "A grey ferry is coming down the west coast!": "A Tidy ferry is coming down the west coast!",
+  "The Tidebell is ringing. Middle Rock is next: get off it!": "The alarm is ringing. Middle Rock is next: get off it!",
+  "until the sea takes Middle Rock": "Middle Rock gets wet in",
+  "The sea has taken Middle Rock.": "Middle Rock is under water. Glug.",
+  "The Tidebell is ringing. West Rock is next: get off it!": "The alarm is ringing. West Rock is next: get off it!",
+  "until the sea takes West Rock": "West Rock gets wet in",
+  "The sea has taken West Rock.": "West Rock is under water. Glug, glug.",
+  "Beat the guards around the Tidebell, so that Old Mog can have his word with it.\nBoth heroes must survive.": "Beat the guards around the Tide Alarm Clock, so that Old Moggy can have his word with it.\nBoth heroes must stay in one piece.",
+  "Listen.": "Shhh. Listen.",
+  "Follow the road east.": "Follow the road east.",
+  "Blast a way through the rocks.": "Pop a way through the blocks.",
+  "Select a single Powder Barrow, press F, and click the middle of the rocks.": "Select a single Popper Cart, press F, and click the middle of the blocks.",
+  "Reach the quarry in the north.\nThe road is guarded. Powder makes other ways.": "Reach the quarry in the north.\nThe road is guarded. Poppers make other ways.",
+  "The road goes past two towers. The wood on the north side of this valley looks thin.": "The road goes past two towers. The pencils on the north side of this valley look rather thin.",
+  "Two riders of the Shore Guard! They will come along. The rocks to the east sound hollow.": "Two lost Wheelie Knights! They'll come along. The blocks to the east sound hollow.",
+  "Two more kegs are waiting at the boats.": "Two more Popper Carts are waiting at the boats.",
+  "Bring Captain Halloway and at least six of the diggers back to the boats.": "Bring Captain Cork and at least six of the Fixits back to the boats.",
+  "The guards in the barracks are awake. Run!": "The guards have woken up. Run!",
+  "Everybody is aboard.": "Everybody is aboard, and nobody was forgotten.",
+  "Too few of the diggers are left.": "Too few of the Fixits are left.",
+  "Sink the stone barges on their way from the west to the Works in the north-east.\nBarges that got through: {through} of 5 at most": "Pop the puzzle barges on their way from the west to the Lid Works in the north-east.\nBarges that got through: {through} of 5 at most",
+  "Deep Anglers are hidden while under water. They come up when they spit.": "Angler Fish can't be seen under water. They come up when they spit.",
+  "Every convoy waits twice on its way, at the two watchtowers. Stay out of their sight.": "Every convoy waits twice on its way, at the two watch towers. Stay out of their sight.",
+  "Convoy {n} of 6 is leaving the quay.": "Convoy {n} of 6 is leaving the quay.",
+  "The last convoy is leaving the quay, with everything they have.": "The last convoy is leaving the quay, with everything they've got.",
+  "Barges have reached the Works.": "Some barges have reached the Lid Works.",
+  "A barge has reached the Works.": "A barge has reached the Lid Works.",
+  "Grey frigates are looking for our harbour!": "Tidy frigates are looking for our harbour!",
+  "More grey frigates are coming for our harbour!": "More Tidy frigates are coming for our harbour!",
+  "A grey supply raft behind the gull rock: 300 gold, 200 lumber and 300 oil.": "A Tidy picnic raft behind the rock: 300 coins, 200 pencils and 300 bubbles. The sandwiches are square.",
+  "No more stone for the lid.": "No more puzzle pieces for the lid.",
+  "Six barges have reached the Works. That is enough stone.": "Six barges have reached the Lid Works. That's enough pieces for the lid.",
+  "Nobody is left who could stop them.": "There's nobody left who could stop them.",
+  "Destroy the three grey Foundries before the lid is finished.": "Knock down the three grey Toy Factories before the lid is finished.",
+  "until the lid is finished": "The lid is finished in",
+  "With a Lumber Mill and a Barracks, your Town Hall can become a Keep, and a Keep can train Lamplighters.": "With a Pencil Sharpener and a Knight School, your Castle can become a Big Castle. Then a Night-Light House can wake up Night-Light Wizards.",
+  "The old gate in the ridge has been walled up with loose rock. A Powder Barrow would make short work of it.": "The old gate in the ridge is stuffed with loose blocks. A Popper Cart would enjoy that.",
+  "Destroy the other two grey Foundries before the lid is finished.": "Knock down the other two grey Toy Factories before the lid is finished.",
+  "One hinge left. Destroy the last grey Foundry!": "One hinge left. Knock down the last grey Toy Factory!",
+  "The lid is coming down.": "The lid is coming down!",
+  "Ten minutes until the lid is finished!": "Ten minutes until the lid is finished!",
+  "The lid is closed. It is very quiet.": "The lid is shut. It's very quiet. Try again: somebody left a gap.",
+  "The Works have sent soldiers down the moor road!": "The Lid Works have sent Tidies down the road!",
+  "Ride to the castle.\nLives left: {lives-#}": "Ride to the castle.\nTries left: {lives-#}",
+  "Shells land where you are heading. Keep turning!": "The confetti lands where you're heading. Keep turning!",
+  "Blown to bits! The next rider sets out.": [
+   "Popped to bits! The next rider sets out.",
+   "Confetti everywhere! The next rider sets out."
+  ],
+  "You ran out of riders.": "You ran out of riders. And wheels.",
+  "Checkpoint! Mind the dirt strips: they blow up in turn.": "Checkpoint! Mind the brown strips: they go pop in turn.",
+  "Checkpoint! The last stretch.": "Checkpoint! The last stretch.",
+  "The race is over.": "The race is over.",
+  "You reached the castle with {lives-#} lives to spare.": "You reached the castle with {lives-#} tries to spare.",
+  "until help arrives": "Pudding is served in",
+  "Hold your town. If your last building falls, you are out.": "Guard the pudding. If your last building comes apart, you are out.",
+  "The relief army is here. You held!": "Pudding is served! You held out! Even the Grumblins get a spoon.",
+  "Your town was overrun.": "They got the pudding.",
+  "until the first wave": "First wave in",
+  "Hold out until dawn.\nWithout a town hall you are out.\nWaves held off: {waves} of 30": "Hold out until breakfast.\nWithout a castle you are out.\nWaves kept out: {waves} of 30",
+  "They come through the gates. Put towers and walls by the road!": "They come through the gates. Put towers and walls by the road!",
+  "until dawn": "Breakfast in",
+  "The sun comes up over the snow, and the raiders run for the hills. You held off all 30 waves!": "Breakfast! The Grumblins all want pancakes. You kept out all 30 waves!",
+  "The town has fallen, and it is still dark.": "The castle has come apart, and it's still dark. Try a night-light.",
+  "Waves held off": "Waves kept out",
+  "Minutes to spare": "Minutes to spare",
+  "until the relief army comes": "His mum gets here in",
+  "Burn down the Stronghold behind the wall.\nWithout a town hall you are out.": "Knock down the Bigger Pot Palace behind the wall.\nWithout a castle you are out.",
+  "The wall has no gate. Bring catapults, or powder!": "The wall has no door. Bring Spoon-a-Pults, or poppers!",
+  "Raiders come out of the hills!": "Grumblins are coming out of the hills!",
+  "The Stronghold burns, and the relief army turns around on the road.": "The Bigger Pot Palace has come apart, and his mum turns around on the road. \"I told you so,\" she says.",
+  "Five minutes left. Horns sound in the distance.": "Five minutes left. You can hear her slippers.",
+  "The relief army is here. The siege is over.": "His mum is here. Everybody has to go home.",
+  "Your camp has fallen.": "Your camp has come apart.",
+  "Wave {n}! Look out: wings above the trees.": "Wave {n}! Look out: something is flapping above the pencils.",
+  "Wave {n}! Look out: the second gate too.": "Wave {n}! Look out: the second gate too.",
+  "Wave {n}! Look out: wings above the trees, a warlord in front.": "Wave {n}! Look out: something is flapping, and there's a boss in front.",
+  "Wave {n}! Look out: the second gate too, wings above the trees.": "Wave {n}! Look out: the second gate too, and something is flapping.",
+  "Wave {n} is on its way!": [
+   "Wave {n} is on its way!",
+   "Wave {n} is on its way, with spoons!"
+  ],
+  "Wave 30, the last one! Look out: the second gate too, wings above the trees, a warlord in front.": "Wave 30, the last one! Look out: both gates, something flapping, and a boss in front.",
+  "Wave {n}!": "Wave {n}!",
+  "Cannon Run": "Confetti Run",
+  "One rider, five lives, and a winding road under cannon fire. Reach the castle at the end. One to four players race; the first one there wins.": "One rider, five tries, and a winding road under confetti fire. Reach the castle at the end. One to four players race; the first one there wins, and may be smug about it.",
+  "Last Stand": "Hold the Pudding!",
+  "Waves of raiders come from the corners, each bigger than the last. Hold out for twelve minutes. One to four players defend together.": "The Grumblins have heard that there is pudding. They come from the corners in waves, each bigger than the last. Hold out for twelve minutes. One to four players defend together.",
+  "The Long Night": "The Sleepover",
+  "A valley with four gates, 30 waves, and a long time until dawn. How many can you hold off? One to four players defend together.": "A valley with four gates, 30 waves of Grumblins, and a long time until breakfast. How many can you keep out? One to four players defend together.",
+  "The Siege": "The Big Knock",
+  "A warlord has walled in the middle of the valley. Break through and burn down the Stronghold before the relief army comes, in 30 minutes. One to four players attack together.": "The Grumpy Chief has walled in the middle of the valley and says it's all his. Break through and knock down his Bigger Pot Palace before his mum gets here, in 30 minutes. One to four players knock together."
+ }
+}

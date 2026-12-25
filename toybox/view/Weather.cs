@@ -14,25 +14,25 @@ public sealed partial class Battle
     void Season(int season)
     {
         RenderingServer.GlobalShaderParameterSet("season", (float)season);
-        bool old = Main.Renderer == "Compatibility";
+        bool old = Main.Renderer == "Compatibility", room = Land.Bedroom;
         if (season == 1)
         {
             // Snow light: a pale sun, blue shadows.
-            Sun.LightColor = new Color(1, 0.93f, 0.85f);
-            Sun.LightEnergy = old ? 0.85f : 1.25f;
+            Sun.LightColor = new Color(1, 0.90f, 0.78f);
+            Sun.LightEnergy = old ? 0.85f : room ? 1.25f : 1.5f;
             if (old) Env.AmbientLightColor = new Color(0.62f, 0.74f, 0.98f);
-            panes.SetShaderParameter("shade", new Vector3(0.72f, 0.80f, 0.96f));
-            panes.SetShaderParameter("sunny", new Vector3(1.06f, 1.05f, 1.02f));
+            panes?.SetShaderParameter("shade", new Vector3(0.72f, 0.80f, 0.96f));
+            panes?.SetShaderParameter("sunny", new Vector3(1.06f, 1.05f, 1.02f));
         }
         else if (season == 2)
         {
-            // Bedtime: a lamp gives the light, and outside the window it is dusk.
-            Sun.LightColor = new Color(1, 0.72f, 0.42f);
-            Sun.LightEnergy = old ? 1.2f : 1.9f;
+            // In the wastes the sun is about to set; in the bedroom it is time for bed, and a lamp is on.
+            Sun.LightColor = room ? new Color(1, 0.72f, 0.42f) : new Color(1, 0.66f, 0.42f);
+            Sun.LightEnergy = old ? 1.2f : room ? 1.9f : 2.5f;
             if (old) Env.AmbientLightColor = new Color(0.86f, 0.74f, 0.64f);
-            Env.BackgroundColor = new Color(0.16f, 0.10f, 0.08f);
-            panes.SetShaderParameter("shade", new Vector3(0.74f, 0.68f, 0.80f));
-            panes.SetShaderParameter("sunny", new Vector3(1.10f, 1.02f, 0.92f));
+            if (room) Env.BackgroundColor = new Color(0.16f, 0.10f, 0.08f);
+            panes?.SetShaderParameter("shade", new Vector3(0.74f, 0.68f, 0.80f));
+            panes?.SetShaderParameter("sunny", new Vector3(1.10f, 1.02f, 0.92f));
         }
         // Dust that glitters in the sun; paper snow; and in the evening a few sparks of light.
         var paint = new StandardMaterial3D

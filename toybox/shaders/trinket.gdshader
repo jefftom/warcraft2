@@ -1,5 +1,5 @@
 // Toys: dice, blocks, marbles, the wall of the pool, and what lies about on the floor. The mesh says
-// by the alpha of its color what it is made of (Stuff in view/Stock.cs), and by its UV which part
+// by the alpha of its color what it is made of (Matter in view/Stock.cs), and by its UV which part
 // of the picture is printed on it.
 // INSTANCE_CUSTOM: a number for each, another, and 1 for things that make way where something is built.
 shader_type spatial;
