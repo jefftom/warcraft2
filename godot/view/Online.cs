@@ -352,6 +352,9 @@ public sealed partial class Main
         whereText.Text = here
             ? at.Length == 0 ? "This computer is on no network, so nobody else can come." : $"On the same network, this game turns up in your friends' list by itself. Where it doesn't, or in the browser, they type the address {string.Join(" or ", at)} and the code {code}."
             : $"Others can join at the address {at[0]} with the code {code}.";
+        // Windows asks only once, and whoever answered wrongly never hears of it again.
+        if (here && OS.GetName() == "Windows" && !seats.Any(s => Loose.Text(s, "kind", 20) == "human" && !Loose.Flag(s, "host")))
+            whereText.Text += " If nobody can reach it, see whether Windows' firewall lets the game through.";
 
         // ---- what is played ----
         var data = RuleData.Current;

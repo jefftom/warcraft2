@@ -17,7 +17,11 @@ THE STRESS     On the title page: "Stress test", then "Run the full test". It ta
 TEST           a half. Then "Copy the summary", and send it to us.
 CONTROLLER     Press any button on it. Left stick: the pointer. A picks, X sends, Y attacks, B cancels.
                Hold LT for all orders, RT for one after the other. Hints stand in the lower right.
-NOT YET        Network games, deeds and the map editor.
+WITH OTHERS    "Play with others" on the title page. One hosts, the others on the same network find the
+               game in their list. If Windows asks about the network, allow it for private networks.
+               If nobody can join: "Allow an app through Windows Firewall", and tick the game.
+               Friends with the browser's version can join as well: the room shows what they type.
+NOT YET        Deeds and the map editor.
 
 If it won't start at all, a graphics driver without Vulkan may be the reason. Then start it from
 a command line with:  --rendering-method gl_compatibility

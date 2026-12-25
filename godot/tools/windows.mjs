@@ -2,7 +2,8 @@
 //   node godot/tools/windows.mjs [people=2] [head] [out=/tmp/m.png] [map=siege] [turns=300]
 //        [cut=15] [quit=8] [spoil=8] [die=8]     what happens to the second player, after so many seconds
 // Every window presses its own buttons (view/NetTest.cs). `head` shows them; otherwise there is
-// nothing to see. GODOT names the program, if it is not where setup-windows.cmd puts it.
+// nothing to see. GODOT names the program, if it is not where setup-windows.cmd puts it, and GAME a
+// finished build to try instead, such as godot/build/windows/KingdomsTrial.exe.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
@@ -19,9 +20,9 @@ const shared = [...(map ? [`map=${map}`] : []), `seconds=${seconds}`, `until=${t
 function open(i, back = false) {
   const extra = i === 0 ? ['meet=host', `people=${people}`] : ['meet=join', `whose=${NAMES[0]}`, ...(i === 1 ? ['cut', 'quit', 'spoil', 'die'].filter((k) => options[k]).map((k) => `${k}=${options[k]}`) : [])];
   if (back) extra.splice(0, extra.length, 'meet=back');
-  const args = [...(head ? ['--windowed', '--resolution', '1280x720', '--position', `${40 + (i % 2) * 1320},${60 + (i >> 1) * 640}`] : ['--headless']), '--path', project, '--', ...extra, `name=${NAMES[i]}`, ...shared.map((s) => (s.startsWith('out=') ? s.replace('.png', `_${NAMES[i]}.png`) : s))];
+  const args = [...(head ? ['--windowed', '--resolution', '1280x720', '--position', `${40 + (i % 2) * 1320},${60 + (i >> 1) * 640}`] : ['--headless']), ...(process.env.GAME ? [] : ['--path', project]), '--', ...extra, `name=${NAMES[i]}`, ...shared.map((s) => (s.startsWith('out=') ? s.replace('.png', `_${NAMES[i]}.png`) : s))];
   return new Promise((resolve) => {
-    const p = spawn(godot, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(process.env.GAME || godot, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let text = '';
     p.stdout.on('data', (d) => (text += d));
     p.stderr.on('data', (d) => (text += d));

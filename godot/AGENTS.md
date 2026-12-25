@@ -10,19 +10,21 @@ Work happens on the branch `claude/godot-trial`, in draft pull request 2, which 
 Work in one place at a time: pull before you start, commit and push often.
 
 Done: all rules, all units and buildings of three sides, seasons, spells, campaign, special maps, saves, replays,
-menus, every order in the panel, and game controllers. The checklist is in `README.md`.
+menus, every order in the panel, game controllers, and games with others, in the same matches as players of the browser's version. The checklist is in `README.md`.
 
 Next, in this order:
 
 1. What still needs a person: how it sounds. The levels are measured (nothing clips, voices lie above the music), but nobody has
    listened to the mixing since it was redone. The owner is choosing new music, one track at a time: the title page and the humans have
    theirs (dark, proud marches, nothing toy-like), the other seven wait for a choice. A real controller and a Steam Deck: `Pad` has only been tried with made-up presses.
-   And play some missions to the end: only their opening has been tried on screen.
+   And play some missions to the end: only their opening has been tried on screen. A match between people on two computers, and one over
+   the internet: so far only programs on one computer have played each other, a real browser page among them.
 2. The Windows build on another PC, one without .NET and with a weaker graphics card. On the owner's PC it runs, passes all checks
    and is as fast as the game from the editor. It is not signed, so Windows warns about it.
 3. Deeds (`src/deeds.js`), animals (`src/critters.js`), colors for color-blind players (`src/colors.js`), tips for beginners
    (`src/coach.js`, `src/help.js`), the battle of the day (`src/daily.js`), best results (`src/bests.js`).
-4. Network games (`src/protocol.js`, `src/net.js`), then the map editor (`src/editor.js`), then Steam's SDK.
+4. The map editor (`src/editor.js`), then Steam's SDK. For playing over the internet, the owner has to decide where a meeting point
+   shall run (`npm run relay`, small, but it costs a server), or whether Steam's own network does it.
 
 Not coming along unless somebody misses them: the brick, bedroom and flat looks, and playing in a browser.
 
@@ -62,6 +64,9 @@ don't commit it. Blender and Python are only needed to make models anew.
 ## Traps
 
 - After changing a file in `assets/`, run `--import`. After changing C#, `dotnet build godot`.
+- Both versions play in the same matches. Whoever changes the rules or the protocol in one has to change the other the same way and raise
+  `PROTOCOL` in `src/protocol.js`, then run `export_rules.mjs` and the checks in `README.md` ("Whether both versions still play the same").
+- In a match with others, orders go through `Controls.Issue` to everybody and happen a little later. Nothing in `view/` may change the game.
 - The rules must stay exact: no `Math.Pow`, `Sin` or `Random` in `rules/`, and nothing there may know of Godot.
 - Unprojecting a point outside the picture gives nonsense; `Controls.At` guards against it.
 - Events for `Input.ParseInputEvent` are in pixels of the window, but `UnprojectPosition`, controls and `GetMousePosition` in those of

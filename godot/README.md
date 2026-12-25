@@ -15,7 +15,9 @@ caught up, and doesn't know about this folder.
       orders in the panel
 - [x] Game controllers, on the battlefield and on every page. Tried only with made-up presses so far, not with a real one or a Steam Deck
 - [ ] The sheep and other animals, colors for color-blind players, tips for beginners, the battle of the day, deeds
-- [ ] Network games, the map editor, Steam's own things
+- [x] Games with others, in the same matches as players of the browser's version. Tried between programs on one computer, not yet by
+      people on different ones, nor over the internet
+- [ ] The map editor, Steam's own things
 
 Not coming along, unless somebody misses them: the brick, bedroom and flat looks, and playing in a browser.
 
@@ -54,14 +56,31 @@ by what is written on them.
 | View, Menu | The next line of a conversation, or back to the selection; the menu |
 | While watching | X: pause. D-pad left and right: slower and faster |
 
+## Playing with others
+
+"Play with others" on the title page. Whoever hosts is also the place where the others meet: nobody needs a server on the same
+network. The host's game turns up in the others' list by itself; where it doesn't, and in the browser, they type the address and the
+four letters that stand in the room. The first time, Windows asks whether the game may use the network: say yes for private networks. It asks only once. Afterwards it is
+under "Allow an app through Windows Firewall", where the game's line needs a tick at "Private".
+
+Up to four people play, on any mix of Windows, Mac, Linux and the browser, with a mouse or a controller. Everybody's computer plays
+the whole battle and only orders are sent, so both versions have to come to the same numbers. Every second they compare them; if one
+went astray, it gets the host's copy. If a connection breaks, the others wait up to half a minute, then the computer takes over until
+the player is back. Somebody whose program ended in the middle finds "Back into your match" on the title page. When the host's program
+ends, everybody else plays on alone.
+
+Over the internet, the host's port 8081 (TCP) has to be reachable from outside, or everybody meets on a server that runs
+`npm run relay`: type its address and choose "Host there". A browser page opened over https reaches only servers with a certificate (`wss://`).
+
 ## What is where
 
 | Folder | Holds |
 | --- | --- |
 | `rules/` | The battle itself, in plain C# that knows nothing of Godot: sixty fixed steps a second, orders only through `Game.Issue`. `src/game.js` is in `Game`, `Sea` and `Magic`, `src/ai.js` in `Ai` and `AiSea`, the lands in `MapMaker`. Exact to the last digit |
 | `view/` | What is seen and heard: `Battle` runs the rules and the layers (`Land`, `Houses`, `Crowd`, `Puffs`, `Marks`), `Controls` the mouse and keys, `Pad` a controller, `Hud` the panels, `Main` the title page |
+| `net/` | Games with others: `Protocol` is `src/protocol.js`, `Link` and `Match` are `src/net.js`, `Relay` is `server/relay.js` on `Line`, a WebSocket of our own, and `Finder` looks for games on the network. `view/Online.cs` has the pages, `view/Keyboard.cs` letters for controllers |
 | `shaders/` | Ground, water, grass, leaves, building materials, figures, fog of war |
-| `data/` | Written by the tools: `rules.json` is `src/config.js`, `maps/` and `story.json` are the campaign and the special maps |
+| `data/` | Written by the tools: `rules.json` is `src/config.js`, `net.json` what network games agree on, `maps/` and `story.json` are the campaign and the special maps |
 | `tests/` | `golden.json` holds checksums of battles played by the original game; the port has to come to the same ones |
 | `tools/` | How the assets were made from what the repository has |
 
@@ -78,6 +97,18 @@ node godot/tools/export_buildings.mjs <folder>         # the buildings made in c
 python3.11 godot/tools/buildings.py <folder> godot/assets/buildings     # refined in Blender (bpy 5.0)
 python3 godot/tools/textures.py godot/assets/textures  # every texture, computed (numpy, scipy, pillow)
 python3 godot/tools/music.py title.wav title 0.137 126.932   # a new piece of music, cut and as loud as the others (numpy, scipy, av)
+```
+
+Whether both versions still play the same, which every change to the rules has to go through. GitHub does it for each push, on Linux,
+Mac and Windows (`.github/workflows/godot.yml`):
+
+```sh
+node godot/tools/crossplay.mjs make /tmp/cross 24      # random battles in the browser's version, with wise, foolish and nonsensical orders,
+dotnet run -c Release --project godot/tests -- crossplay /tmp/cross     # the same in C#,
+node godot/tools/crossplay.mjs check /tmp/cross        # and copies of running games, on from where they are
+node godot/tools/table.mjs                             # 34 whole matches between both versions, with everything that can go wrong
+node godot/tools/windows.mjs people=3 cut=8            # copies of the game itself that find each other, press their buttons and play
+dotnet run -c Release --project godot/tests -- fuzz 3000 7      # spoilt messages and spoilt copies
 ```
 
 ## Pictures and checks without anybody there
