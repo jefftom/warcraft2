@@ -30,12 +30,16 @@ public static class Protocol
     /// <summary>The browser's number for the balance. Only games with the same one can play together.</summary>
     public static uint Rules { get; private set; }
 
+    /// <summary>Where people meet who aren't on one network.</summary>
+    public static Uri Meeting { get; private set; }
+
     /// <summary>Reads data/net.json, which tools/export_rules.mjs writes. Returns what doesn't fit, or null.</summary>
     public static string Load(string json)
     {
         using var doc = JsonDocument.Parse(json);
         var d = doc.RootElement;
         Rules = d.GetProperty("rules").GetUInt32();
+        Meeting = new Uri(d.GetProperty("meeting").GetString());
         foreach (var (name, here) in new[] { ("protocol", VERSION), ("turnTicks", TURN_TICKS), ("delay", DELAY), ("sumEvery", SUM_EVERY), ("maxSeats", MAX_SEATS), ("awayMs", AWAY_MS), ("closedMs", CLOSED_MS) })
             if (d.GetProperty(name).GetInt32() != here) return $"{name} is {d.GetProperty(name)} there and {here} here";
         return null;

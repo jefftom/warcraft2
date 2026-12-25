@@ -1,4 +1,4 @@
-// Two players meet over the internet and play for half a minute: node server/meeting/check.mjs [address]
+// Two players meet over the internet and play for ten seconds: node server/meeting/check.mjs [address]
 // Says how long the orders take, and whether both saw the same battle.
 import WebSocket from 'ws';
 import { MEETING } from '../../src/protocol.js';
@@ -35,14 +35,14 @@ await new Promise((r) => {
 console.log(`a word there and back takes ${Date.now() - sent} ms`);
 a.link.send({ t: 'start' });
 await until('the start', () => a.net && b.net);
-const TICKS = 600; // half a minute
+const TICKS = 600;
 const from = Date.now();
 while (Math.min(a.net.game.tick, b.net.game.tick) < TICKS && Date.now() < from + 60_000) {
   for (const p of [a, b]) if (p.net.game.tick < TICKS) p.net.step();
   await new Promise((r) => setTimeout(r, 1));
 }
 const same = checksum(a.net.game) === checksum(b.net.game) && a.net.game.tick === TICKS;
-console.log(`${a.net.game.tick / 20} seconds of battle in ${((Date.now() - from) / 1000).toFixed(1)}: ${same ? 'ok, the same for both' : 'FAIL, not the same'}`);
+console.log(`${a.net.game.tick / 60} seconds of battle in ${((Date.now() - from) / 1000).toFixed(1)}: ${same ? 'ok, the same for both' : 'FAIL, not the same'}`);
 a.link.close();
 b.link.close();
 process.exit(same ? 0 : 1);

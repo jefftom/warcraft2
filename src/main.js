@@ -72,6 +72,7 @@ let session = null;
 let state = 'title'; // title, playing, paused, over
 let acc = 0;
 let last = performance.now();
+let drawn = last; // when there was a frame
 let demoClock = 0;
 let coached = loadCoached();
 let ending = null;
@@ -608,7 +609,7 @@ function startNet(link, msg) {
   };
   // Browsers stop drawing hidden tabs, but the others are waiting for us.
   net.onTurn = () => {
-    if (document.hidden) playHidden(net);
+    if (undrawn()) playHidden(net);
   };
   if (document.hidden) playHidden(net);
   link.on({
@@ -640,11 +641,23 @@ function giveUpSeat(net) {
   returning = null;
 }
 
+// A window behind others may still count as visible, and get a frame a second or none at all.
+const undrawn = () => document.hidden || performance.now() - drawn > 300;
+
+// Without frames, turns that arrive drive the battle. The others set the pace; where there are
+// none, it runs no faster than the clock, but for this many seconds that it may be ahead.
+const LEAD = 1;
+const credit = { left: LEAD, at: 0 };
+setInterval(() => session?.net && undrawn() && playHidden(session.net), 250);
+
 function playHidden(net) {
-  while (net.step());
+  if (!net.game) return; // still on its way
+  const now = performance.now();
+  credit.left = Math.min(LEAD, credit.left + ((now - credit.at) / 1000) * net.speed);
+  credit.at = last = now;
+  while ((credit.left >= STEP || net.behind > 4) && net.step()) credit.left = Math.max(0, credit.left - STEP);
   // Nobody hears what went on meanwhile, but how it ended still matters.
   const { game } = net;
-  if (!game) return; // still on its way
   if (game.events.length > 500) game.events = game.events.filter((e) => !['sound', 'alert', 'point'].includes(e.type));
 }
 
@@ -1431,9 +1444,10 @@ function watchPace(seconds) {
 }
 
 function frame(now) {
-  const gap = (now - last) / 1000;
-  const dt = Math.max(0, Math.min(0.1, gap));
+  const gap = Math.max(0, (now - last) / 1000);
+  const dt = Math.min(0.1, gap);
   last = now;
+  drawn = performance.now();
   pad.update(dt);
   if (returning && elsewhere()) giveUpSeat(returning);
   if (session && !els.app.classList.contains('editing')) {

@@ -15,8 +15,8 @@ caught up, and doesn't know about this folder.
       orders in the panel
 - [x] Game controllers, on the battlefield and on every page. Tried only with made-up presses so far, not with a real one or a Steam Deck
 - [ ] The sheep and other animals, colors for color-blind players, tips for beginners, the battle of the day, deeds
-- [x] Games with others, in the same matches as players of the browser's version. Tried between programs on one computer, not yet by
-      people on different ones, nor over the internet
+- [x] Games with others, in the same matches as players of the browser's version. Tried between programs on one computer, on this
+      network and by way of our server on the internet, not yet by people on different ones
 - [ ] The map editor, Steam's own things
 
 Not coming along, unless somebody misses them: the brick, bedroom and flat looks, and playing in a browser.

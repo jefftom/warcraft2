@@ -1,5 +1,6 @@
 // Starts several windows of the Godot game that play with each other, and compares what they come to:
 //   node godot/tools/windows.mjs [people=2] [head] [out=/tmp/m.png] [map=siege] [turns=300]
+//        [online]                                they meet on the internet (server/meeting), not on this computer
 //        [cut=15] [quit=8] [spoil=8] [die=8]     what happens to the second player, after so many seconds
 // Every window presses its own buttons (view/NetTest.cs). `head` shows them; otherwise there is
 // nothing to see. GODOT names the program, if it is not where setup-windows.cmd puts it, and GAME a
@@ -12,23 +13,31 @@ const project = fileURLToPath(new URL('..', import.meta.url));
 const usual = fileURLToPath(new URL('../../../Godot/Godot_v4.6-stable_mono_win64/Godot_v4.6-stable_mono_win64_console.exe', import.meta.url));
 const godot = process.env.GODOT || (existsSync(usual) ? usual : 'godot');
 const options = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')).map(([k, v]) => [k, v ?? '1']));
-const { people = '2', head, turns = '300', out, map, quit, die, seconds = '25' } = options;
+const { people = '2', online, head, turns = '300', out, map, quit, die, seconds = '25' } = options;
 // Several of these can run at the same time, if each has a tag of its own.
 const NAMES = ['Ann', 'Bob', 'Cleo', 'Dan'].map((n) => n + (options.tag ?? ''));
 
-const shared = [...(map ? [`map=${map}`] : []), `seconds=${seconds}`, `until=${turns}`, ...(out ? [`out=${out}`] : [])];
-function open(i, back = false) {
+const shared = [...(online ? ['online'] : []), ...(map ? [`map=${map}`] : []), `seconds=${seconds}`, `until=${turns}`, ...(out ? [`out=${out}`] : [])];
+let tell; // the code of the room, which the others have to type if they meet on the internet
+const room = new Promise((resolve) => (tell = resolve));
+async function open(i, back = false) {
   const extra = i === 0 ? ['meet=host', `people=${people}`] : ['meet=join', `whose=${NAMES[0]}`, ...(i === 1 ? ['cut', 'quit', 'spoil', 'die'].filter((k) => options[k]).map((k) => `${k}=${options[k]}`) : [])];
+  if (online && i && !back) extra.push(`code=${await room}`);
   if (back) extra.splice(0, extra.length, 'meet=back');
   const args = [...(head ? ['--windowed', '--resolution', '1280x720', '--position', `${40 + (i % 2) * 1320},${60 + (i >> 1) * 640}`] : ['--headless']), ...(process.env.GAME ? [] : ['--path', project]), '--', ...extra, `name=${NAMES[i]}`, ...shared.map((s) => (s.startsWith('out=') ? s.replace('.png', `_${NAMES[i]}.png`) : s))];
   return new Promise((resolve) => {
     const p = spawn(process.env.GAME || godot, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let text = '';
-    p.stdout.on('data', (d) => (text += d));
+    p.stdout.on('data', (d) => {
+      text += d;
+      const said = i === 0 && /host: code (\w{4})/.exec(text);
+      if (said) tell(said[1]);
+    });
     p.stderr.on('data', (d) => (text += d));
     const timer = setTimeout(() => p.kill(), 150_000);
     p.on('exit', (code) => {
       clearTimeout(timer);
+      if (i === 0) tell('NONE');
       resolve({ i, code, text });
     });
   });

@@ -18,13 +18,13 @@ Next, in this order:
    listened to the mixing since it was redone. The owner is choosing new music, one track at a time: the title page and the humans have
    theirs (dark, proud marches, nothing toy-like), the other seven wait for a choice. A real controller and a Steam Deck: `Pad` has only been tried with made-up presses.
    And play some missions to the end: only their opening has been tried on screen. A match between people on two computers, and one over
-   the internet: so far only programs on one computer have played each other, a real browser page among them.
+   the internet: so far only programs on one computer have played each other, a real browser page among them, on this network and by way
+   of the server on the internet.
 2. The Windows build on another PC, one without .NET and with a weaker graphics card. On the owner's PC it runs, passes all checks
    and is as fast as the game from the editor. It is not signed, so Windows warns about it.
 3. Deeds (`src/deeds.js`), animals (`src/critters.js`), colors for color-blind players (`src/colors.js`), tips for beginners
    (`src/coach.js`, `src/help.js`), the battle of the day (`src/daily.js`), best results (`src/bests.js`).
-4. The map editor (`src/editor.js`), then Steam's SDK. For playing over the internet, the owner has to decide where a meeting point
-   shall run (`npm run relay`, small, but it costs a server), or whether Steam's own network does it.
+4. The map editor (`src/editor.js`), then Steam's SDK.
 
 Set aside by the owner for now: Linux and Mac. On GitHub, the rules came out the same as in the browser on Linux, Mac and Windows, and
 copies of the game itself played each other on Linux. On a Mac the game itself has not got that far: importing takes over ten minutes there.
@@ -35,6 +35,10 @@ Not coming along unless somebody misses them: the brick, bedroom and flat looks,
 Measured on the owner's PC (RTX 5070 Ti, 3440x1369), with 200 and 1000 soldiers in the stress test: Ultra 112 and 84 frames a second,
 High 230 and 150, Medium 345 and 236, Low 681 and 426. The graphics card is the limit, not the processor. A real fight of 300 with
 panels and sound runs at 116 on Ultra, and its worst frame took 12 ms.
+
+People meet over the internet on a small server of the owner's, in Azure: `server/meeting/README.md`. **Whoever raises `PROTOCOL` has to
+bring that server up to date as well**, or nobody can play over the internet; that turns away everybody with the older version.
+Its address stands in `src/protocol.js` (`MEETING`), from where `export_rules.mjs` takes it to `data/net.json`.
 
 ## The owner's rules
 

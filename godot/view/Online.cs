@@ -134,18 +134,50 @@ public sealed partial class Main
             Settings.Save();
         }, 280));
 
-        Part("Open a game");
-        var open = new HBoxContainer();
-        open.AddThemeConstantOverride("separation", 16);
-        box.AddChild(open);
-        open.AddChild(Ui.Chief("Host a game", HostHere, 23, 200));
-        open.AddChild(Words("Up to four people, and the computer for the rest. Friends can join from this game or from the browser.", 680, 17, Ui.Dim));
+        LineEdit Letters(string name)
+        {
+            var e = Edit("", "CODE", 4, null, 100);
+            e.Name = name;
+            e.TextChanged += t =>
+            {
+                int at = e.CaretColumn;
+                if (t == t.ToUpperInvariant()) return;
+                e.Text = t.ToUpperInvariant();
+                e.CaretColumn = at;
+            };
+            return e;
+        }
+        void JoinAt(Uri url, LineEdit code)
+        {
+            if (code.Text.Trim().Length != 4) Note("Enter the four-letter code from the host.", true);
+            else if (url != null) Enter(url, name => link.Join(name, code.Text.Trim().ToUpperInvariant()));
+            else Note("That is not an address.", true);
+        }
 
-        Part("Games on your network");
+        Part("Over the internet");
+        var far = new HBoxContainer();
+        far.AddThemeConstantOverride("separation", 10);
+        box.AddChild(far);
+        far.AddChild(Ui.Chief("Host online", () => Enter(Protocol.Meeting, name => link.Host(name)), 23, 200));
+        var or = Ui.Label("or join with a friend's code", 19, Ui.Dim);
+        or.CustomMinimumSize = new Vector2(250, 0);
+        or.HorizontalAlignment = HorizontalAlignment.Right;
+        far.AddChild(or);
+        var farCode = Letters("FarCode");
+        farCode.TextSubmitted += _ => JoinAt(Protocol.Meeting, farCode);
+        far.AddChild(farCode);
+        far.AddChild(Ui.Button("Join online", () => JoinAt(Protocol.Meeting, farCode), 19, 130));
+        box.AddChild(Words("Up to four people, and the computer for the rest. Friends can join from this game or from the browser.", 900, 17, Ui.Dim));
+
+        Part("On your network");
+        var near = new HBoxContainer();
+        near.AddThemeConstantOverride("separation", 16);
+        box.AddChild(near);
+        near.AddChild(Ui.Button("Host on this network", HostHere, 19, 230));
+        near.AddChild(Words("Needs no internet: everybody meets on this computer.", 620, 17, Ui.Dim));
         box.AddChild(foundBox = new VBoxContainer { CustomMinimumSize = new Vector2(0, 88) });
         foundBox.AddThemeConstantOverride("separation", 6);
 
-        Part("Join with an address");
         var by = Row("Address and code");
         var address = Edit(Settings.Server, "192.168.1.20 or a server's name", 200, t =>
         {
@@ -153,29 +185,16 @@ public sealed partial class Main
             Settings.Save();
         }, 360);
         by.AddChild(address);
-        var code = Edit("", "CODE", 4, null, 100);
-        code.TextChanged += t =>
-        {
-            int at = code.CaretColumn;
-            if (t == t.ToUpperInvariant()) return;
-            code.Text = t.ToUpperInvariant();
-            code.CaretColumn = at;
-        };
+        var code = Letters("NearCode");
         by.AddChild(code);
-        void JoinTyped()
-        {
-            if (code.Text.Trim().Length != 4) Note("Enter the four-letter code from the host.", true);
-            else if (Protocol.Address(address.Text) is { } url) Enter(url, name => link.Join(name, code.Text.Trim().ToUpperInvariant()));
-            else Note("That is not an address.", true);
-        }
-        code.TextSubmitted += _ => JoinTyped();
-        by.AddChild(Ui.Button("Join", JoinTyped, 19, 90));
+        code.TextSubmitted += _ => JoinAt(Protocol.Address(address.Text), code);
+        by.AddChild(Ui.Button("Join", () => JoinAt(Protocol.Address(address.Text), code), 19, 90));
         var there = Ui.Button("Host there", () =>
         {
             if (Protocol.Address(address.Text) is { } url) Enter(url, name => link.Host(name));
             else Note("That is not an address.", true);
         }, 19, 120);
-        there.TooltipText = "Opens a game on the server at this address instead of on this computer: for playing over the internet.";
+        there.TooltipText = "Opens a game on the server at this address instead of on this computer.";
         by.AddChild(there);
 
         noteLabel = Words("", 900, 18, Ui.Dim);
@@ -271,7 +290,7 @@ public sealed partial class Main
         bool was = inRoom;
         link = null;
         inRoom = false;
-        note = was ? "The connection to the room is lost." : l.Opened ? "The connection is lost." : $"Nobody answers at {l.Url.Host}. Is the address right, and has somebody opened a game there?";
+        note = was ? "The connection to the room is lost." : l.Opened ? "The connection is lost." : l.Url == Protocol.Meeting ? "The meeting point on the internet doesn't answer. Is this computer online?" : $"Nobody answers at {l.Url.Host}. Is the address right, and has somebody opened a game there?";
         if (was) Online();
         else Note(note, true);
     }
@@ -351,6 +370,7 @@ public sealed partial class Main
         var at = here ? Relay.Addresses().Select(a => relay.Port == Protocol.PORT ? a : $"{a}:{relay.Port}").ToArray() : [link.Url.IsDefaultPort || link.Url.Port == Protocol.PORT ? link.Url.Host : link.Url.Authority];
         whereText.Text = here
             ? at.Length == 0 ? "This computer is on no network, so nobody else can come." : $"On the same network, this game turns up in your friends' list by itself. Where it doesn't, or in the browser, they type the address {string.Join(" or ", at)} and the code {code}."
+            : link.Url == Protocol.Meeting ? $"Tell your friends the code {code}: they type it at \"Over the internet\", in this game or in the browser's."
             : $"Others can join at the address {at[0]} with the code {code}.";
         // Windows asks only once, and whoever answered wrongly never hears of it again.
         if (here && OS.GetName() == "Windows" && !seats.Any(s => Loose.Text(s, "kind", 20) == "human" && !Loose.Flag(s, "host")))

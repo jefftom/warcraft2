@@ -31,7 +31,7 @@ export const OPEN = {
   sameHost: 6, // games opened from one address at a time
   guesses: 20, // wrong codes from one address, in GUESS_MS
   idle: 120_000, // for somebody who is in no game
-  messages: 60, // a second, for long; a match needs about ten
+  messages: 60, // a second, for long; a match needs ten to fifteen, and twice that to catch up
   bytes: 400_000, // a second, for long
   map: 500_000, // letters; the largest of ours has 45,000
   waiting: 6_000_000, // bytes on their way to somebody who doesn't fetch them

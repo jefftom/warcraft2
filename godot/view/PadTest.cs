@@ -362,7 +362,7 @@ public sealed partial class PadTest(Main main) : Node
         for (int i = 0; i < 12 && Over != "Play with others"; i++) await Tap(JoyButton.DpadDown);
         await Tap(JoyButton.A);
         await Frames(6);
-        Check("playing with others, at its main button", Over == "Host a game", Over);
+        Check("playing with others, at its main button", Over == "Host online", Over);
         string name = Settings.PlayerName;
         for (int i = 0; i < 4 && Over != "LineEdit"; i++) await Tap(JoyButton.DpadUp);
         await Tap(JoyButton.A);
@@ -386,7 +386,7 @@ public sealed partial class PadTest(Main main) : Node
         await Tap(JoyButton.Start);
         Check("a name is written, and Menu is done with it", main.Typing == null && Settings.PlayerName.ToLowerInvariant() == "hi", Settings.PlayerName);
         await Frames(6);
-        await PressOn(Button("Host a game"));
+        await PressOn(Button("Host on this network"));
         Check("a room opens", await Wait(() => main.Code != null));
         await Frames(6);
         Check("at the button that starts the game", Over == "Start the game", Over);
@@ -417,7 +417,7 @@ public sealed partial class PadTest(Main main) : Node
         await Tap(JoyButton.Start);
         await Frames(6);
         await PressOn(Button("Leave the game"));
-        Check("back from the game", main.Together == null && Over == "Host a game", Over);
+        Check("back from the game", main.Together == null && Over == "Host online", Over);
         await Tap(JoyButton.B);
         await Frames(6);
         Settings.PlayerName = name;

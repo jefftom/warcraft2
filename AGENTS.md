@@ -14,6 +14,7 @@ branches that are merged into it by pull request.
 npm install          # three.js, ws and esbuild
 npm start            # http://localhost:8080, with the relay for network games
 npm run relay        # the relay alone, on port 8081
+node server/meeting/check.mjs   # whether the relay on the internet is well (server/meeting/README.md)
 npm test             # node:test suites in test/ (headless AI-vs-AI games included)
 npm run lint         # eslint: undefined names, unused code
 npm run build        # dist/ironvale.html, one self-contained file (dist/ is gitignored)

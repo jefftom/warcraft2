@@ -131,7 +131,7 @@ public sealed partial class NetTest(Main main) : Node
         await Picture("page");
         if (role == "host")
         {
-            await Press("Host a game");
+            await Press(Main.Args.ContainsKey("online") ? "Host online" : "Host on this network");
             if (!await Until(() => Reads("Room "), 10)) throw new Exception("no room opens");
             Tell("code " + main.Code);
             if (Main.Args.TryGetValue("map", out var map)) await Choose(Story.Told.Maps.First(m => m.Id == map).Name);
@@ -152,8 +152,9 @@ public sealed partial class NetTest(Main main) : Node
         {
             if (Main.Args.TryGetValue("code", out var code))
             {
-                await Write(Find<LineEdit>(e => e.PlaceholderText.StartsWith("192")), Main.Args["at"]);
-                await Write(Find<LineEdit>(e => e.PlaceholderText == "CODE"), code.ToLowerInvariant());
+                bool online = Main.Args.ContainsKey("online");
+                if (!online) await Write(Find<LineEdit>(e => e.PlaceholderText.StartsWith("192")), Main.Args["at"]);
+                await Write(Find<LineEdit>(e => e.Name == (online ? "FarCode" : "NearCode")), code.ToLowerInvariant());
             }
             else
             {
@@ -162,7 +163,7 @@ public sealed partial class NetTest(Main main) : Node
                 await Picture("found");
                 Find<Label>(l => l.Text == whose).GetParent().GetChild<Button>(2).EmitSignal(BaseButton.SignalName.Pressed);
             }
-            if (Main.Args.ContainsKey("code")) await Press("Join");
+            if (Main.Args.ContainsKey("code")) await Press(Main.Args.ContainsKey("online") ? "Join online" : "Join");
             if (!await Until(() => Reads("Room "), 10)) throw new Exception("no room opens");
             if (!Main.Args.ContainsKey("map")) await Choose("Elves");
             await Write(Find<LineEdit>(e => e.Name == "Say"), $"hello from {me}", true);

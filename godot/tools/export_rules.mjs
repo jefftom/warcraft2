@@ -26,5 +26,5 @@ const data = {
 // JSON knows no Infinity.
 writeFileSync(new URL('../data/rules.json', import.meta.url), JSON.stringify(data, (k, v) => (v === Infinity ? 1e300 : v), 1));
 // `rules` is how the browser's version recognizes its own numbers: with the same one, both can play together.
-const net = { protocol: P.PROTOCOL, rules: RULES, turnTicks: P.TURN_TICKS, delay: P.DELAY, sumEvery: P.SUM_EVERY, maxSeats: P.MAX_SEATS, awayMs: P.AWAY_MS, closedMs: P.CLOSED_MS, speeds: P.SPEEDS, mapSizes: P.MAP_SIZES, islandSizes: P.sizesOf('islands') };
+const net = { protocol: P.PROTOCOL, rules: RULES, turnTicks: P.TURN_TICKS, delay: P.DELAY, sumEvery: P.SUM_EVERY, maxSeats: P.MAX_SEATS, awayMs: P.AWAY_MS, closedMs: P.CLOSED_MS, speeds: P.SPEEDS, mapSizes: P.MAP_SIZES, islandSizes: P.sizesOf('islands'), meeting: P.MEETING };
 writeFileSync(new URL('../data/net.json', import.meta.url), JSON.stringify(net, null, 1));
