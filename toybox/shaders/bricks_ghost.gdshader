@@ -9,6 +9,7 @@ instance uniform float ghost = 1.0; // 1: may be placed here, 2: may not
 void vertex() {
 	float shown;
 	DRESS
+	wave(VERTEX, NORMAL, CUSTOM0, CUSTOM1, CUSTOM2);
 	with_brick(VERTEX, NORMAL, CUSTOM0, CUSTOM1, CUSTOM2, shown);
 }
 
