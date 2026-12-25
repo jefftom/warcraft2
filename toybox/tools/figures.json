@@ -1,0 +1,10 @@
+{
+  "human_footman": {
+    "clips": "bonk", "height": 1.14, "stride": 0.78,
+    "plume": {"from": [0, 0, 0.865], "to": [0.12, -0.06, 0.95]},
+    "gear": {
+      "weapon": {"at": [0, 0.45], "size": 0.62, "grip": -0.32, "faces": 420},
+      "shield": {"at": [0.5, 1], "size": 0.34, "faces": 420}
+    }
+  }
+}
