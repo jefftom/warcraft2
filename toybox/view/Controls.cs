@@ -632,7 +632,7 @@ public sealed partial class Controls : Node3D
             {
                 if (i == wallGhosts.Count)
                 {
-                    var (n, list, _) = Houses.Build(G.Players[battle.Me].Faction, BuildType, battle.Me);
+                    var (n, list, _) = Houses.Build(G.Players[battle.Me].Faction, BuildType, battle.Me, ghost: true);
                     foreach (var p in list) p.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                     AddChild(n);
                     wallGhosts.Add((n, list));
@@ -650,7 +650,7 @@ public sealed partial class Controls : Node3D
         if (ghostType != BuildType)
         {
             ghost?.QueueFree();
-            (ghost, ghostParts, _) = Houses.Build(G.Players[battle.Me].Faction, BuildType, battle.Me);
+            (ghost, ghostParts, _) = Houses.Build(G.Players[battle.Me].Faction, BuildType, battle.Me, ghost: true);
             ghostType = BuildType;
             foreach (var p in ghostParts) p.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             AddChild(ghost);
