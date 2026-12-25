@@ -82,16 +82,14 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
           echo "GODOT=$RUNNER_TEMP/godot/${{ matrix.program }}" >> "$GITHUB_ENV"
       - run: dotnet build godot
+      - uses: actions/cache@v4
+        with:
+          path: godot/.godot/imported
+          key: imported-${{ runner.os }}-${{ hashFiles('godot/assets/**') }}
+          restore-keys: imported-${{ runner.os }}-
       - name: Import what the game is made of
-        # On a Mac it may stand still at the end of the first import; the second one then has little to do.
-        run: |
-          for try in 1 2 3; do
-            "$GODOT" --headless --path godot --import &
-            for second in $(seq 240); do kill -0 $! 2>/dev/null || break; sleep 1; done
-            kill -9 $! 2>/dev/null || { wait $! && exit 0; }
-            echo "Try $try didn't come to an end."
-          done
-          exit 1
+        # Up to ten minutes the first time, on a Mac.
+        run: '"$GODOT" --headless --path godot --import'
       - name: Somebody with a controller
         run: '"$GODOT" --headless --path godot --fixed-fps 60 -- pads'
       - name: Two copies of the game find each other and play
