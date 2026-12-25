@@ -15,6 +15,7 @@ public sealed class Skirmish
     public static readonly string[] Names = ["Side", "Foe", "Opponents", "Land", "Size", "Stock", "Level", "Season"];
 
     static readonly Dictionary<string, string[]> LEADERS = new() { ["human"] = ["Duchess Orla", "Baron Wick"], ["orc"] = ["Chief Grumbold", "Old Snagga"], ["elf"] = ["Lady Marigold", "Dame Sorrel"] };
+    public static IEnumerable<string> Leaders => LEADERS.Values.SelectMany(n => n);
 
     /// <summary>A new game of it. With Side "watch" the computer plays everybody.</summary>
     public (Game Game, About About) Make(uint seed)
@@ -56,7 +57,7 @@ public sealed class Skirmish
         string season = data.Seasons.ContainsKey(Season) ? Season : One(data.Seasons.Keys);
         var g = Game.Battle(seed, players.ToArray(), size, Land, season, Heroes);
         g.Difficulty = Level;
-        string land = Land == "mainland" ? "" : MapMaker.Kinds.First(k => k.Id == Land).Label + ", ";
+        string land = Land == "mainland" ? "" : ToyNames.Words(MapMaker.Kinds.First(k => k.Id == Land).Label) + ", ";
         string who = watch ? "armies of the computer" : $"{data.Factions[mine].Name} " + Opponents switch { "1" => "against one enemy", "2" => "against two enemies", "3" => "against three enemies", _ => "and an ally against two" };
         return (g, new About { Label = $"{land}{who}, {data.Difficulty[Level].Label.ToLowerInvariant()}{(Heroes ? ", with heroes" : "")}", Kind = watch ? "watch" : "battle", Level = Level });
     }

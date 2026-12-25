@@ -25,7 +25,9 @@ public sealed partial class Main : Node
         }
         GetTree().AutoAcceptQuit = false;
         if (Args.Count > 0) OS.AddLogger(slips = new Slips());
-        RuleData.Load(ToyNames.Over(FileAccess.GetFileAsString("res://data/rules.json")));
+        var rules = FileAccess.GetFileAsString("res://data/rules.json");
+        var hash = RuleData.Load(rules).Hash;
+        RuleData.Load(ToyNames.Over(rules)).Hash = hash; // other words don't make other rules: saved games go on
         if (Net.Protocol.Load(FileAccess.GetFileAsString("res://data/net.json")) is { } odd) GD.PushError("data/net.json: " + odd);
         Settings.Load();
         if (Args.TryGetValue("quality", out var q)) Settings.Quality = int.Parse(q);
@@ -149,6 +151,7 @@ public sealed partial class Main : Node
             for (int i = 0; i < 40; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             GD.Print($"  {what}: {battle.Game.Time:0.0} s, {battle.Game.Units.Count} units, {(battle.Hud?.Speaking == true ? "somebody speaks" : "quiet")}");
         }
+        foreach (var wrong in ToyNames.Check()) GD.Print($"FAIL: words: {wrong}");
         foreach (var c in Story.Told.Campaigns.Values)
             foreach (var m in c.Missions)
             {

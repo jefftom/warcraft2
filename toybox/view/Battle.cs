@@ -1,6 +1,7 @@
 // One battle on the screen: runs the rules sixty times a second and shows what they come to.
 // The rules know nothing of this; whatever the player wants goes through Game.Issue.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using Godot;
@@ -17,6 +18,7 @@ public sealed partial class Battle : Node3D
     public Houses Houses;
     public Puffs Puffs;
     public Rubble Rubble;
+    public Room Room;
     public Marks Marks;
     public CameraRig Rig;
     public Controls Controls;
@@ -28,6 +30,8 @@ public sealed partial class Battle : Node3D
     public Replay Replay;
     /// <summary>Others play along: their clock decides, and orders go to everybody.</summary>
     public Net.Match Net;
+    /// <summary>Whether everything here is from this computer. In a match with others, or a record of one, the map is somebody else's.</summary>
+    public bool Ours => Net == null && Replay == null;
     public bool Open => Demo || Watching;
     /// <summary>Whether this is a place for ships.</summary>
     public bool Coast;
@@ -73,6 +77,7 @@ public sealed partial class Battle : Node3D
         MakeLight();
         Season(SeasonOf(Game.Map.Season));
         AddChild(Land = new Land(Game.Map));
+        if (Main.Args.GetValueOrDefault("place") == "bedroom") AddChild(Room = Room.For(Game.Map));
         AddChild(Rig = new CameraRig(w, h));
         AddChild(Houses = new Houses(this));
         AddChild(Puffs = new Puffs(this, w, h));
@@ -249,6 +254,7 @@ public sealed partial class Battle : Node3D
         Crowd.Draw((float)(owed / Util.STEP), move, Clock);
         Puffs.Draw(move, (float)owed, Clock);
         Rubble.Draw(move);
+        Room?.Draw(dt);
         Marks.Draw(move, Clock);
         UpdateFog(dt);
         heat = Math.Clamp(heat - dt * 1.2, 0, 30);
@@ -318,18 +324,18 @@ public sealed partial class Battle : Node3D
                 case EventType.Point when Game.IsAlly(e.Owner, Me) && !Demo:
                     Sounds?.Play("guard");
                     Marks.Note(new Vector3(x, 0, y), new Color(1, 0.85f, 0.3f), 3);
-                    if (e.Owner != Me) Hud?.Say($"{Game.Players[e.Owner].Name} points at something. Press N to look.");
+                    if (e.Owner != Me) Hud?.Say($"{ToyNames.Words(Game.Players[e.Owner].Name)} found something and is pointing at it. Press N to look.");
                     Hud?.Alarm(x, y);
                     break;
                 case EventType.Adrift when !Demo:
-                    Hud?.Say(e.Owner == Me && !Watching ? "Nothing is left ashore. The fleet can hold out for five more minutes." : $"{Game.Players[e.Owner].Name} has nothing left but a few ships.");
+                    Hud?.Say(e.Owner == Me && !Watching ? "There is nothing left of yours on dry land. The ships can bob about for five more minutes." : $"{ToyNames.Words(Game.Players[e.Owner].Name)} has nothing left but a few boats.");
                     break;
                 case EventType.Defeated when !Demo:
                     if (e.Owner == Me && !Watching) Over?.Invoke(-1);
-                    else Hud?.Say($"{Game.Players[e.Owner].Name} is out of the game.");
+                    else Hud?.Say($"{ToyNames.Words(Game.Players[e.Owner].Name)} is out of the game, and gone for a snack.");
                     break;
                 case EventType.Message when e.Owner == Me && !Demo:
-                    Hud?.Say(e.Text);
+                    if (ToyNames.Told(e.Text, Ours) is { Length: > 0 } told) Hud?.Say(told);
                     if (e.Name == "built") Sounds?.Say($"{side}_peasant", "done");
                     else if (!string.IsNullOrEmpty(e.Name)) Sounds?.Say($"{side}_herald", e.Name, 2);
                     break;

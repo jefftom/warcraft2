@@ -121,6 +121,11 @@ public sealed class Shots(Main main)
                 await Easel.Run(main);
                 return;
             }
+            if (Arg("scene", "") == "figure")
+            {
+                await Catwalk.Run(main);
+                return;
+            }
             if (Arg("scene", "") == "effect")
             {
                 await Showcase.Run(main);

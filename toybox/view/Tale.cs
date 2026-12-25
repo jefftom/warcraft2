@@ -76,6 +76,7 @@ public sealed partial class Hud
     /// <summary>Somebody has something to say. Lines wait for each other.</summary>
     public void Talk(GameEvent line)
     {
+        if (string.IsNullOrEmpty(Story.Told.Line(line, battle.Ours).Text)) return; // a stranger's own words
         lines.Enqueue(line);
         if (!talking) NextLine();
     }
@@ -91,11 +92,13 @@ public sealed partial class Hud
             glance = null;
             return;
         }
-        speaker = Story.Face(line.Unit);
-        talkName.Text = Story.Told.Speakers.GetValueOrDefault(line.Unit ?? "", "");
-        talkText.Text = line.Text;
+        // The map knows who speaks when, and data/story.json what is said here.
+        var (who, text) = Story.Told.Line(line, battle.Ours);
+        speaker = Story.Face(who);
+        talkName.Text = Story.Told.Speakers.GetValueOrDefault(who ?? "", "");
+        talkText.Text = text;
         // Long enough to read it, or to hear it to the end.
-        talkLeft = Math.Max(2.5 + line.Text.Length * 0.05, (battle.Sounds?.Tell(line.Name) ?? 0) + 0.5);
+        talkLeft = Math.Max(2.5 + text.Length * 0.05, (Story.Told.Lines.ContainsKey(line.Name ?? "") ? battle.Sounds?.Tell(line.Name) ?? 0 : 0) + 0.5);
     }
 
     /// <summary>The map shows a spot. What it shows at the very start is where the game begins: the view stays there.</summary>
@@ -114,16 +117,16 @@ public sealed partial class Hud
         if (talking)
         {
             face.Visible = speaker.Faction != null;
-            if (face.Visible) face.Texture = Ui.Picture(speaker.Faction, speaker.Type, speaker.Faction == Side ? battle.Me : speaker.Faction switch { "orc" => 1, "elf" => 2, _ => 0 });
+            if (face.Visible) face.Texture = Ui.Picture(speaker.Faction, speaker.Type, speaker.Type == Story.REGENT ? 4 : speaker.Faction == Side ? battle.Me : speaker.Faction switch { "orc" => 1, "elf" => 2, _ => 0 });
             if (!battle.Frozen) talkLeft -= delta;
             if (talkLeft <= 0) NextLine();
         }
         var (text, count, left) = G.Triggers?.Status(G, battle.Me) ?? (null, null, 0);
-        goals.Visible = !string.IsNullOrEmpty(text) || left > 0;
-        goalText.Text = text ?? "";
+        goals.Visible = !string.IsNullOrEmpty(ToyNames.Told(text, battle.Ours)) || left > 0;
+        goalText.Text = ToyNames.Told(text, battle.Ours) ?? "";
         goalText.Visible = goalText.Text != "";
         goalLeft.Visible = left > 0;
-        goalLeft.Text = $"{count} {Clock(Math.Ceiling(left))}";
+        goalLeft.Text = $"{ToyNames.Told(count, battle.Ours)} {Clock(Math.Ceiling(left))}";
         if (reel != null && !reeling)
         {
             reel.SetValueNoSignal(G.Tick);
@@ -185,7 +188,7 @@ public sealed partial class Hud
         foreach (var q in G.Players)
         {
             int id = q.Id;
-            var b = Ui.Button(q.Name, () =>
+            var b = Ui.Button(ToyNames.Words(q.Name), () =>
             {
                 G.LocalPlayer = id;
                 C.Pick([], false);
