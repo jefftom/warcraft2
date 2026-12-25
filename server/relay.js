@@ -83,7 +83,7 @@ class Room {
   }
 
   send(msg, except = null) {
-    const data = JSON.stringify(msg);
+    const data = Buffer.from(JSON.stringify(msg));
     for (const c of this.clients) if (c !== except) c.raw(data);
   }
 
@@ -463,15 +463,16 @@ class Client {
     else room.restore(old);
   }
 
+  /** @param data a Buffer, so that its length is what it takes */
   raw(data) {
     const { ws } = this;
     if (ws.readyState !== 1) return;
     if (this.relay.limits && !this.relay.carries(ws, data.length)) ws.terminate();
-    else ws.send(data);
+    else ws.send(data, { binary: false });
   }
 
   send(msg) {
-    this.raw(JSON.stringify(msg));
+    this.raw(Buffer.from(JSON.stringify(msg)));
   }
 
   fail(message) {
@@ -564,14 +565,21 @@ export class Relay {
     return this.wss.clients.size < people && [...this.wss.clients].filter((x) => x.address === address).length < sameAddress;
   }
 
-  /** Whether so much more may wait for somebody to fetch it. */
+  /** Whether so much more may wait for somebody to fetch it. If all of it becomes too much, those with the most waiting go. */
   carries(ws, size) {
     const { waiting, allWaiting } = this.limits;
     if (ws.bufferedAmount + size > waiting) return false;
     if (ws.bufferedAmount + size < SMALL) return true; // as nearly always
-    let all = size;
-    for (const x of this.wss.clients) all += x.bufferedAmount;
-    return all < allWaiting;
+    const open = [...this.wss.clients].filter((x) => x.readyState === 1).sort((a, b) => b.bufferedAmount - a.bufferedAmount);
+    let all = open.reduce((n, x) => n + x.bufferedAmount, size);
+    for (const x of open) {
+      if (all <= allWaiting) break;
+      all -= x.bufferedAmount;
+      if (x === ws) return false;
+      this.log('sent somebody away who fetched too little');
+      x.terminate();
+    }
+    return true;
   }
 
   get full() {

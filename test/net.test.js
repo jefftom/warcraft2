@@ -557,9 +557,14 @@ test('on the internet nobody gets more than a few games need', async (t) => {
   // Nor may more wait for people who don't fetch it than the server can hold.
   const slow = { bufferedAmount: OPEN.waiting - 10 };
   assert.ok(relay.carries({ bufferedAmount: 0 }, 1_000_000) && relay.carries(slow, 5) && !relay.carries(slow, 50));
-  relay.limits.allWaiting = 500_000;
-  assert.ok(relay.carries({ bufferedAmount: 0 }, 1000) && !relay.carries({ bufferedAmount: 0 }, 1_000_000));
-  relay.limits.allWaiting = OPEN.allWaiting;
+  // If all of them together have too much waiting, the slowest goes, and not whoever is next.
+  const gone = [];
+  const reader = (name, bufferedAmount) => ({ readyState: 1, bufferedAmount, terminate: () => gone.push(name) });
+  const [slowest, slower, quick] = [reader('slowest', 5e6), reader('slower', 3e6), reader('quick', 0)];
+  const some = { limits: { ...OPEN, allWaiting: 4e6 }, log: () => {}, wss: { clients: new Set([quick, slower, slowest]) } };
+  assert.ok(relay.carries.call(some, quick, 100_000));
+  assert.deepEqual(gone, ['slowest']);
+  assert.ok(!relay.carries.call(some, slowest, 100_000));
 
   // Nobody can try all the codes, not even with a new connection, and not once they have found one.
   for (let i = 0; i < 4; i++) {
