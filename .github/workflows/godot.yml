@@ -1,0 +1,94 @@
+name: Godot
+
+# The Godot version has to come to the same battles as the browser's on every system, or people
+# on different computers couldn't play together.
+
+on:
+  pull_request:
+    paths: ['godot/**', 'src/**', 'server/**', 'package-lock.json', '.github/workflows/godot.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: godot-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
+jobs:
+  rules:
+    name: Rules on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: npm ci
+      - run: dotnet build godot/tests -c Release
+      - name: The rules, against battles recorded with the browser's version
+        run: dotnet godot/tests/bin/Release/net8.0/RulesTests.dll
+      - name: Random battles in both versions, and copies of running games both ways
+        run: |
+          node godot/tools/crossplay.mjs make crossplay 24
+          dotnet godot/tests/bin/Release/net8.0/RulesTests.dll crossplay crossplay
+          node godot/tools/crossplay.mjs check crossplay
+      - name: Whole matches between both versions
+        run: node godot/tools/table.mjs
+
+  game:
+    name: The game on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            file: Godot_v4.6-stable_mono_linux_x86_64
+            sum: a132863e12fe4230eca9259dffefccaf98eeda79d05e082ebb8dd73d44a1a511181ff8f04a15bf4989fb5c91bd480fc21159b0753938c562ed85c2941c7a5777
+            program: Godot_v4.6-stable_mono_linux_x86_64/Godot_v4.6-stable_mono_linux.x86_64
+          - os: macos-latest
+            file: Godot_v4.6-stable_mono_macos.universal
+            sum: 85cb900331d6e2c99543b8130ad698c91508e87ec54fedef0a62c1a71b2eceb8d9ededb760109468734da0773c0a8261fda25cfe3345775b31412a944b371dad
+            program: Godot_mono.app/Contents/MacOS/Godot
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Fetch Godot
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/4.6-stable/${{ matrix.file }}.zip"
+          echo "${{ matrix.sum }}  $RUNNER_TEMP/godot.zip" | shasum -a 512 -c -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          echo "GODOT=$RUNNER_TEMP/godot/${{ matrix.program }}" >> "$GITHUB_ENV"
+      - run: dotnet build godot
+      - name: Import what the game is made of
+        run: '"$GODOT" --headless --path godot --import'
+      - name: Somebody with a controller
+        run: '"$GODOT" --headless --path godot --fixed-fps 60 -- pads'
+      - name: Two copies of the game find each other and play
+        run: node godot/tools/windows.mjs
+      - name: Three play, the cable of one is pulled
+        run: node godot/tools/windows.mjs people=3 cut=8 seconds=16 turns=220
+      - name: A program ends in the middle of a match and comes back
+        run: node godot/tools/windows.mjs die=6 seconds=14 turns=280
