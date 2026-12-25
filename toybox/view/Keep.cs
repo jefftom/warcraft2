@@ -204,7 +204,7 @@ public sealed class Story
     public static Story Told => told ??= JsonSerializer.Deserialize<Story>(Godot.FileAccess.GetFileAsString("res://data/story.json"), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
     /// <summary>Who says what when a map lets somebody talk: the map itself has the other game's words.</summary>
-    public (string Who, string Text) Line(Kop.Rules.GameEvent e) => e.Name != null && Lines.TryGetValue(e.Name, out var l) ? (l[0], l[1]) : (e.Unit, ToyNames.Words(e.Text));
+    public (string Who, string Text) Line(Kop.Rules.GameEvent e, bool ours) => e.Name != null && Lines.TryGetValue(e.Name, out var l) ? (l[0], l[1]) : (e.Unit, ToyNames.Told(e.Text, ours));
 
     // The villain never walks about on a map. His own figure is only there to be looked at while he talks.
     public static readonly string REGENT = Godot.ResourceLoader.Exists("res://assets/figures/human_regent.glb") ? "regent" : "knight";

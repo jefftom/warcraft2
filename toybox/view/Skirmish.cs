@@ -14,7 +14,8 @@ public sealed class Skirmish
 
     public static readonly string[] Names = ["Side", "Foe", "Opponents", "Land", "Size", "Stock", "Level", "Season"];
 
-    static readonly Dictionary<string, string[]> LEADERS = new() { ["human"] = ["Lady Lidd", "Sir Wobble"], ["orc"] = ["Chief Bellyrumble", "Auntie Ladle"], ["elf"] = ["Miss Dewdrop", "Dame Nettlesting"] };
+    static readonly Dictionary<string, string[]> LEADERS = new() { ["human"] = ["Duchess Orla", "Baron Wick"], ["orc"] = ["Chief Grumbold", "Old Snagga"], ["elf"] = ["Lady Marigold", "Dame Sorrel"] };
+    public static IEnumerable<string> Leaders => LEADERS.Values.SelectMany(n => n);
 
     /// <summary>A new game of it. With Side "watch" the computer plays everybody.</summary>
     public (Game Game, About About) Make(uint seed)
