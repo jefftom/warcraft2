@@ -23,7 +23,7 @@ void fragment() {
 	CLEARCOAT = TOY_COAT[k];
 	CLEARCOAT_ROUGHNESS = 0.12;
 	SPECULAR = 0.5;
-	RIM = 0.2;
+	RIM = k == 7 ? 0.0 : 0.2;
 	RIM_TINT = 0.7;
-	EMISSION = COLOR.rgb * (TOY_LIGHT[k] + glow);
+	EMISSION = COLOR.rgb * (toy_light(k, dot(NORMAL, VIEW)) + glow);
 }

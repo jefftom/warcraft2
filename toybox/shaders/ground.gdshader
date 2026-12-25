@@ -1,113 +1,165 @@
-// The ground: six kinds of soil that grow into each other by their height, so that
-// stones stick out of the grass rather than fade into it.
+// Studded plates in many sizes: grass, paths, sand, the bottom of the sea, and cliffs of blocks.
+// The mesh has the steps between them (view/Terrain.cs). A picture with one point to each stud says
+// what color it has and where plates end; around buildings the ground is paved.
 shader_type spatial;
+render_mode specular_schlick_ggx, diffuse_burley;
+
+#include "studs.gdshaderinc"
 
 global uniform vec2 map_size;
-global uniform sampler2D ground_map : filter_linear, repeat_disable; // forest, dirt, rock, distance to the shore
+global uniform sampler2D ground_map : filter_linear, repeat_disable; // woods, paths, rocks, distance to the shore
 global uniform sampler2D built_map : filter_linear, repeat_disable;
-uniform sampler2DArray soil : source_color, filter_linear_mipmap_anisotropic, repeat_enable; // grass, dry grass, dirt, forest, rock, sand
-uniform sampler2DArray soil_n : filter_linear_mipmap_anisotropic, repeat_enable;
+global uniform float season;
+global uniform float wind_time;
+uniform sampler2D plates : source_color, filter_linear, repeat_disable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
-global uniform float season; // 0 summer, 1 winter, 2 wastes
-uniform sampler2D waves : filter_linear_mipmap, repeat_enable; // blue: a net, for the cracks
-uniform float outside = 0.0;
+uniform sampler2D waves : filter_linear_mipmap, repeat_enable; // blue: light on the bottom of the sea
+
+const float EDGE = 12.0;  // tiles beyond the map
+const float PLATE = 0.08;
+const int LEFT = 1, UPPER = 2, SMOOTH = 4, CLIFF = 8, GLOW = 16;
 
 varying vec3 world;
+varying vec3 facing;
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	facing = NORMAL;
 }
 
-const float MEAN[6] = float[](0.11, 0.17, 0.15, 0.06, 0.2, 0.42);
-const vec3 SNOWY[6] = vec3[](vec3(0.50, 0.535, 0.60), vec3(0.33, 0.32, 0.20), vec3(0.20, 0.155, 0.12), vec3(0.36, 0.42, 0.52), vec3(0.26, 0.29, 0.33), vec3(0.44, 0.54, 0.62));
-const vec3 BURNT[6] = vec3[](vec3(0.185, 0.112, 0.072), vec3(0.24, 0.19, 0.14), vec3(0.075, 0.056, 0.047), vec3(0.10, 0.066, 0.051), vec3(0.055, 0.047, 0.05), vec3(0.165, 0.092, 0.036));
+float hash(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
 
-void add(float layer, float amount, vec2 uv, vec2 dx, vec2 dy, inout vec4 col, inout vec4 nor, inout float total) {
-	if (amount < 0.01) return;
-	vec4 c = textureGrad(soil, vec3(uv, layer), dx, dy);
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	c.rgb *= 0.55; // the old renderer is lit more strongly
-#endif
-	if (season > 0.5) {
-		// The same soil under snow, or burnt by the sun: its light and dark stay, its color goes.
-		float lum = dot(c.rgb, vec3(0.3, 0.6, 0.1));
-		int k = int(layer + 0.5);
-		vec3 to = season < 1.5 ? SNOWY[k] : BURNT[k];
-		float grain = clamp(lum / MEAN[k], 0.3, 2.0);
-		c.rgb = to * (season < 1.5 && k != 2 && k != 4 ? mix(1.0, grain, k == 3 ? 0.35 : 0.16) : mix(1.0, grain, 0.8));
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-		c.rgb *= 0.55;
-#endif
-	}
-	float w = amount * pow(c.a + 0.12, 3.0) * 8.0;
-	w = max(w, amount * 0.02);
-	col += c * w;
-	nor += textureGrad(soil_n, vec3(uv, layer), dx, dy) * w;
-	total += w;
+int says(vec2 p) {
+	return int(texelFetch(plates, ivec2(floor((p + EDGE) / STUD)), 0).a * 255.0 + 0.5);
+}
+
+// The color of the plates, sharp up to the last point of the picture.
+vec3 dye(vec2 p, float px) {
+	vec2 u = (p + EDGE) / STUD, i = floor(u - 0.5) + 0.5, f = u - i;
+	f = clamp((f - 0.5) / clamp(px / STUD, 0.02, 1.0) + 0.5, 0.0, 1.0);
+	return texture(plates, (i + f) / vec2(textureSize(plates, 0))).rgb;
+}
+
+// Paving around buildings: how much of it, by twos.
+bool paved(vec2 p) {
+	vec2 c = (floor(p / (2.0 * STUD)) + 0.5) * 2.0 * STUD;
+	return texture(built_map, c / map_size).r > 0.10 + 0.17 * hash(c * 7.0 + 3.0);
 }
 
 void fragment() {
+	vec3 eye = CAMERA_POSITION_WORLD;
 	vec2 p = world.xz;
-	vec4 g = texture(ground_map, p / map_size);
-	float built = texture(built_map, p / map_size).r;
-	vec3 big = texture(noise_tex, p * 0.021).rgb;
-	vec3 mid = texture(noise_tex, p * 0.093 + 0.37).rgb;
-	float rag = (mid.g - 0.5) * 0.7 + (texture(noise_tex, p * 0.31).b - 0.5) * 0.35;
-	float shore = (g.a - 0.5) * 8.0;
-
-	float forest = smoothstep(0.28, 0.72, g.r + rag * 0.5);
-	float dirt = smoothstep(0.36, 0.64, max(g.g, built * 0.8) + rag * 0.55);
-	float rock = smoothstep(0.3, 0.7, g.b * 0.9 + rag * 0.5);
-	float sand = 1.0 - smoothstep(0.16, 0.62, shore + rag * 0.75);
-	float dry = smoothstep(0.60, 0.98, big.r * 0.65 + mid.r * 0.35 + rag * 0.15);
-	if (season > 0.5 && season < 1.5) dry = smoothstep(0.86, 1.0, big.r * 0.65 + mid.r * 0.35 + rag * 0.35) * 0.8;
-
-	float left = 1.0;
-	float w_sand = sand; left -= w_sand;
-	float w_dirt = dirt * left; left -= w_dirt;
-	float w_rock = rock * left; left -= w_rock;
-	float w_forest = forest * left; left -= w_forest;
-
 	vec2 dx = dFdx(p), dy = dFdy(p);
-	vec4 col = vec4(0.0), nor = vec4(0.0);
-	float total = 0.0;
-	vec2 turned = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p;
-	vec2 tdx = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * dx, tdy = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * dy;
-	add(0.0, left * (1.0 - dry), p * 0.23, dx * 0.23, dy * 0.23, col, nor, total);
-	add(1.0, left * dry, turned * 0.21, tdx * 0.21, tdy * 0.21, col, nor, total);
-	add(2.0, w_dirt, p * 0.26, dx * 0.26, dy * 0.26, col, nor, total);
-	add(3.0, w_forest, turned * 0.25, tdx * 0.25, tdy * 0.25, col, nor, total);
-	add(4.0, w_rock, p * 0.36, dx * 0.36, dy * 0.36, col, nor, total);
-	add(5.0, w_sand, turned * 0.3, tdx * 0.3, tdy * 0.3, col, nor, total);
-	col /= total;
-	nor /= total;
+	float px = max(length(dx), length(dy)) + 0.0004;
+	float off = distance(eye, world);
+	vec3 col, n;
+	float rough = 0.48, glow = 0.0;
+	vec3 broad = texture(noise_tex, p * 0.031).rgb;
 
-	// Broad drifts of light and dark keep the eye from finding the pattern.
-	float drift = big.g * 0.6 + mid.r * 0.4;
-	vec3 c = col.rgb * (season < 0.5 ? mix(vec3(0.72, 0.84, 0.76), vec3(1.10, 1.18, 0.96), drift) : season < 1.5 ? mix(vec3(0.80, 0.87, 0.98), vec3(1.05, 1.03, 1.0), smoothstep(0.2, 0.7, drift)) : mix(vec3(0.74, 0.70, 0.72), vec3(1.25, 1.18, 1.06), drift));
-	if (season > 1.5) {
-		// Baked earth cracks where it is driest, and each crack has a lit far lip.
-		float parched = smoothstep(0.42, 0.68, big.b) * left;
-		vec2 bend = (mid.rg - 0.5) * 0.05;
-		float net = texture(waves, p * 0.17 + bend).b, lip = texture(waves, (p - vec2(0.03, 0.04)) * 0.17 + bend).b;
-		c *= (1.0 + 0.25 * parched * smoothstep(0.45, 0.8, lip)) * (1.0 - 0.7 * parched * smoothstep(0.5, 0.85, net));
-	}
-	float wet = 1.0 - smoothstep(-0.1, 0.42, shore + (mid.b - 0.5) * 0.25);
-	c *= mix(1.0, 0.5, wet);
-	ALBEDO = c * 1.25 * (1.0 - 0.35 * outside);
-	ROUGHNESS = mix(nor.a, 0.35, wet * 0.8);
-	SPECULAR = mix(0.25, 0.5, wet);
-	AO = nor.b;
-	AO_LIGHT_AFFECT = 0.45;
+	if (facing.y > 0.5) {
+		int me = says(p);
+		bool stone = (me & CLIFF) != 0;
+		bool pave = !stone && world.y > -0.17 && world.y < 0.01 && paved(p);
+		vec2 lean = vec2(0.0);
+		// Plates end at dark lines, and their edges are round.
+		vec2 cell = floor(p / STUD), l = p - cell * STUD;
+		int right = says(p + vec2(STUD, 0.0)), below = says(p + vec2(0.0, STUD));
+		vec4 d = vec4((me & LEFT) != 0 ? l.x : 1.0, (right & LEFT) != 0 ? STUD - l.x : 1.0, (me & UPPER) != 0 ? l.y : 1.0, (below & UPPER) != 0 ? STUD - l.y : 1.0);
+		if (pave) {
+			vec2 two = p / (2.0 * STUD), e = (0.5 - abs(fract(two) - 0.5)) * 2.0 * STUD;
+			d = vec4(e.x, e.x, e.y, e.y);
+			if (fract(two.x) > 0.5) d.x = 1.0; else d.y = 1.0;
+			if (fract(two.y) > 0.5) d.z = 1.0; else d.w = 1.0;
+		}
+		float seam = min(min(d.x, d.y), min(d.z, d.w));
+		float line = (1.0 - smoothstep(0.004, 0.009 + px, seam)) / (1.0 + px * 45.0);
+		vec4 round_ = (1.0 - smoothstep(vec4(0.004), vec4(0.018), d)) * (1.0 - smoothstep(0.004, 0.012, px));
+		lean = vec2(round_.y - round_.x, round_.w - round_.z) * 0.5;
 
-	vec3 up = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	vec2 s = (nor.rg * 2.0 - 1.0) * 0.9;
-	if (season > 0.5 && season < 1.5) {
-		// Snow evens everything out, and the wind lays it in long low waves.
-		float cover = left + w_forest * 0.6;
-		s = s * mix(1.0, 0.3, cover) + (texture(noise_tex, p * 0.047).rg - 0.5) * 0.55 * cover;
-		ROUGHNESS = mix(ROUGHNESS, 0.62, cover);
+		col = dye(p, px);
+		if (pave) {
+			vec2 c = floor(p / (2.0 * STUD));
+			float k = hash(c + 11.0);
+			vec3 a = vec3(0.36, 0.37, 0.36), b = vec3(0.27, 0.28, 0.28);
+			if (season > 1.5) { a = vec3(0.13, 0.12, 0.13); b = vec3(0.085, 0.08, 0.09); }
+			else if (season > 0.5) { a = vec3(0.42, 0.46, 0.52); b = vec3(0.32, 0.36, 0.42); }
+			col = mix(a, b, k * k);
+			rough = 0.45;
+		}
+		float seen = studs_seen(px);
+		if (seen > 0.0) {
+			vec2 over = (eye.xz - p) * (STUD_H / (eye.y - world.y));
+			Studs s = studs_on(p, over, px);
+			bool bare = pave ? hash(floor(p / (2.0 * STUD)) + 5.0) < 0.62 : (says(s.middle) & SMOOTH) != 0;
+			if (bare) {
+				s.there = 0.0;
+				s.lean = vec2(0.0);
+				s.lit = mix(1.0, s.lit, 0.0);
+			}
+			// Further away they step back, so that whoever walks there stands out.
+			float calm = seen * mix(1.0, 0.72, smoothstep(12.0, 34.0, off));
+			vec3 own = pave ? col : dye(s.middle, 0.001);
+			vec3 with_ = mix(col * mix(1.0, s.lit, 0.62), own * mix(0.86, 1.05, s.top), s.there);
+			col = mix(col, with_, calm);
+			lean = mix(lean, s.lean, s.there) * calm;
+			line *= 1.0 - s.there;
+		}
+		col *= 1.0 - 0.52 * line;
+		n = normalize(vec3(lean.x, 1.0, lean.y));
+
+		if ((me & GLOW) != 0 && !pave) {
+			// Clear orange plastic with something hot beneath.
+			float beat = 0.75 + 0.25 * sin(wind_time * 1.3 + broad.r * 20.0 + hash(cell) * 2.0);
+			glow = beat;
+			rough = 0.15;
+		}
+		if (world.y < -0.2) {
+			// Light dances on the bottom of the sea.
+			float t = wind_time * 0.02;
+			vec2 sway = (texture(waves, p * 0.05 + t * 0.4).rg - 0.5) * 0.10;
+			float light = min(texture(waves, p * 0.115 + sway + vec2(t, t * 0.6)).b, texture(waves, p.yx * 0.10 - sway - vec2(t * 0.7, -t)).b);
+			col *= 0.85 + light * 1.8;
+		}
+		// Wide patches of light and shade, so that it is not all one green.
+		col *= 0.90 + 0.20 * broad.g;
+	} else {
+		// The cut side: plates one upon the other, or blocks.
+		vec2 in_ = p - facing.xz * 0.05;
+		int me = says(in_);
+		bool stone = (me & CLIFF) != 0;
+		float u = abs(facing.x) > 0.5 ? p.y : p.x;
+		float high = stone ? 0.24 : PLATE, wide = stone ? 0.4 : 0.8;
+		float row = floor(world.y / high + 0.001), shift = mod(row, 2.0) * wide * 0.5 + (stone ? 0.0 : hash(vec2(row, 3.0)) * 0.6);
+		float brick = floor((u + shift) / wide);
+		float dv = world.y - row * high, du = (u + shift) - brick * wide;
+		vec2 dd = min(vec2(du, dv), vec2(wide - du, high - dv));
+		float pw = max(px, max(abs(dFdx(world.y)), abs(dFdy(world.y))));
+		float line = (1.0 - smoothstep(0.004, 0.009 + pw, min(dd.x, dd.y))) / (1.0 + pw * 30.0);
+		vec2 bend = (1.0 - smoothstep(vec2(0.004), vec2(0.020), dd)) * (1.0 - smoothstep(0.006, 0.018, pw)) * 0.6 * sign(vec2(du - wide * 0.5, dv - high * 0.5));
+		float k = hash(vec2(brick * 3.0 + (abs(facing.x) > 0.5 ? 91.0 : 0.0), row * 5.0) + floor(dot(p, abs(facing.xz)) * 5.0 + 0.5));
+		if (stone) {
+			col = season > 1.5 ? mix(vec3(0.045, 0.042, 0.050), vec3(0.105, 0.098, 0.108), k) : season > 0.5 ? mix(vec3(0.18, 0.22, 0.27), vec3(0.34, 0.39, 0.45), k) : mix(vec3(0.19, 0.20, 0.205), vec3(0.37, 0.375, 0.36), k);
+			if (k > 0.93 && season < 0.5) col = vec3(0.34, 0.29, 0.20);
+		} else {
+			col = dye(in_, 0.001) * (0.72 + 0.2 * k);
+			// Earth shows below the turf.
+			if (world.y > 0.0 && row * high < world.y - 0.001 && k < 0.75) col = mix(col, season > 1.5 ? vec3(0.10, 0.045, 0.030) : vec3(0.27, 0.17, 0.085), 0.65);
+		}
+		col *= 1.0 - 0.55 * line;
+		vec3 along = abs(facing.x) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+		n = normalize(facing + along * bend.x + vec3(0.0, bend.y, 0.0));
+		if ((me & GLOW) != 0) glow = 0.6;
 	}
-	vec3 n = normalize(vec3(up.x + s.x, up.y, up.z + s.y));
+	ALBEDO = col;
+	if (glow > 0.0) {
+		ALBEDO = col * 0.5;
+		EMISSION = col * vec3(1.0, 0.75, 0.6) * glow * 1.6;
+	}
+	ROUGHNESS = rough + 0.12 * (texture(noise_tex, p * 0.27).b - 0.5) + 0.25 * smoothstep(0.015, 0.06, px);
+	SPECULAR = 0.30;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

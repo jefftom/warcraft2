@@ -10,8 +10,9 @@ public enum Kind { Stone, Wood, Thatch, TeamRoof, TeamCloth, Plaster, Metal, Gol
 
 public static class Look
 {
-    public static Texture2D Noise, Waves, Leaves;
-    static Texture2DArray soil, soilN, stuff;
+    public static Texture2D Noise, Waves, Suds;
+    static Texture2D foam, felt, boards, inlays, toys;
+    static Texture2DArray stuff;
     static readonly Dictionary<string, Shader> shaders = [];
 
     public static void Load()
@@ -20,9 +21,8 @@ public static class Look
         Texture2D T(string n) => GD.Load<Texture2D>($"res://assets/textures/{n}.webp");
         Noise = T("noise");
         Waves = T("waves");
-        Leaves = T("leaves");
-        soil = Stack(["ground_grass", "ground_dry", "ground_dirt", "ground_forest", "ground_rock", "ground_sand"]);
-        soilN = Stack(["ground_grass_n", "ground_dry_n", "ground_dirt_n", "ground_forest_n", "ground_rock_n", "ground_sand_n"]);
+        Suds = T("suds");
+        (foam, felt, boards, inlays, toys) = (T("foam"), T("felt"), T("boards"), T("inlays"), T("toys"));
         stuff = Stack(["stuff_stone", "stuff_wood", "stuff_thatch", "stuff_tiles", "stuff_cloth", "stuff_plaster", "stuff_metal", "stuff_rock"]);
     }
 
@@ -41,28 +41,46 @@ public static class Look
         var m = new ShaderMaterial { Shader = s };
         switch (shader)
         {
-            case "ground":
-                m.SetShaderParameter("soil", soil);
-                m.SetShaderParameter("soil_n", soilN);
+            case "bedroom":
+                m.SetShaderParameter("foam_tex", foam);
+                m.SetShaderParameter("felt_tex", felt);
+                m.SetShaderParameter("boards_tex", boards);
+                m.SetShaderParameter("inlays_tex", inlays);
                 m.SetShaderParameter("waves", Waves);
                 break;
-            case "water":
+            case "ground" or "water":
                 m.SetShaderParameter("waves", Waves);
                 break;
-            case "leaves":
-                m.SetShaderParameter("tex", Leaves);
+            case "bath":
+                m.SetShaderParameter("waves", Waves);
+                m.SetShaderParameter("suds", Suds);
+                break;
+            case "trinket":
+                m.SetShaderParameter("faces", toys);
                 break;
             case "solid":
                 m.SetShaderParameter("stuff_tex", stuff);
                 break;
         }
         if (shader == "engine") m.SetShaderParameter("stuff_tex", stuff);
-        if (shader is not ("bricks_shade" or "bits" or "toy" or "engine" or "figure" or "figure_toy" or "figure_bones" or "mark" or "fog" or "solid" or "leaves")) m.SetShaderParameter("noise_tex", Noise);
+        if (Asks(s, "noise_tex")) m.SetShaderParameter("noise_tex", Noise);
         return m;
+    }
+
+    /// <summary>Whether a shader has a uniform of that name.</summary>
+    static bool Asks(Shader s, string name)
+    {
+        foreach (var u in s.GetShaderUniformList()) if (u.AsGodotDictionary()["name"].AsString() == name) return true;
+        return false;
     }
 
     static ShaderMaterial solid;
     public static ShaderMaterial Solid => solid ??= Make("solid");
+
+    static ShaderMaterial trinket, pencil;
+    /// <summary>For things of plastic, wood, glass and wool whose mesh says which by the alpha of its color: see Matter.</summary>
+    public static ShaderMaterial Trinket => trinket ??= Make("trinket");
+    public static ShaderMaterial Pencil => pencil ??= Make("pencil");
 
     static StandardMaterial3D glass;
     public static StandardMaterial3D Glass => glass ??= new StandardMaterial3D { Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0.7f, 0.95f, 0.85f, 0.28f), Roughness = 0.08f, Metallic = 0.1f, MetallicSpecular = 0.8f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
@@ -105,6 +123,13 @@ public sealed class Sculptor
     {
         var c = new Color(hex).SrgbToLinear();
         return new Color(c.R * shade, c.G * shade, c.B * shade, ((int)k + 0.5f) / 16f);
+    }
+
+    /// <summary>The same for toys, drawn with Look.Trinket.</summary>
+    public static Color Trinket(Matter k, string hex)
+    {
+        var c = new Color(hex).SrgbToLinear();
+        return new Color(c.R, c.G, c.B, ((int)k + 0.5f) / 8f);
     }
 
     public int Count => pos.Count;
@@ -183,6 +208,60 @@ public sealed class Sculptor
             Triangle(i, i + 2, i + 1);
             Triangle(i, i + 3, i + 2);
         }
+    }
+
+    /// <summary>A box with rounded edges. Its faces, front back right left top bottom, may each have a part of the picture.</summary>
+    public void RoundBox(Vector3 size, float r, Transform3D at, Color c, Rect2[] faces = null, int steps = 2)
+    {
+        var h = size / 2;
+        var inner = h - Vector3.One * r;
+        int f = 0;
+        // Points across a side: `steps` around each edge, the flat part between them.
+        int n = steps * 2 + 2;
+        foreach (var way in new[] { Vector3.Back, Vector3.Forward, Vector3.Right, Vector3.Left, Vector3.Up, Vector3.Down })
+        {
+            var u = Math.Abs(way.Y) > 0.5f ? Vector3.Right : Vector3.Up.Cross(way);
+            var v = way.Y > 0.5f ? Vector3.Forward : way.Y < -0.5f ? Vector3.Back : Vector3.Up;
+            float hu = Math.Abs(u.Dot(h)), hv = Math.Abs(v.Dot(h));
+            var part = faces?[f++] ?? new Rect2(6.4f / 8, 0.4f / 8, 0.1f / 8, 0.1f / 8);
+            int first = Count;
+            float At(int i, float half) => i <= steps ? -half + r * (1 - Mathf.Tan(Mathf.Pi / 4 * (1 - i / (float)steps))) : half - r * (1 - Mathf.Tan(Mathf.Pi / 4 * (1 - (n - 1 - i) / (float)steps)));
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++)
+                {
+                    float a = At(i, hu), b = At(j, hv);
+                    var p = way * Math.Abs(way.Dot(h)) + u * a + v * b;
+                    var core = p.Clamp(-inner, inner);
+                    var nn = (p - core).Normalized();
+                    Vertex(at * (core + nn * r), (at.Basis * nn).Normalized(), c, part.Position + new Vector2((a / hu + 1) / 2, (1 - b / hv) / 2) * part.Size);
+                }
+            for (int j = 0; j + 1 < n; j++)
+                for (int i = 0; i + 1 < n; i++)
+                {
+                    int a = first + j * n + i, b = a + n;
+                    Triangle(a, b, a + 1);
+                    Triangle(b, b + 1, a + 1);
+                }
+        }
+    }
+
+    public void Ball(Vector3 at, Vector3 size, Color c, int rings = 8, int sides = 12)
+    {
+        int first = Count;
+        for (int i = 0; i <= rings; i++)
+            for (int k = 0; k <= sides; k++)
+            {
+                float a = Mathf.Pi * i / rings, b = Mathf.Tau * k / sides;
+                var n = new Vector3(Mathf.Sin(a) * Mathf.Cos(b), Mathf.Cos(a), Mathf.Sin(a) * Mathf.Sin(b));
+                Vertex(at + n * size, n, c, new Vector2(6.45f / 8, 0.45f / 8));
+            }
+        for (int i = 0; i < rings; i++)
+            for (int k = 0; k < sides; k++)
+            {
+                int a = first + i * (sides + 1) + k, b = a + sides + 1;
+                Triangle(a, a + 1, b);
+                Triangle(b, a + 1, b + 1);
+            }
     }
 
     public void Beam(Vector3 a, Vector3 b, float w, Color c)

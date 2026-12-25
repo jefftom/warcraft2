@@ -30,6 +30,8 @@ public sealed partial class Battle : Node3D
     public Replay Replay;
     /// <summary>Others play along: their clock decides, and orders go to everybody.</summary>
     public Net.Match Net;
+    /// <summary>Whether everything here is from this computer. In a match with others, or a record of one, the map is somebody else's.</summary>
+    public bool Ours => Net == null && Replay == null;
     public bool Open => Demo || Watching;
     /// <summary>Whether this is a place for ships.</summary>
     public bool Coast;
@@ -72,6 +74,7 @@ public sealed partial class Battle : Node3D
         int w = Game.Map.W, h = Game.Map.H;
         Look.Load();
         Coast = Game.Buildings.Exists(b => b.Type is "oilpatch" or "oilplatform" or "shipyard") || Game.Units.Exists(u => u.Def.Moves == Moves.Sea);
+        Land.Bedroom = Main.Args.GetValueOrDefault("place") == "bedroom";
         MakeLight();
         Season(SeasonOf(Game.Map.Season));
         AddChild(Land = new Land(Game.Map));
@@ -94,56 +97,53 @@ public sealed partial class Battle : Node3D
 
     void MakeLight()
     {
-        // Late afternoon, from the upper left and behind, as in the current game.
+        // Warm and rather low, from the upper left and behind; in the bedroom it comes through the window.
+        bool room = Land.Bedroom, old = Main.Renderer == "Compatibility";
         Sun = new DirectionalLight3D
         {
-            LightColor = new Color(1.0f, 0.89f, 0.72f),
-            LightEnergy = 1.85f,
+            LightColor = room ? new Color(1.0f, 0.90f, 0.74f) : new Color(1.0f, 0.85f, 0.64f),
+            LightEnergy = old ? 1.1f : room ? 1.75f : 2.1f,
             ShadowEnabled = true,
             DirectionalShadowMaxDistance = 75,
             ShadowBias = 0.03f,
             ShadowNormalBias = 1.0f,
-            ShadowBlur = 1.0f,
+            ShadowBlur = 1.3f,
             DirectionalShadowSplit1 = 0.42f,
             DirectionalShadowBlendSplits = true,
             DirectionalShadowFadeStart = 0.95f,
         };
-        if (Main.Renderer == "Compatibility") Sun.LightEnergy = 1.1f;
         AddChild(Sun);
-        Sun.LookAtFromPosition(new Vector3(-20, 31, -13), Vector3.Zero, Vector3.Up);
-        var sky = new Sky
-        {
-            SkyMaterial = new ProceduralSkyMaterial { SkyTopColor = new Color(0.32f, 0.47f, 0.72f), SkyHorizonColor = new Color(0.78f, 0.78f, 0.74f), GroundBottomColor = new Color(0.16f, 0.15f, 0.10f), GroundHorizonColor = new Color(0.62f, 0.58f, 0.46f), SunAngleMax = 20 },
-            RadianceSize = Sky.RadianceSizeEnum.Size64,
-        };
+        Sun.LookAtFromPosition(room ? new Vector3(-20, 31, -13) : new Vector3(-22, 21, -14), Vector3.Zero, Vector3.Up);
+        // What shiny things mirror, and the light that comes from all around.
+        Material above = room ? Look.Make("room") : new ProceduralSkyMaterial { SkyTopColor = new Color(0.24f, 0.45f, 0.80f), SkyHorizonColor = new Color(0.92f, 0.80f, 0.66f), GroundBottomColor = new Color(0.20f, 0.24f, 0.12f), GroundHorizonColor = new Color(0.62f, 0.58f, 0.42f), SunAngleMax = 24 };
         Env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color,
-            BackgroundColor = Colors.Black,
-            Sky = sky,
+            BackgroundColor = room ? new Color(0.55f, 0.47f, 0.38f) : new Color(0.55f, 0.62f, 0.70f),
+            Sky = new Sky { SkyMaterial = above, RadianceSize = Sky.RadianceSizeEnum.Size256 },
             AmbientLightSource = Godot.Environment.AmbientSource.Sky,
-            AmbientLightEnergy = Main.Renderer == "Compatibility" ? 0.8f : 1.7f,
+            AmbientLightEnergy = old ? 0.8f : room ? 0.5f : 0.85f,
             AmbientLightSkyContribution = 1,
             ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
-            TonemapMode = Godot.Environment.ToneMapper.Aces,
-            TonemapExposure = 0.98f,
-            TonemapWhite = 6,
-            SsaoRadius = 0.7f,
-            SsaoIntensity = 2.6f,
+            TonemapMode = Godot.Environment.ToneMapper.Filmic,
+            TonemapExposure = 1.0f,
+            TonemapWhite = 5,
+            SsaoRadius = 0.8f,
+            SsaoIntensity = 2.2f,
             SsaoPower = 1.4f,
             SsaoLightAffect = 0.12f,
             SsilRadius = 2.5f,
             SsilIntensity = 0.8f,
-            GlowIntensity = 0.55f,
+            GlowIntensity = 0.5f,
             GlowStrength = 0.95f,
             GlowBloom = 0.02f,
-            GlowHdrThreshold = 1.25f,
+            GlowHdrThreshold = 1.3f,
             GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Additive,
             AdjustmentEnabled = true,
-            AdjustmentSaturation = 1.02f,
-            AdjustmentContrast = 1.0f,
+            AdjustmentSaturation = 1.06f,
+            AdjustmentContrast = 1.03f,
         };
-        if (Main.Renderer == "Compatibility") (Env.AmbientLightSource, Env.AmbientLightColor, Env.AmbientLightSkyContribution) = (Godot.Environment.AmbientSource.Color, new Color(0.66f, 0.72f, 0.82f), 0);
+        if (old) (Env.AmbientLightSource, Env.AmbientLightColor, Env.AmbientLightSkyContribution) = (Godot.Environment.AmbientSource.Color, new Color(0.66f, 0.72f, 0.82f), 0);
         if (Main.Args.TryGetValue("tone", out var tone))
         {
             // tone=mapper,exposure,saturation,contrast,ambient,sun: for trying out the light
@@ -152,6 +152,16 @@ public sealed partial class Battle : Node3D
             (Env.TonemapExposure, Env.AdjustmentSaturation, Env.AdjustmentContrast, Env.AmbientLightEnergy, Sun.LightEnergy) = (v[1], v[2], v[3], v[4], v[5]);
         }
         AddChild(new WorldEnvironment { Environment = Env });
+        if (room) AddChild(Overlay(panes = Look.Make("window"), 99));
+    }
+
+    ShaderMaterial panes;
+
+    /// <summary>A sheet over the whole picture, drawn after everything else.</summary>
+    static MeshInstance3D Overlay(ShaderMaterial m, int order)
+    {
+        m.RenderPriority = order;
+        return new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One }, MaterialOverride = m, ExtraCullMargin = 16384, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
 
     void MakeFog(int w, int h)
@@ -162,9 +172,8 @@ public sealed partial class Battle : Node3D
         seenImage = Image.CreateFromData(w, h, false, Image.Format.Rg8, seenBytes);
         seenTex = ImageTexture.CreateFromImage(seenImage);
         var m = Look.Make("fog");
-        m.RenderPriority = 100;
         m.SetShaderParameter("seen", seenTex);
-        AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One }, MaterialOverride = m, ExtraCullMargin = 16384, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        AddChild(Overlay(m, 100));
     }
 
     void UpdateFog(float dt)
@@ -247,7 +256,7 @@ public sealed partial class Battle : Node3D
         Rig.Update(dt);
         Drift();
         Controls.Update(dt);
-        Land.Update(move, Puffs);
+        Land.Update(move, Puffs, Rubble);
         Houses.Update(move, Clock);
         Crowd.Draw((float)(owed / Util.STEP), move, Clock);
         Puffs.Draw(move, (float)owed, Clock);
@@ -333,7 +342,7 @@ public sealed partial class Battle : Node3D
                     else Hud?.Say($"{ToyNames.Words(Game.Players[e.Owner].Name)} is out of the game, and gone for a snack.");
                     break;
                 case EventType.Message when e.Owner == Me && !Demo:
-                    Hud?.Say(ToyNames.Words(e.Text));
+                    if (ToyNames.Told(e.Text, Ours) is { Length: > 0 } told) Hud?.Say(told);
                     if (e.Name == "built") Sounds?.Say($"{side}_peasant", "done");
                     else if (!string.IsNullOrEmpty(e.Name)) Sounds?.Say($"{side}_herald", e.Name, 2);
                     break;
@@ -348,7 +357,7 @@ public sealed partial class Battle : Node3D
                     Crowd.Bury(e);
                     break;
                 case EventType.Dust:
-                    if (SeesPlace(x, y)) Puffs.Finished(new Vector3(x, Land.Height(x, y), y), e.Size);
+                    if (SeesPlace(x, y)) Puffs.Settled(new Vector3(x, Land.Height(x, y), y), e);
                     break;
                 case EventType.Explosion:
                     if (SeesPlace(x, y)) Puffs.Collapse(new Vector3(x, Land.Height(x, y), y), e.Size);

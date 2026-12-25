@@ -5,7 +5,7 @@
 //   (or -100: water), [3] when it was thrown, how long it lasts, a random number.
 // COLOR: its color, and its size in the alpha. INSTANCE_CUSTOM: gravity, way, spin, glow.
 // Ways: 0 bounces and lies about, 1 hops and spins like a coin, 2 rises and sways, 3 flutters down,
-// 4 grows, stands there and goes, 5 the coin that flies to `goal` in the end.
+// 4 grows, stands there and goes, 5 the coin that flies to `goal` in the end, 6 flies tip first and sticks.
 shader_type spatial;
 render_mode skip_vertex_transform, cull_back, specular_schlick_ggx;
 
@@ -13,6 +13,8 @@ render_mode skip_vertex_transform, cull_back, specular_schlick_ggx;
 uniform float now = 0.0;
 uniform vec3 extent = vec3(0.1); // half its size each way
 uniform vec3 goal = vec3(0.0);
+uniform bool painted = false; // its colors are in a picture
+uniform sampler2D skin : source_color, filter_linear_mipmap;
 const float WATER = -0.2;
 
 varying flat float stuff;
@@ -39,7 +41,7 @@ void vertex() {
 	int way = int(INSTANCE_CUSTOM.y + 0.5);
 	float size = COLOR.a;
 	paint = COLOR.rgb;
-	stuff = UV.x;
+	stuff = painted ? 3.0 : UV.x;
 	glow = INSTANCE_CUSTOM.w;
 	bool wet = h2 < -50.0;
 	vec3 at = start;
@@ -115,6 +117,17 @@ void vertex() {
 		vec3 a = normalize(vec3(some(seed, 4.0) - 0.5, some(seed, 5.0) * 0.4, some(seed, 6.0) - 0.5) + vec3(1e-3));
 		turn = about(a, (1.0 - lies) * (t * spin + seed * 6.0) ) * flat_;
 		size *= 1.0 - smoothstep(life - 0.3, life, t);
+	} else if (way == 6) {
+		// An arrow: looks where it flies, stays in the ground where it comes down, and quivers.
+		float a = min(t, lands), w = max(t - lands, 0.0);
+		vec3 go = normalize(vec3(v.x, v.y - g * a, v.z) + vec3(0.0, 1e-4, 1e-4));
+		vec3 x = normalize(cross(vec3(0.0, 1.0, 0.0), go) + vec3(1e-5, 0.0, 0.0));
+		turn = mat3(x, cross(go, x), go);
+		at.xz += v.xz * a;
+		at.y += v.y * a - 0.5 * g * a * a;
+		turn *= about(vec3(1.0, 0.0, 0.0), 0.35 * exp(-5.0 * w) * sin(w * 48.0));
+		at -= go * extent.z * size * 0.75; // only its tip goes in
+		size *= 1.0 - smoothstep(life - 0.3, life, t);
 	} else {
 		// Springs up out of nothing, stands and shrinks again.
 		float grow = clamp(t / 0.32, 0.0, 1.0);
@@ -130,13 +143,14 @@ void vertex() {
 
 void fragment() {
 	int k = int(stuff + 0.5);
-	ALBEDO = paint;
+	vec3 c = painted ? texture(skin, UV).rgb : paint;
+	ALBEDO = c;
 	ROUGHNESS = TOY_ROUGH[k];
 	METALLIC = TOY_METAL[k];
 	CLEARCOAT = TOY_COAT[k];
 	CLEARCOAT_ROUGHNESS = 0.12;
 	SPECULAR = 0.5;
-	RIM = 0.2;
+	RIM = k == 7 ? 0.0 : 0.2;
 	RIM_TINT = 0.7;
-	EMISSION = paint * (TOY_LIGHT[k] + glow);
+	EMISSION = c * (toy_light(k, dot(NORMAL, VIEW)) + glow);
 }

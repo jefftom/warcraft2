@@ -151,6 +151,7 @@ public sealed partial class Main : Node
             for (int i = 0; i < 40; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             GD.Print($"  {what}: {battle.Game.Time:0.0} s, {battle.Game.Units.Count} units, {(battle.Hud?.Speaking == true ? "somebody speaks" : "quiet")}");
         }
+        foreach (var wrong in ToyNames.Check()) GD.Print($"FAIL: words: {wrong}");
         foreach (var c in Story.Told.Campaigns.Values)
             foreach (var m in c.Missions)
             {

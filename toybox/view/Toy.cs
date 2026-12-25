@@ -7,7 +7,7 @@ using Godot;
 namespace Kop;
 
 /// <summary>What a face of a small toy is made of; goes into UV.x.</summary>
-public enum Stuff { Plastic, Gold, Glow, Rubber, Clear, Paper, Chrome }
+public enum Stuff { Plastic, Gold, Glow, Rubber, Clear, Paper, Chrome, Crystal }
 
 public sealed class Toy
 {
@@ -141,8 +141,8 @@ public sealed class Toy
 
     public Toy Ball(float r, Color c, Stuff s = Stuff.Plastic, int sides = 12, int rings = 8) => Ball(r, r, r, c, s, sides, rings);
 
-    /// <summary>A tube through points, with a radius at each and closed ends.</summary>
-    public Toy Tube(Vector3[] at, float[] r, int sides, Color c, Stuff s = Stuff.Plastic)
+    /// <summary>A tube through points, with a radius at each and closed ends. Its color may run over into another.</summary>
+    public Toy Tube(Vector3[] at, float[] r, int sides, Color c, Stuff s = Stuff.Plastic, Color? to = null)
     {
         int first = pos.Count;
         var x = Vector3.Zero;
@@ -155,7 +155,7 @@ public sealed class Toy
             {
                 float a = k * Mathf.Tau / sides;
                 var n = x * Mathf.Cos(a) + y * Mathf.Sin(a);
-                V(at[i] + n * r[i], n, c, s);
+                V(at[i] + n * r[i], n, to is { } other ? c.Lerp(other, i / (at.Length - 1f)) : c, s);
             }
         }
         for (int i = 0; i + 1 < at.Length; i++)
@@ -170,8 +170,9 @@ public sealed class Toy
             int row = first + end * (sides + 1);
             var rim = new Vector3[sides];
             for (int k = 0; k < sides; k++) rim[k] = At.AffineInverse() * pos[row + k];
-            int mid = V(at[end], way, c, s);
-            for (int k = 0; k < sides; k++) V(rim[k], way, c, s);
+            var tint = end > 0 && to is { } last ? last : c;
+            int mid = V(at[end], way, tint, s);
+            for (int k = 0; k < sides; k++) V(rim[k], way, tint, s);
             for (int k = 0; k < sides; k++) T(mid, mid + 1 + k, mid + 1 + (k + 1) % sides);
         }
         return this;
@@ -300,6 +301,24 @@ public sealed class Toy
         At = new Transform3D(new Basis(Vector3.Up, -Mathf.Pi / 2), new Vector3(0, low, 0));
         Cut(edge, w * 2, c, Stuff.Plastic, 0.012f);
         return Move(0, low + h - 0.002f, -PITCH / 2).Lathe([0.06f, 0, 0.06f, STUD - 0.008f, 0.053f, STUD, 0, STUD], 10, c);
+    }
+
+    /// <summary>Two pointed ends and flat faces between: a cut gem, standing upright.</summary>
+    public Toy Gem(float r, float up, float down, int sides, Color c, Stuff s = Stuff.Crystal)
+    {
+        for (int k = 0; k < sides; k++)
+        {
+            float a = k * Mathf.Tau / sides, b = (k + 1) * Mathf.Tau / sides;
+            Vector3 p = new(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r), q = new(Mathf.Cos(b) * r, 0, Mathf.Sin(b) * r);
+            foreach (float y in new[] { up, -down })
+            {
+                var tip = new Vector3(0, y, 0);
+                var n = (p - tip).Cross(q - tip).Normalized();
+                if (n.Dot(p + q) < 0) n = -n;
+                T(V(p, n, c, s), V(q, n, c, s), V(tip, n, c, s));
+            }
+        }
+        return this;
     }
 
     /// <summary>A golden stud, worth a coin: it stands on its edge and shows its face along z.</summary>

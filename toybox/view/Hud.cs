@@ -809,7 +809,7 @@ public sealed partial class Hud : CanvasLayer
         All("Lumber cut", p => p.WoodHarvested);
         if (G.Players.Any(p => p.OilPumped > 0)) All("Oil pumped", p => p.OilPumped);
         box.AddChild(Ui.Label($"After {(int)G.Time / 60}:{(int)G.Time % 60:00} minutes", 17, Ui.Dim));
-        if (G.Triggers?.Result(battle.Me) is { } score) box.AddChild(Ui.Label($"{ToyNames.Words(score.Label)}: {score.Value:0}", 24, Ui.Gold, Ui.Bold));
+        if (G.Triggers?.Result(battle.Me) is { } score) box.AddChild(Ui.Label($"{ToyNames.Told(score.Label, battle.Ours)}: {score.Value:0}", 24, Ui.Gold, Ui.Bold));
         if (won && Next != null) box.AddChild(Ui.Button(NextLabel, () => Next(), 23, 340));
         if (Again != null) box.AddChild(Ui.Button(won ? "Play it again" : "Try again", () => Again(), won ? 18 : 23, 340));
         box.AddChild(Ui.Button(battle.Net != null && G.Winner == null ? "Watch the others" : "Look at the map", CloseMenu, 18));

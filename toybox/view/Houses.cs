@@ -45,6 +45,7 @@ public sealed partial class Houses : Node3D
         public Vector3 Hurt;
         public float Fallen = -1;
         public Vector2 Jolt, Push;
+        public int Hoard; // the most gold it was seen with
     }
 
     static Dictionary<string, Places> places;
@@ -102,9 +103,11 @@ public sealed partial class Houses : Node3D
             root.AddChild(p);
             parts.Add(p);
             p.SetMeta("at", part.At);
-            string does = part.Name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+            // "glow_scan2" looks about and is lit: what counts is the last word, without its number.
+            string does = part.Name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').Split('_')[^1];
             if (does.StartsWith("gun")) p.SetMeta("gun", true);
-            else if (does is "spin" or "spiny" or "swing" or "bob") p.SetMeta("does", does);
+            else if (does is "spin" or "spiny" or "swing" or "bob" or "beat" or "scan") p.SetMeta("does", does);
+            else if (does == "hoard") p.SetMeta("hoard", part.Name[^1] - '0');
             return p;
         }
         foreach (var part in Model(Key(faction, type, tier)).Parts)
@@ -124,11 +127,11 @@ public sealed partial class Houses : Node3D
         return (root, parts, spin);
     }
 
-    /// <summary>Oil comes up here: a dark skin on the water.</summary>
+    /// <summary>Oil comes up here and floats on the water; on the bath water it is a raft of soap bubbles.</summary>
     static (Node3D, List<MeshInstance3D>, Node3D) Slick()
     {
         var root = new Node3D();
-        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = Vector2.One * 2.9f }, MaterialOverride = Look.Make("slick"), Position = new Vector3(0, Land.WATER + 0.04f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        root.AddChild(new MeshInstance3D { Mesh = Land.Bedroom ? Stock.Bubbles() : Scenery.Oil(), Position = new Vector3(0, Land.WATER, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         return (root, [], null);
     }
 
@@ -294,6 +297,13 @@ public sealed partial class Houses : Node3D
                 case "spin": p.Rotation = new Vector3(0, 0, -clock * 2.2f); break;
                 case "spiny": p.Rotation = new Vector3(0, own * 0.9f, 0); break;
                 case "swing": p.Rotation = new Vector3(0, 0, 0.16f * Mathf.Sin(own * 1.7f)); break;
+                case "scan": p.Rotation = new Vector3(0, 0.9f * Mathf.Sin(own * 0.5f) + 0.25f * Mathf.Sin(own * 1.3f), 0); break;
+                case "beat":
+                    // Slowly up, a short wait, and down with a bang; it hops once.
+                    float beat = own * 0.7f % 1;
+                    float lift = beat < 0.55f ? Mathf.SmoothStep(0, 1, beat / 0.55f) : beat < 0.68f ? 1 : beat < 0.76f ? 1 - (beat - 0.68f) * (beat - 0.68f) / 0.0064f : 0.12f * Mathf.Max(0, Mathf.Sin((beat - 0.76f) * 26) * (1 - (beat - 0.76f) * 5));
+                    p.Rotation = new Vector3(0, 0, -0.85f * lift);
+                    break;
                 case "bob": p.Position = (Vector3)p.GetMeta("at") + Vector3.Up * 0.06f * Mathf.Sin(own * 2.1f); break;
             }
         }
@@ -318,6 +328,12 @@ public sealed partial class Houses : Node3D
             Tell(h, JOLT, h.Jolt.LimitLength(0.5f));
         }
         if (!b.Constructing) Move(h, clock);
+        if (b.Type == "goldmine")
+        {
+            // The heaps beside a mine go down with what is left in it.
+            h.Hoard = Math.Max(h.Hoard, b.Gold);
+            foreach (var p in h.Parts) if (p.HasMeta("hoard")) p.Visible = b.Gold * 4 > h.Hoard * (int)p.GetMeta("hoard") && b.Gold > 0;
+        }
         if (b.Def.Attack != null) Point(h, dt);
         if (dt <= 0 || !battle.Rig.View.Holds(h.Root.Position.X, 1, h.Root.Position.Z, b.Size)) return;
         h.Next -= dt;

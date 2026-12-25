@@ -61,6 +61,7 @@ public static class Easel
             size = def.Size;
             b = g.AddBuilding(type, def.Neutral ? -1 : owner, 24 - size / 2, 24 - size / 2);
             if (tier == 2) b.Promote();
+            b.Gold = 10000;
         }
         else
         {
