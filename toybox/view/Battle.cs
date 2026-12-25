@@ -91,16 +91,16 @@ public sealed partial class Battle : Node3D
 
     void MakeLight()
     {
-        // Late afternoon, from the upper left and behind, as in the current game.
+        // The morning sun through the window, from the upper left and behind.
         Sun = new DirectionalLight3D
         {
-            LightColor = new Color(1.0f, 0.89f, 0.72f),
-            LightEnergy = 1.85f,
+            LightColor = new Color(1.0f, 0.90f, 0.74f),
+            LightEnergy = 1.75f,
             ShadowEnabled = true,
             DirectionalShadowMaxDistance = 75,
             ShadowBias = 0.03f,
             ShadowNormalBias = 1.0f,
-            ShadowBlur = 1.0f,
+            ShadowBlur = 1.3f,
             DirectionalShadowSplit1 = 0.42f,
             DirectionalShadowBlendSplits = true,
             DirectionalShadowFadeStart = 0.95f,
@@ -108,37 +108,34 @@ public sealed partial class Battle : Node3D
         if (Main.Renderer == "Compatibility") Sun.LightEnergy = 1.1f;
         AddChild(Sun);
         Sun.LookAtFromPosition(new Vector3(-20, 31, -13), Vector3.Zero, Vector3.Up);
-        var sky = new Sky
-        {
-            SkyMaterial = new ProceduralSkyMaterial { SkyTopColor = new Color(0.32f, 0.47f, 0.72f), SkyHorizonColor = new Color(0.78f, 0.78f, 0.74f), GroundBottomColor = new Color(0.16f, 0.15f, 0.10f), GroundHorizonColor = new Color(0.62f, 0.58f, 0.46f), SunAngleMax = 20 },
-            RadianceSize = Sky.RadianceSizeEnum.Size64,
-        };
+        // What shiny things mirror, and the light the walls give back.
+        var sky = new Sky { SkyMaterial = Look.Make("room"), RadianceSize = Sky.RadianceSizeEnum.Size256, ProcessMode = Sky.ProcessModeEnum.Quality };
         Env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color,
-            BackgroundColor = Colors.Black,
+            BackgroundColor = new Color(0.55f, 0.47f, 0.38f),
             Sky = sky,
             AmbientLightSource = Godot.Environment.AmbientSource.Sky,
-            AmbientLightEnergy = Main.Renderer == "Compatibility" ? 0.8f : 1.7f,
+            AmbientLightEnergy = Main.Renderer == "Compatibility" ? 0.8f : 0.5f,
             AmbientLightSkyContribution = 1,
             ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
-            TonemapMode = Godot.Environment.ToneMapper.Aces,
-            TonemapExposure = 0.98f,
-            TonemapWhite = 6,
-            SsaoRadius = 0.7f,
-            SsaoIntensity = 2.6f,
+            TonemapMode = Godot.Environment.ToneMapper.Filmic,
+            TonemapExposure = 1.0f,
+            TonemapWhite = 5,
+            SsaoRadius = 0.8f,
+            SsaoIntensity = 2.2f,
             SsaoPower = 1.4f,
             SsaoLightAffect = 0.12f,
             SsilRadius = 2.5f,
             SsilIntensity = 0.8f,
-            GlowIntensity = 0.55f,
+            GlowIntensity = 0.5f,
             GlowStrength = 0.95f,
             GlowBloom = 0.02f,
-            GlowHdrThreshold = 1.25f,
+            GlowHdrThreshold = 1.3f,
             GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Additive,
             AdjustmentEnabled = true,
-            AdjustmentSaturation = 1.02f,
-            AdjustmentContrast = 1.0f,
+            AdjustmentSaturation = 1.08f,
+            AdjustmentContrast = 1.02f,
         };
         if (Main.Renderer == "Compatibility") (Env.AmbientLightSource, Env.AmbientLightColor, Env.AmbientLightSkyContribution) = (Godot.Environment.AmbientSource.Color, new Color(0.66f, 0.72f, 0.82f), 0);
         if (Main.Args.TryGetValue("tone", out var tone))
@@ -149,6 +146,17 @@ public sealed partial class Battle : Node3D
             (Env.TonemapExposure, Env.AdjustmentSaturation, Env.AdjustmentContrast, Env.AmbientLightEnergy, Sun.LightEnergy) = (v[1], v[2], v[3], v[4], v[5]);
         }
         AddChild(new WorldEnvironment { Environment = Env });
+        panes = Look.Make("window");
+        AddChild(Overlay(panes, 99));
+    }
+
+    ShaderMaterial panes;
+
+    /// <summary>A sheet over the whole picture, drawn after everything else.</summary>
+    static MeshInstance3D Overlay(ShaderMaterial m, int order)
+    {
+        m.RenderPriority = order;
+        return new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One }, MaterialOverride = m, ExtraCullMargin = 16384, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
 
     void MakeFog(int w, int h)
@@ -159,9 +167,8 @@ public sealed partial class Battle : Node3D
         seenImage = Image.CreateFromData(w, h, false, Image.Format.Rg8, seenBytes);
         seenTex = ImageTexture.CreateFromImage(seenImage);
         var m = Look.Make("fog");
-        m.RenderPriority = 100;
         m.SetShaderParameter("seen", seenTex);
-        AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One }, MaterialOverride = m, ExtraCullMargin = 16384, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        AddChild(Overlay(m, 100));
     }
 
     void UpdateFog(float dt)

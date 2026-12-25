@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cpijlklamghts"
-path.bptc="res://.godot/imported/ground_rock_n.webp-2e22a73e86a3eb8e25773ca4fe5442d5.bptc.ctex"
-path.astc="res://.godot/imported/ground_rock_n.webp-2e22a73e86a3eb8e25773ca4fe5442d5.astc.ctex"
+uid="uid://b0srr0j1cxtr7"
+path.bptc="res://.godot/imported/suds.webp-c7448adf537e56d7e9d995b9c2d1ea8b.bptc.ctex"
+path.astc="res://.godot/imported/suds.webp-c7448adf537e56d7e9d995b9c2d1ea8b.astc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ground_rock_n.webp"
-dest_files=["res://.godot/imported/ground_rock_n.webp-2e22a73e86a3eb8e25773ca4fe5442d5.bptc.ctex", "res://.godot/imported/ground_rock_n.webp-2e22a73e86a3eb8e25773ca4fe5442d5.astc.ctex"]
+source_file="res://assets/textures/suds.webp"
+dest_files=["res://.godot/imported/suds.webp-c7448adf537e56d7e9d995b9c2d1ea8b.bptc.ctex", "res://.godot/imported/suds.webp-c7448adf537e56d7e9d995b9c2d1ea8b.astc.ctex"]
 
 [params]
 

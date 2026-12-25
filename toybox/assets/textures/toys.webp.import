@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ynpygwac452a"
-path.bptc="res://.godot/imported/ground_dry.webp-0683675f5bd0f706a9204edb4210b286.bptc.ctex"
-path.astc="res://.godot/imported/ground_dry.webp-0683675f5bd0f706a9204edb4210b286.astc.ctex"
+uid="uid://c5hy18lxkalqf"
+path.bptc="res://.godot/imported/toys.webp-befd569ca7c4315d466c9906a7908470.bptc.ctex"
+path.astc="res://.godot/imported/toys.webp-befd569ca7c4315d466c9906a7908470.astc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ground_dry.webp"
-dest_files=["res://.godot/imported/ground_dry.webp-0683675f5bd0f706a9204edb4210b286.bptc.ctex", "res://.godot/imported/ground_dry.webp-0683675f5bd0f706a9204edb4210b286.astc.ctex"]
+source_file="res://assets/textures/toys.webp"
+dest_files=["res://.godot/imported/toys.webp-befd569ca7c4315d466c9906a7908470.bptc.ctex", "res://.godot/imported/toys.webp-befd569ca7c4315d466c9906a7908470.astc.ctex"]
 
 [params]
 

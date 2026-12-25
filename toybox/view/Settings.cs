@@ -19,7 +19,8 @@ public static class Settings
     /// <summary>How fast a controller moves the pointer, 1 being usual.</summary>
     public static float Pointer = 1;
 
-    public static int GrassPerTile => Main.Renderer == "Compatibility" ? 0 : new[] { 5, 12, 22, 34 }[Quality];
+    /// <summary>How much lies about on the floor, 1 being usual.</summary>
+    public static float Litter => new[] { 0.35f, 0.7f, 1, 1 }[Quality];
     public static bool Shadows => true;
     /// <summary>Up to so many figures in view are drawn with every detail.</summary>
     public static int FullFigures => new[] { 0, 60, 160, 1200 }[Quality];

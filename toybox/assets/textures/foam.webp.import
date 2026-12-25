@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b2gheswqjg206"
-path.bptc="res://.godot/imported/ground_dirt_n.webp-edc848fe154bc6b209e364dfd8b2e011.bptc.ctex"
-path.astc="res://.godot/imported/ground_dirt_n.webp-edc848fe154bc6b209e364dfd8b2e011.astc.ctex"
+uid="uid://d3p0e0oe4xcx8"
+path.bptc="res://.godot/imported/foam.webp-5af71121216515915e482a6236796969.bptc.ctex"
+path.astc="res://.godot/imported/foam.webp-5af71121216515915e482a6236796969.astc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ground_dirt_n.webp"
-dest_files=["res://.godot/imported/ground_dirt_n.webp-edc848fe154bc6b209e364dfd8b2e011.bptc.ctex", "res://.godot/imported/ground_dirt_n.webp-edc848fe154bc6b209e364dfd8b2e011.astc.ctex"]
+source_file="res://assets/textures/foam.webp"
+dest_files=["res://.godot/imported/foam.webp-5af71121216515915e482a6236796969.bptc.ctex", "res://.godot/imported/foam.webp-5af71121216515915e482a6236796969.astc.ctex"]
 
 [params]
 

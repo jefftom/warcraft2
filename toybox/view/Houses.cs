@@ -106,11 +106,11 @@ public sealed partial class Houses : Node3D
         return (root, parts, spin);
     }
 
-    /// <summary>Oil comes up here: a dark skin on the water.</summary>
+    /// <summary>Soap bubbles gather here, a raft of them on the bath water.</summary>
     static (Node3D, List<MeshInstance3D>, Node3D) Slick()
     {
         var root = new Node3D();
-        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = Vector2.One * 2.9f }, MaterialOverride = Look.Make("slick"), Position = new Vector3(0, Land.WATER + 0.04f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        root.AddChild(new MeshInstance3D { Mesh = Stock.Bubbles(), Position = new Vector3(0, Land.WATER, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         return (root, [], null);
     }
 

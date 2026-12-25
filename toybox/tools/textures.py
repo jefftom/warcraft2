@@ -1,10 +1,13 @@
-"""Computes every texture of the Godot trial, so that nothing is borrowed from anywhere:
+"""Computes every texture of the world, so that nothing is borrowed from anywhere:
 
-    python3 toybox/tools/textures.py toybox/assets/textures      (needs numpy, scipy, pillow)
+    python toybox/tools/textures.py toybox/assets/textures [names] [oak=picture.png]      (needs numpy, scipy, pillow)
 
-ground_*.webp   RGB = color, A = height        ground_*_n.webp   RG = slope, B = hollows, A = roughness
-stuff_*.webp    R = light and dark, GB = slope, A = roughness: laid over the plain colors of buildings
-leaves.webp    color and outline of twigs, for the trees
+foam, felt, suds  RG = slope, B = light, A = roughness or height (suds: how near a bubble's edge, a number for each)
+boards            oak: RGB = color, A = grain; made from a picture of oak that was generated for this (ElevenLabs)
+inlays            16 shapes that are cut into the mats, as distances from their outlines
+toys              the faces of dice, blocks, dominoes, puzzle cubes, stickers
+noise, waves      clouds of three grains; the slope of small waves, light on the bottom of a pool, height
+stuff_*.webp      R = light and dark, GB = slope, A = roughness: laid over the plain colors of buildings
 """
 import os, sys
 import numpy as np
@@ -13,6 +16,7 @@ from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter
 
 out = sys.argv[1]
+OAK = next((a[4:] for a in sys.argv if a.startswith('oak=')), None)
 os.makedirs(out, exist_ok=True)
 N = 1024
 rng = np.random.default_rng(7)
@@ -115,67 +119,271 @@ def painted(base, *layers):
     return small(img), small(z)
 
 
-# ---- the ground ------------------------------------------------------------------------
+# ---- the bedroom floor -----------------------------------------------------------------
 
-def grass():
-    rgb, z = painted((38, 50, 18),
-                     dict(count=9000, length=0.030, width=0.0032, colors=[(74, 98, 34), (86, 112, 40), (64, 90, 32)], seed=1),
-                     dict(count=9000, length=0.026, width=0.0026, colors=[(96, 126, 44), (112, 138, 50), (84, 116, 40), (128, 142, 62)], seed=2))
-    tone = fbm(1.6, 2, 24, 3)[..., None]
-    rgb = rgb * (0.86 + 0.28 * tone)
-    ground('grass', rgb, z * 0.8 + 0.2 * tone[..., 0], 2.2, 0.86)
-
-
-def meadow():
-    rgb, z = painted((70, 66, 30),
-                     dict(count=8000, length=0.028, width=0.003, colors=[(122, 118, 54), (104, 112, 44), (140, 128, 66)], seed=4),
-                     dict(count=7000, length=0.028, width=0.0024, colors=[(160, 146, 80), (128, 134, 56), (174, 158, 94)], seed=5))
-    ground('dry', rgb, z, 2.0, 0.9)
-
-
-def dirt():
-    base = fbm(1.7, 2, 512, 10) * 0.6 + fbm(1.0, 24, 512, 11) * 0.4
-    h = base * 0.45
-    rgb = ramp(base, (84, 60, 38), (112, 82, 52), (136, 104, 68))
-    for count, seed, size in ((420, 12, 0.36), (1500, 13, 0.34)):
-        d, d2, i = cells(count, seed)
-        r = np.random.default_rng(seed)
-        big = size / np.sqrt(count) * (0.25 + 0.75 * r.random(count))[i] * (r.random(count) < 0.55)[i]
-        t = np.clip(1 - d / np.maximum(big, 1e-6), 0, 1)
-        dome = np.sqrt(np.clip(1 - (1 - t) ** 2, 0, 1)) * (t > 0)
-        stone = ramp(r.random(count)[i], (112, 98, 82), (146, 132, 112), (124, 104, 82)) * (0.8 + 0.3 * fbm(1.2, 16, 512, seed + 5))[..., None]
-        m = np.clip(t * 6, 0, 1)[..., None]
-        rgb = rgb * (1 - m) + stone * m
-        h = np.maximum(h, h + dome * 0.5 * (big > 0))
-    ground('dirt', rgb, norm(h, 0, 100), 4.0, 0.93)
+def foam():
+    """The top of a play mat: rows of little cushions, slope, light and roughness."""
+    n = 24
+    u, v = X * n, Y * n
+    odd = np.floor(v) % 2
+    u = u + odd * 0.5
+    a, b = u % 1 - 0.5, v % 1 - 0.5
+    # Lozenges that lean left in one row and right in the next.
+    s = np.where(odd > 0, 1, -1)
+    p, q = a + s * b * 0.5, b
+    pad = np.clip(1 - (np.abs(p / 0.44) ** 2.6 + np.abs(q / 0.40) ** 2.6), 0, 1) ** 0.5
+    grain = fbm(0.5, 60, 512, 301)
+    h = gaussian_filter(pad, 2, mode='wrap') * 0.8 + 0.12 * grain
+    gx, gy = slope(h, 3.2)
+    save('foam', gx, gy, 0.72 + 0.28 * gaussian_filter(pad, 3, mode='wrap'), 0.72 + 0.2 * grain - 0.08 * pad)
 
 
-def forest():
-    rgb, z = painted((50, 38, 24),
-                     dict(count=5200, length=0.022, width=0.0016, colors=[(96, 70, 40), (78, 56, 34), (112, 84, 48)], seed=20, bend=0.1),
-                     dict(count=1500, length=0.022, width=0.0026, colors=[(66, 88, 36), (56, 78, 32)], seed=21),
-                     dict(count=900, length=0.012, width=0.0075, colors=[(126, 84, 40), (142, 100, 48), (104, 92, 44), (96, 62, 34)], seed=22, bend=0.2))
-    n = fbm(1.6, 2, 64, 23)[..., None]
-    ground('forest', rgb * (0.75 + 0.45 * n), z * 0.7 + 0.3 * n[..., 0], 2.6, 0.95)
+def felt():
+    """Matted wool: short fibres every which way. The same, seen larger, is a fluffy rug."""
+    S = N * 2
+    img, z = Image.new('RGB', (S, S), (90, 90, 90)), Image.new('L', (S, S), 30)
+    strokes(img, z, count=26000, length=0.030, width=0.0016, colors=[(215, 215, 215), (180, 180, 180), (240, 240, 240), (150, 150, 150)], seed=310, bend=1.5)
+    light = np.asarray(img.resize((N, N), Image.LANCZOS))[..., 0] / 255
+    h = np.asarray(z.resize((N, N), Image.LANCZOS)) / 255
+    h = norm(gaussian_filter(h, 1, mode='wrap') + 0.5 * fbm(1.4, 8, 90, 311))
+    gx, gy = slope(h, 5)
+    save('felt', gx, gy, norm(light) * 0.6 + 0.4 * h, h)
 
 
-def rock():
-    warp = fbm(2.0, 2, 32, 30)
-    ridge = 1 - np.abs(2 * fbm(1.7, 3, 256, 31) - 1)
-    d, d2, i = cells(46, 32)
-    crack = np.clip((d2 - d) * 26 + (warp - 0.5) * 0.5, 0, 1)
-    h = norm(0.55 * ridge ** 2 + 0.5 * np.minimum(crack, 1) + 0.35 * np.random.default_rng(3).random(46)[i])
-    grain = fbm(0.8, 30, 512, 33)
-    rgb = ramp(norm(h * 0.6 + grain * 0.3 + warp * 0.3), (84, 80, 74), (124, 118, 108), (158, 150, 136), (174, 166, 150))
-    moss = np.clip((fbm(1.8, 3, 128, 34) - 0.62) * 5, 0, 1)[..., None] * 0.6
-    ground('rock', rgb * (1 - moss) + np.array([92, 100, 52]) / 255 * moss, h, 5.0, 0.85)
+def boards():
+    """Oak without a seam, from a picture of it: color, and in alpha how deep the grain is."""
+    im = np.asarray(Image.open(OAK).convert('RGB').resize((N, N), Image.LANCZOS)) / 255
+    # Even light first, then the borders are laid over each other.
+    broad = np.stack([gaussian_filter(im[..., i], 90, mode='reflect') for i in range(3)], -1)
+    im = np.clip(im / broad * broad.mean((0, 1)), 0, 1)
+    k = 140
+    t = np.clip(np.arange(N) / k, 0, 1)
+    t = t * t * (3 - 2 * t)
+    for axis in (0, 1):
+        shape = [1, 1, 1]
+        shape[axis] = N
+        f = t.reshape(shape)
+        # What lies beyond the far border fades in at the near one.
+        im = im * f + np.flip(im, axis) * (1 - f)
+    lum = im @ np.array([0.3, 0.6, 0.1])
+    save('boards', im[..., 0], im[..., 1], im[..., 2], norm(lum - gaussian_filter(lum, 12, mode='wrap')))
 
 
-def sand():
-    ripple = 0.5 + 0.5 * np.sin(2 * np.pi * (Y * 22 + 1.6 * fbm(2.2, 1, 12, 40) + X * 3))
-    grain = fbm(0.4, 60, 512, 41)
-    h = norm(0.14 * ripple + 0.55 * fbm(1.8, 2, 64, 42) + 0.15 * grain)
-    ground('sand', ramp(norm(h * 0.6 + grain * 0.4), (128, 104, 70), (156, 130, 90), (178, 152, 110)), h, 1.6, 0.92)
+def fat(points, width, close=False):
+    """A stroke of a thick crayon, for the letters and pictures cut into the mats."""
+    def draw(d, S):
+        q = [(S * (0.5 + 0.5 * x), S * (0.5 - 0.5 * y)) for x, y in points]
+        if close:
+            d.polygon(q, fill=255)
+            q = q + q[:1]
+        w = int(S * width / 2)
+        d.line(q, fill=255, width=w)
+        for x, y in q:
+            d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=255)
+    return draw
+
+
+def ball(x, y, rx, ry=None, ink=255):
+    def draw(d, S):
+        a, b = S * rx / 2, S * (ry or rx) / 2
+        cx, cy = S * (0.5 + 0.5 * x), S * (0.5 - 0.5 * y)
+        d.ellipse([cx - a, cy - b, cx + a, cy + b], fill=ink)
+    return draw
+
+
+def bow(x, y, rx, ry, a0, a1, n=24):
+    t = np.radians(np.linspace(a0, a1, n))
+    return [(x + rx * np.cos(k), y + ry * np.sin(k)) for k in t]
+
+
+def star(n, r, q, turn=90):
+    return [((r if i % 2 == 0 else q) * np.cos(np.radians(turn + i * 180 / n)), (r if i % 2 == 0 else q) * np.sin(np.radians(turn + i * 180 / n))) for i in range(n * 2)]
+
+
+HEART = [(0.62 * (np.sin(t) ** 3) * 1.1, 0.045 * (13 * np.cos(t) - 5 * np.cos(2 * t) - 2 * np.cos(3 * t) - np.cos(4 * t)) + 0.06) for t in np.linspace(0, 2 * np.pi, 60)]
+SHAPES = [
+    [fat(star(5, 0.72, 0.34), 0.14, True)],
+    [fat(HEART, 0.1, True)],
+    # A duck, a fish, a boat.
+    [ball(-0.02, -0.28, 0.62, 0.40), ball(-0.34, 0.30, 0.34), fat([(-0.62, 0.30), (-0.82, 0.20)], 0.2), fat([(0.4, -0.1), (0.74, 0.16)], 0.26), ball(-0.40, 0.38, 0.06, ink=0)],
+    [ball(-0.12, 0, 0.62, 0.42), fat([(0.38, 0), (0.78, 0.34), (0.70, 0), (0.78, -0.34)], 0.08, True), ball(-0.44, 0.10, 0.07, ink=0)],
+    [fat([(-0.7, -0.24), (0.7, -0.24), (0.44, -0.62), (-0.44, -0.62)], 0.1, True), fat([(0.04, 0.0), (0.04, 0.72), (0.58, 0.0)], 0.08, True), fat([(-0.12, 0.0), (-0.12, 0.56), (-0.5, 0.0)], 0.08, True)],
+    # The moon and a flower.
+    [ball(0, 0, 0.72), ball(0.36, 0.16, 0.60, ink=0)],
+    [ball(0.42 * np.cos(np.radians(i * 60)), 0.42 * np.sin(np.radians(i * 60)), 0.30) for i in range(6)] + [ball(0, 0, 0.30), ball(0, 0, 0.17, ink=0)],
+    # A crown.
+    [fat([(-0.62, -0.5), (0.62, -0.5), (0.70, 0.42), (0.32, 0.02), (0, 0.6), (-0.32, 0.02), (-0.70, 0.42)], 0.1, True)],
+    # 1 2 3 4
+    [fat([(-0.26, 0.36), (0.06, 0.64), (0.06, -0.64)], 0.3)],
+    [fat(bow(0, 0.26, 0.38, 0.38, 170, -40) + [(-0.42, -0.62), (0.46, -0.62)], 0.3)],
+    [fat(bow(-0.04, 0.32, 0.36, 0.32, 150, -80), 0.28), fat(bow(-0.04, -0.32, 0.42, 0.34, 80, -150), 0.28)],
+    [fat([(0.24, -0.66), (0.24, 0.64), (-0.46, -0.24), (0.54, -0.24)], 0.28)],
+    # A B C S
+    [fat([(-0.5, -0.62), (0, 0.64), (0.5, -0.62)], 0.28), fat([(-0.3, -0.2), (0.3, -0.2)], 0.24)],
+    [fat([(-0.38, -0.62), (-0.38, 0.62)], 0.28), fat([(-0.38, 0.62)] + bow(0.02, 0.32, 0.32, 0.30, 90, -90) + [(-0.38, 0.02)], 0.26), fat([(-0.38, 0.02)] + bow(0.06, -0.30, 0.38, 0.32, 90, -90) + [(-0.38, -0.62)], 0.26)],
+    [fat(bow(0.06, 0, 0.56, 0.62, 45, 315), 0.3)],
+    # A house.
+    [fat([(-0.5, -0.6), (0.5, -0.6), (0.5, 0.1), (0, 0.62), (-0.5, 0.1)], 0.12, True), fat([(0, -0.56), (0, -0.2)], 0.28)],
+]
+SHAPES[15][1] = (lambda d, S: d.rounded_rectangle([S * 0.42, S * 0.60, S * 0.58, S * 0.86], S * 0.05, fill=0))
+
+
+def inlays():
+    """What is cut into the middle of a mat, as distances from its outline: 16 in one picture."""
+    from scipy.ndimage import distance_transform_edt as edt
+    C, S = 256, 1024
+    sheet = np.zeros((C * 4, C * 4))
+    for i, parts in enumerate(SHAPES):
+        im = Image.new('L', (S, S))
+        d = ImageDraw.Draw(im)
+        for draw in parts:
+            draw(d, S)
+        a = np.asarray(im) > 127
+        f = (edt(a) - edt(~a)) / S * 2          # half a cell is 1
+        f = np.asarray(Image.fromarray(np.clip(0.5 + f * 1.6, 0, 1).astype(np.float32)).resize((C, C), Image.BOX))
+        y, x = divmod(i, 4)
+        sheet[y * C:(y + 1) * C, x * C:(x + 1) * C] = f
+    Image.fromarray((sheet * 255 + 0.5).astype(np.uint8)).save(f'{out}/inlays.webp', lossless=True, method=5)
+
+
+def suds():
+    """Bubbles of soap side by side: slope, how near the skin's edge, and a number for each."""
+    d1 = np.full((N, N), 9.0)
+    who = np.zeros((N, N))
+    dome = np.zeros((N, N))
+    r = np.random.default_rng(320)
+    # From large to small, each where there is still room.
+    spots = []
+    for size, tries in ((0.075, 60), (0.05, 240), (0.033, 900), (0.022, 2500), (0.014, 7000)):
+        for _ in range(tries):
+            p, q = r.random(2), size * (0.8 + 0.35 * r.random())
+            if all(np.hypot(*(np.abs((p - c + 0.5) % 1 - 0.5))) > (q + s) * 0.93 for c, s in spots):
+                spots.append((p, q))
+    for i, (p, q) in enumerate(spots):
+        dx, dy = (X - p[0] + 0.5) % 1 - 0.5, (Y - p[1] + 0.5) % 1 - 0.5
+        t = np.hypot(dx, dy) / q
+        m = t < 1
+        dome[m] = np.maximum(dome[m], np.sqrt(np.clip(1 - t[m] ** 2, 0, 1)) * q)
+        d1[m] = t[m]
+        who[m] = 0.1 + 0.9 * r.random()
+    gx, gy = slope(dome * N / 2, 0.5)
+    save('suds', gx, gy, np.clip(d1, 0, 1), who)
+
+
+def caustics(h, depth=0.012, rays=3):
+    """Where light that has come through waves gathers on the bottom."""
+    gx, gy = np.roll(h, -1, 1) - np.roll(h, 1, 1), np.roll(h, -1, 0) - np.roll(h, 1, 0)
+    s = depth / max(gx.std(), gy.std())
+    r = np.random.default_rng(1)
+    total = np.zeros(N * N)
+    for _ in range(rays * rays):
+        jx, jy = r.random((2, N, N)) / N
+        x = ((X + jx + gx * s) % 1 * N).astype(int)
+        y = ((Y + jy + gy * s) % 1 * N).astype(int)
+        total += np.bincount((y * N + x).ravel(), minlength=N * N)
+    c = gaussian_filter(total.reshape(N, N) / rays ** 2, 1.2, mode='wrap')
+    return np.clip(c / 5.0, 0, 1) ** 0.8
+
+
+# ---- the faces of the toys that lie about ----------------------------------------------
+
+def toys():
+    """Eight by eight faces for dice, blocks, dominoes, puzzle cubes, stickers and buttons."""
+    C, K = 256, 4
+    S = C * K
+    sheet = Image.new('RGBA', (C * 8, C * 8), (255, 255, 255, 255))
+
+    def put(i, im, j=None):
+        w = C if j is None else C * j
+        sheet.paste(im.resize((w, C), Image.LANCZOS), ((i % 8) * C, (i // 8) * C))
+
+    def pips(d, n, x0, y0, s, r, c):
+        a = {1: [(0, 0)], 2: [(-1, -1), (1, 1)], 3: [(-1, -1), (0, 0), (1, 1)], 4: [(-1, -1), (1, 1), (-1, 1), (1, -1)], 5: [(-1, -1), (1, 1), (-1, 1), (1, -1), (0, 0)], 6: [(-1, -1), (1, 1), (-1, 1), (1, -1), (-1, 0), (1, 0)], 0: []}[n]
+        for x, y in a:
+            cx, cy = x0 + x * s, y0 + y * s
+            d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=c)
+
+    # 0 to 5: a die. 6: plain. 7: plain wood is made in the shader.
+    for n in range(1, 7):
+        im = Image.new('RGBA', (S, S), (255, 255, 255, 255))
+        pips(ImageDraw.Draw(im), n, S / 2, S / 2, S * 0.255, S * 0.1, (26, 24, 30, 255))
+        put(n - 1, im)
+    # 8 to 23: wooden blocks with a painted frame and a picture or letter.
+    wood = Image.open(f'{out}/boards.webp').convert('RGB')
+    inks = [(214, 74, 52), (38, 122, 178), (52, 142, 78), (232, 158, 32), (124, 82, 168), (22, 146, 142)]
+    for i in range(16):
+        a, b = (i * 37) % (N - 700), (i * 91) % (N - 700)
+        im = wood.crop((a, b, a + 680, b + 680)).resize((S, S), Image.LANCZOS)
+        im = Image.blend(im, Image.new('RGB', (S, S), (242, 214, 168)), 0.45).convert('RGBA')
+        d = ImageDraw.Draw(im)
+        ink = inks[i % len(inks)] + (255,)
+        d.rounded_rectangle([S * 0.075, S * 0.075, S * 0.925, S * 0.925], S * 0.08, outline=ink, width=int(S * 0.05))
+        m = Image.new('L', (int(S * 0.72),) * 2)
+        md = ImageDraw.Draw(m)
+        for draw in SHAPES[(i * 5 + 8) % 16]:
+            draw(md, m.size[0])
+        im.paste(Image.new('RGBA', m.size, ink), (int(S * 0.14),) * 2, m)
+        put(8 + i, im)
+    # 24 to 31: four dominoes, two cells each.
+    r = np.random.default_rng(330)
+    for i in range(4):
+        body, dot = ((246, 238, 220, 255), (34, 32, 38, 255)) if i % 2 == 0 else ((38, 38, 46, 255), (250, 246, 236, 255))
+        im = Image.new('RGBA', (S * 2, S), body)
+        d = ImageDraw.Draw(im)
+        d.line([(S, S * 0.12), (S, S * 0.88)], fill=dot, width=int(S * 0.03))
+        for k in range(2):
+            pips(d, int(r.integers(1, 7)), S * (0.5 + k), S / 2, S * 0.24, S * 0.085, dot)
+        put(24 + i * 2, im, 2)
+    # 32 to 37: a puzzle cube that somebody has turned a few times.
+    six = [(250, 250, 246), (250, 206, 38), (222, 52, 44), (246, 134, 32), (36, 98, 200), (36, 160, 82)]
+    for i in range(6):
+        im = Image.new('RGBA', (S, S), (22, 22, 26, 255))
+        d = ImageDraw.Draw(im)
+        for y in range(3):
+            for x in range(3):
+                c = six[i if r.random() < 0.45 else r.integers(6)]
+                d.rounded_rectangle([S * (0.035 + x * 0.316), S * (0.035 + y * 0.316), S * (0.333 + x * 0.316), S * (0.333 + y * 0.316)], S * 0.045, fill=c + (255,))
+        put(32 + i, im)
+    # 40 to 47: stickers with a white border.
+    from scipy.ndimage import binary_dilation, gaussian_filter as blur
+    tones = [(250, 196, 40), (236, 92, 120), (250, 204, 60), (64, 158, 216), (60, 176, 150), (120, 108, 208), (238, 128, 60), (250, 190, 40)]
+    for i in range(8):
+        m = Image.new('L', (S, S))
+        inner = Image.new('L', (int(S * 0.8),) * 2)
+        for draw in SHAPES[i]:
+            draw(ImageDraw.Draw(inner), inner.size[0])
+        m.paste(inner, (int(S * 0.1),) * 2)
+        a = np.asarray(m) / 255.0
+        wide = blur(a, S * 0.03) > 0.12
+        im = np.zeros((S, S, 4), np.uint8)
+        im[..., :3] = 252
+        im[..., 3] = wide * 255
+        im[a > 0.5, :3] = tones[i]
+        if i in (0, 5, 7):
+            face = Image.fromarray(im)
+            d = ImageDraw.Draw(face)
+            for s in (-1, 1):
+                d.ellipse([S * (0.5 + s * 0.09 - 0.025), S * 0.44, S * (0.5 + s * 0.09 + 0.025), S * 0.52], fill=(40, 34, 40, 255))
+            d.arc([S * 0.42, S * 0.46, S * 0.58, S * 0.60], 20, 160, fill=(40, 34, 40, 255), width=int(S * 0.018))
+            im = np.asarray(face)
+        put(40 + i, Image.fromarray(im))
+    # 48, 49: paper snowflakes, cut with scissors from folded paper.
+    for i in range(2):
+        half = Image.new('L', (S, S))
+        d = ImageDraw.Draw(half)
+        q = np.random.default_rng(340 + i)
+        d.polygon([(S / 2 + S * 0.48 * np.cos(np.radians(k * 30 + 15)) * (1 if k % 2 else 0.86), S / 2 + S * 0.48 * np.sin(np.radians(k * 30 + 15)) * (1 if k % 2 else 0.86)) for k in range(12)], fill=255)
+        for _ in range(9):
+            u, w, z = q.random() * 0.42 + 0.06, q.random() * 13 + 1, 0.018 + 0.03 * q.random()
+            for k in range(12):
+                a = np.radians((k // 2) * 60 + (w if k % 2 else -w) + 15)
+                cx, cy = S / 2 + np.cos(a) * u * S, S / 2 + np.sin(a) * u * S
+                pts = [(cx + np.cos(a + j * np.pi / 2) * S * z * (1.7 if j % 2 == 0 else 0.8), cy + np.sin(a + j * np.pi / 2) * S * z * (1.7 if j % 2 == 0 else 0.8)) for j in range(4)]
+                d.polygon(pts, fill=0)
+        im = Image.new('RGBA', (S, S), (250, 252, 255, 0))
+        im.putalpha(half)
+        put(48 + i, im)
+    sheet.save(f'{out}/toys.webp', quality=95, alpha_quality=95, exact=True, method=5)
 
 
 # ---- what buildings are made of -------------------------------------------------------------
@@ -290,83 +498,20 @@ def boulder():
     stuff('rock', (0.6 + 0.4 * crack) * (0.72 + 0.26 * ridge + 0.2 * g), crack * 0.5 + ridge ** 2 * 0.5, 5, 0.88)
 
 
-# ---- leaves ------------------------------------------------------------------------------------
-
-def leaf(d, x, y, a, l, w, c):
-    ca, sa = np.cos(a), np.sin(a)
-    shape = [(0, 0), (0.25, 0.42), (0.55, 0.5), (0.82, 0.26), (1, 0), (0.82, -0.26), (0.55, -0.5), (0.25, -0.42)]
-    pts = [(x + (u * ca - v * w * sa) * l, y + (u * sa + v * w * ca) * l) for u, v in shape]
-    d.polygon(pts, fill=(*c, 255))
-    half = pts[:5]
-    d.polygon(half, fill=(*[int(k * 0.86) for k in c], 255))
-    d.line([pts[0], pts[4]], fill=(*[min(255, int(k * 1.22)) for k in c], 255), width=max(1, int(l * 0.05)))
-
-
-def leaves():
-    """Four twigs: two of a broad-leaved tree, two of a fir."""
-    C, S = 512, 2
-    sheet = Image.new('RGBA', (C * 2, C * 2))
-    for k in range(4):
-        r = np.random.default_rng(130 + k)
-        im = Image.new('RGBA', (C * S, C * S), (0, 0, 0, 0))
-        d = ImageDraw.Draw(im)
-        c = C * S
-        if k < 2:
-            count = 210
-            for t in np.sort(r.random(count)):
-                a = r.random() * 2 * np.pi
-                q = np.sqrt(r.random()) * 0.40 * c
-                x, y = c / 2 + np.cos(a) * q, c / 2 + np.sin(a) * q
-                g = 0.42 + 0.62 * t
-                tone = [(98, 134, 46), (84, 122, 42), (118, 148, 56)][r.integers(3)]
-                leaf(d, x, y, a + r.normal() * 0.8, c * (0.075 + 0.05 * r.random()), 0.62, tuple(int(v * g) for v in tone))
-        else:
-            # A flat branch: a stem with side twigs, all full of needles.
-            def needles(x0, y0, x1, y1, n, l):
-                d.line([(x0, y0), (x1, y1)], fill=(70, 50, 32, 255), width=int(c * 0.008))
-                a = np.arctan2(y1 - y0, x1 - x0)
-                for t in np.linspace(0, 1, n):
-                    for s in (-1, 1):
-                        g = 0.6 + 0.5 * r.random()
-                        b = a + s * (0.75 + r.normal() * 0.12)
-                        x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
-                        q = l * (0.75 + 0.4 * r.random())
-                        d.line([(x, y), (x + np.cos(b) * q, y + np.sin(b) * q)], fill=(int(52 * g), int(88 * g), int(48 * g), 255), width=int(c * 0.007))
-            for t in np.linspace(0.08, 0.94, 13):
-                y = c * (0.97 - 0.92 * t)
-                l = c * 0.44 * (1 - t) ** 0.8 + c * 0.05
-                for s in (-1, 1):
-                    needles(c / 2, y, c / 2 + s * l, y - l * 0.55, int(16 + 34 * (1 - t)), c * 0.05)
-            needles(c / 2, c * 0.98, c / 2, c * 0.03, 60, c * 0.05)
-        im = im.resize((C, C), Image.LANCZOS)
-        sheet.paste(im, ((k % 2) * C, (k // 2) * C))
-    # Color runs out past the outline, or dark rims would show from afar.
-    a = np.asarray(sheet).astype(float) / 255
-    rgb, al = a[..., :3] * a[..., 3:], a[..., 3]
-    fill, weight = rgb.copy(), al.copy()
-    for s in (2, 6, 20):
-        g = np.stack([gaussian_filter(rgb[..., i], s) for i in range(3)], -1)
-        w = gaussian_filter(al, s)
-        need = weight < 0.05
-        fill[need] = (g / np.maximum(w, 1e-5)[..., None])[need] * 1.0
-        weight[need & (w > 0.002)] = 1
-    fill = np.where(al[..., None] > 0.05, rgb / np.maximum(al, 0.05)[..., None], fill)
-    Image.fromarray((np.clip(np.dstack([fill, al]), 0, 1) * 255).astype(np.uint8)).save(f'{out}/leaves.webp', lossless=True, exact=True)
-
+# ---- clouds and waves -----------------------------------------------------------------
 
 def noise():
     """Four clouds of different grain in one picture, and the slopes of small waves."""
     save('noise', fbm(1.8, 2, 32, 200), fbm(1.5, 4, 128, 201), fbm(1.0, 16, 512, 202), 1.0)
     h = fbm(1.7, 5, 90, 203)
     gx, gy = slope(gaussian_filter(h, 1.5, mode='wrap'), 26)
-    d, d2, i = cells(70, 204)
-    save('waves', gx, gy, np.clip(1 - (d2 - d) * 22, 0, 1), h)
+    save('waves', gx, gy, caustics(gaussian_filter(fbm(2.4, 4, 40, 205), 2, mode='wrap')), h)
 
 
-JOBS = [grass, meadow, dirt, forest, rock, sand, blocks, planks, thatch, tiles, plaster, metal, cloth, boulder, leaves, noise]
+JOBS = [foam, felt, boards, inlays, suds, toys, blocks, planks, thatch, tiles, plaster, metal, cloth, boulder, noise]
 if __name__ == '__main__':
-    from multiprocessing import Pool
-    pick = [j for j in JOBS if not sys.argv[2:] or j.__name__ in sys.argv[2:]]
-    with Pool(3) as p:
-        for _ in [p.apply_async(j) for j in pick]:
-            _.get()
+    names = [a for a in sys.argv[2:] if '=' not in a]
+    for j in JOBS:
+        if (not names and (j is not boards or OAK)) or j.__name__ in names:
+            j()
+            print(j.__name__)

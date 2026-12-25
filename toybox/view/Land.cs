@@ -1,4 +1,5 @@
-// The ground, the water, and all that grows and lies about on it.
+// The floor of the bedroom that everything stands on: foam mats, floorboards, felt, the paddling
+// pool, and the woods and rocks on it. What stands there is made in Stock.cs.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -8,23 +9,27 @@ namespace Kop;
 
 public sealed partial class Land : Node3D
 {
-    public const float WATER = -0.2f;
+    /// <summary>The water in the pool, and the bare floorboards: the mats' upper side is at 0.</summary>
+    public const float WATER = -0.2f, FLOOR = -0.1f;
+    /// <summary>So many tiles of bare floor lie around the map.</summary>
+    public const int RIM = 44;
     const int R = 4;        // texels of the ground map to a tile
-    const int RIM = 10;     // tiles of forest beyond the edge of the map
-    const int CHUNK = 16, PATCH = 8;
+    const int MAT = 6;      // tiles to a mat of one color
+    const int CHUNK = 16;
 
     readonly GameMap map;
-    readonly int w, h;
+    readonly int w, h, season;
     float[] shore; // distance to the water's edge in tiles, negative in the water; R to a tile
-    byte[] control;
-    ImageTexture controlTex, builtTex;
-    Image controlImage, builtImage;
+    byte[] control, tiles;
+    ImageTexture controlTex, builtTex, tileTex;
+    Image controlImage, builtImage, tileImage;
+    ShaderMaterial floor;
 
     // What stands on a tile, for taking it away again.
     readonly Dictionary<int, List<(MultiMesh mm, int i)>> standing = [];
-    readonly List<MultiMeshInstance3D> grass = [];
-    ArrayMesh[] trees, crowns;
-    ArrayMesh stump;
+    readonly List<MultiMeshInstance3D> litter = [];
+    readonly Dictionary<int, (MultiMesh mm, int n)> stubs = []; // by chunk
+    ArrayMesh stub;
     readonly List<Falling> falling = [];
 
     sealed class Falling
@@ -39,6 +44,7 @@ public sealed partial class Land : Node3D
         this.map = map;
         w = map.W;
         h = map.H;
+        season = map.Season == "winter" ? 1 : map.Season == "wastes" ? 2 : 0;
         Name = "Land";
     }
 
@@ -46,9 +52,11 @@ public sealed partial class Land : Node3D
     {
         FindShore();
         PaintControl();
+        floor = Look.Make("ground");
+        floor.SetShaderParameter("tiles", tileTex);
+        LayRugs();
         BuildGround();
-        BuildWater();
-        MakeTrees();
+        BuildPool();
         Plant();
         Sow();
     }
@@ -122,6 +130,8 @@ public sealed partial class Land : Node3D
         }
         var toWater = Distance(true);
         var toLand = Distance(false);
+        // Beyond the edge of the map there is floor: the pool ends there.
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) toLand[y * W + x] = Math.Min(toLand[y * W + x], 1 + Math.Min(Math.Min(x, W - 1 - x), Math.Min(y, H - 1 - y)));
         for (int i = 0; i < shore.Length; i++) shore[i] = (wet[i] ? 0.5f - toLand[i] : toWater[i] - 0.5f) / R;
     }
 
@@ -135,17 +145,32 @@ public sealed partial class Land : Node3D
         return Blend(Blend(shore[i], shore[i + 1], fx), Blend(shore[i + W], shore[i + W + 1], fx), fy);
     }
 
+    /// <summary>Whether a mat lies on a tile, or whether the floorboards are bare there.</summary>
+    bool Matted(int x, int y)
+    {
+        if (!map.InBounds(x, y)) return false;
+        var t = map.Tiles[y * w + x];
+        if (t == T.Dirt) return false;
+        // At the edge of the map some pieces are missing.
+        return t != T.Grass || x > 0 && y > 0 && x < w - 1 && y < h - 1 || Look.Hash(y * 311 + x * 7 + 5) > 0.3f;
+    }
+
     /// <summary>The height of the ground at a place in tiles.</summary>
     public float Height(float x, float y)
     {
-        float roll = 0.09f * Mathf.Sin(x * 0.21f + 1.3f) * Mathf.Cos(y * 0.17f - 0.4f) + 0.06f * Mathf.Sin((x + y) * 0.11f + 2.1f);
+        if (x <= 0 || y <= 0 || x >= w || y >= h) return FLOOR;
         float s = ShoreAt(x, y);
-        if (s > 1.1f) return roll;
-        if (s < 0) return WATER + Math.Max(s * 0.75f, -1.1f);
-        float t = s / 1.1f;
-        t = t * t * (3 - 2 * t);
-        return Blend(WATER, roll, t);
+        if (s < 0.1f) return Bed(s);
+        x -= 0.5f;
+        y -= 0.5f;
+        int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+        float M(int i, int j) => Matted(x0 + i, y0 + j) ? 1 : 0;
+        float on = Blend(Blend(M(0, 0), M(1, 0), x - x0), Blend(M(0, 1), M(1, 1), x - x0), y - y0);
+        return FLOOR * (1 - Mathf.SmoothStep(0.3f, 0.7f, on));
     }
+
+    /// <summary>The bottom of the pool: steep at the wall, then even.</summary>
+    static float Bed(float s) => s >= 0.1f ? FLOOR : s > -0.4f ? Mathf.Lerp(-0.62f, FLOOR, (s + 0.4f) / 0.5f) : Math.Max(-1.15f, -0.62f + (s + 0.4f) * 0.4f);
 
     void PaintControl()
     {
@@ -154,6 +179,11 @@ public sealed partial class Land : Node3D
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) PaintTexel(x, y);
         controlImage = Image.CreateFromData(W, H, false, Image.Format.Rgba8, control);
         controlTex = ImageTexture.CreateFromImage(controlImage);
+        tiles = new byte[w * h * 4];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) PaintTile(x, y);
+        tileImage = Image.CreateFromData(w, h, false, Image.Format.Rgba8, tiles);
+        if (tileTex == null) tileTex = ImageTexture.CreateFromImage(tileImage);
+        else tileTex.Update(tileImage);
         builtImage ??= Image.CreateEmpty(w * 2, h * 2, false, Image.Format.R8);
         builtTex = ImageTexture.CreateFromImage(builtImage);
         RenderingServer.GlobalShaderParameterSet("map_size", new Vector2(w, h));
@@ -172,6 +202,36 @@ public sealed partial class Land : Node3D
         control[i + 3] = B(0.5f + shore[y * w * R + x] / 8);
     }
 
+    /// <summary>For the shader: whether there is a mat, its color, what is cut into it and in which color.</summary>
+    void PaintTile(int x, int y)
+    {
+        int i = (y * w + x) * 4, mx = x / MAT, my = y / MAT, k = my * 97 + mx;
+        // No two mats side by side have the same color.
+        int color = (mx + my * 2 + (Look.Hash(my * 13 + 3) < 0.5f ? 1 : 0)) % 4;
+        bool whole = (mx + 1) * MAT <= w && (my + 1) * MAT <= h;
+        tiles[i] = (byte)(Matted(x, y) ? 255 : 0);
+        tiles[i + 1] = (byte)color;
+        tiles[i + 2] = (byte)(whole && Look.Hash(k * 7 + 1) < 0.4f ? 1 + (int)(Look.Hash(k * 7 + 2) * 16) : 0);
+        tiles[i + 3] = (byte)((color + 1 + (int)(Look.Hash(k * 7 + 3) * 3)) % 4);
+    }
+
+    /// <summary>A few round rugs where there is room.</summary>
+    void LayRugs()
+    {
+        var rugs = new Godot.Collections.Array<Vector4>();
+        int want = Math.Clamp(w * h / 1500, 1, 6);
+        for (int k = 0; k < 400 && rugs.Count < want; k++)
+        {
+            float r = 2.6f + 1.8f * Look.Hash(k * 5 + 900), x = r + 1 + Look.Hash(k * 5 + 901) * (w - 2 * r - 2), y = r + 1 + Look.Hash(k * 5 + 902) * (h - 2 * r - 2);
+            bool free = true;
+            for (int ty = (int)(y - r - 1); ty <= y + r + 1 && free; ty++) for (int tx = (int)(x - r - 1); tx <= x + r + 1 && free; tx++) free = Tile(tx, ty) is T.Grass or T.Dirt || new Vector2(tx + 0.5f - x, ty + 0.5f - y).Length() > r + 1;
+            foreach (var o in rugs) free &= new Vector2(o.X - x, o.Y - y).Length() > 16;
+            if (free) rugs.Add(new Vector4(x, y, r, (int)(Look.Hash(k * 5 + 903) * 3)));
+        }
+        while (rugs.Count < 6) rugs.Add(new Vector4(-99, -99, 0, 0));
+        floor.SetShaderParameter("rugs", rugs);
+    }
+
     /// <summary>Where a building stands, nothing grows.</summary>
     public void SetBuilt(IEnumerable<Building> buildings)
     {
@@ -184,353 +244,308 @@ public sealed partial class Land : Node3D
 
     void BuildGround()
     {
-        var material = Look.Make("ground");
-        for (int cy = -RIM; cy < h + RIM; cy += CHUNK)
-            for (int cx = -RIM; cx < w + RIM; cx += CHUNK)
+        Vector3 Up(float x, float z) => new Vector3(Under(x - 0.15f, z) - Under(x + 0.15f, z), 0.3f, Under(x, z - 0.15f) - Under(x, z + 0.15f)).Normalized();
+        for (int cy = 0; cy < h; cy += CHUNK)
+            for (int cx = 0; cx < w; cx += CHUNK)
             {
-                // Finer where there is a shore.
+                // Finer where there is a pool; elsewhere the floor is flat.
                 bool wet = false;
                 for (int y = Math.Max(0, cy - 2); y < Math.Min(h, cy + CHUNK + 2); y++) for (int x = Math.Max(0, cx - 2); x < Math.Min(w, cx + CHUNK + 2); x++) wet |= map.Tiles[y * w + x] == T.Water;
-                int SUB = wet ? 6 : 2;
-                int nx = Math.Min(CHUNK, w + RIM - cx) * SUB, ny = Math.Min(CHUNK, h + RIM - cy) * SUB;
-                var pos = new Vector3[(nx + 1) * (ny + 1)];
-                var nor = new Vector3[pos.Length];
-                for (int j = 0; j <= ny; j++)
-                    for (int i = 0; i <= nx; i++)
-                    {
-                        float x = cx + i / (float)SUB, z = cy + j / (float)SUB;
-                        pos[j * (nx + 1) + i] = new Vector3(x, Height(x, z), z);
-                        float E = wet ? 0.17f : 0.3f;
-                        nor[j * (nx + 1) + i] = new Vector3(Height(x - E, z) - Height(x + E, z), 2 * E, Height(x, z - E) - Height(x, z + E)).Normalized();
-                    }
-                var idx = new int[nx * ny * 6];
-                int k = 0;
-                for (int j = 0; j < ny; j++)
-                    for (int i = 0; i < nx; i++)
-                    {
-                        int a = j * (nx + 1) + i;
-                        idx[k++] = a; idx[k++] = a + 1; idx[k++] = a + nx + 1;
-                        idx[k++] = a + 1; idx[k++] = a + nx + 2; idx[k++] = a + nx + 1;
-                    }
-                var arrays = new Godot.Collections.Array();
-                arrays.Resize((int)Mesh.ArrayType.Max);
-                arrays[(int)Mesh.ArrayType.Vertex] = pos;
-                arrays[(int)Mesh.ArrayType.Normal] = nor;
-                arrays[(int)Mesh.ArrayType.Index] = idx;
-                var mesh = new ArrayMesh();
-                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-                var node = new MeshInstance3D { Mesh = mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-                ground.Add(node);
-                AddChild(node);
+                Sheet(cx, cy, Math.Min(CHUNK, w - cx), Math.Min(CHUNK, h - cy), wet ? 6 : 1, wet ? Up : null);
             }
+        Sheet(-RIM, -RIM, w + 2 * RIM, RIM, 0, null);
+        Sheet(-RIM, h, w + 2 * RIM, RIM, 0, null);
+        Sheet(-RIM, 0, RIM, h, 0, null);
+        Sheet(w, 0, RIM, h, 0, null);
+    }
+
+    /// <summary>What there is below mats and water: floorboards and the bottom of the pool.</summary>
+    float Under(float x, float y) => x <= 0 || y <= 0 || x >= w || y >= h ? FLOOR : Bed(ShoreAt(x, y));
+
+    void Sheet(int cx, int cy, int sx, int sy, int fine, Func<float, float, Vector3> up)
+    {
+        int nx = fine == 0 ? 1 : sx * fine, ny = fine == 0 ? 1 : sy * fine;
+        var pos = new Vector3[(nx + 1) * (ny + 1)];
+        var nor = new Vector3[pos.Length];
+        for (int j = 0; j <= ny; j++)
+            for (int i = 0; i <= nx; i++)
+            {
+                float x = cx + i * sx / (float)nx, z = cy + j * sy / (float)ny;
+                pos[j * (nx + 1) + i] = new Vector3(x, up == null ? FLOOR : Under(x, z), z);
+                nor[j * (nx + 1) + i] = up == null ? Vector3.Up : up(x, z);
+            }
+        var idx = new int[nx * ny * 6];
+        int k = 0;
+        for (int j = 0; j < ny; j++)
+            for (int i = 0; i < nx; i++)
+            {
+                int a = j * (nx + 1) + i;
+                idx[k++] = a; idx[k++] = a + 1; idx[k++] = a + nx + 1;
+                idx[k++] = a + 1; idx[k++] = a + nx + 2; idx[k++] = a + nx + 1;
+            }
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = pos;
+        arrays[(int)Mesh.ArrayType.Normal] = nor;
+        arrays[(int)Mesh.ArrayType.Index] = idx;
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        var node = new MeshInstance3D { Mesh = mesh, MaterialOverride = floor, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        ground.Add(node);
+        AddChild(node);
     }
 
     readonly List<Node> ground = [];
 
-    void BuildWater()
+    // ---- the paddling pool ------------------------------------------------------------------
+
+    void BuildPool()
     {
         if (Array.IndexOf(map.Tiles, T.Water) < 0) return;
         var plane = new PlaneMesh { Size = new Vector2(w, h) };
         var sea = new MeshInstance3D { Mesh = plane, Position = new Vector3(w / 2f, WATER, h / 2f), MaterialOverride = Look.Make("water"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         ground.Add(sea);
         AddChild(sea);
-    }
-
-    // ---- trees -------------------------------------------------------------------------------
-
-    static readonly string[] BARK = ["#6a5038", "#5f4a36", "#5a4030"];
-
-    void MakeTrees()
-    {
-        trees = new ArrayMesh[6];
-        var broad = Look.Make("leaves");
-        var fir = Look.Make("leaves");
-        fir.SetShaderParameter("fir", 1.0f);
-        for (int k = 0; k < 6; k++) trees[k] = k < 3 ? BroadTree(k, broad) : FirTree(k, fir);
         var s = new Sculptor();
-        s.Tube([new(0, -0.1f, 0), new(0, 0.06f, 0), new(0.01f, 0.2f, 0)], [0.2f, 0.14f, 0.125f], 10, Sculptor.Paint(Kind.Wood, "#5f4a36"), false);
-        s.Tube([new(0.01f, 0.19f, 0), new(0.01f, 0.202f, 0)], [0.125f, 0.12f], 10, Sculptor.Paint(Kind.Plaster, "#c79a62"));
-        for (int i = 0; i < 4; i++)
-        {
-            float a = i * 1.7f + 0.4f;
-            s.Tube([new(Mathf.Cos(a) * 0.09f, 0.06f, Mathf.Sin(a) * 0.09f), new(Mathf.Cos(a) * 0.27f, -0.04f, Mathf.Sin(a) * 0.27f)], [0.06f, 0.02f], 5, Sculptor.Paint(Kind.Wood, "#54402e"));
-        }
-        stump = s.Build(Look.Solid);
+        foreach (var line in Coast()) Wall(s, line);
+        if (s.Count == 0) return;
+        var wall = new MeshInstance3D { Mesh = s.Build(Look.Toy) };
+        ground.Add(wall);
+        AddChild(wall);
     }
 
-    static Rect2 Twig(int k) => new((k % 2) * 0.5f + 0.004f, (k / 2) * 0.5f + 0.004f, 0.492f, 0.492f);
-
-    static ArrayMesh BroadTree(int k, Material leaves)
+    /// <summary>The water's edge as closed lines, a little rounded off.</summary>
+    List<Vector2[]> Coast()
     {
-        var rng = new Random(400 + k);
-        float F() => (float)rng.NextDouble();
-        var bark = new Sculptor();
-        var paint = Sculptor.Paint(Kind.Wood, BARK[k % 3]);
-        float lean = (F() - 0.5f) * 0.18f;
-        var fork = new Vector3(lean, 0.78f + 0.16f * F(), lean * 0.5f);
-        bark.Tube([new(0, -0.1f, 0), new(0, 0.12f, 0), new(lean * 0.4f, 0.45f, 0), fork], [0.17f, 0.105f, 0.085f, 0.07f], 8, paint, false);
-        for (int i = 0; i < 4; i++)
+        int W = w * R, H = h * R;
+        float V(int x, int y) => x < 0 || y < 0 || x >= W || y >= H ? 0.125f : shore[y * W + x] == 0 ? 0.001f : shore[y * W + x];
+        // Every side of the grid between a wet and a dry point is crossed once; each square joins two of them.
+        var next = new Dictionary<(int, int, int), (int, int, int)>();
+        var at = new Dictionary<(int, int, int), Vector2>();
+        (int, int, int) Cross(int x, int y, int way)
         {
-            float a = i * 2.2f + F();
-            bark.Tube([new(Mathf.Cos(a) * 0.08f, 0.05f, Mathf.Sin(a) * 0.08f), new(Mathf.Cos(a) * 0.26f, -0.05f, Mathf.Sin(a) * 0.26f)], [0.05f, 0.02f], 5, paint, false);
+            var key = (x, y, way);
+            if (at.ContainsKey(key)) return key;
+            float a = V(x, y), b = way == 0 ? V(x + 1, y) : V(x, y + 1), t = a / (a - b);
+            at[key] = new Vector2((x + 0.5f + (way == 0 ? t : 0)) / R, (y + 0.5f + (way == 1 ? t : 0)) / R);
+            return key;
         }
-        // A handful of rounded clumps, each on a bough.
-        var clumps = new List<(Vector3 c, float r)> { (fork + new Vector3(0, 0.62f, 0), 0.52f) };
-        int n = 5 + k;
-        for (int i = 0; i < n; i++)
-        {
-            float a = i * Mathf.Tau / n + F() * 0.7f;
-            var c = fork + new Vector3(Mathf.Cos(a) * (0.40f + 0.13f * F()), 0.16f + 0.42f * F(), Mathf.Sin(a) * (0.40f + 0.13f * F()));
-            clumps.Add((c, 0.32f + 0.10f * F()));
-            bark.Tube([fork - new Vector3(0, 0.05f, 0), fork.Lerp(c, 0.5f) + new Vector3(0, 0.04f, 0), c], [0.05f, 0.035f, 0.015f], 5, paint, false);
-        }
-        var crown = new Sculptor();
-        var mid = fork + new Vector3(0, 0.4f, 0);
-        foreach (var (c, r) in clumps)
-        {
-            int cards = (int)(150 * r * r) + 9;
-            for (int i = 0; i < cards; i++)
+        for (int y = -1; y < H; y++)
+            for (int x = -1; x < W; x++)
             {
-                // Evenly over a ball.
-                float y = 1 - 2 * (i + 0.5f) / cards, a = i * 2.39996f + F() * 0.5f;
-                float q = Mathf.Sqrt(1 - y * y);
-                var d = new Vector3(q * Mathf.Cos(a), y, q * Mathf.Sin(a));
-                if (d.Y < -0.6f) continue;
-                var at = c + d * r * (0.78f + 0.26f * F());
-                var outward = ((at - mid) * new Vector3(1, 1.15f, 1)).Normalized();
-                var face = (d + new Vector3(F() - 0.5f, F() - 0.2f, F() - 0.5f) * 0.9f).Normalized();
-                float size = 0.20f + 0.09f * F();
-                float deep = Mathf.Clamp((at - mid).Length() * 1.25f + outward.Y * 0.34f + 0.02f, 0.12f, 1);
-                Card(crown, at, face, outward.Lerp(d, 0.45f).Normalized(), F() * Mathf.Tau, size, size, Twig(rng.Next(2)), deep);
+                bool a = V(x, y) < 0, b = V(x + 1, y) < 0, c = V(x + 1, y + 1) < 0, d = V(x, y + 1) < 0;
+                if (a == b && b == c && c == d) continue;
+                // The water stays on the right hand.
+                (int, int, int) top = (x, y, 0), right = (x + 1, y, 1), bottom = (x, y + 1, 0), left = (x, y, 1);
+                void Join((int, int, int) from, (int, int, int) to) => next[Cross(from.Item1, from.Item2, from.Item3)] = Cross(to.Item1, to.Item2, to.Item3);
+                if (a && !d) Join(left, a && b ? (c ? bottom : right) : top);
+                if (b && !a) Join(top, b && c ? (d ? left : bottom) : right);
+                if (c && !b) Join(right, c && d ? (a ? top : left) : bottom);
+                if (d && !c) Join(bottom, d && a ? (b ? right : top) : left);
             }
-        }
-        return crown.Build(leaves, bark.Build(Look.Solid));
-    }
-
-    static void Card(Sculptor s, Vector3 at, Vector3 face, Vector3 normal, float turn, float w, float l, Rect2 twig, float deep)
-    {
-        var x = face.Cross(Math.Abs(face.Y) > 0.9f ? Vector3.Right : Vector3.Up).Normalized();
-        var y = face.Cross(x);
-        var u = (x * Mathf.Cos(turn) + y * Mathf.Sin(turn)) * w;
-        var v = (y * Mathf.Cos(turn) - x * Mathf.Sin(turn)) * l;
-        s.Quad(at - u - v, at + u - v, at + u + v, at - u + v, normal, new Color(deep, 0, 0), twig);
-    }
-
-    static ArrayMesh FirTree(int k, Material leaves)
-    {
-        var rng = new Random(500 + k);
-        float F() => (float)rng.NextDouble();
-        float height = 2.15f + 0.35f * F();
-        var bark = new Sculptor();
-        bark.Tube([new(0, -0.1f, 0), new(0, 0.1f, 0), new(0, height * 0.55f, 0), new(0, height * 0.95f, 0)], [0.15f, 0.085f, 0.05f, 0.012f], 7, Sculptor.Paint(Kind.Wood, "#54402f"), false);
-        var crown = new Sculptor();
-        int layers = 11;
-        for (int i = 0; i < layers; i++)
+        var lines = new List<Vector2[]>();
+        while (next.Count > 0)
         {
-            float t = i / (float)(layers - 1);
-            float y = 0.34f + (height - 0.42f) * t;
-            float reach = Mathf.Lerp(0.66f, 0.13f, Mathf.Pow(t, 0.85f)) * (0.9f + 0.2f * F());
-            int boughs = (int)Mathf.Lerp(9, 5, t);
-            for (int b = 0; b < boughs; b++)
+            (int, int, int) first = default;
+            foreach (var k in next.Keys)
             {
-                float a = b * Mathf.Tau / boughs + i * 0.9f + F() * 0.35f;
-                var o = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
-                float len = reach * (0.85f + 0.3f * F());
-                float droop = Mathf.Lerp(0.42f, -0.35f, t) + (F() - 0.5f) * 0.2f;
-                var dir = (o + Vector3.Down * droop).Normalized();
-                var side = Vector3.Up.Cross(o).Normalized();
-                var from = new Vector3(0, y, 0) - dir * len * 0.04f;
-                var tip = from + dir * len;
-                float wide = len * 0.52f;
-                var n = (o * 0.75f + Vector3.Up * 0.8f).Normalized();
-                var r = Twig(2 + rng.Next(2));
-                // Each bough is folded along its stem, like a roof.
-                float sag = len * 0.16f;
-                float inner = 0.22f + 0.25f * t, outer = 0.92f + 0.08f * t;
-                int v = crown.Vertex(from, n, new Color(inner, 0, 0), new Vector2(r.Position.X + r.Size.X / 2, r.End.Y));
-                crown.Vertex(tip, n, new Color(outer, 0, 0), new Vector2(r.Position.X + r.Size.X / 2, r.Position.Y));
-                foreach (int s in new[] { -1, 1 })
+                first = k;
+                break;
+            }
+            var line = new List<Vector2>();
+            for (var k = first; next.Remove(k, out var to); k = to) line.Add(at[k]);
+            if (line.Count < 12) continue;
+            var p = line.ToArray();
+            for (int pass = 0; pass < 5; pass++)
+            {
+                var q = new Vector2[p.Length];
+                for (int i = 0; i < p.Length; i++) q[i] = p[i] * 0.5f + (p[(i + 1) % p.Length] + p[(i + p.Length - 1) % p.Length]) * 0.25f;
+                p = q;
+            }
+            lines.Add(p);
+        }
+        return lines;
+    }
+
+    static readonly string[][] VINYL = [["#fbf6ea", "#3fb9cf", "#ffd257", "#58c39a"], ["#f4f8fb", "#8cc4de", "#c9d8ea", "#6fa8cf"], ["#f0dfb8", "#c78a3e", "#8fa64a", "#b8683c"]];
+
+    /// <summary>The inflated wall of the pool: a fat tube in pieces of different colors, welded together.</summary>
+    void Wall(Sculptor s, Vector2[] line)
+    {
+        const float THICK = 0.23f, STEP = 0.2f;
+        const int SIDES = 10;
+        float length = 0;
+        for (int i = 0; i < line.Length; i++) length += (line[(i + 1) % line.Length] - line[i]).Length();
+        int parts = Math.Max(4, Mathf.RoundToInt(length / 2.4f / 4) * 4), n = Math.Max(parts * 6, (int)(length / STEP / parts) * parts);
+        // Points at even distances.
+        var p = new Vector2[n];
+        float walked = 0;
+        for (int i = 0, k = 0; k < n; i++)
+        {
+            Vector2 a = line[i % line.Length], b = line[(i + 1) % line.Length];
+            float l = (b - a).Length();
+            while (k < n && walked + l >= length * k / n - 0.0001f)
+            {
+                p[k] = a.Lerp(b, l < 0.0001f ? 0 : (length * k / n - walked) / l);
+                k++;
+            }
+            walked += l;
+            if (i > line.Length * 2) break;
+        }
+        int per = n / parts, first = s.Count;
+        var paint = new Color[4];
+        for (int k = 0; k < 4; k++) paint[k] = Sculptor.Toy(Stuff.Vinyl, VINYL[season][k]);
+        for (int i = 0; i <= n; i++)
+        {
+            Vector2 on = p[i % n], way = (p[(i + 1) % n] - p[(i + n - 1) % n]).Normalized();
+            float into = (i % per) / (float)per, pinch = Mathf.Min(into, 1 - into) * per * STEP;
+            float r = THICK * (1 - 0.30f * Mathf.Exp(-pinch * pinch * 60));
+            // Where one color meets the next, the ring is there twice.
+            for (int twice = 0; twice < (i % per == 0 ? 2 : 1); twice++)
+            {
+                var c = paint[(twice == 0 && i % per == 0 ? i / per + parts - 1 : i / per) % 4];
+                for (int k = 0; k <= SIDES; k++)
                 {
-                    var sn = (n + side * s * 0.35f).Normalized();
-                    float u = s < 0 ? r.Position.X : r.End.X;
-                    int e = crown.Vertex(from + side * s * wide + Vector3.Down * sag, sn, new Color(inner + 0.1f, 0, 0), new Vector2(u, r.End.Y));
-                    crown.Vertex(tip + side * s * wide + Vector3.Down * sag, sn, new Color(outer, 0, 0), new Vector2(u, r.Position.Y));
-                    if (s < 0)
-                    {
-                        crown.Triangle(v, e, v + 1);
-                        crown.Triangle(v + 1, e, e + 1);
-                    }
-                    else
-                    {
-                        crown.Triangle(v, v + 1, e);
-                        crown.Triangle(v + 1, e + 1, e);
-                    }
+                    float a = k * Mathf.Tau / SIDES;
+                    var nn = new Vector3(-way.Y * Mathf.Cos(a), Mathf.Sin(a), way.X * Mathf.Cos(a));
+                    s.Vertex(new Vector3(on.X, -0.03f, on.Y) + nn * new Vector3(r * 1.1f, r, r * 1.1f), nn, c);
                 }
             }
         }
-        return crown.Build(leaves, bark.Build(Look.Solid));
+        int rings = (s.Count - first) / (SIDES + 1);
+        for (int i = 0; i + 1 < rings; i++)
+            for (int k = 0; k < SIDES; k++)
+            {
+                int a = first + i * (SIDES + 1) + k, b = a + SIDES + 1;
+                s.Triangle(a, a + 1, b);
+                s.Triangle(b, a + 1, b + 1);
+            }
     }
 
     // ---- putting things on the map ----------------------------------------------------------------
 
-    sealed class Bed
+    /// <summary>Room for many copies of a mesh.</summary>
+    static MultiMesh Copies(Mesh mesh, int n)
     {
-        public readonly List<(Transform3D t, float seed, int tile)> List = [];
+        // The old renderer takes a missing color for black.
+        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, UseColors = Main.Renderer == "Compatibility", Mesh = mesh };
+        mm.InstanceCount = n;
+        if (mm.UseColors) for (int i = 0; i < n; i++) mm.SetInstanceColor(i, Colors.White);
+        return mm;
     }
 
+    /// <summary>Pencils for trees, and boulders of dice, blocks and marbles.</summary>
     void Plant()
     {
-        var rocks = new ArrayMesh[4];
-        for (int k = 0; k < 4; k++)
-        {
-            var s = new Sculptor();
-            var paint = Sculptor.Paint(Kind.Rock, k % 2 == 0 ? "#a39a8b" : "#938c82");
-            s.Lump(new(0, 0.05f, 0), new Vector3(0.52f, 0.5f + 0.12f * k, 0.46f), 60 + k, 0.42f, paint, 9, 13);
-            s.Lump(new(0.34f, 0, 0.22f), new Vector3(0.24f, 0.24f, 0.22f), 70 + k, 0.4f, paint, 6, 9);
-            s.Lump(new(-0.33f, 0, 0.27f), new Vector3(0.17f, 0.15f, 0.19f), 80 + k, 0.4f, paint, 6, 9);
-            rocks[k] = s.Build(Look.Solid);
-        }
-        var pebbles = new Sculptor();
-        for (int i = 0; i < 5; i++) pebbles.Lump(new(Look.Hash(i + 5) - 0.5f, -0.01f, Look.Hash(i + 15) - 0.5f), Vector3.One * (0.035f + 0.05f * Look.Hash(i + 25)), 90 + i, 0.35f, Sculptor.Paint(Kind.Rock, "#a59c8c"), 4, 7);
-        var pebble = pebbles.Build(Look.Solid);
-
-        for (int cy = -RIM; cy < h + RIM; cy += CHUNK)
-            for (int cx = -RIM; cx < w + RIM; cx += CHUNK)
+        var pencils = Stock.Pencils(season);
+        var rocks = Stock.Rocks();
+        var heaps = Stock.Heaps();
+        for (int cy = 0; cy < h; cy += CHUNK)
+            for (int cx = 0; cx < w; cx += CHUNK)
             {
-                var beds = new Dictionary<(ArrayMesh, bool), Bed>();
-                void Put(ArrayMesh mesh, bool shadow, Transform3D t, float seed, int tile)
-                {
-                    if (!beds.TryGetValue((mesh, shadow), out var bed)) beds[(mesh, shadow)] = bed = new Bed();
-                    bed.List.Add((t, seed, tile));
-                }
-                for (int y = cy; y < Math.Min(cy + CHUNK, h + RIM); y++)
-                    for (int x = cx; x < Math.Min(cx + CHUNK, w + RIM); x++)
+                var beds = new Dictionary<ArrayMesh, List<(Transform3D t, Color seed, int tile)>>();
+                for (int y = cy; y < Math.Min(cy + CHUNK, h); y++)
+                    for (int x = cx; x < Math.Min(cx + CHUNK, w); x++)
                     {
-                        bool inside = map.InBounds(x, y);
-                        int tile = inside ? y * w + x : -1;
-                        int id = (y + 50) * 997 + x + 50;
+                        int tile = y * w + x, id = (y + 50) * 997 + x + 50;
+                        var kind = map.Tiles[tile];
+                        if (kind is not (T.Tree or T.Rock)) continue;
                         float H(int k) => Look.Hash(id * 13 + k);
-                        var kind = inside ? map.Tiles[tile] : Tile(x, y) == T.Water ? T.Water : T.Tree;
-                        Transform3D At(float px, float py, float size, float sink = 0)
-                        {
-                            var basis = Basis.Identity.Rotated(Vector3.Up, H(3) * Mathf.Tau).Scaled(new Vector3(size, size * (0.92f + 0.2f * H(4)), size));
-                            return new Transform3D(basis, new Vector3(px, Height(px, py) - sink, py));
-                        }
-                        float ox = x + 0.5f + (H(1) - 0.5f) * 0.42f, oy = y + 0.5f + (H(2) - 0.5f) * 0.42f;
+                        float ox = x + 0.5f + (H(1) - 0.5f) * 0.2f, oy = y + 0.5f + (H(2) - 0.5f) * 0.2f, size, turn, tall;
+                        ArrayMesh mesh;
                         if (kind == T.Tree)
                         {
-                            // Firs and broad-leaved trees keep to themselves, with a few strays.
-                            float grove = Mathf.Sin(x * 0.23f + 2) + Mathf.Sin(y * 0.19f + 0.7f) + Mathf.Sin((x - y) * 0.13f) + (H(5) - 0.5f) * 1.6f;
-                            int k = (int)(H(6) * 3) + (grove > (map.Season == "winter" ? -1.1f : map.Season == "wastes" ? 1.3f : 0.35f) ? 3 : 0); // mostly firs in the snow
-                            Put(trees[k], true, At(ox, oy, (k < 3 ? 0.70f : 0.76f) + 0.26f * H(7)), H(8), tile);
+                            // The woods rise and fall gently, and here and there something else than a pencil stands in them.
+                            float swell = 0.5f + 0.25f * Mathf.Sin(x * 0.9f + y * 0.35f) + 0.25f * Mathf.Sin(y * 0.8f - x * 0.3f);
+                            int k = (int)(H(6) * 14);
+                            mesh = pencils[k < pencils.Length ? k : k % 4];
+                            (size, tall, turn) = (0.97f + 0.12f * H(7), 0.80f + 0.22f * swell + 0.2f * H(4), H(3) * Mathf.Tau);
                         }
-                        else if (kind == T.Rock) Put(rocks[(int)(H(6) * 4)], true, At(ox, oy, 0.86f + 0.5f * H(7), 0.05f), H(8), tile);
-                        else if (kind == T.Dirt && H(9) < 0.4f || kind == T.Grass && H(9) < 0.035f) Put(pebble, false, At(ox, oy, 0.6f + 0.7f * H(7)), H(8), -2);
+                        else
+                        {
+                            int around = 0;
+                            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (map.Get(x + i, y + j) == T.Rock) around++;
+                            mesh = around >= 8 && H(5) < 0.65f ? heaps[(int)(H(6) * heaps.Length)] : rocks[(int)(H(6) * rocks.Length)];
+                            (size, tall, turn) = (0.94f + 0.16f * H(7), 0, (int)(H(3) * 4) * Mathf.Pi / 2 + (H(4) - 0.5f) * 0.9f);
+                            if (tall == 0) tall = size;
+                        }
+                        var basis = Basis.Identity.Rotated(Vector3.Up, turn).Scaled(new Vector3(size, tall, size));
+                        if (!beds.TryGetValue(mesh, out var bed)) beds[mesh] = bed = [];
+                        bed.Add((new Transform3D(basis, new Vector3(ox, Height(ox, oy), oy)), new Color(H(8), H(9), 0, 0), tile));
                     }
-                foreach (var ((mesh, shadow), bed) in beds)
+                foreach (var (mesh, bed) in beds)
                 {
-                    // The old renderer takes a missing color for black.
-                    bool plain = Main.Renderer == "Compatibility";
-                    var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, UseColors = plain, Mesh = mesh };
-                    mm.InstanceCount = bed.List.Count;
-                    for (int i = 0; i < bed.List.Count; i++)
+                    var mm = Copies(mesh, bed.Count);
+                    for (int i = 0; i < bed.Count; i++)
                     {
-                        mm.SetInstanceTransform(i, bed.List[i].t);
-                        mm.SetInstanceCustomData(i, new Color(bed.List[i].seed, 0, 0, 0));
-                        if (plain) mm.SetInstanceColor(i, Colors.White);
-                        int tile = bed.List[i].tile;
-                        if (tile < 0) continue;
-                        if (!standing.TryGetValue(tile, out var list)) standing[tile] = list = [];
+                        mm.SetInstanceTransform(i, bed[i].t);
+                        mm.SetInstanceCustomData(i, bed[i].seed);
+                        if (!standing.TryGetValue(bed[i].tile, out var list)) standing[bed[i].tile] = list = [];
                         list.Add((mm, i));
                     }
-                    AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off });
+                    AddChild(new MultiMeshInstance3D { Multimesh = mm });
                 }
             }
     }
 
-    static ArrayMesh Tuft(int blades, int seed)
-    {
-        var rng = new Random(seed);
-        float F() => (float)rng.NextDouble();
-        var pos = new List<Vector3>();
-        var uv = new List<Vector2>();
-        var idx = new List<int>();
-        for (int b = 0; b < blades; b++)
-        {
-            float a = F() * Mathf.Tau, q = 0.11f * Mathf.Sqrt(F());
-            var root = new Vector3(Mathf.Cos(a) * q, 0, Mathf.Sin(a) * q);
-            float turn = F() * Mathf.Tau, tall = 0.11f + 0.12f * F(), wide = 0.010f + 0.006f * F();
-            var side = new Vector3(Mathf.Cos(turn), 0, Mathf.Sin(turn)) * wide;
-            var lean = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * tall * (0.15f + 0.5f * F());
-            int i = pos.Count;
-            var mid = root + lean * 0.35f + Vector3.Up * tall * 0.6f;
-            pos.AddRange([root - side, root + side, mid - side * 0.75f, mid + side * 0.75f, root + lean + Vector3.Up * tall]);
-            uv.AddRange([new(0, 0), new(1, 0), new(0, 0.6f), new(1, 0.6f), new(0.5f, 1)]);
-            idx.AddRange([i, i + 2, i + 1, i + 1, i + 2, i + 3, i + 2, i + 4, i + 3]);
-        }
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = pos.ToArray();
-        var up = new Vector3[pos.Count];
-        Array.Fill(up, Vector3.Up);
-        arrays[(int)Mesh.ArrayType.Normal] = up;
-        arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
-        arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
-        var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        return mesh;
-    }
-
-    /// <summary>Grass on every open tile, as dense as the settings say.</summary>
+    /// <summary>What a child has left lying about, as much as the settings say; none of it where something stands.</summary>
     public void Sow()
     {
-        foreach (var g in grass) g.QueueFree();
-        grass.Clear();
-        int dense = Settings.GrassPerTile;
-        if (dense == 0) return;
-        var tuft = Tuft(Settings.Quality >= 2 ? 7 : 5, 3);
-        var material = Look.Make("grass");
-        var list = new List<(Transform3D, Color)>();
-        for (int cy = 0; cy < h; cy += PATCH)
-            for (int cx = 0; cx < w; cx += PATCH)
+        foreach (var g in litter) g.QueueFree();
+        litter.Clear();
+        float much = Settings.Litter;
+        if (much <= 0) return;
+        var stock = Stock.Litter(season);
+        var beds = new List<(Transform3D, Color)>[stock.Length];
+        for (int k = 0; k < stock.Length; k++) beds[k] = [];
+        for (int cy = 0; cy < h; cy += CHUNK)
+            for (int cx = 0; cx < w; cx += CHUNK)
             {
-                list.Clear();
-                for (int y = cy; y < Math.Min(cy + PATCH, h); y++)
-                    for (int x = cx; x < Math.Min(cx + PATCH, w); x++)
-                        for (int k = 0; k < dense; k++)
-                        {
-                            int id = (y * w + x) * 64 + k;
-                            float px = x + Look.Hash(id * 5), py = y + Look.Hash(id * 5 + 1);
-                            int ci = ((int)(py * R) * w * R + (int)(px * R)) * 4;
-                            float rag = (Look.Hash(id * 5 + 2) - 0.5f) * 0.5f;
-                            if (control[ci] / 255f + rag > 0.55f || control[ci + 1] / 255f + rag * 0.8f > 0.38f || control[ci + 2] / 255f + rag > 0.6f || shore[ci / 4] < 0.42f + rag * 0.5f) continue;
-                            float size = 0.55f + 0.75f * Look.Hash(id * 5 + 3);
-                            var basis = Basis.Identity.Rotated(Vector3.Up, Look.Hash(id * 5 + 4) * Mathf.Tau).Scaled(Vector3.One * size);
-                            list.Add((new Transform3D(basis, new Vector3(px, Height(px, py), py)), new Color(Look.Hash(id * 5 + 6), Look.Hash(id * 5 + 7), 0, 0)));
-                        }
-                if (list.Count == 0) continue;
-                var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = tuft };
-                mm.InstanceCount = list.Count;
-                for (int i = 0; i < list.Count; i++)
+                foreach (var b in beds) b.Clear();
+                for (int y = cy; y < Math.Min(cy + CHUNK, h); y++)
+                    for (int x = cx; x < Math.Min(cx + CHUNK, w); x++)
+                    {
+                        if (map.Tiles[y * w + x] is not (T.Grass or T.Dirt)) continue;
+                        int id = y * w + x + 7000;
+                        float px = x + Look.Hash(id * 11 + 1), py = y + Look.Hash(id * 11 + 2);
+                        // It gathers in some places and leaves others clean.
+                        float messy = 0.5f + 0.5f * Mathf.Sin(x * 0.31f + 1.7f) * Mathf.Cos(y * 0.27f + 0.6f) + 0.35f * Mathf.Sin((x + y) * 0.17f);
+                        if (Look.Hash(id * 11 + 3) > 0.42f * much * messy) continue;
+                        int ci = (Math.Min((int)(py * R), h * R - 1) * w * R + Math.Min((int)(px * R), w * R - 1)) * 4;
+                        if (control[ci] > 60 || control[ci + 2] > 60 || shore[ci / 4] < 0.7f) continue;
+                        float pick = Look.Hash(id * 11 + 4);
+                        int kind = 0;
+                        while (kind < stock.Length - 1 && (pick -= stock[kind].share) > 0) kind++;
+                        float size = 0.85f + 0.3f * Look.Hash(id * 11 + 5);
+                        var basis = Basis.Identity.Rotated(Vector3.Up, Look.Hash(id * 11 + 6) * Mathf.Tau).Scaled(Vector3.One * size);
+                        beds[kind].Add((new Transform3D(basis, new Vector3(px, Height(px, py), py)), new Color(Look.Hash(id * 11 + 7), Look.Hash(id * 11 + 8), 1, 0)));
+                    }
+                for (int k = 0; k < stock.Length; k++)
                 {
-                    mm.SetInstanceTransform(i, list[i].Item1);
-                    mm.SetInstanceCustomData(i, list[i].Item2);
+                    if (beds[k].Count == 0) continue;
+                    var mm = Copies(stock[k].mesh, beds[k].Count);
+                    for (int i = 0; i < beds[k].Count; i++)
+                    {
+                        mm.SetInstanceTransform(i, beds[k][i].Item1);
+                        mm.SetInstanceCustomData(i, beds[k][i].Item2);
+                    }
+                    var node = new MultiMeshInstance3D { Multimesh = mm, CastShadow = stock[k].flat ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On };
+                    litter.Add(node);
+                    AddChild(node);
                 }
-                var node = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-                grass.Add(node);
-                AddChild(node);
             }
     }
 
     // ---- what changes ----------------------------------------------------------------------------------
 
-    /// <summary>Takes in the tiles that the rules have changed: felled trees topple and leave a stump.</summary>
+    /// <summary>Takes in the tiles that the rules have changed: felled pencils topple and leave a stub.</summary>
     public void Update(double delta, Puffs puffs)
     {
         if (map.Dirty.Count > 0)
         {
             foreach (int tile in map.Dirty) Fell(tile);
             Drown();
+            Repaint();
             map.Dirty.Clear();
         }
         for (int i = falling.Count - 1; i >= 0; i--)
@@ -558,9 +573,8 @@ public sealed partial class Land : Node3D
     {
         foreach (int tile in map.Dirty) Fell(tile, false);
         Drown();
+        Repaint();
         map.Dirty.Clear();
-        controlImage.SetData(w * R, h * R, false, Image.Format.Rgba8, control);
-        controlTex.Update(controlImage);
     }
 
     /// <summary>Where the sea has come in, the shore and the ground are made anew.</summary>
@@ -574,32 +588,62 @@ public sealed partial class Land : Node3D
         foreach (var g in ground) g.QueueFree();
         ground.Clear();
         BuildGround();
-        BuildWater();
+        BuildPool();
         Sow();
+    }
+
+    void Repaint()
+    {
+        controlImage.SetData(w * R, h * R, false, Image.Format.Rgba8, control);
+        controlTex.Update(controlImage);
+        tileImage.SetData(w, h, false, Image.Format.Rgba8, tiles);
+        tileTex.Update(tileImage);
     }
 
     void Fell(int tile, bool topple = true)
     {
-        if (!standing.Remove(tile, out var list)) return;
         int x = tile % w, y = tile / w;
-        // Only a tree falls over and leaves a stump: a rock is blown to bits.
+        PaintTile(x, y);
+        for (int py = (y - 1) * R; py < (y + 2) * R; py++) for (int px = (x - 1) * R; px < (x + 2) * R; px++) if (px >= 0 && py >= 0 && px < w * R && py < h * R) PaintTexel(px, py);
+        if (!standing.Remove(tile, out var list)) return;
+        // Only pencils fall over and leave a stub: a rock is blown to bits.
         bool tree = map.Tiles[tile] == T.Stump;
         topple &= tree;
         foreach (var (mm, i) in list)
         {
             var t = mm.GetInstanceTransform(i);
-            var mesh = (ArrayMesh)mm.Mesh;
+            var seed = mm.GetInstanceCustomData(i);
             float a = Look.Hash(tile) * Mathf.Tau;
             if (topple)
             {
-                var node = new MeshInstance3D { Mesh = mesh, Transform = t };
+                var one = Copies(mm.Mesh, 1);
+                one.SetInstanceTransform(0, Transform3D.Identity);
+                one.SetInstanceCustomData(0, seed);
+                var node = new MultiMeshInstance3D { Multimesh = one, Transform = t };
                 node.SetMeta("rest", t.Basis);
                 AddChild(node);
                 falling.Add(new Falling { Node = node, Axis = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) });
             }
             mm.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.0001f), t.Origin + Vector3.Down * 3));
-            if (tree) AddChild(new MeshInstance3D { Mesh = stump, Position = t.Origin, Rotation = new Vector3(0, a, 0), Scale = Vector3.One * (0.85f + 0.3f * Look.Hash(tile + 9)) });
+            if (tree) Leave(tile, new Transform3D(Basis.Identity.Rotated(Vector3.Up, a).Scaled(Vector3.One * (0.9f + 0.25f * Look.Hash(tile + 9))), t.Origin), seed);
         }
-        for (int py = (y - 1) * R; py < (y + 2) * R; py++) for (int px = (x - 1) * R; px < (x + 2) * R; px++) if (px >= 0 && py >= 0 && px < w * R && py < h * R) PaintTexel(px, py);
+    }
+
+    /// <summary>A stub where pencils stood; all stubs of a part of the map are one mesh many times over.</summary>
+    void Leave(int tile, Transform3D at, Color seed)
+    {
+        int chunk = tile / w / CHUNK * 1000 + tile % w / CHUNK;
+        if (!stubs.TryGetValue(chunk, out var s))
+        {
+            s = (Copies(stub ??= Stock.Stub(), CHUNK * CHUNK), 0);
+            s.mm.VisibleInstanceCount = 0;
+            AddChild(new MultiMeshInstance3D { Multimesh = s.mm, CustomAabb = new Aabb(new Vector3(tile % w / CHUNK * CHUNK, -0.2f, tile / w / CHUNK * CHUNK), new Vector3(CHUNK, 1, CHUNK)) });
+        }
+        if (s.n >= s.mm.InstanceCount) return;
+        s.mm.SetInstanceTransform(s.n, at);
+        s.mm.SetInstanceCustomData(s.n, new Color(seed.R, seed.G, 1, 0));
+        if (s.mm.UseColors) s.mm.SetInstanceColor(s.n, Colors.White);
+        s.mm.VisibleInstanceCount = ++s.n;
+        stubs[chunk] = s;
     }
 }

@@ -1,4 +1,4 @@
-// The seasons: light, haze, and what falls from the sky. What the ground, the woods and the water
+// The seasons: light, and what is in the air. What the floor, the woods and the water
 // look like is up to their shaders, which ask the global value `season`.
 using System;
 using Godot;
@@ -14,51 +14,59 @@ public sealed partial class Battle
     void Season(int season)
     {
         RenderingServer.GlobalShaderParameterSet("season", (float)season);
-        if (season == 0) return;
-        bool old = Main.Renderer == "Compatibility", snow = season == 1;
-        var sky = (ProceduralSkyMaterial)Env.Sky.SkyMaterial;
-        if (snow)
+        bool old = Main.Renderer == "Compatibility";
+        if (season == 1)
         {
-            // A low, pale sun, and blue shadows.
-            Sun.LightColor = new Color(1, 0.90f, 0.80f);
-            Sun.LightEnergy = old ? 0.85f : 1.35f;
-            Sun.LookAtFromPosition(new Vector3(-25, 27, -15), Vector3.Zero, Vector3.Up);
-            (sky.SkyTopColor, sky.SkyHorizonColor, sky.GroundHorizonColor, sky.GroundBottomColor) = (new Color(0.44f, 0.56f, 0.80f), new Color(0.76f, 0.81f, 0.90f), new Color(0.64f, 0.68f, 0.74f), new Color(0.40f, 0.44f, 0.52f));
-            Env.AmbientLightEnergy = old ? 0.7f : 1.05f;
+            // Snow light: a pale sun, blue shadows.
+            Sun.LightColor = new Color(1, 0.93f, 0.85f);
+            Sun.LightEnergy = old ? 0.85f : 1.25f;
             if (old) Env.AmbientLightColor = new Color(0.62f, 0.74f, 0.98f);
+            panes.SetShaderParameter("shade", new Vector3(0.72f, 0.80f, 0.96f));
+            panes.SetShaderParameter("sunny", new Vector3(1.06f, 1.05f, 1.02f));
         }
-        else
+        else if (season == 2)
         {
-            Sun.LightColor = new Color(1, 0.82f, 0.60f);
-            Sun.LightEnergy = old ? 1.2f : 2.05f;
-            Sun.LookAtFromPosition(new Vector3(-23, 30, -14), Vector3.Zero, Vector3.Up);
-            (sky.SkyTopColor, sky.SkyHorizonColor, sky.GroundHorizonColor, sky.GroundBottomColor) = (new Color(0.62f, 0.50f, 0.42f), new Color(0.88f, 0.70f, 0.52f), new Color(0.62f, 0.44f, 0.32f), new Color(0.26f, 0.16f, 0.11f));
+            // Bedtime: a lamp gives the light, and outside the window it is dusk.
+            Sun.LightColor = new Color(1, 0.72f, 0.42f);
+            Sun.LightEnergy = old ? 1.2f : 1.9f;
             if (old) Env.AmbientLightColor = new Color(0.86f, 0.74f, 0.64f);
+            Env.BackgroundColor = new Color(0.16f, 0.10f, 0.08f);
+            panes.SetShaderParameter("shade", new Vector3(0.74f, 0.68f, 0.80f));
+            panes.SetShaderParameter("sunny", new Vector3(1.10f, 1.02f, 0.92f));
         }
+        // Dust that glitters in the sun; paper snow; and in the evening a few sparks of light.
         var paint = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
-            AlbedoColor = snow ? new Color(1, 1, 1, 0.8f) : new Color(1, 0.45f, 0.12f, 0.75f),
-            AlbedoTexture = new GradientTexture2D { Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(0.5f, 0), Width = 32, Height = 32, Gradient = new Gradient { Offsets = [0.3f, 1], Colors = [Colors.White, new Color(1, 1, 1, 0)] } },
+            BillboardMode = season == 1 ? BaseMaterial3D.BillboardModeEnum.Disabled : BaseMaterial3D.BillboardModeEnum.Enabled,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            AlbedoColor = season == 1 ? new Color(1, 1, 1, 0.92f) : season == 2 ? new Color(1, 0.75f, 0.35f, 0.5f) : new Color(1, 0.96f, 0.82f, 0.38f),
             DisableReceiveShadows = true,
         };
-        if (!snow) (paint.EmissionEnabled, paint.Emission, paint.EmissionEnergyMultiplier) = (true, new Color(1, 0.4f, 0.1f), 2);
-        float size = snow ? 0.075f : 0.05f;
+        if (season == 1)
+        {
+            paint.AlbedoTexture = GD.Load<Texture2D>("res://assets/textures/toys.webp");
+            paint.Uv1Scale = Vector3.One / 8;
+            paint.Uv1Offset = new Vector3(0, 6 / 8f, 0);
+        }
+        else paint.AlbedoTexture = new GradientTexture2D { Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(0.5f, 0), Width = 32, Height = 32, Gradient = new Gradient { Offsets = [0.2f, 1], Colors = [Colors.White, new Color(1, 1, 1, 0)] } };
+        bool snow = season == 1;
         weather = new GpuParticles3D
         {
-            Amount = snow ? 1500 : 260, Lifetime = snow ? 9 : 7, Preprocess = 9, FixedFps = 0,
+            Amount = snow ? 420 : 170, Lifetime = snow ? 10 : 9, Preprocess = 10, FixedFps = 0,
             VisibilityAabb = new Aabb(new Vector3(-30, -16, -30), new Vector3(60, 32, 60)),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            DrawPass1 = new QuadMesh { Size = Vector2.One * size, Material = paint },
+            DrawPass1 = new QuadMesh { Size = Vector2.One * (snow ? 0.22f : 0.045f), Material = paint },
             ProcessMaterial = new ParticleProcessMaterial
             {
                 EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box,
-                EmissionBoxExtents = new Vector3(24, snow ? 4 : 1, 20),
-                EmissionShapeOffset = new Vector3(0, snow ? 9 : 0.5f, 0),
-                Direction = snow ? new Vector3(0.35f, -1, 0.15f) : new Vector3(0.5f, 0.8f, 0.2f),
-                Spread = 14, InitialVelocityMin = snow ? 1.0f : 0.5f, InitialVelocityMax = snow ? 1.7f : 1.2f,
+                EmissionBoxExtents = new Vector3(24, snow ? 4 : 3, 20),
+                EmissionShapeOffset = new Vector3(0, snow ? 9 : 3.5f, 0),
+                Direction = snow ? new Vector3(0.35f, -1, 0.15f) : new Vector3(0.5f, 0.1f, 0.2f),
+                Spread = snow ? 14 : 60, InitialVelocityMin = snow ? 0.8f : 0.08f, InitialVelocityMax = snow ? 1.4f : 0.25f,
+                AngularVelocityMin = snow ? -90 : 0, AngularVelocityMax = snow ? 90 : 0,
+                ParticleFlagRotateY = snow,
                 Gravity = Vector3.Zero, ScaleMin = 0.5f, ScaleMax = 1.2f,
                 TurbulenceEnabled = true, TurbulenceNoiseStrength = 0.5f, TurbulenceNoiseScale = 5, TurbulenceInfluenceMin = 0.03f, TurbulenceInfluenceMax = 0.08f,
             },

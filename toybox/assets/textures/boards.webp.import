@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cbumtn0qdm8ch"
-path.bptc="res://.godot/imported/ground_sand_n.webp-1988546e6f1be2103359eff46e8edaed.bptc.ctex"
-path.astc="res://.godot/imported/ground_sand_n.webp-1988546e6f1be2103359eff46e8edaed.astc.ctex"
+uid="uid://m1y8ny1a6yh4"
+path.bptc="res://.godot/imported/boards.webp-e59084a6fe924e8fb16bee333302a6b4.bptc.ctex"
+path.astc="res://.godot/imported/boards.webp-e59084a6fe924e8fb16bee333302a6b4.astc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ground_sand_n.webp"
-dest_files=["res://.godot/imported/ground_sand_n.webp-1988546e6f1be2103359eff46e8edaed.bptc.ctex", "res://.godot/imported/ground_sand_n.webp-1988546e6f1be2103359eff46e8edaed.astc.ctex"]
+source_file="res://assets/textures/boards.webp"
+dest_files=["res://.godot/imported/boards.webp-e59084a6fe924e8fb16bee333302a6b4.bptc.ctex", "res://.godot/imported/boards.webp-e59084a6fe924e8fb16bee333302a6b4.astc.ctex"]
 
 [params]
 
