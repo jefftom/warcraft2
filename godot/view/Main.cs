@@ -32,6 +32,7 @@ public sealed partial class Main : Node
         Ui.Load();
         Look.Load();
         AddChild(sounds = new Sounds());
+        AddChild(new Pad(this));
         Start();
     }
 
@@ -85,6 +86,7 @@ public sealed partial class Main : Node
         if (Args.ContainsKey("scene")) await new Shots(this).Run();
         else if (Args.ContainsKey("stress")) Stress();
         else if (Args.ContainsKey("battle")) Play();
+        else if (Args.TryGetValue("fight", out var many)) Begin(Kop.Rules.Stress.Field(int.Parse(many), 7), new About(), Play);
         else if (Args.ContainsKey("playtest"))
         {
             level = Args.GetValueOrDefault("level", "easy");
@@ -99,11 +101,17 @@ public sealed partial class Main : Node
             test.StartDrill();
             AddChild(test);
         }
+        else if (Args.ContainsKey("pads"))
+        {
+            Begin(PlayTest.Ground(Args.GetValueOrDefault("sides", "human")), new About(), Play);
+            AddChild(new PadTest(this));
+        }
         else if (Args.TryGetValue("mission", out var id)) StartMission(id);
         else if (Args.TryGetValue("special", out var map)) StartSpecial(map);
         else if (Args.TryGetValue("page", out var name))
             await Pages(name.Split(','));
         else Title();
+        if (Args.TryGetValue("gauge", out var time)) AddChild(new Gauge(this, double.Parse(time, System.Globalization.CultureInfo.InvariantCulture)));
         if (Args.TryGetValue("snap", out var file))
         {
             // The page as it stands after a few frames.
@@ -205,6 +213,24 @@ public sealed partial class Main : Node
         AddChild(b);
         MoveChild(b, 0);
         return b;
+    }
+
+    public Battle Field => battle;
+
+    /// <summary>The page in front, or null while a battle is played.</summary>
+    public Node Front => page == null ? battle?.Hud?.Front : sheet ?? page;
+
+    /// <summary>One page back, by whatever button leads there.</summary>
+    public void Back()
+    {
+        if (Front?.FindChild("Back", true, false) is Button b) b.EmitSignal(BaseButton.SignalName.Pressed);
+        else if (page == null) battle?.Hud?.CloseMenu();
+    }
+
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        // During a battle, Controls has this key.
+        if (page != null && e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) Back();
     }
 
     public static string Renderer => RenderingServer.GetCurrentRenderingMethod() switch { "forward_plus" => "Forward+", "mobile" => "Mobile", _ => "Compatibility" };

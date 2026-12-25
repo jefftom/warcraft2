@@ -14,6 +14,8 @@ public static class Settings
     public static string TaleLevel = "easy";
     public static readonly Skirmish Skirmish = new();
     public static float Effects = 0.8f, Voices = 0.9f, Music = 0.5f;
+    /// <summary>How fast a controller moves the pointer, 1 being usual.</summary>
+    public static float Pointer = 1;
 
     public static int GrassPerTile => Main.Renderer == "Compatibility" ? 0 : new[] { 5, 12, 22, 34 }[Quality];
     public static bool Shadows => true;
@@ -33,10 +35,12 @@ public static class Settings
         Effects = (float)f.GetValue("sound", "effects", Effects);
         Voices = (float)f.GetValue("sound", "voices", Voices);
         Music = (float)f.GetValue("sound", "music", Music);
+        Pointer = Math.Clamp((float)f.GetValue("controller", "pointer", Pointer), 0.4f, 2);
     }
 
     public static void Save()
     {
+        if (Main.Args.Count > 0) return; // a check, whose choices are not the player's
         var f = new ConfigFile();
         f.SetValue("video", "quality", Quality);
         f.SetValue("video", "fullscreen", Fullscreen);
@@ -47,6 +51,7 @@ public static class Settings
         f.SetValue("sound", "effects", Effects);
         f.SetValue("sound", "voices", Voices);
         f.SetValue("sound", "music", Music);
+        f.SetValue("controller", "pointer", Pointer);
         f.Save(FILE);
     }
 

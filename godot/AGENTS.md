@@ -10,19 +10,23 @@ Work happens on the branch `claude/godot-trial`, in draft pull request 2, which 
 Work in one place at a time: pull before you start, commit and push often.
 
 Done: all rules, all units and buildings of three sides, seasons, spells, campaign, special maps, saves, replays,
-menus and every order in the panel. The checklist is in `README.md`.
+menus, every order in the panel, and game controllers. The checklist is in `README.md`.
 
 Next, in this order:
 
-1. What only a real computer can show, never checked so far: the Windows build itself, how it sounds (volumes,
-   music, voices), how fast it runs (`Stress test` on the title page), how it looks with everything switched on.
-   Then play some missions to the end: only their opening has been tried on screen.
-2. Controllers (`src/pad.js` is the model) and the Steam Deck; deeds (`src/deeds.js`).
-3. Animals (`src/critters.js`), colors for color-blind players (`src/colors.js`), tips for beginners
+1. What still needs a person: how it sounds. The levels are measured (nothing clips, voices lie above the music), but nobody has
+   listened to the mixing since it was redone. A real controller and a Steam Deck: `Pad` has only been tried with made-up presses.
+   And play some missions to the end: only their opening has been tried on screen.
+2. The Windows build itself. It needs the export templates of the .NET edition, which are not on the owner's PC yet.
+3. Deeds (`src/deeds.js`), animals (`src/critters.js`), colors for color-blind players (`src/colors.js`), tips for beginners
    (`src/coach.js`, `src/help.js`), the battle of the day (`src/daily.js`), best results (`src/bests.js`).
 4. Network games (`src/protocol.js`, `src/net.js`), then the map editor (`src/editor.js`), then Steam's SDK.
 
 Not coming along unless somebody misses them: the brick, bedroom and flat looks, and playing in a browser.
+
+Measured on the owner's PC (RTX 5070 Ti, 3440x1369), with 200 and 1000 soldiers in the stress test: Ultra 112 and 84 frames a second,
+High 230 and 150, Medium 345 and 236, Low 681 and 426. The graphics card is the limit, not the processor. A real fight of 300 with
+panels and sound runs at 116 on Ultra, and its worst frame took 12 ms.
 
 ## The owner's rules
 
@@ -44,6 +48,7 @@ $godot = "..\Godot\Godot_v4.6-stable_mono_win64\Godot_v4.6-stable_mono_win64_con
 dotnet build godot
 & $godot --path godot                                       # play
 & $godot --path godot --fixed-fps 60 -- drill sides=elf     # tries every order, moves the mouse by itself
+& $godot --headless --path godot --fixed-fps 60 -- pads     # somebody with a controller
 & $godot --headless --path godot -- rounds                  # opens everything once
 dotnet run -c Release --project godot/tests                 # the rules
 ```
@@ -57,5 +62,9 @@ don't commit it. Blender and Python are only needed to make models anew.
 - After changing a file in `assets/`, run `--import`. After changing C#, `dotnet build godot`.
 - The rules must stay exact: no `Math.Pow`, `Sin` or `Random` in `rules/`, and nothing there may know of Godot.
 - Unprojecting a point outside the picture gives nonsense; `Controls.At` guards against it.
+- Events for `Input.ParseInputEvent` are in pixels of the window, but `UnprojectPosition`, controls and `GetMousePosition` in those of
+  the picture, which is 900 high whatever the window is. Send them through `GetViewport().GetFinalTransform()`.
+- While somebody plays with a controller, the pointer is at `Pad.At`, not where the real mouse is.
+- A page's main button is made with `Ui.Chief`, the one that leads out of it with `Ui.Back`: a controller goes by these.
 - The small map takes aimed orders. A script that scrolls with it has to do so before it presses the key.
 - On quitting, `Main.Leave` lets go of everything first and ends the program itself after three seconds if the engine hangs.

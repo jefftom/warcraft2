@@ -24,6 +24,7 @@ public sealed partial class Hud
     double talkLeft;
     bool talking;
     public bool Speaking => talking;
+    public string Line => talkText.Text;
     Vector3? glance;
     HSlider reel;
     Label reelTime;
@@ -79,7 +80,7 @@ public sealed partial class Hud
         if (!talking) NextLine();
     }
 
-    void NextLine()
+    public void NextLine()
     {
         battle.Sounds?.StopTelling();
         talking = lines.TryDequeue(out var line);
@@ -132,6 +133,24 @@ public sealed partial class Hud
 
     // ---- replays, and battles between computers ----------------------------------------------------
 
+    Button pause;
+    readonly List<Button> paces = [];
+
+    public void Pause()
+    {
+        battle.Frozen = !battle.Frozen;
+        pause.Text = battle.Frozen ? "Go on" : "Pause";
+    }
+
+    /// <summary>To the next speed up or down.</summary>
+    public void Faster(int by)
+    {
+        int next = paces.FindIndex(b => b.ButtonPressed) + by;
+        if (by == 0 || next < 0 || next >= paces.Count) return;
+        paces[next].ButtonPressed = true;
+        battle.Speed = 1 << next;
+    }
+
     void MakeReel()
     {
         var p = new PanelContainer();
@@ -142,13 +161,7 @@ public sealed partial class Hud
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 8);
         p.AddChild(row);
-        Button play = null;
-        play = Ui.Button("Pause", () =>
-        {
-            battle.Frozen = !battle.Frozen;
-            play.Text = battle.Frozen ? "Go on" : "Pause";
-        }, 16, 74);
-        row.AddChild(play);
+        row.AddChild(pause = Ui.Button("Pause", Pause, 16, 74));
         var group = new ButtonGroup();
         foreach (int k in new[] { 1, 2, 4, 8 })
         {
@@ -156,6 +169,7 @@ public sealed partial class Hud
             b.ToggleMode = true;
             b.ButtonGroup = group;
             b.ButtonPressed = battle.Speed == k;
+            paces.Add(b);
             row.AddChild(b);
         }
         reel = new HSlider { MinValue = battle.Replay?.First ?? 0, MaxValue = Math.Max(1, battle.Replay?.Ticks ?? 1), Step = 1, CustomMinimumSize = new Vector2(300, 24), FocusMode = Control.FocusModeEnum.None, Visible = battle.Replay != null, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
@@ -209,10 +223,10 @@ public sealed partial class Hud
             b.Alignment = HorizontalAlignment.Left;
             box.AddChild(b);
         }
-        box.AddChild(Ui.Button("Back", () =>
+        box.AddChild(Ui.Back("Back", () =>
         {
             CloseMenu();
             Menu();
-        }, 19));
+        }));
     }
 }

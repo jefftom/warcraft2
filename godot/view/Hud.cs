@@ -45,6 +45,8 @@ public sealed partial class Hud : CanvasLayer
     readonly List<Control> oilRow = [];
     public Action Leave;
     Control menu;
+    /// <summary>The menu, or whatever else lies over the battle and wants an answer.</summary>
+    public Control Front => menu;
 
     public Hud(Battle battle)
     {
@@ -221,7 +223,7 @@ public sealed partial class Hud : CanvasLayer
         hint.Text = C.Aiming switch
         {
             Aim.None => "",
-            Aim.Build => $"Where should the {G.Defs(battle.Me).Buildings[C.BuildType].Name} go?   Right-click to leave it",
+            Aim.Build => $"Where should the {G.Defs(battle.Me).Buildings[C.BuildType].Name} go?   {(Pad.At == null ? "Right-click" : Pad.Keys.B)} to leave it",
             Aim.Attack => "Attack whom, or march where?",
             Aim.Harvest => "Which mine, or which trees?",
             Aim.Repair => "Mend what?",
@@ -347,7 +349,7 @@ public sealed partial class Hud : CanvasLayer
                 var t = RuleData.Current.Trade;
                 Act Deal(string res, string name, string key, bool buy, int slot) => new()
                 {
-                    Name = $"{(buy ? "Buy" : "Sell")} {name}", Sign = buy ? "buy" : "sell", Key = key, Slot = slot, Cost = buy ? new Cost { Gold = t.Price[res] } : null,
+                    Name = $"{(buy ? "Buy" : "Sell")} {name}", Sign = buy ? "buy" : res == "oil" ? "selloil" : "sell", Key = key, Slot = slot, Cost = buy ? new Cost { Gold = t.Price[res] } : null,
                     Desc = buy ? $"Get {t.Lot} {name}. A steep price, but it is all there is when the last tree is gone." : $"{t.Lot} {name} for {t.Gold[res]} gold. A poor price, but it is all there is when the mines are empty.",
                     Refuse = () => G.RefuseTrade(b, res, buy), Do = () => C.Issue(new Command { T = "trade", Id = b.Id, Res = res, Buy = buy }),
                 };
@@ -378,6 +380,27 @@ public sealed partial class Hud : CanvasLayer
         return list;
     }
 
+    public IReadOnlyList<Act> Shown => acts;
+    public Rect2 SlotAt(int slot) => slots[slot].GetGlobalRect();
+
+    /// <summary>What a mouse does by clicking the button.</summary>
+    public void Give(int slot)
+    {
+        if (dirty) ShowOrders();
+        Press(slot);
+    }
+
+    int pointed = -1;
+
+    /// <summary>Tells about the order that a controller points at. With -1, it points at none any more.</summary>
+    public void Point(int slot)
+    {
+        if (slot == pointed) return;
+        pointed = slot;
+        if (slot >= 0) Tip(slot);
+        else tip.Visible = false;
+    }
+
     void Press(int slot)
     {
         var a = acts.Find(x => x.Slot == slot);
@@ -386,6 +409,7 @@ public sealed partial class Hud : CanvasLayer
         if (why != null)
         {
             Say(why.Message);
+            battle.Sounds?.Play("error");
             if (why.Cue != "") battle.Sounds?.Say($"{Side}_herald", why.Cue, 2);
             return;
         }
@@ -413,7 +437,7 @@ public sealed partial class Hud : CanvasLayer
         var a = acts.Find(x => x.Slot == slot);
         tip.Visible = a != null;
         if (a == null) return;
-        tipName.Text = a.Name + (a.Key is "" or "Escape" ? "" : $"  [{a.Key}]");
+        tipName.Text = a.Name + (a.Key is "" or "Escape" || Pad.At != null ? "" : $"  [{a.Key}]");
         var cost = new List<string>();
         if (a.Cost?.Gold > 0) cost.Add($"{a.Cost.Gold} gold");
         if (a.Cost?.Wood > 0) cost.Add($"{a.Cost.Wood} lumber");
@@ -453,12 +477,14 @@ public sealed partial class Hud : CanvasLayer
             face.Modulate = can ? Colors.White : new Color(0.5f, 0.45f, 0.42f);
             b.AddChild(face);
             if (a.Wait > 0) b.AddChild(new ColorRect { Color = new Color(0, 0, 0, 0.55f), Position = new Vector2(2, 2), Size = new Vector2(72, 62 * a.Wait), MouseFilter = Control.MouseFilterEnum.Ignore });
+            if (Pad.At != null) continue; // these are keys of the keyboard
             var k = Ui.Label(a.Key == "Escape" ? "Esc" : a.Key, 14, a.On ? Ui.Gold : new Color("#fff0c0"), Ui.Bold);
             k.AddThemeConstantOverride("outline_size", 5);
             k.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.8f));
             k.Position = new Vector2(5, 0);
             b.AddChild(k);
         }
+        if (pointed >= 0) Tip(pointed);
     }
 
     // ---- who is picked --------------------------------------------------------------------------------------
@@ -480,14 +506,26 @@ public sealed partial class Hud : CanvasLayer
         return frame;
     }
 
+    /// <summary>What the panel says while nobody is picked.</summary>
+    string Advice()
+    {
+        var k = Pad.Keys;
+        bool pad = Pad.At != null;
+        if (battle.Watching) return pad
+            ? $"{k.A} picks somebody, to see how they are doing.\n{k.X} stops the battle and lets it go on.  D-pad: slower, faster.\n\nRight stick: scroll.  {k.LB}, {k.RB}: zoom."
+            : "Click somebody to see how they are doing.\n\nWheel: zoom.  Arrows, screen edges or middle mouse button: scroll.";
+        return pad
+            ? $"{k.A} picks somebody. Held down, it draws a box.\n{k.X} sends them: to a mine, to trees, at an enemy.  {k.Y}: attack there.\nHold {k.LT} for all orders: point with the stick, then {k.A}.\n\nRight stick: scroll.  {k.LB}, {k.RB}: zoom.  D-pad left: town hall.\nHold {k.RT}: after what they are doing now."
+            : "Drag a box around your people, or click one.\nRight-click sends them: to a mine, to trees, at an enemy.\n\nWheel: zoom.  Arrows, screen edges or middle mouse button: scroll.\nCtrl + 1 to 9: make a group.  Shift: after what they are doing now.";
+    }
+
     void ShowPicked()
     {
         foreach (var c in pickBox.GetChildren()) c.QueueFree();
         var list = C.Selected.Select(id => G.Get(id)).Where(e => e != null).ToList();
         if (list.Count == 0)
         {
-            var l = Ui.Label("Drag a box around your people, or click one.\nRight-click sends them: to a mine, to trees, at an enemy.\n\nWheel: zoom.  Arrows, screen edges or middle mouse button: scroll.\nCtrl + 1 to 9: make a group.  Shift: after what they are doing now.", 16, Ui.Dim);
-            pickBox.AddChild(l);
+            pickBox.AddChild(Ui.Label(Advice(), 16, Ui.Dim));
             return;
         }
         if (list.Count == 1)
@@ -630,7 +668,7 @@ public sealed partial class Hud : CanvasLayer
         box.AddChild(Ui.Button(battle.Watching ? "Leave" : "Save and leave", () => Leave?.Invoke(), 19));
     }
 
-    void CloseMenu()
+    public void CloseMenu()
     {
         menu?.QueueFree();
         menu = null;
@@ -906,12 +944,13 @@ public static class SettingsRow
             Settings.ApplyWindow();
         };
         box.AddChild(f);
-        void Slide(string name, float at, Action<float> set)
+        void Slide(string name, float at, Action<float> set, float min = 0, float max = 1)
         {
-            var s = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.05, Value = at, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(200, 24) };
+            var s = new HSlider { MinValue = min, MaxValue = max, Step = 0.05, Value = at, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(200, 24) };
             s.ValueChanged += v =>
             {
                 set((float)v);
+                Sounds.Mix();
                 Settings.Save();
             };
             Row(name, s);
@@ -919,6 +958,7 @@ public static class SettingsRow
         Slide("Music", Settings.Music, v => Settings.Music = v);
         Slide("Voices", Settings.Voices, v => Settings.Voices = v);
         Slide("Effects", Settings.Effects, v => Settings.Effects = v);
+        if (Pad.At != null || Input.GetConnectedJoypads().Count > 0) Slide("Stick speed", Settings.Pointer, v => Settings.Pointer = v, 0.4f, 2);
         return box;
     }
 }

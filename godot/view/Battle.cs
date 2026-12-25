@@ -266,7 +266,7 @@ public sealed partial class Battle : Node3D
                 case EventType.Sound:
                     if (e.Name == "ready")
                     {
-                        if (e.Owner == Me && !Demo) Sounds?.Say(Sounds.VoiceOf(e.Faction, e.Unit), "ready");
+                        if (e.Owner == Me && !Demo) Sounds?.Trained(e.Faction, e.Unit);
                         break;
                     }
                     if (Sounds == null) break;

@@ -118,7 +118,7 @@ public sealed partial class Main
         top.AddChild(names);
         if (eyebrow != null) names.AddChild(Ui.Label(eyebrow, 17, Ui.Dim, Ui.Bold));
         names.AddChild(Ui.Label(title, 46, Ui.Gold, Ui.Title));
-        var x = Ui.Button("Back", back ?? First, 18, 90);
+        var x = Ui.Back("Back", back ?? First, 18, 90);
         x.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         top.AddChild(x);
         return box;
@@ -177,7 +177,7 @@ public sealed partial class Main
         Line("You start with", [("low", "Little", null), ("medium", "Some", null), ("high", "Plenty", null)], c.Stock, v => c.Stock = v);
         Line("Heroes", [("no", "None", null), ("yes", "One for each side", "Everybody starts with their champion, and can call others at the town hall.")], c.Heroes ? "yes" : "no", v => c.Heroes = v == "yes");
         box.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
-        box.AddChild(Ui.Button("Begin", StartBattle, 26));
+        box.AddChild(Ui.Chief("Begin", StartBattle));
     }
 
     void StartBattle()
@@ -232,7 +232,11 @@ public sealed partial class Main
                 var b = Ui.Button($"{i + 1}.  {(open ? m.Title : "Not yet reached")}{(won ? "   ✓" : "")}", () => Brief(m.Id), 18);
                 b.Alignment = HorizontalAlignment.Left;
                 b.Disabled = !open;
-                if (open && !won) b.AddThemeStyleboxOverride("normal", Ui.Box("#4a3723", "#e9bf5a", 1, 5, 9));
+                if (open && !won)
+                {
+                    b.AddThemeStyleboxOverride("normal", Ui.Box("#4a3723", "#e9bf5a", 1, 5, 9));
+                    b.Name = "Chief";
+                }
                 col.AddChild(b);
             }
             if (Keep.Done.Contains(c.Missions[^1].Id)) col.AddChild(Ui.Button("How it ended", () => Finale(side), 18));
@@ -255,7 +259,7 @@ public sealed partial class Main
         left.AddChild(Ui.Label("What is to be done", 18, Ui.Gold, Ui.Bold));
         foreach (var goal in m.Goals) left.AddChild(Words("•  " + goal, 640, 18));
         row.AddChild(new TextureRect { Texture = Chart(Story.Map(id)), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, CustomMinimumSize = new Vector2(340, 340), SizeFlagsVertical = Control.SizeFlags.ShrinkBegin });
-        box.AddChild(Ui.Button("Begin", () => StartMission(id), 26));
+        box.AddChild(Ui.Chief("Begin", () => StartMission(id)));
         sounds.StopTelling();
         sounds.Tell($"{id}_brief");
     }
@@ -270,7 +274,7 @@ public sealed partial class Main
         box.AddChild(row);
         row.AddChild(Face(FACES[side], 200));
         row.AddChild(Words(c.End, 580, 20));
-        box.AddChild(Ui.Button("All missions", Campaigns, 22));
+        box.AddChild(Ui.Chief("All missions", Campaigns, 22));
         sounds.StopTelling();
         sounds.Tell($"{side}_end");
     }
@@ -328,7 +332,7 @@ public sealed partial class Main
             row.AddChild(words);
             words.AddChild(Ui.Label(m.Name, 23, Ui.Gold, Ui.Bold));
             words.AddChild(Words(m.Description + (m.Levels ? "" : " The same for everybody, however hard you like it."), 540, 17));
-            var b = Ui.Button("Play", () => StartSpecial(m.Id), 20, 100);
+            var b = Ui.Chief("Play", () => StartSpecial(m.Id), 20, 100);
             b.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             row.AddChild(b);
         }
@@ -360,7 +364,7 @@ public sealed partial class Main
             l.ClipText = true;
             row.AddChild(l);
             row.AddChild(Ui.Label($"{(name == "auto" ? "by itself, " : "")}{(a.Result == null ? "" : a.Result + " after ")}{Clock(a.Time)}   {a.When:d MMM HH:mm}", 16, Ui.Dim));
-            row.AddChild(Ui.Button(verb, () =>
+            row.AddChild(Ui.Chief(verb, () =>
             {
                 try
                 {
@@ -437,10 +441,11 @@ public sealed partial class Main
                 return;
             }
             sounds.Music(won ? "victory" : "defeat");
-            sounds.Say($"{g.Players[b.Me].Faction}_herald", won ? "victory" : "defeat", 3);
+            sounds.Around(null);
+            sounds.Later(1.2, () => sounds.Say($"{g.Players[b.Me].Faction}_herald", won ? "victory" : "defeat", 3));
             hud.End(won);
         };
-        if (!watch && what.Kind == "battle" && g.Time < 1) sounds.Say($"{g.Players[b.Me].Faction}_herald", "start", 2);
+        if (!watch && what.Kind == "battle" && g.Time < 1) sounds.Later(0.9, () => sounds.Say($"{g.Players[b.Me].Faction}_herald", "start", 2));
     }
 
     void End(bool won)

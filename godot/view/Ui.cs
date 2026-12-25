@@ -62,6 +62,22 @@ public static class Ui
         return b;
     }
 
+    /// <summary>The button that leads out of a page. A controller's B presses it from anywhere.</summary>
+    public static Button Back(string text, Action press, int size = 19, float wide = 0)
+    {
+        var b = Button(text, press, size, wide);
+        b.Name = "Back";
+        return b;
+    }
+
+    /// <summary>The main button of a page: a controller's pointer starts there.</summary>
+    public static Button Chief(string text, Action press, int size = 26, float wide = 0)
+    {
+        var b = Button(text, press, size, wide);
+        b.Name = "Chief";
+        return b;
+    }
+
     // ---- small portraits of the real models -------------------------------------------------------
 
     static readonly Dictionary<string, Texture2D> pictures = [];
@@ -229,11 +245,20 @@ public sealed partial class Glyph : Control
             case "unload": Poly(wood, 4, 26, 28, 26, 24, 36, 9, 36); Line(16, 26, 16, 8, dark, 3); Poly(new Color("#e8e0cc"), 18, 8, 27, 20, 18, 22); Poly(new Color("#6fe07c"), 27, 30, 36, 30, 36, 24, 45, 33, 36, 42, 36, 36, 27, 36); break;
             case "explore": DrawCircle(new(22, 21), 14, gold); DrawCircle(new(22, 21), 11, new Color("#5fa8c8")); Poly(new Color("#6f9a3f"), 14, 18, 22, 13, 27, 18, 24, 25, 16, 26); Line(32, 31, 42, 42, dark, 6); break;
             case "keg" or "powder": DrawRect(new Rect2(12, 17, 22, 24), new Color("#a8442e")); DrawRect(new Rect2(12, 21, 22, 3), steel); DrawRect(new Rect2(12, 34, 22, 3), steel); Line(23, 17, 30, 8, new Color("#e8e0cc"), 2); Dot(31, 7, 5, "#ffb52e"); Dot(31, 7, 2.5f, "#fff6c8"); if (Sign == "powder") { Arc(24, 28, 20, -0.5f, 0.6f, "#e8e0cc", 2); Arc(24, 28, 20, 2.6f, 3.6f, "#e8e0cc", 2); } break;
-            case "sell" or "buy":
-                bool sell = Sign == "sell";
+            case "sell" or "selloil" or "buy":
+                bool sell = Sign != "buy";
                 Dot(sell ? 35 : 13, sell ? 34 : 14, 9, "#e8c33a");
-                Line(sell ? 5 : 26, sell ? 12 : 32, sell ? 21 : 42, sell ? 12 : 32, wood, 6);
-                Line(sell ? 7 : 28, sell ? 19 : 39, sell ? 23 : 44, sell ? 19 : 39, dark, 6);
+                if (Sign == "selloil")
+                {
+                    DrawRect(new Rect2(5, 6, 16, 19), new Color("#3a4150"));
+                    DrawRect(new Rect2(5, 10, 16, 2), steel);
+                    DrawRect(new Rect2(5, 19, 16, 2), steel);
+                }
+                else
+                {
+                    Line(sell ? 5 : 26, sell ? 12 : 32, sell ? 21 : 42, sell ? 12 : 32, wood, 6);
+                    Line(sell ? 7 : 28, sell ? 19 : 39, sell ? 23 : 44, sell ? 19 : 39, dark, 6);
+                }
                 Poly(new Color("#6fe07c"), 19, 25, 25, 19, 22, 16, 32, 16, 32, 26, 29, 23, 23, 29);
                 break;
             case "lore": Poly(new Color("#6a4a8a"), 6, 12, 24, 16, 42, 12, 42, 38, 24, 42, 6, 38); Poly(new Color("#f0e6cc"), 9, 10, 23, 14, 23, 38, 9, 34); Poly(new Color("#e2d6b8"), 25, 14, 39, 10, 39, 34, 25, 38); Plus(); break;

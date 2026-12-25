@@ -28,7 +28,9 @@ public static class Keep
     public const int SLOTS = 8;
     const int REPLAYS = 12;
 
-    static string Folder(string name) => Directory.CreateDirectory(Path.Combine(OS.GetUserDataDir(), name)).FullName;
+    /// <summary>Whatever is started with options is a check, and stays away from what the player has kept.</summary>
+    public static string Home => Main.Args.Count == 0 ? OS.GetUserDataDir() : Directory.CreateDirectory(Path.Combine(OS.GetUserDataDir(), "checks")).FullName;
+    static string Folder(string name) => Directory.CreateDirectory(Path.Combine(Home, name)).FullName;
     static string Slot(string slot) => Path.Combine(Folder("saves"), $"{slot}.save");
 
     static bool Write(string file, About about, JsonNode data)
@@ -91,7 +93,7 @@ public static class Keep
 
     // ---- the campaign ---------------------------------------------------------------------------
 
-    static string Won => Path.Combine(OS.GetUserDataDir(), "campaign.json");
+    static string Won => Path.Combine(Home, "campaign.json");
     static HashSet<string> done;
 
     public static HashSet<string> Done

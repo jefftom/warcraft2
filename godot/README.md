@@ -13,7 +13,8 @@ caught up, and doesn't know about this folder.
 - [x] On screen: every unit, ship and building of the three sides, their spells and sounds, and the three seasons
 - [x] The title page with everything that can be chosen for a battle, the campaign, special maps, saved games and replays; all
       orders in the panel
-- [ ] The sheep and other animals, colors for color-blind players, tips for beginners, the battle of the day, controllers, deeds
+- [x] Game controllers, on the battlefield and on every page. Tried only with made-up presses so far, not with a real one or a Steam Deck
+- [ ] The sheep and other animals, colors for color-blind players, tips for beginners, the battle of the day, deeds
 - [ ] Network games, the map editor, Steam's own things
 
 Not coming along, unless somebody misses them: the brick, bedroom and flat looks, and playing in a browser.
@@ -32,12 +33,33 @@ dotnet run -c Release --project godot/tests            # tests of the rules, wit
 dotnet run -c Release --project godot/tests -- bench   # how long the rules take
 ```
 
+## With a controller
+
+These are the names on an Xbox controller. On others, the buttons in the same places do the same, and the hints on the screen call them
+by what is written on them.
+
+| | |
+| --- | --- |
+| Left stick | The pointer, on every page. Pushed against the edge, it scrolls the map |
+| Right stick | Scroll |
+| A | Pick, press or put down. Hold it to draw a box or a line of wall; press it twice, or press the left stick, for everybody of that kind |
+| X | Send the picked there: move, attack, mine or board, depending on what is there |
+| Y | Attack there, and fight whoever is met on the way |
+| B | Cancel, let go, or back to the last page |
+| Hold LT | The orders in the panel: point the left stick at one of the nine, then A |
+| Hold RT | Like Shift: add to the selection, or give an order for afterwards |
+| LB, RB | Zoom out and in. Hold both to turn the map with the right stick |
+| D-pad | Up: everybody who can fight. Right: a worker with nothing to do. Down: the last alarm. Left: the town hall |
+| RT + D-pad | Pick one of four groups. Keep it pressed to make the group |
+| View, Menu | The next line of a conversation, or back to the selection; the menu |
+| While watching | X: pause. D-pad left and right: slower and faster |
+
 ## What is where
 
 | Folder | Holds |
 | --- | --- |
 | `rules/` | The battle itself, in plain C# that knows nothing of Godot: sixty fixed steps a second, orders only through `Game.Issue`. `src/game.js` is in `Game`, `Sea` and `Magic`, `src/ai.js` in `Ai` and `AiSea`, the lands in `MapMaker`. Exact to the last digit |
-| `view/` | What is seen and heard: `Battle` runs the rules and the layers (`Land`, `Houses`, `Crowd`, `Puffs`, `Marks`), `Controls` the mouse and keys, `Hud` the panels, `Main` the title page |
+| `view/` | What is seen and heard: `Battle` runs the rules and the layers (`Land`, `Houses`, `Crowd`, `Puffs`, `Marks`), `Controls` the mouse and keys, `Pad` a controller, `Hud` the panels, `Main` the title page |
 | `shaders/` | Ground, water, grass, leaves, building materials, figures, fog of war |
 | `data/` | Written by the tools: `rules.json` is `src/config.js`, `maps/` and `story.json` are the campaign and the special maps |
 | `tests/` | `golden.json` holds checksums of battles played by the original game; the port has to come to the same ones |
@@ -69,10 +91,15 @@ godot --path godot -- stress n=200,500 skeletons quit                           
 godot --path godot --fixed-fps 60 -- playtest nopics seed=5 level=normal          # somebody plays by mouse and keys, and has to win
 
 godot --path godot --fixed-fps 60 -- drill sides=elf                               # every order there is, by mouse and keys
+godot --path godot --fixed-fps 60 -- pads sides=orc out=/tmp/p.png                 # somebody with a controller, on the drill's ground and through the pages
+godot --path godot -- fight=300 gauge=10 quality=3 wav=/tmp/s.wav                  # a fight with everything on: speed, worst frames, loudness, a recording
 godot --headless --path godot -- rounds                                            # opens all missions, maps and lands, and a replay
 godot --path godot -- scene=parade sides=orc season=wastes cam=50,32,24 out=/tmp/d.png   # everything a side has
 godot --path godot -- page=first,campaign,h2,battle out=/tmp/p.png                 # the pages of the title screen
 ```
+
+`gauge` and `wav` go with everything that starts a battle or a page, such as `mission=h1` or `page=first`. Saved games, settings and
+summaries of whatever is started with options go into a folder `checks`, away from the player's own.
 
 Without a graphics card, a picture with everything takes 20 seconds. `lean quality=0` leaves out the shadows and takes one.
 

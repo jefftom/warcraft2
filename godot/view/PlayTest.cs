@@ -41,7 +41,8 @@ public sealed partial class PlayTest : Node
 
     Vector2 On(double tx, double ty) => b.Rig.Camera.UnprojectPosition(new Vector3((float)tx, b.Land.Height((float)tx, (float)ty), (float)ty));
 
-    void Send(InputEvent e) => Input.ParseInputEvent(e);
+    /// <summary>Spots are measured in the picture, whose size differs from the window's unless that is 1600x900.</summary>
+    void Send(InputEvent e) => Input.ParseInputEvent(e is InputEventMouse ? e.XformedBy(main.GetViewport().GetFinalTransform()) : e);
 
     void Move(Func<Vector2> at) => hand.Enqueue(() => Send(new InputEventMouseMotion { Position = at(), GlobalPosition = at() }));
 

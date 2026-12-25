@@ -91,7 +91,7 @@ public sealed partial class StressTest : Node
         foreach (int n in new[] { 200, 500, 1000 }) row.AddChild(Ui.Button($"Just {n}", () => Run([n], false), 18));
         side.AddChild(row);
         side.AddChild(SettingsRow.Make(battle));
-        side.AddChild(Ui.Button("Back", () => Leave(), 19));
+        side.AddChild(Ui.Back("Back", () => Leave()));
     }
 
     void Run(int[] counts, bool compare)
@@ -105,7 +105,7 @@ public sealed partial class StressTest : Node
         live = Ui.Label("", 18);
         live.CustomMinimumSize = new Vector2(400, 0);
         side.AddChild(live);
-        side.AddChild(Ui.Button("Stop", () =>
+        side.AddChild(Ui.Back("Stop", () =>
         {
             at = -1;
             rounds.Clear();
@@ -213,12 +213,12 @@ public sealed partial class StressTest : Node
         copy = Ui.Button("Copy the summary", () =>
         {
             DisplayServer.ClipboardSet(text);
-            copy.Text = "Copied: paste it to Claude";
+            copy.Text = "Copied: now paste it";
         }, 21);
         row.AddChild(copy);
         row.AddChild(Ui.Button("Again", Ask, 19));
-        row.AddChild(Ui.Button("Back to the title page", () => Leave(), 19));
-        using (var f = FileAccess.Open("user://stress-test.txt", FileAccess.ModeFlags.Write)) f?.StoreString(text);
+        row.AddChild(Ui.Back("Back to the title page", () => Leave()));
+        using (var f = FileAccess.Open($"{Keep.Home}/stress-test.txt", FileAccess.ModeFlags.Write)) f?.StoreString(text);
         if (auto && Main.Args.ContainsKey("quit")) main.Leave();
     }
 }

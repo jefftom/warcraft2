@@ -1,4 +1,5 @@
-// The mouse and the keys: picking, orders, groups and the camera.
+// The mouse and the keys: picking, orders, groups and the camera. A controller (Pad) sends
+// the same events as a mouse, and calls some of this by itself.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -58,7 +59,7 @@ public sealed partial class Controls : Node3D
         Changed?.Invoke();
         if (!voice || Selected.Count == 0) return;
         if (G.Get(Selected[0]) is Unit u && u.Owner == battle.Me) battle.Sounds?.Selected(u);
-        else battle.Sounds?.Play("build", 0.35f);
+        else if (G.Get(Selected[0]) is { } b && b.Owner == battle.Me) battle.Sounds?.Play("select");
     }
 
     /// <summary>Sends an order to the rules, and lets whoever got it answer.</summary>
@@ -67,6 +68,7 @@ public sealed partial class Controls : Node3D
         if (battle.Watching) return false;
         bool ok = G.Issue(battle.Me, c);
         if (ok && answer && c.Ids?.Length > 0 && G.Get(c.Ids[0]) is Unit u) battle.Sounds?.Ordered(u, c.T == "attack" || c.Attack);
+        else if (ok && c.T is "rally" or "train" or "research" or "keep" or "trade") battle.Sounds?.Play("ack");
         Changed?.Invoke();
         return ok;
     }
@@ -121,6 +123,28 @@ public sealed partial class Controls : Node3D
         }
         return null;
     }
+
+    static readonly Vector2[] AROUND = [new(0, -12), new(12, 0), new(0, 12), new(-12, 0), new(0, 22), new(16, 16), new(-16, 16)];
+
+    /// <summary>A stick is not as exact as a mouse: with a controller, somebody next to the pointer counts, too, if they may be meant.</summary>
+    (Entity Who, Vector2 At) Near(Vector2 p, Func<Entity, bool> meant)
+    {
+        var e = At(p);
+        if (Pad.At == null || (e != null && (Aiming == Aim.None || meant(e)))) return (e, p);
+        foreach (var d in AROUND) if (At(p + d) is { } o && meant(o)) return (o, p + d);
+        return (e, p);
+    }
+
+    /// <summary>Whom the order may be for that is being aimed. Everybody else is only in the way.</summary>
+    bool Meant(Entity e) => Aiming switch
+    {
+        Aim.Attack or Aim.Blast => G.IsHostile(battle.Me, e.Owner),
+        Aim.Harvest => e.Type == "goldmine" || (e.Type == "oilplatform" && e.Owner == battle.Me),
+        Aim.Repair => G.CanRepair(battle.Me, e),
+        Aim.Spell => e is Unit u && Wanted?.Invoke(u) == true,
+        Aim.Rally => true,
+        _ => false,
+    };
 
     List<int> Within(Rect2 r)
     {
@@ -206,7 +230,7 @@ public sealed partial class Controls : Node3D
 
     void Click(Vector2 p, bool shift, bool ctrl)
     {
-        var e = At(p);
+        var e = Near(p, _ => true).Who;
         bool twice = clock - lastClick < 0.35 && e != null && e.Id == lastClicked;
         lastClick = clock;
         lastClicked = e?.Id ?? 0;
@@ -217,8 +241,7 @@ public sealed partial class Controls : Node3D
         }
         if ((twice || ctrl) && e is Unit u && u.Owner == battle.Me)
         {
-            var view = GetViewport().GetVisibleRect();
-            Pick(G.Units.Where(o => o.Owner == battle.Me && o.Type == u.Type && !o.Hidden && battle.Crowd.Looks.TryGetValue(o.Id, out var st) && view.HasPoint(battle.Rig.Camera.UnprojectPosition(new Vector3(st.X, st.Y, st.Z)))).Select(o => o.Id));
+            PickAlike(u);
             return;
         }
         if (shift && e is Unit && e.Owner == battle.Me && Mine.Count > 0)
@@ -229,13 +252,20 @@ public sealed partial class Controls : Node3D
         Pick([e.Id]);
     }
 
+    /// <summary>Everybody in view who is of the same kind.</summary>
+    void PickAlike(Unit u)
+    {
+        var view = GetViewport().GetVisibleRect();
+        Pick(G.Units.Where(o => o.Owner == battle.Me && o.Type == u.Type && !o.Hidden && battle.Crowd.Looks.TryGetValue(o.Id, out var st) && view.HasPoint(battle.Rig.Camera.UnprojectPosition(new Vector3(st.X, st.Y, st.Z)))).Select(o => o.Id));
+    }
+
     static readonly Color Go = new(0.3f, 1, 0.4f), Fight = new(1, 0.25f, 0.15f), Work = new(1, 0.8f, 0.25f);
 
     void Smart(Vector2 p, bool queue)
     {
-        var e = At(p);
-        var at = battle.Rig.Ground(p);
-        SmartAt(e, at, queue);
+        // Something close by is meant, but not one of our own on the way.
+        var (e, at) = Near(p, o => o is not Unit || o.Owner != battle.Me);
+        SmartAt(e, battle.Rig.Ground(at), queue);
     }
 
     public void SmartAt(Entity e, Vector3 at, bool queue)
@@ -273,7 +303,8 @@ public sealed partial class Controls : Node3D
             if (Issue(new Command { T = "build", Ids = [Builder(spot).Id], Type = BuildType, X = spot.X, Y = spot.Y, Queue = queue }) && !queue) Cancel();
             return;
         }
-        TargetAt(At(p), at, queue);
+        var (e, there) = Near(p, Meant);
+        TargetAt(e, there == p ? at : battle.Rig.Ground(there), queue);
     }
 
     public void TargetAt(Entity e, Vector3 at, bool queue)
@@ -400,24 +431,76 @@ public sealed partial class Controls : Node3D
         Changed?.Invoke();
     }
 
+    // ---- what a controller has buttons for -----------------------------------------------------------
+
+    public static bool Fights(Unit u) => u.Def.Damage > 0 && !u.IsBomb;
+
+    /// <summary>Attack whatever is there, or whoever is met on the way there.</summary>
+    public void Charge(Vector2 p, bool queue)
+    {
+        if (battle.Watching || !Mine.Exists(Fights)) return;
+        StartAim(Aim.Attack);
+        Target(p, queue);
+        if (queue) Cancel();
+    }
+
+    /// <summary>Takes back whatever is going on: an aim, a page of the orders, the selection.</summary>
+    public void StepBack()
+    {
+        if (Aiming != Aim.None || BuildMenu) Cancel();
+        else Pick([], false);
+    }
+
+    public void PickAlike()
+    {
+        if (G.Get(Hover) is Unit u && u.Owner == battle.Me) PickAlike(u);
+    }
+
+    public void PickArmy()
+    {
+        var army = G.Units.Where(u => u.Owner == battle.Me && u.IsMilitary && !u.Hidden && !u.Dead).Select(u => u.Id).ToList();
+        if (army.Count > 0) Pick(army);
+        else battle.Hud.Say("No fighters yet.");
+    }
+
+    public void PickHall()
+    {
+        var own = G.Buildings.Where(b => b.Owner == battle.Me && !b.Dead).ToList();
+        if ((own.Find(b => b.Type == "townhall") ?? own.FirstOrDefault()) is not { } hall) return;
+        Pick([hall.Id]);
+        Centre([hall.Id]);
+    }
+
+    /// <summary>Makes a group of whoever is picked, or picks it. Twice in a row also shows where it is.</summary>
+    public void Group(int n, bool store, bool add = false)
+    {
+        if (store)
+        {
+            groups[n] = Mine.Select(u => u.Id).ToList();
+            battle.Hud.Say($"Group {n}: {groups[n].Count}");
+            return;
+        }
+        var ids = groups[n].Where(id => G.Get(id) is Unit { Dead: false }).ToList();
+        if (ids.Count == 0) return;
+        if (lastGroupKey == n && clock - lastGroup < 0.4) Centre(ids);
+        else Pick(add ? Selected.Union(ids) : ids);
+        lastGroup = clock;
+        lastGroupKey = n;
+    }
+
+    /// <summary>Forgets a box or a line of wall that is being drawn.</summary>
+    public void DropBox()
+    {
+        dragging = maybeDrag = false;
+        wallFrom = null;
+    }
+
     void Key(InputEventKey k)
     {
         var code = k.PhysicalKeycode != Godot.Key.None && k.Keycode is >= Godot.Key.Key0 and <= Godot.Key.Key9 ? k.Keycode : k.Keycode;
         if (code is >= Godot.Key.Key1 and <= Godot.Key.Key9)
         {
-            int n = (int)(code - Godot.Key.Key0);
-            if (k.CtrlPressed)
-            {
-                groups[n] = Mine.Select(u => u.Id).ToList();
-                battle.Hud.Say($"Group {n}: {groups[n].Count}");
-                return;
-            }
-            var ids = groups[n].Where(id => G.Get(id) is Unit { Dead: false }).ToList();
-            if (ids.Count == 0) return;
-            if (lastGroupKey == n && clock - lastGroup < 0.4) Centre(ids);
-            else Pick(k.ShiftPressed ? Selected.Union(ids) : ids);
-            lastGroup = clock;
-            lastGroupKey = n;
+            Group((int)(code - Godot.Key.Key0), k.CtrlPressed, k.ShiftPressed);
             return;
         }
         if (k.Echo) return;
@@ -466,7 +549,7 @@ public sealed partial class Controls : Node3D
         Centre([u.Id]);
     }
 
-    void Centre(List<int> ids)
+    public void Centre(List<int> ids)
     {
         float x = 0, z = 0;
         int n = 0;
@@ -490,13 +573,13 @@ public sealed partial class Controls : Node3D
         Selected.RemoveAll(id => G.Get(id) is not { Dead: false } e || (e.Owner != battle.Me && e is Unit u && !battle.Sees(u)));
         if (Selected.Count != before) Changed?.Invoke();
         var size = GetViewport().GetVisibleRect().Size;
-        mouse = GetViewport().GetMousePosition();
+        mouse = Pad.At ?? GetViewport().GetMousePosition();
         var push = Vector2.Zero;
         if (Input.IsKeyPressed(Godot.Key.Left)) push.X--;
         if (Input.IsKeyPressed(Godot.Key.Right)) push.X++;
         if (Input.IsKeyPressed(Godot.Key.Up)) push.Y--;
         if (Input.IsKeyPressed(Godot.Key.Down)) push.Y++;
-        if (!dragging && !panning && battle.Hud.EdgeScroll && GetWindow().HasFocus() && new Rect2(-4, -4, size.X + 8, size.Y + 8).HasPoint(mouse))
+        if (!dragging && !panning && Pad.At == null && battle.Hud.EdgeScroll && GetWindow().HasFocus() && new Rect2(-4, -4, size.X + 8, size.Y + 8).HasPoint(mouse))
         {
             if (mouse.X < 3) push.X--;
             if (mouse.X > size.X - 4) push.X++;
