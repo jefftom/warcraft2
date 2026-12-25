@@ -17,7 +17,8 @@ Next, in this order:
 1. What still needs a person: how it sounds. The levels are measured (nothing clips, voices lie above the music), but nobody has
    listened to the mixing since it was redone. A real controller and a Steam Deck: `Pad` has only been tried with made-up presses.
    And play some missions to the end: only their opening has been tried on screen.
-2. The Windows build itself. It needs the export templates of the .NET edition, which are not on the owner's PC yet.
+2. The Windows build on another PC, one without .NET and with a weaker graphics card. On the owner's PC it runs, passes all checks
+   and is as fast as the game from the editor. It is not signed, so Windows warns about it.
 3. Deeds (`src/deeds.js`), animals (`src/critters.js`), colors for color-blind players (`src/colors.js`), tips for beginners
    (`src/coach.js`, `src/help.js`), the battle of the day (`src/daily.js`), best results (`src/bests.js`).
 4. Network games (`src/protocol.js`, `src/net.js`), then the map editor (`src/editor.js`), then Steam's SDK.

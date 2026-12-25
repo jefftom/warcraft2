@@ -110,7 +110,9 @@ Without a graphics card, a picture with everything takes 20 seconds. `lean quali
 ## Builds
 
 `godot --headless --path godot --export-release Windows` (or `macOS`, `Linux`) writes into `build/`, which git
-ignores. It needs the export templates of the .NET version. `PLAY-ME.txt` goes along with them.
+ignores. It needs the export templates of the .NET version, and the folder it writes into must be there. `PLAY-ME.txt` goes along with
+them. The Windows build takes all options above, too, so `KingdomsTrial.exe --headless --fixed-fps 60 -- pads` checks the very files that
+are passed on. If the export writes its files but doesn't end, stop it and run it again: the first one on a PC did that, the next took 7 seconds.
 
 ## Decisions, and why
 
