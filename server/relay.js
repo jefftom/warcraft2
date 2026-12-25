@@ -35,7 +35,8 @@ export const OPEN = {
   bytes: 400_000, // a second, for long
   map: 500_000, // letters; the largest of ours has 45,000
   waiting: 6_000_000, // bytes on their way to somebody who doesn't fetch them
-  heap: 400_000_000, // no new games, maps or copies above this
+  allWaiting: 150_000_000, // and to all of them together
+  memory: 400_000_000, // no new games, maps or copies above this
 };
 const GUESS_MS = 600_000;
 const BURST = 10; // seconds' worth that may come at once: a whole map, or everything after a dropout
@@ -73,8 +74,8 @@ class Room {
 
   // Hand-made maps say who fights for whom.
   emptySeat(i) {
-    const { faction = SIDES[i % SIDES.length], team = i } = this.setup.scenario?.players[i] || {};
-    return { kind: 'open', client: null, name: '', faction, team, difficulty: 'normal' };
+    const { faction, team } = this.setup.scenario?.players[i] || {};
+    return { kind: 'open', client: null, name: '', faction: oneOf(faction, [...SIDES, 'random'], SIDES[i % SIDES.length]), team: Number.isInteger(team) ? team : i, difficulty: 'normal' };
   }
 
   get clients() {
@@ -465,7 +466,7 @@ class Client {
   raw(data) {
     const { ws } = this;
     if (ws.readyState !== 1) return;
-    if (this.relay.limits && ws.bufferedAmount > this.relay.limits.waiting) ws.terminate();
+    if (this.relay.limits && !this.relay.carries(ws, data.length)) ws.terminate();
     else ws.send(data);
   }
 
@@ -563,8 +564,20 @@ export class Relay {
     return this.wss.clients.size < people && [...this.wss.clients].filter((x) => x.address === address).length < sameAddress;
   }
 
+  /** Whether so much more may wait for somebody to fetch it. */
+  carries(ws, size) {
+    const { waiting, allWaiting } = this.limits;
+    if (ws.bufferedAmount + size > waiting) return false;
+    if (ws.bufferedAmount + size < SMALL) return true; // as nearly always
+    let all = size;
+    for (const x of this.wss.clients) all += x.bufferedAmount;
+    return all < allWaiting;
+  }
+
   get full() {
-    return !!this.limits && process.memoryUsage().heapUsed > this.limits.heap;
+    if (!this.limits) return false;
+    const { heapUsed, external } = process.memoryUsage();
+    return heapUsed + external > this.limits.memory;
   }
 
   /** Whether somebody sends no more than a game does. If not, that was their last word. */

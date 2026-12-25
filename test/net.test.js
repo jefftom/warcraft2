@@ -548,10 +548,18 @@ test('on the internet nobody gets more than a few games need', async (t) => {
   other.link.send({ t: 'setup', scenario: { ...scenario, more: 'x'.repeat(OPEN.map) } });
   await until('a refusal', () => other.errors.length);
   assert.match(other.errors[0], /too large/);
-  scenario.players[0].more = 'x'.repeat(100_000);
+  scenario.players[0].more = scenario.players[0].faction = 'x'.repeat(100_000);
   other.link.send({ t: 'setup', scenario });
   await until('the map', () => other.room.setup.map);
   assert.ok(JSON.stringify(other.room).length < 3000);
+  assert.equal(other.room.seats[0].faction, 'human');
+
+  // Nor may more wait for people who don't fetch it than the server can hold.
+  const slow = { bufferedAmount: OPEN.waiting - 10 };
+  assert.ok(relay.carries({ bufferedAmount: 0 }, 1_000_000) && relay.carries(slow, 5) && !relay.carries(slow, 50));
+  relay.limits.allWaiting = 500_000;
+  assert.ok(relay.carries({ bufferedAmount: 0 }, 1000) && !relay.carries({ bufferedAmount: 0 }, 1_000_000));
+  relay.limits.allWaiting = OPEN.allWaiting;
 
   // Nobody can try all the codes, not even with a new connection, and not once they have found one.
   for (let i = 0; i < 4; i++) {
