@@ -1,0 +1,81 @@
+; Kingdoms of Plastic: Toy Box. See README.md.
+config_version=5
+
+[application]
+
+config/name="Kingdoms of Plastic: Toy Box"
+config/description="Toy castles on a bedroom floor: a brick-built strategy game for all ages."
+config/version="0.1"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.6", "C#", "Forward Plus")
+config/use_custom_user_dir=true
+config/custom_user_dir_name="kingdoms-of-plastic-toybox"
+boot_splash/bg_color=Color(0.07, 0.055, 0.045, 1)
+boot_splash/show_image=false
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/mode=2
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[dotnet]
+
+project/assembly_name="ToyBox"
+
+[importer_defaults]
+
+texture={
+"compress/high_quality": true,
+"compress/mode": 2,
+"compress/normal_map": 2,
+"mipmaps/generate": true,
+"detect_3d/compress_to": 0
+}
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+
+[physics]
+
+common/physics_ticks_per_second=10
+3d/run_on_separate_thread=false
+
+[rendering]
+
+textures/vram_compression/import_etc2_astc=true
+textures/default_filters/anisotropic_filtering_level=3
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+lights_and_shadows/positional_shadow/atlas_size=0
+occlusion_culling/use_occlusion_culling=false
+environment/ssao/quality=2
+anti_aliasing/quality/msaa_3d=2
+viewport/transparent_background=false
+limits/opengl/max_renderable_elements=65536
+
+[shader_globals]
+
+season={
+"type": "float",
+"value": 0.0
+}
+wind_time={
+"type": "float",
+"value": 0.0
+}
+map_size={
+"type": "vec2",
+"value": Vector2(80, 80)
+}
+ground_map={
+"type": "sampler2D",
+"value": ""
+}
+built_map={
+"type": "sampler2D",
+"value": ""
+}

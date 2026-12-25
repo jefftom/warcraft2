@@ -1,0 +1,19 @@
+<Project Sdk="Godot.NET.Sdk/4.6.0">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>Kop</RootNamespace>
+    <AssemblyName>ToyBox</AssemblyName>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TieredPGO>true</TieredPGO>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tests/**;build/**;tools/**;work/**" />
+    <!-- The rules and the network are the other game's own files: both play the same matches. -->
+    <Compile Include="../godot/rules/**/*.cs" LinkBase="rules" />
+    <Compile Include="../godot/net/**/*.cs" LinkBase="net" />
+  </ItemGroup>
+</Project>

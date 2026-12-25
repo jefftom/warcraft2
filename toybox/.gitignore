@@ -1,0 +1,8 @@
+bin/
+obj/
+.godot/
+build/
+*.import.tmp
+.mono/
+tests/some.json
+tests/some_*.json
