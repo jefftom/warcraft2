@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { WebSocket } from 'ws';
-import { OPEN, Relay } from '../server/relay.js';
+import { household, OPEN, Relay } from '../server/relay.js';
 import { dropSeat, findSeat, keepSeat, seatKept } from '../src/lobby.js';
 import { Link, NetGame } from '../src/net.js';
 import { addressOf } from '../src/protocol.js';
@@ -539,10 +539,19 @@ test('on the internet nobody gets more than a few games need', async (t) => {
   await until('another game', () => other.room);
   assert.equal(relay.rooms.size, 4);
 
-  // The fourth connection from one address is closed, before it says anything.
+  // The fourth connection from one address never comes about.
   const fourth = new (from('10.0.0.1'))(url);
-  const code = await new Promise((r) => fourth.on('close', r));
-  assert.equal(code, 1013);
+  assert.match((await new Promise((r) => fourth.on('error', r))).message, /429/);
+
+  // A map that is too large is refused, and what is said of one that fits stays short.
+  const { scenario } = checkScenario(lastStand.make());
+  other.link.send({ t: 'setup', scenario: { ...scenario, more: 'x'.repeat(OPEN.map) } });
+  await until('a refusal', () => other.errors.length);
+  assert.match(other.errors[0], /too large/);
+  scenario.players[0].more = 'x'.repeat(100_000);
+  other.link.send({ t: 'setup', scenario });
+  await until('the map', () => other.room.setup.map);
+  assert.ok(JSON.stringify(other.room).length < 3000);
 
   // Nobody can try all the codes, not even with a new connection, and not once they have found one.
   for (let i = 0; i < 4; i++) {
@@ -565,6 +574,14 @@ test('on the internet nobody gets more than a few games need', async (t) => {
   await until('the start', () => a.net && b.net);
   await play([a.net, b.net], 60);
   assert.equal(checksum(a.net.game), checksum(b.net.game));
+});
+
+test('a household is known by its address, however that is written', () => {
+  assert.equal(household('203.0.113.7'), '203.0.113.7');
+  assert.equal(household('::ffff:203.0.113.7'), '203.0.113.7');
+  for (const a of ['2001:db8::1', '2001:db8::2:3', '2001:0db8:0:0:ffff::', '2001:db8:0:0:1:2:3:4', '2001:DB8::']) assert.equal(household(a), '2001:db8:0:0', a);
+  assert.equal(household('2001:db8:0:1::1'), '2001:db8:0:1');
+  assert.equal(household('::1'), '0:0:0:0');
 });
 
 test('on the internet, whoever is in no game does not stay for ever, and a match does', async (t) => {

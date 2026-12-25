@@ -24,6 +24,8 @@ export const SPEEDS = [0.75, 1, 1.5];
 export const MAP_SIZES = [64, 80, 96, 128];
 /** The port that the Godot version opens for its players, and server/relay.js if it is told no other. */
 export const PORT = 8081;
+/** Where people meet who aren't on one network: server/meeting. */
+export const MEETING = 'wss://kingdoms-of-plastic.southcentralus.cloudapp.azure.com/play';
 
 /**
  * The address of a server from what somebody typed: '10.0.0.5', 'example.com:9000' or a whole

@@ -33,7 +33,9 @@ export const OPEN = {
   idle: 120_000, // for somebody who is in no game
   messages: 60, // a second, for long; a match needs about ten
   bytes: 400_000, // a second, for long
-  heap: 400_000_000, // no new games above this
+  map: 500_000, // letters; the largest of ours has 45,000
+  waiting: 6_000_000, // bytes on their way to somebody who doesn't fetch them
+  heap: 400_000_000, // no new games, maps or copies above this
 };
 const GUESS_MS = 600_000;
 const BURST = 10; // seconds' worth that may come at once: a whole map, or everything after a dropout
@@ -44,6 +46,16 @@ const CLEAN = [1000, 1005]; // the codes of connections that were closed on purp
 const PAGE_GONE = 1001;
 const SIDES = Object.keys(FACTIONS);
 const LEVELS = ['easy', 'normal', 'hard'];
+
+/** All that belongs to one household: whoever has one address of the new kind has a whole street of them. */
+export function household(address) {
+  const old = /(?:^|:)(\d+\.\d+\.\d+\.\d+)$/.exec(address);
+  if (old) return old[1];
+  if (!address.includes(':')) return address;
+  const [front, back] = address.toLowerCase().split('%')[0].split('::').map((x) => (x ? x.split(':') : []));
+  const all = back ? [...front, ...Array(Math.max(0, 8 - front.length - back.length)).fill('0'), ...back] : front;
+  return all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':');
+}
 
 // Turning deeply nested data back into text would overflow the stack.
 const isFlat = (v, depth = MAX_DEPTH) => !v || typeof v !== 'object' || (depth > 0 && Object.values(v).every((x) => isFlat(x, depth - 1)));
@@ -93,7 +105,8 @@ class Room {
 
   lobby() {
     const { scenario, ...setup } = this.setup;
-    const map = scenario && { name: scenario.name, description: scenario.description, players: scenario.players };
+    // Only what the room shows: this goes out to everybody after each change.
+    const map = scenario && { name: scenario.name, description: scenario.description, players: scenario.players.map((p) => ({ name: text(p.name, 40), faction: text(p.faction, 20), team: Number.isInteger(p.team) ? p.team : 0, controller: text(p.controller, 20), optional: p.optional === true })) };
     const seats = this.seats.map(({ client, ...s }) => ({ ...s, host: !!client && client === this.host }));
     this.seats.forEach((s, i) => s.client?.send({ t: 'room', code: this.code, you: i, setup: { ...setup, map }, seats }));
   }
@@ -450,7 +463,10 @@ class Client {
   }
 
   raw(data) {
-    if (this.ws.readyState === 1) this.ws.send(data);
+    const { ws } = this;
+    if (ws.readyState !== 1) return;
+    if (this.relay.limits && ws.bufferedAmount > this.relay.limits.waiting) ws.terminate();
+    else ws.send(data);
   }
 
   send(msg) {
@@ -470,6 +486,10 @@ class Client {
     }
     if (!m || typeof m !== 'object' || !isFlat(m)) return;
     if (data.length > SMALL && m.t !== 'setup' && m.t !== 'state') return;
+    if (this.relay.limits && data.length > SMALL) {
+      if (m.t === 'setup' && data.length > this.relay.limits.map) return this.fail('That map is too large for this server.');
+      if (this.relay.full) return this.fail('The server is full. Try again later.');
+    }
     this.alive = true;
     const { room } = this;
     const hosting = room && room.host === this;
@@ -518,13 +538,13 @@ export class Relay {
     this.limits = limits;
     this.guesses = new Map(); // address -> wrong codes
     this.forgiven = Date.now();
-    this.wss = new WebSocketServer({ server, path, maxPayload: BIG });
+    // Whoever is one too many is refused before there is a connection.
+    const verifyClient = ({ req }, answer) => (this.welcomes(this.addressOf(req)) ? answer(true) : answer(false, 429));
+    this.wss = new WebSocketServer({ server, path, maxPayload: BIG, ...(limits ? { verifyClient } : {}) });
     this.wss.on('connection', (ws, req) => {
       ws.address = this.addressOf(req);
       ws.since = Date.now();
-      if (!limits || this.welcomes(ws)) return new Client(this, ws, ws.address);
-      ws.on('error', () => {});
-      ws.close(1013, 'Too many');
+      return new Client(this, ws, ws.address);
     });
     this.timer = setInterval(() => this.beat(), 500);
     this.timer.unref?.();
@@ -535,15 +555,16 @@ export class Relay {
   addressOf(req) {
     const near = req?.socket?.remoteAddress || '';
     const said = this.limits && /^(::ffff:)?127\.|^::1$/.test(near) ? String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() : '';
-    const address = said || near;
-    // Whoever has one address of the new kind has a whole street of them.
-    return address.includes(':') && !address.includes('.') ? address.split(':').slice(0, 4).join(':') : address;
+    return household(said || near);
   }
 
-  welcomes(ws) {
+  welcomes(address) {
     const { people, sameAddress } = this.limits;
-    if (this.wss.clients.size > people) return false;
-    return [...this.wss.clients].filter((x) => x.address === ws.address).length <= sameAddress;
+    return this.wss.clients.size < people && [...this.wss.clients].filter((x) => x.address === address).length < sameAddress;
+  }
+
+  get full() {
+    return !!this.limits && process.memoryUsage().heapUsed > this.limits.heap;
   }
 
   /** Whether somebody sends no more than a game does. If not, that was their last word. */
@@ -589,7 +610,7 @@ export class Relay {
 
   open(client, m) {
     const { limits } = this;
-    if (this.rooms.size >= MAX_ROOMS || (limits && process.memoryUsage().heapUsed > limits.heap)) return client.fail('The server is full. Try again later.');
+    if (this.rooms.size >= MAX_ROOMS || this.full) return client.fail('The server is full. Try again later.');
     if (limits && [...this.rooms.values()].filter((r) => r.opener === client.address).length >= limits.sameHost) return client.fail('Too many games are open from your address. Close one first.');
     let code;
     do code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
