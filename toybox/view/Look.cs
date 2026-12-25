@@ -57,7 +57,7 @@ public static class Look
                 break;
         }
         if (shader == "engine") m.SetShaderParameter("stuff_tex", stuff);
-        if (shader is not ("bits" or "toy" or "engine" or "figure" or "figure_bones" or "mark" or "fog" or "solid" or "leaves")) m.SetShaderParameter("noise_tex", Noise);
+        if (shader is not ("bits" or "toy" or "toy_skin" or "flame" or "dome" or "soup" or "beam" or "engine" or "figure" or "figure_bones" or "mark" or "fog" or "solid" or "leaves")) m.SetShaderParameter("noise_tex", Noise);
         return m;
     }
 

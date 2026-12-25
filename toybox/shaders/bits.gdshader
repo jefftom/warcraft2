@@ -13,6 +13,8 @@ render_mode skip_vertex_transform, cull_back, specular_schlick_ggx;
 uniform float now = 0.0;
 uniform vec3 extent = vec3(0.1); // half its size each way
 uniform vec3 goal = vec3(0.0);
+uniform bool painted = false; // its colors are in a picture
+uniform sampler2D skin : source_color, filter_linear_mipmap;
 const float WATER = -0.2;
 
 varying flat float stuff;
@@ -39,7 +41,7 @@ void vertex() {
 	int way = int(INSTANCE_CUSTOM.y + 0.5);
 	float size = COLOR.a;
 	paint = COLOR.rgb;
-	stuff = UV.x;
+	stuff = painted ? 3.0 : UV.x;
 	glow = INSTANCE_CUSTOM.w;
 	bool wet = h2 < -50.0;
 	vec3 at = start;
@@ -130,13 +132,14 @@ void vertex() {
 
 void fragment() {
 	int k = int(stuff + 0.5);
-	ALBEDO = paint;
+	vec3 c = painted ? texture(skin, UV).rgb : paint;
+	ALBEDO = c;
 	ROUGHNESS = TOY_ROUGH[k];
 	METALLIC = TOY_METAL[k];
 	CLEARCOAT = TOY_COAT[k];
 	CLEARCOAT_ROUGHNESS = 0.12;
 	SPECULAR = 0.5;
-	RIM = 0.2;
+	RIM = k == 7 ? 0.0 : 0.2;
 	RIM_TINT = 0.7;
-	EMISSION = paint * (TOY_LIGHT[k] + glow);
+	EMISSION = c * (toy_light(k, dot(NORMAL, VIEW)) + glow);
 }

@@ -1,7 +1,9 @@
 // One effect over a plain meadow, as a strip of pictures in small steps of time:
 //   -- scene=effect what=bricks at=0.1,0.3,0.6,1,2 d=8 out=F:/a.png
 // `what` takes several names with commas (one row each): anything the rules name (duck, mend, lightfall ...),
-// a shot with shot:arrow, or one of the names in Play below. `sea` in front puts it on the water: sea:bricks.
+// a shot with shot:arrow:elf (its kind and whose it is; blast:rock:orc for what it does where it lands), or one
+// of the names in Play below. silly=comic,plungers turns on some of the switches in Extras.cs.
+// `sea` in front puts it on the water: sea:bricks.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -37,7 +39,10 @@ public static class Showcase
     {
         bool sea = what.StartsWith("sea:");
         if (sea) what = what[4..];
-        PlayerSetup[] sides = [new() { Faction = Arg("sides", "human").Split(',')[0], Controller = Controller.Idle }, new() { Faction = Arg("sides", "human,orc").Split(',')[^1], Controller = Controller.Idle }];
+        foreach (var id in Arg("silly", "").Split(',', StringSplitOptions.RemoveEmptyEntries)) Extras.Turn(id, true);
+        var words = what.Split(':');
+        string side = words.Length > 2 ? words[2] : Arg("sides", "human").Split(',')[0];
+        PlayerSetup[] sides = [new() { Faction = side, Controller = Controller.Idle }, new() { Faction = Arg("sides", "human,orc").Split(',')[^1], Controller = Controller.Idle }];
         var g = Game.Empty(5, sides, rng =>
         {
             var m = MapMaker.Meadow(rng, 48);
@@ -85,11 +90,29 @@ public static class Showcase
     /// <summary>Whoever has to be there beforehand. Returns what happens on every frame.</summary>
     static Action<float> Prepare(Battle b, Game g, string what, Vector3 at)
     {
+        if (what.StartsWith("shot:"))
+        {
+            // Somebody to be shot at, and a shot that comes flying from the left.
+            Unit goal = at.Y > Land.WATER + 0.05f ? g.AddUnit("footman", 1, 25, 24) : null;
+            return t =>
+            {
+                if (t > 0 || g.Projectiles.Count > 0) return;
+                string kind = what.Split(':')[1];
+                double x = 21 * Util.TILE, y = 24.5 * Util.TILE, tx = 25.5 * Util.TILE;
+                g.Projectiles.Add(new Projectile { Id = 9001, Kind = kind, X = x, Y = y, Sx = x, Sy = y, Tx = tx, Ty = y, Speed = RuleData.Current.Projectiles[kind].Speed, Target = goal?.Id ?? 0, Owner = 0, Damage = 1, Pierce = 1 });
+            };
+        }
         // Two bystanders, to see how large everything is.
         if (at.Y > Land.WATER + 0.05f && !Main.Args.ContainsKey("alone"))
         {
             (g.AddUnit("footman", 0, 22, 24).DirY, g.AddUnit("peasant", 0, 25, 24).DirY) = (1, 1);
         }
+        if (what is "fire" or "smoke") return t =>
+        {
+            var spot = at + new Vector3(0, 0.3f, 0);
+            if (what == "fire" && (int)(t * 60) % 3 == 0) b.Puffs.Fire(spot, 0.7f);
+            if ((int)(t * 60) % 9 == 0) b.Puffs.Smoke(spot + Vector3.Up * 0.5f, 0.8f, 0.7f);
+        };
         return null;
     }
 
@@ -97,8 +120,16 @@ public static class Showcase
     {
         Color[] knight = [new("#a3a2a4"), new("#646765"), Look.Team(0), Look.Team(0), new("#e9e5da")], house = [new("#a3a2a4"), new("#a3a2a4"), new("#646765"), new("#e9e5da"), Look.Team(0), Look.Team(0), new("#7c3f24")];
         double px = 24 * Util.TILE;
-        switch (what)
+        var words = what.Split(':');
+        if (words[0] == "shot") return;
+        switch (words[0])
         {
+            case "blast":
+                b.Puffs.Effect(new GameEvent { Type = EventType.Effect, Name = "blast", Text = words.Length > 1 ? words[1] : "shell", X = px, Y = px, Radius = 1.3, Life = 1.2, Owner = 0 }, at);
+                break;
+            case "party": b.Puffs.Party(at, 3, 2); break;
+            case "fire" or "smoke":
+                break;
             case "bricks": b.Rubble.Burst(at, 0.6f, 0.9f, 16, knight); break;
             case "house": b.Rubble.Burst(at, 3, 2, 170, house, 2); break;
             case "studs": b.Rubble.Studs(at + Vector3.Up * 0.4f, 12); break;
@@ -107,7 +138,7 @@ public static class Showcase
             case "bits":
                 // Everything that can be thrown, standing in rows.
                 var all = Enum.GetValues<Bit>();
-                for (int i = 0; i < all.Length; i++) b.Rubble.Throw(all[i], Way.Rise, at + new Vector3((i % 7 - 3) * 0.5f, 0.3f, (i / 7 - 1) * 0.6f), Vector3.Zero, Rubble.Party[i % 7], 1.6f, 30, 0, 0, 0.5f);
+                for (int i = 0; i < all.Length; i++) b.Rubble.Throw(all[i], Way.Rise, at + new Vector3((i % 7 - 3) * 0.5f, 0.3f, (i / 7 - 2) * 0.62f), Vector3.Zero, Rubble.Party[i % 7], 1.6f, 30, 0, 0, 0.5f);
                 break;
             case "hit": b.Puffs.Hit(at + Vector3.Up * 0.62f, false); break;
             case "bighit": b.Puffs.Hit(at + Vector3.Up * 0.9f, true); break;
@@ -116,7 +147,7 @@ public static class Showcase
             case "wreck": b.Puffs.Wreck(at); break;
             default:
                 double tile = Util.TILE;
-                double r = what switch { "blast" or "splash" => 1.3, "flood" => 5, "lightning" or "heal" or "warcry" or "bloom" or "hush" or "lullaby" or "volley" or "powder" => 2.5, "lightfall" or "mire" => 2.5, _ => 0.6 };
+                double r = what switch { "splash" => 1.3, "flood" => 5, "lightning" or "heal" or "warcry" or "bloom" or "hush" or "lullaby" or "volley" or "powder" => 2.5, "lightfall" or "mire" => 2.5, _ => 0.6 };
                 b.Puffs.Effect(new GameEvent { Type = EventType.Effect, Name = what, X = px, Y = px, Radius = r, Life = what == "mire" ? 8 : 1.2, Owner = 0 }, at);
                 break;
         }
