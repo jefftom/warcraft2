@@ -514,24 +514,9 @@ def lowered(high, *steps):
     return low
 
 
-def lower(name, body, weapon=None):
-    spec = FIGURES[name]
-    new_scene()
-    front = Matrix.Rotation(math.radians(-90), 4, 'Z')  # Tripo's models face +X in Blender
-    highs = [load(body, Matrix.Translation((0, spec.get('ahead', 0), 0.5)) @ front)]
-    lows = [lowered(highs[0], 60000, spec['faces'])]
-    if weapon:
-        highs.append(load(weapon, front))
-        apart(highs[1], spec['gear'], spec.get('shared'))
-        if spec.get('yellow'):
-            iron_for_yellow(highs[1])
-        if spec.get('pale'):
-            wood_for_yellow(highs[1])
-        lows.append(lowered(highs[1], 20000, spec['weapon_faces']))
-    only(*reversed(lows))
-    if weapon:
-        bpy.ops.object.join()
-    low = bpy.context.view_layer.objects.active
+def bake(low, highs, name, shaded=()):
+    """Gives the mesh `low` one texture with the colors of `highs` and the shade in their creases, and
+    writes it to assets/source. Those in `shaded` have that shade in their colors already."""
     low.name = low.data.name = name
     for p in low.data.polygons:
         p.use_smooth = True
@@ -562,8 +547,12 @@ def lower(name, body, weapon=None):
     bake.use_pass_color = True
     scene.world = bpy.data.worlds.new('world')
     scene.world.light_settings.distance = 0.16
+    for h in highs if shaded else ():
+        glow = h.data.materials[0].node_tree.nodes['Principled BSDF'].inputs
+        glow['Emission Color'].default_value = (*[1.0 if h in shaded else 0.0] * 3, 1)
+        glow['Emission Strength'].default_value = 1
     baked = {}
-    for kind, samples in (('DIFFUSE', 4), ('AO', 24)):
+    for kind, samples in (('DIFFUSE', 4), ('AO', 24), *([('EMIT', 1)] if shaded else [])):
         tex.image = bpy.data.images.new(kind, TEXTURE, TEXTURE)
         scene.cycles.samples = samples
         only(*highs, low)
@@ -571,7 +560,10 @@ def lower(name, body, weapon=None):
         baked[kind] = pixels(tex.image)
     say('baked')
     color = baked['DIFFUSE']
-    color[:, :3] *= 0.5 + 0.5 * np.clip(baked['AO'][:, :1], 0, 1) ** 0.8
+    light = np.clip(baked['AO'][:, :1], 0, 1)
+    if shaded:
+        light = np.maximum(light, baked['EMIT'][:, :1] > 0.5)
+    color[:, :3] *= 0.5 + 0.5 * light ** 0.8
     color[:, 3] = 1
     no_specks(color)
     not_quite_red(color)
@@ -587,6 +579,26 @@ def lower(name, body, weapon=None):
     out = os.path.join(ROOT, 'assets/source/tripo/painted', f'{name}.glb')
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_image_format='JPEG', export_image_quality=93)
     say('wrote', out, os.path.getsize(out) // 1024, 'KB')
+
+
+def lower(name, body, weapon=None):
+    spec = FIGURES[name]
+    new_scene()
+    front = Matrix.Rotation(math.radians(-90), 4, 'Z')  # Tripo's models face +X in Blender
+    highs = [load(body, Matrix.Translation((0, spec.get('ahead', 0), 0.5)) @ front)]
+    lows = [lowered(highs[0], 60000, spec['faces'])]
+    if weapon:
+        highs.append(load(weapon, front))
+        apart(highs[1], spec['gear'], spec.get('shared'))
+        if spec.get('yellow'):
+            iron_for_yellow(highs[1])
+        if spec.get('pale'):
+            wood_for_yellow(highs[1])
+        lows.append(lowered(highs[1], 20000, spec['weapon_faces']))
+    only(*reversed(lows))
+    if weapon:
+        bpy.ops.object.join()
+    bake(bpy.context.view_layer.objects.active, highs, name)
 
 
 # ---- skeleton and weights --------------------------------------------------------------
@@ -902,17 +914,42 @@ def marks_of(how):
 # ---- putting it together -------------------------------------------------------------------
 
 
+def kept(name):
+    """What `lower` left in assets/source."""
+    body = load(os.path.join(ROOT, 'assets/source/tripo/painted', f'{name}.glb'), Matrix.Identity(4))
+    bm = bmesh.new()  # the file has every point along a seam of the texture twice
+    bm.from_mesh(body.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bm.to_mesh(body.data)
+    bm.free()
+    return body
+
+
+def smoothed(me):
+    """Forgets the normals from the file: smooth all over, but for real edges."""
+    me.update()
+    me.normals_split_custom_set_from_vertices([(0, 0, 0)] * len(me.vertices))
+    me.set_sharp_from_angle(angle=math.radians(50))
+
+
+def write(name, body, light, arm):
+    for obj in (body, light):
+        bind(obj, arm)
+    out = os.path.join(ROOT, 'assets/models/painted', f'{name}.glb')
+    only(body, light, arm)
+    bpy.ops.export_scene.gltf(
+        filepath=out, export_format='GLB', use_selection=True, export_skins=True, export_animations=True, export_animation_mode='ACTIONS',
+        export_vertex_color='NONE', export_image_format='WEBP', export_image_quality=88,
+    )
+    say('wrote', out, os.path.getsize(out) // 1024, 'KB:', len(body.data.polygons), 'and', len(light.data.polygons), 'triangles')
+
+
 def rig(name, sheet=None):
     spec = FIGURES[name]
     H = spec['height']
     new_scene()
-    body = load(os.path.join(ROOT, 'assets/source/tripo/painted', f'{name}.glb'), Matrix.Identity(4))
+    body = kept(name)
     me = body.data
-    bm = bmesh.new()  # the file has every point along a seam of the texture twice
-    bm.from_mesh(me)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    bm.to_mesh(me)
-    bm.free()
     co = points_of(me).astype(np.float64)
     carried = co[:, 0] > ASIDE - 0.5
     co[~carried] *= H
@@ -930,9 +967,7 @@ def rig(name, sheet=None):
         put = place(np.array([*a, *(low + (high - low) * m for m in marks_of(how))]), part, how, spec)
         co[where], marks[part] = put[:len(a)], put[len(a):]
     me.vertices.foreach_set('co', co.ravel())
-    me.update()
-    me.normals_split_custom_set_from_vertices([(0, 0, 0)] * len(me.vertices))
-    me.set_sharp_from_angle(angle=math.radians(50))
+    smoothed(me)
     bones = bones_of(spec)
     if 'bow' in gear:
         a = co[gear['bow']]
@@ -958,15 +993,7 @@ def rig(name, sheet=None):
         for obj in (body, light):
             threads(obj, lines, like, score)
     clips = riders.clips_of(arm, spec) if 'mount' in spec else clips_of(arm, spec)
-    for obj in (body, light):
-        bind(obj, arm)
-    out = os.path.join(ROOT, 'assets/models/painted', f'{name}.glb')
-    only(body, light, arm)
-    bpy.ops.export_scene.gltf(
-        filepath=out, export_format='GLB', use_selection=True, export_skins=True, export_animations=True, export_animation_mode='ACTIONS',
-        export_vertex_color='NONE', export_image_format='WEBP', export_image_quality=88,
-    )
-    say('wrote', out, os.path.getsize(out) // 1024, 'KB:', len(me.polygons), 'and', len(light.data.polygons), 'triangles')
+    write(name, body, light, arm)
     if sheet:
         contact_sheet(arm, body, light, clips, spec, os.path.abspath(sheet))
 
@@ -983,6 +1010,11 @@ SHOWN = {  # rows of (clip, time) for the contact sheet; the last one is drawn w
     'ride': [
         [('Walk', i / 8) for i in range(8)],
         [('Idle', 0), ('Idle', 0.5), ('Attack', 0), ('Attack', 0.2), ('Attack', 0.36), ('Attack', 0.46), ('Attack', 0.56), ('Attack', 0.8)],
+    ],
+    'engine': [
+        [('Attack', t / 3.6) for t in (0, 0.05, 0.1, 0.2, 0.35, 0.6, 0.75, 0.95)],
+        [('Attack', t / 3.6) for t in (1.17, 1.3, 1.6, 2.2, 2.6, 2.85, 3.05, 3.25)],
+        [('Idle', 0), ('Idle', 0.5), ('Walk', 0), ('Walk', 0.125), ('Walk', 0.25), ('Walk', 0.5), ('Walk', 0.75), ('Attack', 1)],
     ],
     'work': [
         [('Work', 0), ('Work', 0.3), ('Work', 0.62), ('Work', 0.85), ('Haul', 0), ('Haul', 0.25), ('Haul', 0.5), ('Load', 0)],
@@ -1002,17 +1034,18 @@ def contact_sheet(arm, body, light, clips, spec, out, cell=330):
     sun.data.energy = 3
     sun.rotation_euler = (math.radians(45), 0, math.radians(-30))
     cam = bpy.data.objects.new('camera', bpy.data.cameras.new('camera'))
-    mounted = 'mount' in spec
+    engine = 'men' in spec
+    mounted = 'mount' in spec or engine
     hero = 'cape' in spec or spec['clips'] in ('gun', 'great', 'staff', 'blade', 'harp')
-    cam.data.type, cam.data.ortho_scale = 'ORTHO', 2.3 if mounted else 2.0 if hero else 1.6
+    cam.data.type, cam.data.ortho_scale = 'ORTHO', 1.75 if engine else 2.3 if mounted else 2.0 if hero else 1.6
 
     def look(beside):
         beside = math.radians(beside)
         d = Vector((math.sin(beside), -math.cos(beside), 0.25 if mounted else 0.45)).normalized()
-        cam.location = Vector((0, -0.05, 0.75 if mounted else 0.6)) + d * 6
+        cam.location = (Vector((0, 0.15, 0.5)) if engine else Vector((0, -0.05, 0.75 if mounted else 0.6))) + d * 6
         cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
 
-    look(65 if mounted else 35)
+    look(115 if engine else 65 if mounted else 35)
     for o in (sun, cam):
         scene.collection.objects.link(o)
     scene.camera = cam
@@ -1066,4 +1099,5 @@ def main():
         rig(args[1], args[args.index('--sheet') + 1] if '--sheet' in args else None)
 
 
-main()
+if __name__ == '__main__':
+    main()

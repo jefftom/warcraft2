@@ -100,9 +100,8 @@ All of them draw all three sides and every unit and building. A new type needs a
 in each of them, a portrait (`src/portraits.js`) and an icon in the command card,
 which is drawn from the 2D sprites. In the brick style the humans' and orcs' worker,
 foot soldier, ranged soldier and rider are glTF models from Blender. In the standard 3D
-style all three sides' workers, foot soldiers, ranged soldiers, riders, spellcasters and heroes are
-painted figures from Tripo
-(see below). Everything else is built in code.
+style all three sides' workers, foot soldiers, ranged soldiers, riders, spellcasters, heroes and siege
+engines are painted figures from Tripo (see below). Everything else is built in code.
 
 ### Figure models (`src/three/brick/figures.js`)
 
@@ -136,9 +135,14 @@ with big armies (the goal is Steam).
 - Spellcasters also have `Cast` (1 s), played when a spell takes its mana. `glow` in `MODELS` says what
   they carry that shines: the bone (`lamp`, which hangs from the staff and swings, or `harp`), its color and
   how strong it is at `rest`. Its place is found from the points on that bone, so nothing has to be measured.
+- Siege engines (`engine` in `MODELS`) have one or two of their crew with them, and a rider's limits. Their
+  bones are those of the machine first (`base`, `front` and `rear`, the axles, `arm`, `shot`, `winch`), then those of
+  the crew, with `a_` or `b_` before the name. Their `Attack` is the whole 3.6 s from one shot to the
+  next, and the game goes through it by the cooldown: the machine always, the crew while it isn't pushing.
+  The game rolls the wheels itself (`operate`). `LOADED` says when the next shot lies in the bowl.
 - Whatever is strongly red in the texture is cloth and gets the team's color. So keep red
   for the cloth, and off the skin, the leather and the metal.
-- The first 36% of `Attack` is shown while a blow or a shot comes due (the last `lead` seconds of
+- But for the engines, the first 36% of `Attack` is shown while a blow or a shot comes due (the last `lead` seconds of
   the cooldown), the rest once it is struck (over `after` seconds). An arrow or a throwing axe
   leaves the hand right after the 36%, when the game sends its own on the way.
 
@@ -298,6 +302,10 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
   someone in the saddle, which points belong to whom (`settle`), and their clips. How a mount
   runs and how its rider holds the weapon are numbers in `ways`. The three share one model
   of their weapons (`shared`: each takes its own from it).
+- `painted_engines.py` makes the siege engines, with the same two steps. A machine is modeled without its arm;
+  arm, shot and winch of all three are one more model. `lower` cuts off one wheel and drops the rest, `rig`
+  puts it on four times; the crew are painted workers from `assets/source/tripo/painted/`. All measures are
+  in `ENGINES`, the times of loading in `clips_of`.
 - Conventions: Blender is Z-up and figures face −Y; the glTF export turns that
   into Y-up facing +Z, which the game expects. `import bpy` must come before
   `bmesh` and `mathutils`. Budget is about 7–9k triangles and under 500 KB
@@ -306,14 +314,14 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
 ## Next steps
 
 1. **Painted figures for the rest of the standard 3D style.** Workers, foot soldiers,
-   ranged soldiers, riders, spellcasters and heroes of all three sides are done; next would be the
-   siege engines and the powder carriers, then flyers, ships and buildings.
+   ranged soldiers, riders, spellcasters, heroes and siege engines of all three sides are done; next would be the
+   powder carriers, then flyers, ships and buildings.
    What worked: a concept picture of the figure from the front, empty-handed, arms a little
    away from the body (`assets/source/concept/`); Tripo's other three views of
    it; a model from the four views; the weapon (and the shield beside it) as a model of its own. A
    feather or hat must not touch the edge of the picture. For the riders one picture showed an
    exact side view and front view side by side, and a second one the back; mirrored, the side view is
-   the fourth. Tripo's own views of an animal don't fit together. Tripo copies what it
+   the fourth. For the siege engines the drawings of the four sides were first stretched to one height. Tripo's own views of an animal don't fit together. Tripo copies what it
    is shown: our own reference sheets only gave us our own toy grunt back. Each model costs
    the owner credits (about 40 with its texture), so ask before making more.
 2. An idea the owner has raised: a Steam release. The desktop program (`desktop/`),

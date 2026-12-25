@@ -29,6 +29,7 @@ import { approach, clamp01, inCombat, lerp, readiness, smooth } from './unit-kit
  * hangs there, once it is held up and as it is thrown. Both are [x, y, z] in front of someone who faces +Z.
  * `glow`: a caster, who also has the clip Cast, for a spell. What shines is on the bone `on` (the lantern, the
  * kettle, the harp), in its `color`, and as strong as `rest` while nothing happens.
+ * `engine`: a machine on wheels with a crew. Its Attack is the whole time from one shot to the next.
  */
 const MODELS = {
   'human:peasant': { path: 'assets/models/painted/human_peasant.glb', stride: 0.61, lift: 1.4, works: true },
@@ -45,6 +46,7 @@ const MODELS = {
     after: 0.6,
     glow: { on: 'lamp', color: [1, 0.68, 0.22], rest: 0.7 },
   },
+  'human:catapult': { path: 'assets/models/painted/human_catapult.glb', stride: 0.52, lift: 1.3, vivid: 1.05, engine: true },
   'orc:peasant': { path: 'assets/models/painted/orc_peon.glb', stride: 0.59, lift: 1.4, works: true },
   'orc:footman': { path: 'assets/models/painted/orc_grunt.glb', stride: 0.67, lift: 1.4 },
   'orc:archer': { path: 'assets/models/painted/orc_axe_thrower.glb', stride: 0.68, lift: 1.4, lead: 0.5, after: 0.65 },
@@ -66,6 +68,7 @@ const MODELS = {
     after: 0.6,
     glow: { on: 'lamp', color: [0.42, 0.95, 0.16], rest: 0.7 },
   },
+  'orc:catapult': { path: 'assets/models/painted/orc_catapult.glb', stride: 0.56, lift: 1.4, engine: true },
   'elf:peasant': { path: 'assets/models/painted/elf_forager.glb', stride: 0.63, lift: 1.4, works: true },
   'elf:footman': { path: 'assets/models/painted/elf_briar_guard.glb', stride: 0.71, lift: 1.2 },
   'elf:archer': { path: 'assets/models/painted/elf_longbow.glb', stride: 0.65, lift: 1.4, lead: 0.45, after: 0.62 },
@@ -78,6 +81,7 @@ const MODELS = {
     after: 0.6,
     glow: { on: 'harp', color: [1, 0.8, 0.45], rest: 0.3 },
   },
+  'elf:catapult': { path: 'assets/models/painted/elf_catapult.glb', stride: 0.52, lift: 1.3, vivid: 1.1, engine: true },
   'elf:champion': { path: 'assets/models/painted/elf_champion.glb', stride: 0.87, lift: 1.2 },
   'elf:captain': { path: 'assets/models/painted/elf_captain.glb', stride: 0.77, lift: 1.4, lead: 0.45, after: 0.62 },
 };
@@ -86,6 +90,10 @@ const AFTER = 0.4;
 const TOOLS = ['weapon', 'pick', 'sack', 'logs']; // the bones of a worker's axe, pick, gold and wood
 const SPELL = 8; // so much mana gone at once was a spell
 const CHOP = 0.55; // seconds from one stroke of the axe to the next
+
+const CREW = /^[ab]_/; // how the bones of an engine's crew are named
+const WHEELS = ['front', 'rear']; // and its axles
+const LOADED = 0.9; // where in an engine's Attack the new shot lies in the bowl
 
 const RATE = 30; // poses kept for each second of a clip
 const STRUCK = 0.36; // where in the Attack clip the arm is highest: the blow is due
@@ -129,6 +137,9 @@ function geometryOf(mesh) {
   for (const [name, own] of [['position', 'position'], ['normal', 'normal'], ['uv', 'uv'], ['skinIndex', 'aBones'], ['skinWeight', 'aWeights']]) geo.setAttribute(own, from.attributes[name]);
   return geo;
 }
+
+/** Where a bone turns, in the space of the mesh. */
+const jointOf = (mesh, bone) => new THREE.Vector3().setFromMatrixPosition(view.copy(mesh.bindMatrix).premultiply(mesh.skeleton.boneInverses[bone]).invert());
 
 /** What shines: the number of its bone and the middle of its points, in the space of the mesh. */
 function lampOf(mesh, name) {
@@ -177,12 +188,20 @@ class PaintedModel {
     const full = scene.getObjectByName('Full');
     const light = scene.getObjectByName('Light');
     this.bones = full.skeleton.bones.length;
-    this.head = full.skeleton.bones.findIndex((b) => b.name === 'head');
-    // The joint the head turns about, in the space of the mesh.
-    this.neck = new THREE.Vector3().setFromMatrixPosition(view.copy(full.bindMatrix).premultiply(full.skeleton.boneInverses[this.head]).invert());
-    this.tools = spec.works ? TOOLS.map((name) => full.skeleton.bones.findIndex((b) => b.name === name)) : [];
+    const names = full.skeleton.bones.map((b) => b.name);
+    const joints = (list) => list.map((bone) => ({ bone, at: jointOf(full, bone) }));
+    this.heads = joints(names.flatMap((name, i) => (name.replace(CREW, '') === 'head' ? [i] : [])));
+    this.tools = spec.works ? TOOLS.map((name) => names.indexOf(name)) : [];
     if (this.tools.includes(-1)) throw new Error('a tool or a load is missing');
     if (spec.glow) this.lamp = lampOf(full, spec.glow.on);
+    if (spec.engine) {
+      // The bones of the machine come first, then those of its crew.
+      this.machine = names.findIndex((name) => CREW.test(name));
+      this.shot = names.indexOf('shot');
+      this.wheels = WHEELS.map((name) => names.indexOf(name));
+      if ([this.machine, this.shot, ...this.wheels].includes(-1) || names.slice(this.machine).some((name) => !CREW.test(name))) throw new Error('its bones are not those of an engine');
+      this.wheels = joints(this.wheels);
+    }
     // Both meshes are on one skeleton, and their bones have to come in the same order.
     if (light.skeleton.bones.some((b, i) => b !== full.skeleton.bones[i])) throw new Error('its two meshes differ in their bones');
     this.full = geometryOf(full);
@@ -199,8 +218,8 @@ class PaintedModel {
     return this.maps.get(main);
   }
 
-  /** Adds `share` of the pose at `at` (0 to 1) of a clip to the bones that start at `o`. */
-  add(out, o, name, at, share) {
+  /** Adds `share` of the pose at `at` (0 to 1) of a clip to the bones that start at `o`: to all, or to those from `first` up to `end`. */
+  add(out, o, name, at, share, first = 0, end = this.bones) {
     if (share < 0.001) return;
     const { data, steps } = this.clips[name];
     const f = clamp01(at) * steps;
@@ -208,13 +227,15 @@ class PaintedModel {
     const size = this.bones * 12;
     const b = (f - from) * share;
     const a = share - b;
-    for (let i = 0, p = from * size, q = p + size; i < size; i++) out[o + i] += data[p + i] * a + data[q + i] * b;
+    for (let i = first * 12, p = from * size, q = p + size; i < end * 12; i++) out[o + i] += data[p + i] * a + data[q + i] * b;
   }
 
-  /** Drops the head by `angle` onto the chest, whatever the pose. */
-  nod(out, o, angle) {
-    const h = o + this.head * 12;
-    const { x, y, z } = this.neck;
+  /** Turns bones forward by `angle` about their joints, whatever the pose: heads that nod, wheels that roll. */
+  tilt(out, o, joints, angle) {
+    for (const { bone, at } of joints) this.tiltOne(out, o + bone * 12, at, angle);
+  }
+
+  tiltOne(out, h, { x, y, z }, angle) {
     const [py, pz] = [4, 8].map((r) => out[h + r] * x + out[h + r + 1] * y + out[h + r + 2] * z + out[h + r + 3]);
     const c = Math.cos(angle);
     const s = Math.sin(angle);
@@ -383,8 +404,9 @@ export class PaintedBatch extends InstanceBatch {
 
   /** Keeps up with what a unit does, seen or not. */
   follow(u, st, dt) {
-    const { after = AFTER, works, mount, stride, muzzle, sparks, glow, clips } = this.model;
-    st.guard = approach(st.guard, inCombat(u) ? 1 : 0, dt * 7);
+    const { after = AFTER, works, mount, stride, muzzle, sparks, glow, clips, engine } = this.model;
+    // The crew winds the arm down after a shot, even if there is nothing left to aim at.
+    st.guard = approach(st.guard, inCombat(u) || (engine && u.cooldown > 0) ? 1 : 0, dt * 7);
     st.nod = dozing(u, st, dt);
     if (st.fired) st.swing = 0;
     else if (st.swing !== undefined) st.swing += dt;
@@ -427,12 +449,38 @@ export class PaintedBatch extends InstanceBatch {
     return job?.res === 'wood' ? 'weapon' : 'pick';
   }
 
+  /** Bones of an engine: the machine goes by the time since its last shot, its crew pushes, winds or waits. */
+  operate(o, u, st, clock) {
+    const { model, boneData: out } = this;
+    const { machine, wheels, clips, stride } = model;
+    const at = 1 - clamp01(u.cooldown / u.def.cooldown);
+    model.add(out, o, 'Attack', at, 1, 0, machine);
+    const roll = u.walkAnim / wheels[0].at.y; // they stand on the ground
+    model.tilt(out, o, wheels, roll % (Math.PI * 2));
+    const jolt = 0.006 * Math.abs(Math.sin(roll * 1.7 + st.seed * 9)) * st.walk;
+    for (let b = 0; b < machine; b++) if (!wheels.some((w) => w.bone === b)) out[o + b * 12 + 7] += jolt;
+    const busy = smooth(st.guard) * (1 - st.walk);
+    // Without hands to lift it, the next shot is not there before it lies in the bowl.
+    if (at < LOADED && busy < 0.95 && at > 0.1) out.fill(0, o + model.shot * 12, o + model.shot * 12 + 12);
+    model.add(out, o, 'Attack', at, busy, machine);
+    model.add(out, o, 'Walk', (u.walkAnim / stride + st.seed) % 1, st.walk, machine);
+    model.add(out, o, 'Idle', (clock / clips.Idle.seconds + st.seed) % 1, 1 - busy - st.walk, machine);
+  }
+
   /** Writes a figure's bones. */
   pose(i, u, st, clock) {
     const { model, boneData: out } = this;
-    const { clips, lead = LEAD, after = AFTER } = model;
     const o = i * this.bones * 12;
     out.fill(0, o, o + this.bones * 12);
+    if (model.engine) this.operate(o, u, st, clock);
+    else this.act(o, u, st, clock);
+    if (st.nod) model.tilt(out, o, model.heads, (0.6 + 0.05 * Math.sin(clock * 1.15 + st.seed * 6)) * st.nod);
+  }
+
+  /** Bones of a figure that walks, fights and works. */
+  act(o, u, st, clock) {
+    const { model, boneData: out } = this;
+    const { clips, lead = LEAD, after = AFTER } = model;
     // The arms go up for a spell, whatever they were doing.
     const spell = st.cast === undefined ? 0 : smooth(Math.min(1, st.cast / 0.12, (clips.Cast.seconds - st.cast) / 0.25));
     if (spell) model.add(out, o, 'Cast', st.cast / clips.Cast.seconds, spell);
@@ -453,7 +501,6 @@ export class PaintedBatch extends InstanceBatch {
       model.add(out, o, 'Haul', round, st.walk * rest * load);
       model.add(out, o, 'Load', breath, (1 - st.walk) * rest * load);
     }
-    if (st.nod) model.nod(out, o, (0.6 + 0.05 * Math.sin(clock * 1.15 + st.seed * 6)) * st.nod);
     if (model.works) model.show(out, o, this.toolOf(u));
     if (model.glow) {
       const charge = smooth(st.guard) * readiness(u, 0.6);
