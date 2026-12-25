@@ -156,6 +156,16 @@ ignores. It needs the export templates of the .NET version, and the folder it wr
 them. The Windows build takes all options above, too, so `KingdomsTrial.exe --headless --fixed-fps 60 -- pads` checks the very files that
 are passed on. If the export writes its files but doesn't end, stop it and run it again: the first one on a PC did that, the next took 7 seconds.
 
+`node godot/tools/installer.mjs` packs the Windows build into `build/KingdomsOfPlastic-Setup.exe`, with NSIS 3 (free, also for games that
+are sold), unpacked beside the checkout as `NSIS/`. It takes two and a half minutes, with `quick` seconds. The installer (`installer/windows.nsi`):
+
+- installs for one person into `%LOCALAPPDATA%\Programs`, so nobody is asked for an administrator; `/S` installs without a window
+- takes the place of an older version, and waits if the game still runs
+- removes only what it installed. Saved games and settings are in `%APPDATA%\kingdoms-of-plastic-trial` and always stay
+- leaves other shortcuts of the same name alone, such as the one of `setup-windows.cmd`, and gives its own another name then
+
+It is not signed, so Windows warns about it. `tools/installer_art.py` makes its pictures.
+
 ## Decisions, and why
 
 - **C# for the rules.** The same searches for targets and paths took 7.3 and 363 ms

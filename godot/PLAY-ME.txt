@@ -1,7 +1,8 @@
 KINGDOMS OF PLASTIC, ON ITS WAY TO GODOT
 
-Windows   Unpack the whole folder and start KingdomsTrial.exe. Windows doesn't know who
-          made it and will warn: choose "More info", then "Run anyway".
+Windows   Start KingdomsOfPlastic-Setup.exe; the game is in the Start menu then. Or, from the zip,
+          unpack the whole folder and start KingdomsTrial.exe. Windows doesn't know who made
+          either and will warn: choose "More info", then "Run anyway".
 Mac       Unpack it and try to open it. macOS will refuse at first: go to System Settings,
           Privacy & Security, scroll down and choose "Open Anyway".
 Linux     Unpack it and start KingdomsTrial.x86_64.

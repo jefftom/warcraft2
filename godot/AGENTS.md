@@ -21,7 +21,8 @@ Next, in this order:
    the internet: so far only programs on one computer have played each other, a real browser page among them, on this network and by way
    of the server on the internet.
 2. The Windows build on another PC, one without .NET and with a weaker graphics card. On the owner's PC it runs, passes all checks
-   and is as fast as the game from the editor. It is not signed, so Windows warns about it.
+   and is as fast as the game from the editor. An installer packs it (`tools/installer.mjs`), tried on the owner's PC only. Neither is
+   signed, so Windows warns about them.
 3. Deeds (`src/deeds.js`), animals (`src/critters.js`), colors for color-blind players (`src/colors.js`), tips for beginners
    (`src/coach.js`, `src/help.js`), the battle of the day (`src/daily.js`), best results (`src/bests.js`).
 4. The map editor (`src/editor.js`), then Steam's SDK.
