@@ -103,7 +103,7 @@ public sealed partial class Puffs
                         if (down >= 1 && !p.Struck)
                         {
                             p.Struck = true;
-                            Emit(new Puff { Kind = Look2.Light, At = p.At + Vector3.Up * 0.2f, Life = 0.35f, Size = 1.5f, Size1 = 0.8f, Number = 0.6f, C = STORM, C1 = STORM with { A = 0 } });
+                            Emit(new Puff { Kind = Look2.Light, At = p.At + Vector3.Up * 0.2f, Life = 0.35f, Size = 1.1f, Size1 = 0.6f, Number = 0.4f, C = new Color(0.12f, 0.5f, 1.4f, 0.8f), C1 = new Color(0.1f, 0.3f, 1.2f, 0) });
                             Twinkle(p.At + Vector3.Up * 0.15f, STORM, 0.9f, 0.3f);
                             for (int k = 0; k < 7; k++) battle.Rubble.Throw(Bit.Shard, Way.Bounce, p.At + Vector3.Up * 0.1f, new Vector3(S() * 2.4f, 2 + 2 * F(), S() * 2.4f), new Color("#7fd4ff"), 0.4f + 0.5f * F(), 0.7f + 0.6f * F(), 0, 9, 9, 0.4f);
                             for (int k = 0; k < 3; k++) battle.Rubble.Throw(k == 0 ? Bit.Plate2 : Bit.Plate, Way.Bounce, p.At + Vector3.Up * 0.1f, new Vector3(S() * 1.6f, 2.4f + 1.6f * F(), S() * 1.6f), EARTH[rng.Next(EARTH.Length)], 0.7f, 2 + F());
@@ -251,32 +251,32 @@ public sealed partial class Puffs
                 break;
             case "lightning":
                 {
-                    Add("cloud", at + new Vector3(0, 3.0f, -0.2f), 0.8f + r * 0.42f, 1.7f);
+                    Add("cloud", at + new Vector3(0, 4.3f, -0.4f), 0.75f + r * 0.36f, 1.7f);
                     for (int i = 0; i < 6; i++)
                     {
                         float a = i * 2.4f, d = i == 0 ? 0 : r * (0.35f + 0.5f * F());
                         var p = at + new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
                         p.Y = Math.Max(battle.Land.Height(p.X, p.Z), Land.WATER);
-                        Add("bolt", p, 1.0f + 0.25f * F(), 0.45f, 0.10f + i * 0.13f);
+                        Add("bolt", p, 1.9f + 0.4f * F(), 0.42f, 0.10f + i * 0.13f);
                     }
                     battle.Marks.Wave(at, c, r * 2, 0.5f);
                     battle.Rig.Shake(0.22f, at);
                     break;
                 }
             case "lightfall":
-                Beam(at, r * 1.05f, new Color(1.0f, 0.74f, 0.28f), 1.9f);
-                Beam(at, r * 0.45f, new Color(1.0f, 0.9f, 0.6f), 1.6f);
+                Beam(at, r * 1.05f, new Color(1.0f, 0.55f, 0.10f), 1.9f);
+                Beam(at, r * 0.45f, new Color(1.0f, 0.78f, 0.32f), 1.6f);
                 Around(at, r, 34, p => loose.Throw(Bit.Shard, Way.Bounce, p + new Vector3(0, 4.5f + 2.5f * F(), 0), new Vector3(S() * 0.4f, -6, S() * 0.4f), new Color(F() < 0.7f ? "#ffc62e" : "#fff0a8"), 0.8f + 0.9f * F(), 1.4f + 0.7f * F(), 0.8f * F(), 9, 6, 0.5f));
                 Around(at, r, 24, p => Twinkle(p + new Vector3(0, 0.2f + 1.8f * F(), 0), GOLDEN, 0.16f + 0.16f * F(), 0.6f, 1.0f * F()));
                 Crystals(at, r, 14, new Color("#ffc62e"), 1.7f, 1.9f);
                 battle.Marks.Wave(at, c, r * 2, 0.7f);
                 break;
             case "volley":
-                Around(at, r, 64, p =>
+                Around(at, r, 74, p =>
                 {
                     // Arrows out of the sky, some with a glint at the tip.
                     float late = 0.6f * F();
-                    loose.Throw(Bit.Leafarrow, Way.Bounce, p + new Vector3(S() * 0.3f, 4 + 3 * F(), S() * 0.3f - 0.8f), new Vector3(0.3f * S(), -8, 1.2f), Colors.White, 0.95f, 1.7f + F(), late, 9, 3);
+                    loose.Throw(Bit.Leafarrow, Way.Dart, p + new Vector3(-2.2f + S() * 0.3f, 5 + 3 * F(), S() * 0.3f), new Vector3(3.6f + 0.4f * S(), -9, 0.3f * S()), Colors.White, 1.5f, 2 + F(), late, 6, 0);
                     if (F() < 0.4f) Twinkle(p + Vector3.Up * 0.1f, GOLDEN, 0.2f, 0.25f, late + 0.45f);
                 });
                 Around(at, r, 26, p => loose.Throw(Bit.Leaf, Way.Flutter, p + Vector3.Up * 2.4f, new Vector3(S(), 0, S()) * 0.4f, Any(LEAVES), 0.9f, 2.2f + F(), 0.4f * F(), 1.8f, 6));
@@ -306,13 +306,13 @@ public sealed partial class Puffs
                 {
                     if (Extras.On("comic")) Put(Sign.Shh, at + Vector3.Up * 0.9f, 0.75f, 1.7f, 0.08f, 0.02f);
                     // A dome of night closes over them, and only mist is left.
-                    Dome(at, r, new Color(0.42f, 0.30f, 1.0f), 1.7f);
+                    Dome(at, r, new Color(0.26f, 0.12f, 1.0f), 1.7f);
                     int n = 18;
                     for (int i = 0; i < n; i++)
                     {
                         float a = i * Mathf.Tau / n;
                         var way = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
-                        Cotton(at + way * r * 0.8f + Vector3.Up * 0.12f, way * -0.8f + Vector3.Up * 0.2f, new Color(0.10f, 0.08f, 0.28f), 0.16f, 0.42f, 1.3f + 0.7f * F(), 0.9f, 0.2f);
+                        Emit(new Puff { Kind = Look2.Light, At = at + way * r * 0.75f + Vector3.Up * 0.2f, V = way * -0.7f + new Vector3(-way.Z, 0.1f, way.X) * 0.8f, Life = 1.3f + 0.6f * F(), Size = 0.4f, Size1 = 0.75f, Turn = F(), Number = 1.6f, C = new Color(0.10f, 0.05f, 0.42f, 0.7f), C1 = new Color(0.08f, 0.05f, 0.4f, 0) });
                     }
                     Around(at, r, 22, p => Twinkle(p + Vector3.Up * (0.3f + 1.2f * F()), MOON, 0.15f, 0.7f, F()));
                     break;
@@ -328,13 +328,13 @@ public sealed partial class Puffs
             case "mend":
                 Heal(at + Vector3.Up * 0.7f, 4);
                 if (Extras.On("comic")) Patch(at);
-                Beam(at, 0.42f, new Color(0.35f, 1.0f, 0.3f), 0.9f);
+                Beam(at, 0.42f, new Color(0.2f, 1.0f, 0.12f), 0.9f);
                 battle.Marks.Wave(at, c, 1.3f, 0.6f);
                 for (int i = 0; i < 9; i++) Mote(at + new Vector3(S() * 0.3f, 0.2f + 0.7f * F(), S() * 0.3f), HEALING, 0.8f, 0.07f, 0.8f);
                 break;
             case "heal":
                 // Stand Fast: a golden shield over everybody close by.
-                Dome(at, r, new Color(1.0f, 0.66f, 0.18f), 1.6f);
+                Dome(at, r, new Color(1.0f, 0.46f, 0.05f), 1.8f);
                 battle.Marks.Wave(at, GOLDEN, r * 2, 0.8f);
                 Around(at, r, 12, p => Heal(p + Vector3.Up * 0.5f, 1));
                 Around(at, r, 34, p => Mote(p + Vector3.Up * 0.2f, GOLDEN, 0.9f, 0.08f, 1));
@@ -347,7 +347,7 @@ public sealed partial class Puffs
                 });
                 Around(at, r, 44, p => loose.Throw(Bit.Leaf, Way.Flutter, p + Vector3.Up * 0.3f, new Vector3(S(), 2.5f + 2 * F(), S()), Any(LEAVES), 0.9f, 2.4f + F(), 0.6f * F(), 0.9f, 5));
                 Around(at, r, 40, p => Mote(p + Vector3.Up * 0.2f, HEALING, 1.1f, 0.08f, 1.3f));
-                Beam(at, 0.8f, new Color(0.4f, 1.0f, 0.35f), 1.5f);
+                Beam(at, 0.8f, new Color(0.25f, 1.0f, 0.15f), 1.5f);
                 break;
             case "warcry" or "frenzy":
                 {
@@ -362,7 +362,18 @@ public sealed partial class Puffs
                         Fire(at + way * 0.36f + Vector3.Up * 0.1f, all ? 0.6f : 0.42f);
                         loose.Throw(Bit.Flame, Way.Bounce, at + way * 0.3f + Vector3.Up * 0.2f, way * (all ? r * 0.9f : 0.6f) + Vector3.Up * (2 + F()), Colors.White, all ? 1.7f : 1, 0.9f + 0.3f * F(), 0, 9, 3);
                     }
-                    if (all) Around(at, r, 24, p => Fire(p + Vector3.Up * 0.15f, 0.42f));
+                    // For everybody close by, rings of fire run outward one after the other.
+                    if (all) for (int ring = 1; ring <= 4; ring++)
+                    {
+                        int m = 9 * ring;
+                        for (int i = 0; i < m; i++)
+                        {
+                            float a = (i + 0.3f * S()) * Mathf.Tau / m;
+                            var p = at + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * r * ring / 4;
+                            p.Y = Math.Max(battle.Land.Height(p.X, p.Z), Land.WATER) + 0.2f;
+                            Fire(p, 0.5f + 0.35f * F(), ring * 0.13f);
+                        }
+                    }
                     Around(at, all ? r : 0.4f, all ? 30 : 8, p => Mote(p + Vector3.Up * 0.4f, RAGE, 1.1f, 0.08f, 0.9f));
                     if (Extras.On("comic")) Around(at, all ? r : 0.35f, all ? 14 : 3, p => loose.Throw(Bit.Chili, Way.Rise, p + Vector3.Up * (0.6f + 0.3f * F()), new Vector3(S() * 0.4f, 0.8f, 0), Colors.White, 1 + 0.4f * F(), 1.2f + 0.4f * F(), 0.35f * F(), 0, 3));
                     // Steam out of the nose.
@@ -398,7 +409,7 @@ public sealed partial class Puffs
                 for (int i = 0; i < 12; i++)
                 {
                     float a = i * Mathf.Tau / 12;
-                    Cotton(at + new Vector3(Mathf.Cos(a), 0.05f, Mathf.Sin(a)) * r * 0.6f, new Vector3(-Mathf.Sin(a), 0.1f, Mathf.Cos(a)) * 0.8f, new Color(0.16f, 0.13f, 0.42f), 0.14f, 0.36f, 1.5f + 0.5f * F(), 0.6f, 0.2f);
+                    Emit(new Puff { Kind = Look2.Light, At = at + new Vector3(Mathf.Cos(a), 0.1f, Mathf.Sin(a)) * r * 0.6f, V = new Vector3(-Mathf.Sin(a), 0.1f, Mathf.Cos(a)) * 1.1f, Life = 1.6f + 0.6f * F(), Size = 0.45f, Size1 = 0.8f, Turn = F(), Number = 1.6f, C = new Color(0.20f, 0.10f, 0.75f, 0.8f), C1 = new Color(0.1f, 0.1f, 0.6f, 0) });
                 }
                 break;
             default:
@@ -421,7 +432,8 @@ public sealed partial class Puffs
         Bang(at, r * 1.15f, YELLOW, 16, null, 22);
         loose.Burst(at, 0.8f, 0.6f, 26, [new("#7a4c26"), new("#a8713f"), new("#a8713f"), new("#4a4f55")], 1.9f);
         loose.Burst(at, r, 0.2f, 14, EARTH, 1.3f);
-        for (int i = 0; i < 9; i++) Smoke(at + new Vector3(S(), 0.4f, S()) * r * 0.4f, 1, 0.55f, 1.2f);
+        for (int i = 0; i < 7; i++) Smoke(at + new Vector3(S(), 0.4f, S()) * r * 0.4f, 0.8f, 0.6f, 1.5f);
+        for (int i = 0; i < 22; i++) Fire(at + new Vector3(S(), 0.35f, S()) * r * 0.5f, 0.5f + 0.5f * F(), 0.12f * F());
         if (Extras.On("confetti")) loose.Confetti(at + Vector3.Up * 0.3f, 190, 1.6f);
         battle.Marks.Wave(at, FIRE, r * 2.4f, 0.4f);
         battle.Rig.Shake(0.35f, at);
@@ -525,7 +537,7 @@ public sealed partial class Puffs
                 break;
         }
         if (Extras.On("confetti")) loose.Confetti(at + Vector3.Up * 0.3f, 40, 1);
-        battle.Marks.Wave(at, FIRE, r * 1.6f, 0.35f);
+        battle.Marks.Wave(at, toy switch { "moonball" or "balloon" => STORM, "thistle" => MOON, "acorn" or "cabbage" => BOG, _ => FIRE }, r * 1.6f, 0.35f);
     }
 
     /// <summary>Water thrown up: drops that fall back, and suds.</summary>

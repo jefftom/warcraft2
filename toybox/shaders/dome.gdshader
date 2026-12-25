@@ -22,7 +22,7 @@ void fragment() {
 	float when = smoothstep(0.0, 0.25, rise * 1.5 - UV.y - 0.25 * some(cell)); // each plate snaps in on its own
 	float flash = smoothstep(0.0, 0.2, when) * smoothstep(1.0, 0.5, when);
 	float side = 1.0 - abs(dot(normalize(NORMAL), VIEW));
-	float body = 0.10 + 0.10 * some(cell + 7.0) + 0.75 * pow(side, 2.2);
-	float bright = body * (1.0 - 0.6 * clamp(gap, 0.0, 1.0)) + 0.25 * clamp(gap, 0.0, 1.0) * side + 1.4 * flash;
+	float body = 0.03 + 0.13 * some(cell + 7.0) * some(cell + 3.0) + 0.85 * pow(side, 2.6);
+	float bright = body * (1.0 - 0.5 * clamp(gap, 0.0, 1.0)) + (0.06 + 0.3 * side) * clamp(gap, 0.0, 1.0) + 1.1 * flash;
 	ALBEDO = color * bright * step(0.01, when) * strength * mix(1.0, 0.45, UV.y);
 }

@@ -12,7 +12,7 @@ namespace Kop;
 public enum Bit { Brick, Brick2, Brick4, Plate, Plate2, Round, Slope, Stud, Heart, Star, Paper, Note, Plaster, Chili, Feather, Petal, Shaving, Drop, Bone, Acorn, Bubble, Flower, Carrot, Chicken, Fish, Plunger, Pea, Cork, Plane, Tennis, Cabbage, Paperball, Berry, Arrow, Leafarrow, Axe, Spear, Leafspear, Cannonball, Balloonskin, Flame, Roundlet, Shard, Cross, Leaf }
 
 /// <summary>How it moves: see shaders/bits.gdshader.</summary>
-public enum Way { Bounce, Hop, Rise, Flutter, Stand, Home }
+public enum Way { Bounce, Hop, Rise, Flutter, Stand, Home, Dart }
 
 public sealed partial class Rubble : Node3D
 {
@@ -136,7 +136,7 @@ public sealed partial class Rubble : Node3D
                 break;
             case Bit.Carrot: t.Lathe([0, -0.02f, 0.068f, -0.02f, 0.075f, -0.012f, 0.075f, 0.012f, 0.068f, 0.02f, 0.03f, 0.02f, 0.026f, 0.026f, 0, 0.026f], 14, Toy.Hex("#ff8a1f")); break;
             case Bit.Flame:
-                t.Tube([new(0, -0.11f, 0), new(0, -0.06f, 0), new(0.01f, 0, 0), new(-0.012f, 0.06f, 0), new(0.025f, 0.12f, 0)], [0.025f, 0.052f, 0.05f, 0.026f, 0.002f], 8, Toy.Hex("#ffd21e"), Stuff.Crystal, Toy.Hex("#ff4a0a"));
+                t.Tube([new(0, -0.11f, 0), new(0, -0.06f, 0), new(0.01f, 0, 0), new(-0.012f, 0.06f, 0), new(0.025f, 0.12f, 0)], [0.025f, 0.052f, 0.05f, 0.026f, 0.002f], 8, Toy.Hex("#ffb400"), Stuff.Crystal, Toy.Hex("#ff2c00"));
                 break;
             case Bit.Roundlet: t.Move(0, -0.03f, 0).Lathe([0, 0, 0.07f, 0, 0.08f, 0.01f, 0.08f, 0.048f, 0.07f, 0.058f, 0.048f, 0.058f, 0.048f, 0.088f, 0.04f, 0.094f, 0, 0.094f], 12, w); break;
             case Bit.Shard: t.Gem(0.055f, 0.13f, 0.10f, 5, w); break;
@@ -187,7 +187,7 @@ public sealed partial class Rubble : Node3D
         var bin = Of(what);
         if (Moon && way is not (Way.Rise or Way.Stand)) (pull, life, spin) = (pull * 0.13f, life * 2.2f, spin * 0.35f);
         float lands = 0, h1 = 0, h2 = 0;
-        if (way is Way.Bounce or Way.Hop or Way.Home)
+        if (way is Way.Bounce or Way.Hop or Way.Home or Way.Dart)
         {
             // When it comes down, and on what: two guesses are enough for ground as flat as this.
             float ground = Floor(at.X, at.Z, out _);

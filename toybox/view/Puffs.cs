@@ -75,13 +75,13 @@ public sealed partial class Puffs : Node3D
         float g = Mathf.Lerp(0.80f, 0.045f, MathF.Sqrt(dark));
         // Every third is a round stud that drifts up in between.
         if (F() < 0.34f) battle.Rubble.Throw(Bit.Roundlet, Way.Rise, at + new Vector3(S(), 0.5f * F(), S()) * 0.12f, new Vector3(0.35f + 0.25f * S(), rise * (1.1f + 0.7f * F()), 0.15f * S()), new Color(g, g, g * 1.04f).LinearToSrgb(), Math.Clamp(size * (0.7f + 0.7f * F()), 0.3f, 1.3f), 1.3f + 0.9f * F(), 0, 0, 3);
-        Cotton(at + new Vector3(S(), 0, S()) * 0.05f, new Vector3(0.18f + 0.1f * S(), rise * (0.8f + 0.4f * F()), 0.08f + 0.1f * S()), new Color(g, g * 0.97f, g * 1.03f), size * 0.34f, size * 1.05f, 1.5f + 0.9f * F(), 0.35f, 0.3f);
+        Cotton(at + new Vector3(S(), 0, S()) * 0.05f, new Vector3(0.22f + 0.12f * S(), rise * (0.8f + 0.4f * F()), 0.08f + 0.1f * S()), new Color(g, g * 0.97f, g * 1.03f), size * 0.28f, size * 0.72f, 1.5f + 0.9f * F(), 0.35f, 0.3f);
     }
 
     /// <summary>A flame of transparent orange plastic. It rises, sways and shrinks.</summary>
-    public void Fire(Vector3 at, float size)
+    public void Fire(Vector3 at, float size, float late = 0)
     {
-        Emit(new Puff { Kind = Look2.Flame, At = at + new Vector3(S(), 0, S()) * size * 0.3f, V = new Vector3(S() * 0.08f, 0.5f + 0.5f * F(), S() * 0.08f), Life = 0.42f + 0.25f * F(), Size = size * (0.9f + 0.5f * F()), Size1 = size * 0.35f, Turn = F(), Number = F(), C = Colors.White, C1 = Colors.White });
+        Emit(new Puff { Kind = Look2.Flame, T = -late, At = at + new Vector3(S(), 0, S()) * size * 0.3f, V = new Vector3(S() * 0.08f, 0.5f + 0.5f * F(), S() * 0.08f), Life = 0.42f + 0.25f * F(), Size = size * (0.9f + 0.5f * F()), Size1 = size * 0.35f, Turn = F(), Number = F(), C = Colors.White, C1 = Colors.White });
     }
 
     /// <summary>A small star of foil.</summary>
@@ -145,7 +145,7 @@ public sealed partial class Puffs : Node3D
     void Bang(Vector3 at, float r, Color c, int puffs = 9, Color? tuft = null, int flames = 0)
     {
         Boom(at + Vector3.Up * 0.35f, r * 0.8f, c, 0.22f, 9);
-        Emit(new Puff { Kind = Look2.Light, At = at + Vector3.Up * 0.35f, Life = 0.28f, Size = r * 1.1f, Size1 = r * 1.7f, Number = 1, C = FIRE with { A = 0.7f }, C1 = FIRE with { A = 0 } });
+        Emit(new Puff { Kind = Look2.Light, At = at + Vector3.Up * 0.35f, Life = 0.22f, Size = r * 0.9f, Size1 = r * 1.3f, Number = 0.4f, C = new Color(c.R * c.R * 1.3f, c.G * c.G * 0.75f, c.B * c.B * 1.2f, 0.55f), C1 = new Color(c.R * c.R * 1.3f, c.G * c.G * 0.6f, c.B * c.B, 0) });
         for (int i = 0; i < flames; i++)
         {
             float a = F() * Mathf.Tau, v = r * (0.7f + 1.3f * F());

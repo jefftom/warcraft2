@@ -109,7 +109,7 @@ public sealed partial class Puffs
                     foreach (float a in new[] { 0f, 2.094f, 4.189f })
                     {
                         t.At = new Transform3D(new Basis(Vector3.Back, a) * new Basis(Vector3.Up, -Mathf.Pi / 2), Vector3.Zero);
-                        t.Cut([new(-0.31f, 0.01f), new(-0.35f, 0.06f), new(-0.25f, 0.062f), new(-0.17f, 0.01f)], 0.012f, H(leaf ? "#3fae4a" : "#f4f4ee"), Stuff.Plastic, 0.004f);
+                        t.Cut([new(-0.31f, 0.01f), new(-0.35f, 0.06f), new(-0.25f, 0.062f), new(-0.17f, 0.01f)], 0.012f, H(leaf ? "#6fd84a" : "#f4f4ee"), Stuff.Plastic, 0.004f);
                     }
                     break;
                 }
@@ -200,7 +200,7 @@ public sealed partial class Puffs
             case "flame":
                 {
                     // A toy flame: three tongues out of one foot. It is 1 high.
-                    Color foot = H("#ffd21e"), mid = H("#ff8a12"), tip = H("#ff4a0a");
+                    Color foot = H("#ffb400"), mid = H("#ff6a00"), tip = H("#ff2c00");
                     t.Tube([new(0, 0, 0), new(0, 0.18f, 0), new(0.03f, 0.40f, 0), new(-0.03f, 0.66f, 0.02f), new(0.05f, 0.88f, 0), new(0.10f, 1.02f, 0)], [0.10f, 0.185f, 0.19f, 0.125f, 0.05f, 0.004f], 9, foot, Stuff.Crystal, tip);
                     t.Tube([new(0.08f, 0.05f, 0.03f), new(0.19f, 0.25f, 0.05f), new(0.21f, 0.45f, 0.04f), new(0.28f, 0.64f, 0.02f)], [0.06f, 0.095f, 0.06f, 0.004f], 7, foot, Stuff.Crystal, mid);
                     t.Tube([new(-0.08f, 0.05f, -0.02f), new(-0.18f, 0.22f, -0.04f), new(-0.19f, 0.38f, -0.03f), new(-0.27f, 0.54f, 0)], [0.06f, 0.09f, 0.055f, 0.004f], 7, foot, Stuff.Crystal, mid);
@@ -209,7 +209,7 @@ public sealed partial class Puffs
             case "firebolt":
                 {
                     // Flames laid back by the wind around a core of light.
-                    Color foot = H("#ffe04a"), tip = H("#ff5a0a");
+                    Color foot = H("#ffb81a"), tip = H("#ff3400");
                     t.Move(0, 0, 0.05f).Ball(0.085f, 0.085f, 0.11f, foot, Stuff.Crystal, 10, 7);
                     for (int i = 0; i < 5; i++)
                     {
@@ -219,6 +219,15 @@ public sealed partial class Puffs
                     }
                     break;
                 }
+            case "flagpole":
+                t.Lathe([0, 0, 0.15f, 0, 0.16f, 0.01f, 0.16f, 0.07f, 0.15f, 0.08f, 0.06f, 0.08f, 0.06f, 0.12f, 0, 0.12f], 14, H("#8a8d90"));
+                t.Tube([new(0, 0.08f, 0), new(0, 1.12f, 0)], [0.022f, 0.022f], 8, H("#7a4c26"));
+                t.Move(0, 1.14f, 0).Ball(0.045f, H("#f0b92c"), Stuff.Gold, 10, 7);
+                break;
+            case "flagcloth":
+                // Three plates of cloth, each a little turned, as if there were wind.
+                for (int i = 0; i < 3; i++) t.Place(new Vector3(0.11f + i * 0.155f, 0.03f - 0.012f * i, i % 2 == 0 ? 0.02f : -0.02f), new Vector3(0, i % 2 == 0 ? 0.28f : -0.28f, 0)).Box(0.165f, 0.33f - 0.05f * i, 0.022f, Colors.White, 0.006f);
+                break;
             case "torpedo":
                 t.Place(Vector3.Zero, ahead).Lathe([0, -0.25f, 0.035f, -0.25f, 0.075f, -0.16f, 0.08f, -0.1f, 0.08f, 0.12f], 14, H("#5b6670"));
                 t.Lathe([0.081f, 0.06f, 0.081f, 0.10f], 14, H("#ffcf2e"));
@@ -335,7 +344,7 @@ public sealed partial class Puffs
                     {
                         float a = i * 2.4f, d = MathF.Sqrt((i + 0.5f) / 46), r = 0.19f + 0.07f * (float)rng.NextDouble();
                         float y = 0.26f * (1 - d * d) * (float)rng.NextDouble() + 0.1f * (float)rng.NextDouble();
-                        t.Move(Mathf.Cos(a) * d * 0.95f, y, Mathf.Sin(a) * d * 0.72f).Lathe([0, -0.12f, r - 0.02f, -0.12f, r, -0.10f, r, 0.10f, r - 0.02f, 0.12f, r * 0.62f, 0.12f, r * 0.62f, 0.165f, r * 0.55f, 0.18f, 0, 0.18f], 10, H(i % 4 == 0 ? "#8b93a3" : i % 4 == 1 ? "#4b5160" : "#646b7b"));
+                        t.Move(Mathf.Cos(a) * d * 0.95f, y, Mathf.Sin(a) * d * 0.72f).Lathe([0, -0.12f, r - 0.02f, -0.12f, r, -0.10f, r, 0.10f, r - 0.02f, 0.12f, r * 0.62f, 0.12f, r * 0.62f, 0.165f, r * 0.55f, 0.18f, 0, 0.18f], 10, H(i % 4 == 0 ? "#5a6172" : i % 4 == 1 ? "#2c303a" : "#3d4351"));
                     }
                     break;
                 }
@@ -380,6 +389,7 @@ public sealed partial class Puffs
         var (mesh, look) = Model(toy);
         shots[toy] = s = new Swarm(mesh, 16, box, look);
         s.Node.CustomAabb = box;
+        if (toy is "flame" or "firebolt" or "bolt" or "sunlight" or "moonlight" or "bogfire" or "thunder" or "moonball" or "bullet") s.Node.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; // light throws no shadow
         AddChild(s.Node);
         s.Begin();
         return s;
@@ -387,6 +397,13 @@ public sealed partial class Puffs
 
     /// <summary>Puts one of the models into the picture, for this frame.</summary>
     void Show(string toy, in Transform3D at, Color? c = null, float glow = 0, float swing = 0, float number = 0) => Of(toy).Add(at, c ?? Colors.White, glow, swing, number, 0);
+
+    /// <summary>The flag where new soldiers gather, for this frame.</summary>
+    public void Flag(Vector3 at, Color team, float clock)
+    {
+        Show("flagpole", new Transform3D(Basis.Identity, at));
+        Show("flagcloth", new Transform3D(new Basis(Vector3.Up, 0.18f * Mathf.Sin(clock * 2.3f)), at + new Vector3(0, 0.86f, 0)), team.SrgbToLinear());
+    }
 
     void EndShots()
     {

@@ -24,6 +24,12 @@ void vertex() {
 		at *= 1.0 - min(1.6 / max(-at.z, 2.0), 0.3); // before everything that stands there, but just as large
 		s *= 1.0 - min(1.6 / max(-at.z, 2.0), 0.3);
 	}
+	if (kind == 1) {
+		// In front of the ground it stands on, or that would cut it off in a straight line.
+		float near = min(s * 1.3 / max(-at.z, 2.0), 0.4);
+		at *= 1.0 - near;
+		s *= 1.0 - near;
+	}
 	vec2 q = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * VERTEX.xz;
 	VERTEX = at + vec3(q * s, 0.0);
 }
@@ -42,14 +48,16 @@ void fragment() {
 		// A tuft of cotton wool: a few balls, lit from the upper left. It is eaten away from its rim.
 		float h = -1.0;
 		vec3 n = vec3(0.0, 0.0, 1.0);
-		for (int i = 0; i < 6; i++) {
-			float w = seed * TAU + float(i) * 1.2566;
-			vec2 at = i == 5 ? vec2(0.0) : vec2(cos(w), sin(w)) * (0.42 + 0.1 * some(seed, float(i)));
-			float r = i == 5 ? 0.6 : 0.36 + 0.12 * some(seed, float(i) + 7.0);
+		for (int i = 0; i < 7; i++) {
+			// Of very different sizes and in no order, or it would look like a flower.
+			float w = seed * TAU + float(i) * 2.4 + some(seed, float(i) + 3.0) * 0.9;
+			float big = some(seed, float(i) + 7.0);
+			vec2 at = i == 6 ? vec2(0.12 * some(seed, 1.0), -0.1) : vec2(cos(w), sin(w)) * mix(0.62, 0.36, big);
+			float r = i == 6 ? 0.5 : mix(0.2, 0.5, big);
 			vec2 d = p - at;
 			float q = r * r - dot(d, d);
 			if (q > 0.0) {
-				float z = sqrt(q) + (i == 5 ? 0.0 : 0.1);
+				float z = sqrt(q) + (i == 6 ? 0.0 : 0.1);
 				if (z > h) {
 					h = z;
 					n = vec3(d, sqrt(q)) / r;
@@ -61,7 +69,7 @@ void fragment() {
 		float edge = h - gone + fluff * 0.22 * smoothstep(0.0, 0.3, gone + 0.12);
 		a = smoothstep(0.0, 0.05 + fwidth(edge), edge) * step(0.0, h) * col.a;
 		float lit = dot(normalize(n + vec3(fluff * 0.5)), normalize(vec3(-0.5, 0.72, 0.5)));
-		c *= mix(vec3(0.60, 0.58, 0.72), vec3(1.0), smoothstep(-0.45, 0.55, lit)) * (1.0 + 0.10 * smoothstep(0.6, 1.0, lit));
+		c *= mix(vec3(0.30, 0.31, 0.40), vec3(1.0), smoothstep(-0.55, 0.65, lit)) * (1.0 + 0.25 * smoothstep(0.7, 1.0, lit));
 	} else if (kind == 1) {
 		float r = length(p);
 		a = smoothstep(1.0, 0.1, r + (texture(noise_tex, UV * 0.23 + seed).g - 0.5) * 0.5 * data.y) * col.a;

@@ -56,20 +56,20 @@ public sealed partial class Marks : Node3D
 
     static readonly Color Good = new(0.02f, 0.42f, 0.04f), Fair = new(0.62f, 0.34f, 0.01f), Poor = new(0.62f, 0.02f, 0.01f);
 
-    void Ring(float x, float z, float size, Color c, float thick)
+    void Ring(float x, float z, float size, Color c, float thick, int kind = 0, float share = 0, int pieces = 0)
     {
         // Leans with the ground.
         float y = battle.Land.Height(x, z);
         float gx = (battle.Land.Height(x + 0.4f, z) - battle.Land.Height(x - 0.4f, z)) / 0.8f, gz = (battle.Land.Height(x, z + 0.4f) - battle.Land.Height(x, z - 0.4f)) / 0.8f;
         var basis = new Basis(new Vector3(size, gx * size, 0), new Vector3(0, 1, 0), new Vector3(0, gz * size, size));
-        rings.Add(new Transform3D(basis, new Vector3(x, Math.Max(y, Land.WATER) + 0.035f, z)), c, 0, 0, thick, 0);
+        rings.Add(new Transform3D(basis, new Vector3(x, Math.Max(y, Land.WATER) + 0.035f, z)), c, kind, share, thick, pieces);
     }
 
     void Bar(Vector3 at, float wide, float share)
     {
         var c = share > 0.6f ? Good : share > 0.3f ? Fair : Poor;
         float px = battle.Rig.Distance / 25;
-        bars.Add(new Transform3D(Basis.Identity.Scaled(new Vector3(wide, 1, 0.11f * Math.Max(0.8f, px))), at), c, 1, share, 0, 0);
+        bars.Add(new Transform3D(Basis.Identity.Scaled(new Vector3(wide, 1, 0.125f * Math.Max(0.8f, px))), at), c, 1, share, 0, (int)Math.Clamp(wide * 8, 5, 24));
     }
 
     public void Draw(float dt, float clock)
@@ -97,7 +97,12 @@ public sealed partial class Marks : Node3D
             if (picked) Ring(cx, cz, b.Size * 1.36f, Side(b.Owner), 0.05f);
             else if (over) Ring(cx, cz, b.Size * 1.36f, Side(b.Owner) * new Color(1, 1, 1, 0.5f), 0.04f);
             if (b.Owner >= 0 && (picked || over || (battle.ShowBars && b.Hp < b.MaxHp * 0.98))) Bar(new Vector3(cx, battle.Houses.Top(b) + 0.35f, cz), b.Size * 0.62f, (float)Math.Clamp(b.Hp / b.MaxHp, 0, 1));
-            if (picked && b.HasRally && b.Owner == me) Ring(b.Rally.X + 0.5f, b.Rally.Y + 0.5f, 0.7f + 0.1f * Mathf.Sin(clock * 4), new Color(1, 0.85f, 0.3f), 0.2f);
+            if (picked && b.HasRally && b.Owner == me)
+            {
+                float fx = b.Rally.X + 0.5f, fz = b.Rally.Y + 0.5f;
+                Ring(fx, fz, 0.62f + 0.05f * Mathf.Sin(clock * 4), new Color(1, 0.72f, 0.1f), 0.2f);
+                battle.Puffs.Flag(new Vector3(fx, Math.Max(battle.Land.Height(fx, fz), Land.WATER), fz), Look.Team(b.Owner), clock);
+            }
         }
         for (int i = notes.Count - 1; i >= 0; i--)
         {
@@ -111,7 +116,7 @@ public sealed partial class Marks : Node3D
             notes[i] = (at, c, t, size);
             float k = t / 0.55f;
             c.A = 1 - k * k;
-            Ring(at.X, at.Z, size * (1.25f - 0.8f * k), c, 0.16f);
+            Ring(at.X, at.Z, size * 1.7f, c, 0, 2, 0.52f * (1 - k) * (1 - k) + 0.04f);
         }
         if (reach is var (spot, wide2)) Ring(spot.X, spot.Z, wide2, new Color(1, 0.85f, 0.4f, 0.9f), 0.05f);
         reach = null;
@@ -126,8 +131,11 @@ public sealed partial class Marks : Node3D
                 continue;
             }
             float k = t / life;
-            c = new Color(Math.Min(1, c.R), Math.Min(1, c.G), Math.Min(1, c.B), (1 - k) * 0.9f);
-            Ring(at.X, at.Z, size * (0.25f + 0.75f * MathF.Sqrt(k)), c, 0.14f * (1 - k) + 0.02f);
+            // Its color as strong as it can be: colors above 1 would all come out white.
+            float most = Math.Max(c.R, Math.Max(c.G, c.B));
+            c = new Color(MathF.Pow(c.R / most, 1.7f), MathF.Pow(c.G / most, 1.7f), MathF.Pow(c.B / most, 1.7f), (1 - k) * 0.9f);
+            float wide = size * (0.25f + 0.75f * MathF.Sqrt(k));
+            Ring(at.X, at.Z, wide, c, Math.Min(0.22f, 0.30f / wide) * (1 - 0.6f * k) + 0.01f, 3, 0, (int)Math.Clamp(size * Mathf.Pi / 0.5f, 8, 60));
         }
         rings.End();
         bars.End();
