@@ -16,6 +16,7 @@ public sealed partial class Battle : Node3D
     public CrowdBase Crowd;
     public Houses Houses;
     public Puffs Puffs;
+    public Rubble Rubble;
     public Marks Marks;
     public CameraRig Rig;
     public Controls Controls;
@@ -75,6 +76,7 @@ public sealed partial class Battle : Node3D
         AddChild(Rig = new CameraRig(w, h));
         AddChild(Houses = new Houses(this));
         AddChild(Puffs = new Puffs(this, w, h));
+        AddChild(Rubble = new Rubble(this));
         AddChild(Crowd = skeletons ? new SkeletonCrowd(this) : new Crowd(this));
         AddChild(Controls = new Controls(this));
         AddChild(Marks = new Marks(this, w, h));
@@ -246,6 +248,7 @@ public sealed partial class Battle : Node3D
         Houses.Update(move, Clock);
         Crowd.Draw((float)(owed / Util.STEP), move, Clock);
         Puffs.Draw(move, (float)owed, Clock);
+        Rubble.Draw(move);
         Marks.Draw(move, Clock);
         UpdateFog(dt);
         heat = Math.Clamp(heat - dt * 1.2, 0, 30);

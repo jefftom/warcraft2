@@ -25,7 +25,7 @@ public sealed partial class Main : Node
         }
         GetTree().AutoAcceptQuit = false;
         if (Args.Count > 0) OS.AddLogger(slips = new Slips());
-        RuleData.Load(FileAccess.GetFileAsString("res://data/rules.json"));
+        RuleData.Load(ToyNames.Over(FileAccess.GetFileAsString("res://data/rules.json")));
         if (Net.Protocol.Load(FileAccess.GetFileAsString("res://data/net.json")) is { } odd) GD.PushError("data/net.json: " + odd);
         Settings.Load();
         if (Args.TryGetValue("quality", out var q)) Settings.Quality = int.Parse(q);
