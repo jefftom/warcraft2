@@ -24,5 +24,5 @@ void fragment() {
 	vec2 s = texture(seen, uv).rg * 0.4 + (texture(seen, uv + px).rg + texture(seen, uv - px).rg + texture(seen, uv + vec2(px.x, -px.y)).rg + texture(seen, uv + vec2(-px.x, px.y)).rg) * 0.15;
 	s = smoothstep(vec2(0.12), vec2(0.9), s);
 	float off = length(max(max(-p, p - map_size), vec2(0.0)));
-	ALBEDO = mix(vec3(0.0), mix(vec3(0.20, 0.24, 0.33), vec3(1.0), s.r), s.g) * smoothstep(9.0, 1.0, off);
+	ALBEDO = mix(mix(vec3(0.0), mix(vec3(0.20, 0.24, 0.33), vec3(1.0), s.r), s.g), vec3(1.0), smoothstep(0.0, 0.5, off)); // the room around the map is there for all to see
 }

@@ -1,6 +1,7 @@
 // One battle on the screen: runs the rules sixty times a second and shows what they come to.
 // The rules know nothing of this; whatever the player wants goes through Game.Issue.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using Godot;
@@ -17,6 +18,7 @@ public sealed partial class Battle : Node3D
     public Houses Houses;
     public Puffs Puffs;
     public Rubble Rubble;
+    public Room Room;
     public Marks Marks;
     public CameraRig Rig;
     public Controls Controls;
@@ -73,6 +75,7 @@ public sealed partial class Battle : Node3D
         MakeLight();
         Season(SeasonOf(Game.Map.Season));
         AddChild(Land = new Land(Game.Map));
+        if (Main.Args.GetValueOrDefault("place") == "bedroom") AddChild(Room = Room.For(Game.Map));
         AddChild(Rig = new CameraRig(w, h));
         AddChild(Houses = new Houses(this));
         AddChild(Puffs = new Puffs(this, w, h));
@@ -249,6 +252,7 @@ public sealed partial class Battle : Node3D
         Crowd.Draw((float)(owed / Util.STEP), move, Clock);
         Puffs.Draw(move, (float)owed, Clock);
         Rubble.Draw(move);
+        Room?.Draw(dt);
         Marks.Draw(move, Clock);
         UpdateFog(dt);
         heat = Math.Clamp(heat - dt * 1.2, 0, 30);
