@@ -322,18 +322,18 @@ public sealed partial class Battle : Node3D
                 case EventType.Point when Game.IsAlly(e.Owner, Me) && !Demo:
                     Sounds?.Play("guard");
                     Marks.Note(new Vector3(x, 0, y), new Color(1, 0.85f, 0.3f), 3);
-                    if (e.Owner != Me) Hud?.Say($"{Game.Players[e.Owner].Name} points at something. Press N to look.");
+                    if (e.Owner != Me) Hud?.Say($"{ToyNames.Words(Game.Players[e.Owner].Name)} found something and is pointing at it. Press N to look.");
                     Hud?.Alarm(x, y);
                     break;
                 case EventType.Adrift when !Demo:
-                    Hud?.Say(e.Owner == Me && !Watching ? "Nothing is left ashore. The fleet can hold out for five more minutes." : $"{Game.Players[e.Owner].Name} has nothing left but a few ships.");
+                    Hud?.Say(e.Owner == Me && !Watching ? "There is nothing left of yours on dry land. The ships can bob about for five more minutes." : $"{ToyNames.Words(Game.Players[e.Owner].Name)} has nothing left but a few boats.");
                     break;
                 case EventType.Defeated when !Demo:
                     if (e.Owner == Me && !Watching) Over?.Invoke(-1);
-                    else Hud?.Say($"{Game.Players[e.Owner].Name} is out of the game.");
+                    else Hud?.Say($"{ToyNames.Words(Game.Players[e.Owner].Name)} is out of the game, and gone for a snack.");
                     break;
                 case EventType.Message when e.Owner == Me && !Demo:
-                    Hud?.Say(e.Text);
+                    Hud?.Say(ToyNames.Words(e.Text));
                     if (e.Name == "built") Sounds?.Say($"{side}_peasant", "done");
                     else if (!string.IsNullOrEmpty(e.Name)) Sounds?.Say($"{side}_herald", e.Name, 2);
                     break;

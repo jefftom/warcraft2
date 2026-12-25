@@ -380,10 +380,10 @@ public sealed partial class Main
         var data = RuleData.Current;
         var map = Loose.Get(setup, "map") is { ValueKind: JsonValueKind.Object } given ? given : (JsonElement?)null;
         var name = map == null ? null : Loose.Text(map.Value, "name", 60);
-        var known = Story.Told.Maps.FirstOrDefault(m => m.Name == name);
+        var known = Story.Told.Maps.FirstOrDefault(m => m.Name == ToyNames.Words(name));
         var land = Loose.Text(setup, "land", 40);
-        var maps = MapMaker.Kinds.Select(k => (k.Id, $"Random: {k.Label}")).Concat(Story.Told.Maps.Select(m => (m.Id, m.Name))).ToList();
-        if (map != null && known == null) maps.Add(("other", name));
+        var maps = MapMaker.Kinds.Select(k => (k.Id, $"Random: {ToyNames.Words(k.Label)}")).Concat(Story.Told.Maps.Select(m => (m.Id, m.Name))).ToList();
+        if (map != null && known == null) maps.Add(("other", ToyNames.Words(name)));
         Empty(setupBox);
         void Field(string label, IEnumerable<(string, string)> options, string now, Action<string> pick)
         {
@@ -404,13 +404,13 @@ public sealed partial class Main
         });
         if (map == null)
         {
-            Field("Season", data.Seasons.Select(s => (s.Key, s.Value)), Loose.Text(setup, "season", 40), v => Set("season", v));
+            Field("Season", data.Seasons.Select(s => (s.Key, ToyNames.Words(s.Value))), Loose.Text(setup, "season", 40), v => Set("season", v));
             Field("Size", Protocol.SizesOf(land).Select(s => ($"{s}", $"{s} × {s}")), $"{Loose.Int(setup, "size", 0, 999, 80)}", v => Set("size", int.Parse(v)));
             Field("Heroes", YESNO, Loose.Flag(setup, "heroes") ? "yes" : "no", v => Set("heroes", v == "yes"));
         }
         else if (known?.Levels == true) Field("Level", Hardness, Loose.Text(setup, "level", 20), v => Set("level", v));
         Field("Speed", SPEEDS, Loose.Number(setup, "speed").ToString(System.Globalization.CultureInfo.InvariantCulture), v => Set("speed", double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)));
-        mapText.Text = map != null ? Loose.Text(map.Value, "description", 400) : $"{MapMaker.Kinds.FirstOrDefault(k => k.Id == land).About} Everyone starts with a town hall and three workers{(Loose.Flag(setup, "heroes") ? ", and a hero to lead them" : "")}.";
+        mapText.Text = map != null ? ToyNames.Words(Loose.Text(map.Value, "description", 400)) : $"{ToyNames.Words(MapMaker.Kinds.FirstOrDefault(k => k.Id == land).About)} Everyone starts with a castle and three workers{(Loose.Flag(setup, "heroes") ? ", and a hero to lead them" : "")}.";
 
         // ---- who sits where ----
         var people = map == null ? null : Loose.List(Loose.Get(map.Value, "players"), 8).ToArray();
@@ -521,11 +521,11 @@ public sealed partial class Main
         else Page("Back into the match", 640, GiveUpMatch).AddChild(Words("Getting the game as it stands from the others…", 580, 20));
     }
 
-    void Tell(NetMatch m, int player, string what) => battle?.Hud?.Say($"{m.Game.Players[player].Name} {what}");
+    void Tell(NetMatch m, int player, string what) => battle?.Hud?.Say($"{ToyNames.Words(m.Game.Players[player].Name)} {what}");
 
     static string Names(IEnumerable<Player> list)
     {
-        var names = list.Select(p => p.Name).ToArray();
+        var names = list.Select(p => ToyNames.Words(p.Name)).ToArray();
         return names.Length < 2 ? names.FirstOrDefault() : string.Join(", ", names[..^1]) + " and " + names[^1];
     }
 

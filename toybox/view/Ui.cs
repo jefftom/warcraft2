@@ -133,7 +133,7 @@ public static class Ui
         var view = new SubViewport { Size = new Vector2I(S, S), OwnWorld3D = true, TransparentBg = false, RenderTargetUpdateMode = SubViewport.UpdateMode.Once, Msaa3D = Viewport.Msaa.Msaa4X };
         Node3D model;
         Vector3 look, from;
-        if (RuleData.Current.Factions["human"].Units.ContainsKey(type) || type == "duck")
+        if (RuleData.Current.Factions["human"].Units.ContainsKey(type) || type is "duck" or "regent")
         {
             var m = FigureModel.Of(faction, type);
             var swarm = new Swarm(m.Full, 1, new Aabb(-Vector3.One * 3, Vector3.One * 6));
