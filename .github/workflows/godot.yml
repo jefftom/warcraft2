@@ -96,5 +96,7 @@ jobs:
         run: node godot/tools/windows.mjs
       - name: Three play, the cable of one is pulled
         run: node godot/tools/windows.mjs people=3 cut=8 seconds=16 turns=220
+      - name: Four play on a map with cannon towers
+        run: node godot/tools/windows.mjs people=4 map=siege seconds=14 turns=180
       - name: A program ends in the middle of a match and comes back
         run: node godot/tools/windows.mjs die=6 seconds=14 turns=280

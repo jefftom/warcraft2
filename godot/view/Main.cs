@@ -24,6 +24,7 @@ public sealed partial class Main : Node
             Args[i < 0 ? a : a[..i]] = i < 0 ? "1" : a[(i + 1)..];
         }
         GetTree().AutoAcceptQuit = false;
+        if (Args.Count > 0) OS.AddLogger(slips = new Slips());
         RuleData.Load(FileAccess.GetFileAsString("res://data/rules.json"));
         if (Net.Protocol.Load(FileAccess.GetFileAsString("res://data/net.json")) is { } odd) GD.PushError("data/net.json: " + odd);
         Settings.Load();
@@ -59,6 +60,15 @@ public sealed partial class Main : Node
             Mark($"put away {i}");
         }
         Mark("leaving");
+        if (slips != null)
+        {
+            OS.RemoveLogger(slips);
+            if (slips.Count > 0)
+            {
+                GD.Print($"FAIL: {slips.Count} errors in the code, the first: {slips.First}");
+                code = 1;
+            }
+        }
         // With 4x smoothing the engine can wait for the graphics driver forever on its way out
         // (seen with the software renderer). Everything is saved by now, so don't wait with it.
         new System.Threading.Thread(() =>
@@ -71,6 +81,7 @@ public sealed partial class Main : Node
     }
 
     bool leaving;
+    Slips slips;
 
     public override void _Notification(int what)
     {

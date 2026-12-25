@@ -48,7 +48,7 @@ for (const { i, code, text } of done) {
   for (const l of lines) {
     const m = /^sum (\d+) (\d+)/.exec(l);
     if (!m) {
-      if (/^(host|join|back): |ERROR|WARNING|rror:|xception|^\s+at /.test(l)) console.log(`  ${l}`);
+      if (/^(host|join|back|FAIL): |ERROR|WARNING|rror:|xception|^\s+at /.test(l)) console.log(`  ${l}`);
       continue;
     }
     if (!sums.has(m[1])) sums.set(m[1], new Map());

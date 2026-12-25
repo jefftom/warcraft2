@@ -22,7 +22,7 @@ public sealed partial class Houses : Node3D
         public float[][] lamps { get; set; } = [];
         public float[][] brews { get; set; } = [];
         public float[][] lanterns { get; set; } = [];
-        public float[] muzzle { get; set; }
+        public float[] muzzle { get; set; } // how high, and how far out
         public float stroke { get; set; }
     }
 
@@ -251,7 +251,7 @@ public sealed partial class Houses : Node3D
         {
             h.Kick = 1;
             var turned = new Basis(Vector3.Up, h.Aim);
-            battle.Puffs.Muzzle(h.Root.Position + turned * new Vector3(h.At.muzzle[0], h.At.muzzle[1], h.At.muzzle[2]), turned * Vector3.Back);
+            battle.Puffs.Muzzle(h.Root.Position + turned * new Vector3(0, h.At.muzzle[0], h.At.muzzle[1]), turned * Vector3.Back);
         }
         h.Cooldown = b.Cooldown;
         h.Kick = Math.Max(0, h.Kick - dt * 2.5f);

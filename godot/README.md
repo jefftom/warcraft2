@@ -137,6 +137,9 @@ wav=/tmp/a.wav` records how the title begins anew.
 `gauge` and `wav` go with everything that starts a battle or a page, such as `mission=h1` or `page=first`. Saved games, settings and
 summaries of whatever is started with options go into a folder `checks`, away from the player's own.
 
+Whatever is started with options also listens for errors in our own code (`Slips`) and ends with `FAIL` and exit code 1 if there was one.
+The engine itself only writes them down and goes on, so look for `FAIL` first.
+
 Without a graphics card, a picture with everything takes 20 seconds. `lean quality=0` leaves out the shadows and takes one.
 
 `cam` is x, y and distance; several may follow each other with `;`. `quality` runs from 0 to 3.
