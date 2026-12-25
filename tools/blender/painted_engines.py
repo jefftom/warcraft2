@@ -187,6 +187,30 @@ def crew_of(spec):
     return {**man, 'height': spec['tall'], 'gear': {}}
 
 
+def crew_bones(spec):
+    """The bones of a worker for each of the crew, where he stands."""
+    bones = []
+    for (x, y), who in zip(spec['men'], 'ab'):
+        off = Vector((x, y, 0))
+        for name, head, tail, parent in P.bones_of(crew_of(spec)):
+            bones.append((f'{who}_{name}', Vector(head) + off, Vector(tail) + off, 'root' if parent == 'root' else f'{who}_{parent}'))
+    return bones
+
+
+def jointed(man, spec):
+    """Brings the worker that the crew is made from to their height and gives him the weights of his bones."""
+    crew = crew_of(spec)
+    put(man, P.points_of(man.data) * spec['tall'])
+    bones = P.bones_of(crew)
+    arm = skeleton(bones)
+    order = [b[0] for b in bones] + ['root']
+    P.weigh(man, arm, crew, {'root': np.zeros(len(man.data.vertices), dtype=bool)}, order)
+    man.vertex_groups.remove(man.vertex_groups['root'])
+    man.parent = None
+    man.modifiers.clear()
+    bpy.data.objects.remove(arm)
+
+
 def bones_of(spec):
     y, z = spec['pivot']
     _, front, rear, _, r = spec['wheel']
@@ -205,11 +229,7 @@ def bones_of(spec):
         ('shot', at, (0, at[1], at[2] + 0.1), bones[-1][0]),
         ('winch', (0, winch['y'], winch['z']), (0, winch['y'], winch['z'] + 0.1), 'base'),
     ]
-    for (x, y), who in zip(spec['men'], 'ab'):
-        off = Vector((x, y, 0))
-        for name, head, tail, parent in P.bones_of(crew_of(spec)):
-            bones.append((f'{who}_{name}', Vector(head) + off, Vector(tail) + off, 'root' if parent == 'root' else f'{who}_{parent}'))
-    return bones
+    return bones + crew_bones(spec)
 
 
 def assemble(spec, parts, full):
@@ -277,17 +297,7 @@ def rig(name, sheet=None):
 
     parts['wheel'] = only_of(parts['wheel'], biggest(parts['wheel']), 'wheel')  # not what hung over it
 
-    crew = crew_of(spec)
-    put(parts['man'], P.points_of(parts['man'].data) * spec['tall'])
-    bones = P.bones_of(crew)
-    arm = skeleton(bones)
-    order = [b[0] for b in bones] + ['root']
-    P.weigh(parts['man'], arm, crew, {'root': np.zeros(len(parts['man'].data.vertices), dtype=bool)}, order)
-    parts['man'].vertex_groups.remove(parts['man'].vertex_groups['root'])
-    parts['man'].parent = None
-    parts['man'].modifiers.clear()
-    bpy.data.objects.remove(arm)
-
+    jointed(parts['man'], spec)
     for part, bone in dict(frame='base', wheel='front', shot='shot', winch='winch').items():
         group(parts[part], {bone: 1.0})
     a = P.points_of(parts['arm'].data)[:, 2]

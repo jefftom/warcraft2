@@ -100,8 +100,8 @@ All of them draw all three sides and every unit and building. A new type needs a
 in each of them, a portrait (`src/portraits.js`) and an icon in the command card,
 which is drawn from the 2D sprites. In the brick style the humans' and orcs' worker,
 foot soldier, ranged soldier and rider are glTF models from Blender. In the standard 3D
-style all three sides' workers, foot soldiers, ranged soldiers, riders, spellcasters, heroes and siege
-engines are painted figures from Tripo (see below). Everything else is built in code.
+style all three sides' workers, foot soldiers, ranged soldiers, riders, spellcasters, heroes, siege
+engines and powder carriers are painted figures from Tripo (see below). Everything else is built in code.
 
 ### Figure models (`src/three/brick/figures.js`)
 
@@ -140,6 +140,10 @@ with big armies (the goal is Steam).
   the crew, with `a_` or `b_` before the name. Their `Attack` is the whole 3.6 s from one shot to the
   next, and the game goes through it by the cooldown: the machine always, the crew while it isn't pushing.
   The game rolls the wheels itself (`operate`). `LOADED` says when the next shot lies in the bowl.
+- Powder carriers (`powder` in `MODELS`: a burning `'fuse'`, or `'spores'`) have a rider's limits too, and one `a_` who pushes. Their
+  bones are `base` (the barrow, turning about its axle), `wheel` (the game rolls it; the orcs' whole keg is one),
+  `load`, `fuse` and `tip`, where it burns. They never fight: instead of `Attack` they have `Run`, for the last stretch
+  (`dash`: tiles in a round of it), which `st.rush` blends in.
 - Whatever is strongly red in the texture is cloth and gets the team's color. So keep red
   for the cloth, and off the skin, the leather and the metal.
 - But for the engines, the first 36% of `Attack` is shown while a blow or a shot comes due (the last `lead` seconds of
@@ -306,6 +310,9 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
   arm, shot and winch of all three are one more model. `lower` cuts off one wheel and drops the rest, `rig`
   puts it on four times; the crew are painted workers from `assets/source/tripo/painted/`. All measures are
   in `ENGINES`, the times of loading in `clips_of`.
+- `painted_powder.py` makes the powder carriers, with the tools of `painted_engines.py`. Barrow and cart are modeled without
+  their wheels and loads. The loads and the fuse of all three sides are one more model, the wheels come from the siege engines
+  and the carriers from the workers, both painted already. All measures are in `CARRIERS`.
 - Conventions: Blender is Z-up and figures face −Y; the glTF export turns that
   into Y-up facing +Z, which the game expects. `import bpy` must come before
   `bmesh` and `mathutils`. Budget is about 7–9k triangles and under 500 KB
@@ -314,8 +321,8 @@ or with the `bpy==5.0.1` pip package, which needs Python 3.11
 ## Next steps
 
 1. **Painted figures for the rest of the standard 3D style.** Workers, foot soldiers,
-   ranged soldiers, riders, spellcasters, heroes and siege engines of all three sides are done; next would be the
-   powder carriers, then flyers, ships and buildings.
+   ranged soldiers, riders, spellcasters, heroes, siege engines and powder carriers of all three sides are done: all on
+   land but the Bone Brawler. Next would be that one, then flyers, ships and buildings.
    What worked: a concept picture of the figure from the front, empty-handed, arms a little
    away from the body (`assets/source/concept/`); Tripo's other three views of
    it; a model from the four views; the weapon (and the shield beside it) as a model of its own. A

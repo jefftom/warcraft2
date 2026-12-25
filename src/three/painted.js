@@ -16,6 +16,7 @@ import { loadModel } from './assets.js';
 import { InstanceBatch } from './batch.js';
 import { dozing, hushable } from './elf-unit-spells.js';
 import { teamColors } from './palette.js';
+import { hurry } from './powder.js';
 import { approach, clamp01, inCombat, lerp, readiness, smooth } from './unit-kit.js';
 
 /**
@@ -30,6 +31,8 @@ import { approach, clamp01, inCombat, lerp, readiness, smooth } from './unit-kit
  * `glow`: a caster, who also has the clip Cast, for a spell. What shines is on the bone `on` (the lantern, the
  * kettle, the harp), in its `color`, and as strong as `rest` while nothing happens.
  * `engine`: a machine on wheels with a crew. Its Attack is the whole time from one shot to the next.
+ * `powder`: someone with a load that goes off, who never fights but has the clip Run, `dash` tiles a round, for the last
+ * stretch. What comes out at the bone `tip`: a burning 'fuse', or 'spores'.
  */
 const MODELS = {
   'human:peasant': { path: 'assets/models/painted/human_peasant.glb', stride: 0.61, lift: 1.4, works: true },
@@ -47,6 +50,7 @@ const MODELS = {
     glow: { on: 'lamp', color: [1, 0.68, 0.22], rest: 0.7 },
   },
   'human:catapult': { path: 'assets/models/painted/human_catapult.glb', stride: 0.52, lift: 1.3, vivid: 1.05, engine: true },
+  'human:barrow': { path: 'assets/models/painted/human_barrow.glb', stride: 0.56, dash: 0.93, lift: 1.3, vivid: 1.05, powder: 'fuse' },
   'orc:peasant': { path: 'assets/models/painted/orc_peon.glb', stride: 0.59, lift: 1.4, works: true },
   'orc:footman': { path: 'assets/models/painted/orc_grunt.glb', stride: 0.67, lift: 1.4 },
   'orc:archer': { path: 'assets/models/painted/orc_axe_thrower.glb', stride: 0.68, lift: 1.4, lead: 0.5, after: 0.65 },
@@ -69,6 +73,7 @@ const MODELS = {
     glow: { on: 'lamp', color: [0.42, 0.95, 0.16], rest: 0.7 },
   },
   'orc:catapult': { path: 'assets/models/painted/orc_catapult.glb', stride: 0.56, lift: 1.4, engine: true },
+  'orc:barrow': { path: 'assets/models/painted/orc_barrow.glb', stride: 0.585, dash: 0.975, lift: 1.4, powder: 'fuse' },
   'elf:peasant': { path: 'assets/models/painted/elf_forager.glb', stride: 0.63, lift: 1.4, works: true },
   'elf:footman': { path: 'assets/models/painted/elf_briar_guard.glb', stride: 0.71, lift: 1.2 },
   'elf:archer': { path: 'assets/models/painted/elf_longbow.glb', stride: 0.65, lift: 1.4, lead: 0.45, after: 0.62 },
@@ -82,6 +87,7 @@ const MODELS = {
     glow: { on: 'harp', color: [1, 0.8, 0.45], rest: 0.3 },
   },
   'elf:catapult': { path: 'assets/models/painted/elf_catapult.glb', stride: 0.52, lift: 1.3, vivid: 1.1, engine: true },
+  'elf:barrow': { path: 'assets/models/painted/elf_barrow.glb', stride: 0.56, dash: 0.93, lift: 1.3, vivid: 1.1, powder: 'spores' },
   'elf:champion': { path: 'assets/models/painted/elf_champion.glb', stride: 0.87, lift: 1.2 },
   'elf:captain': { path: 'assets/models/painted/elf_captain.glb', stride: 0.77, lift: 1.4, lead: 0.45, after: 0.62 },
 };
@@ -201,6 +207,12 @@ class PaintedModel {
       this.wheels = WHEELS.map((name) => names.indexOf(name));
       if ([this.machine, this.shot, ...this.wheels].includes(-1) || names.slice(this.machine).some((name) => !CREW.test(name))) throw new Error('its bones are not those of an engine');
       this.wheels = joints(this.wheels);
+    }
+    if (spec.powder) {
+      const [wheel, tip] = ['wheel', 'tip'].map((name) => names.indexOf(name));
+      if (wheel < 0 || tip < 0 || !gltf.animations.some((c) => c.name === 'Run')) throw new Error('its wheel, its tip or its clip Run is missing');
+      this.wheels = joints([wheel]);
+      [this.lamp] = joints([tip]);
     }
     // Both meshes are on one skeleton, and their bones have to come in the same order.
     if (light.skeleton.bones.some((b, i) => b !== full.skeleton.bones[i])) throw new Error('its two meshes differ in their bones');
@@ -404,7 +416,8 @@ export class PaintedBatch extends InstanceBatch {
 
   /** Keeps up with what a unit does, seen or not. */
   follow(u, st, dt) {
-    const { after = AFTER, works, mount, stride, muzzle, sparks, glow, clips, engine } = this.model;
+    const { after = AFTER, works, mount, stride, muzzle, sparks, glow, clips, engine, powder } = this.model;
+    if (powder) this.hasten(u, st, dt);
     // The crew winds the arm down after a shot, even if there is nothing left to aim at.
     st.guard = approach(st.guard, inCombat(u) || (engine && u.cooldown > 0) ? 1 : 0, dt * 7);
     st.nod = dozing(u, st, dt);
@@ -431,6 +444,15 @@ export class PaintedBatch extends InstanceBatch {
     const beat = chopping ? Math.floor(u.workAnim / CHOP) : -1;
     if (st.beat >= 0 && beat > st.beat) this.layer.chips(st);
     st.beat = beat;
+  }
+
+  /** Someone with a load that goes off makes up their mind to run, in step with the ground either way. */
+  hasten(u, st, dt) {
+    const { stride, dash } = this.model;
+    const rush = hurry(u, st, dt);
+    st.round = (st.round ?? st.seed) + (u.walkAnim - (st.way ?? u.walkAnim)) / lerp(stride, dash, rush);
+    st.way = u.walkAnim;
+    if (rush * st.walk > 0.5 && Math.random() < dt * 9) this.layer.dust(st, (Math.random() - 0.5) * 0.2);
   }
 
   /** Lightning in a bottle: now and then at rest, more while it is held up, and a burst when it is thrown. */
@@ -467,12 +489,24 @@ export class PaintedBatch extends InstanceBatch {
     model.add(out, o, 'Idle', (clock / clips.Idle.seconds + st.seed) % 1, 1 - busy - st.walk, machine);
   }
 
+  /** Bones of someone who pushes a load that goes off, and of the load. */
+  push(o, u, st, clock) {
+    const { model, boneData: out } = this;
+    const { wheels, clips } = model;
+    const rush = smooth(st.rush);
+    model.add(out, o, 'Walk', st.round % 1, st.walk * (1 - rush));
+    model.add(out, o, 'Run', st.round % 1, st.walk * rush);
+    model.add(out, o, 'Idle', (clock / clips.Idle.seconds + st.seed) % 1, 1 - st.walk);
+    model.tilt(out, o, wheels, (u.walkAnim / wheels[0].at.y) % (Math.PI * 2));
+  }
+
   /** Writes a figure's bones. */
   pose(i, u, st, clock) {
     const { model, boneData: out } = this;
     const o = i * this.bones * 12;
     out.fill(0, o, o + this.bones * 12);
     if (model.engine) this.operate(o, u, st, clock);
+    else if (model.powder) this.push(o, u, st, clock);
     else this.act(o, u, st, clock);
     if (st.nod) model.tilt(out, o, model.heads, (0.6 + 0.05 * Math.sin(clock * 1.15 + st.seed * 6)) * st.nod);
   }
@@ -509,14 +543,16 @@ export class PaintedBatch extends InstanceBatch {
     }
   }
 
-  /** The light that a caster carries, wherever the pose has put it. */
+  /** The light that a caster carries, or what burns or blows out of a load, wherever the pose has put it. */
   shine(i, st, dt) {
-    const { glow, lamp } = this.model;
-    if (!glow) return;
+    const { glow, powder, lamp } = this.model;
+    if (!lamp) return;
     const o = (i * this.bones + lamp.bone) * 12;
     const { x, y, z } = lamp.at;
     const [mx, my, mz] = [0, 4, 8].map((r) => this.boneData[o + r] * x + this.boneData[o + r + 1] * y + this.boneData[o + r + 2] * z + this.boneData[o + r + 3]);
-    this.layer.halo(st, mx, my, mz, glow.color, dt);
+    if (glow) this.layer.halo(st, mx, my, mz, glow.color, dt);
+    else if (powder === 'fuse') this.layer.fizz(st, mx, my, mz, dt, true);
+    else if (Math.random() < dt * lerp(0.35, 5, st.rush)) this.layer.spores(st, mx, my, mz);
   }
 
   commit() {

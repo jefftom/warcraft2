@@ -33,7 +33,7 @@ function kegPieces(layer, n, rnd) {
   const geos = (layer.kegGeos ??= {
     stave: layer.own(merge([box(0.2, 0.035, 0.11, STAVE), box(0.17, 0.034, 0.1, mix(STAVE, '#000000', 0.2), { x: 0.17, y: -0.022, rz: -0.26 }), box(0.17, 0.034, 0.1, mix(STAVE, '#ffffff', 0.12), { x: -0.17, y: -0.022, rz: 0.26 })])),
     hoop: layer.own(torus(0.21, 0.02, 4, 12, SWATCH.iron, { rx: Math.PI / 2 })),
-    lid: layer.own(merge([cyl(0.18, 0.18, 0.04, 10, '#d0341f'), cyl(0.1, 0.1, 0.046, 7, '#f6e6ba')])),
+    lid: layer.own(merge([cyl(0.18, 0.18, 0.04, 10, '#b9794a'), cyl(0.045, 0.045, 0.05, 7, SWATCH.ironDark)])),
   });
   const staves = new THREE.InstancedMesh(geos.stave, ctx.palette.matte, n);
   const hoops = new THREE.InstancedMesh(geos.hoop, ctx.palette.metal, 2);

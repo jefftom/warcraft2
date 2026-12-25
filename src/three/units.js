@@ -1399,7 +1399,10 @@ export class UnitLayer {
     if (doze) slump(P, rig.b, st, clock, doze);
     compose(rig, P);
     if (rig.light && dt > 0) this.shine(rig, P, st, dt);
-    if (rig.fuse && dt > 0) this.fizz(rig, P, st, dt);
+    if (rig.fuse && dt > 0) {
+      const v = this._v.copy(rig.pivots[rig.b.spark]).applyMatrix4(P.W[rig.b.spark]);
+      this.fizz(st, v.x, v.y, v.z, dt);
+    }
     // Bone rows: three texels (the rows of a 3x4 affine matrix) per bone.
     const data = batch.boneData;
     let o = i * rig.nb * 12;
@@ -1615,24 +1618,32 @@ export class UnitLayer {
     p.emit(e);
   }
 
-  /** What a burning fuse spits: sparks, a halo and a thread of smoke, much more of it once `st.rush` says so. */
-  fizz(rig, P, st, dt) {
+  /**
+   * What a fuse spits that burns at (x, y, z) in the model's own frame: sparks, a halo and a thread of smoke, much more
+   * of it once `st.rush` says so. `flame`: the model has none of its own.
+   */
+  fizz(st, mx, my, mz, dt, flame = false) {
     const { particles } = this.ctx;
     if (!particles) return;
-    const v = this._v.copy(rig.pivots[rig.b.spark]).applyMatrix4(P.W[rig.b.spark]);
     const s = Math.sin(st.yaw);
     const c = Math.cos(st.yaw);
     const rush = st.rush || 0;
     const e = this._emit;
-    const x = st.x + v.x * c + v.z * s;
-    const y = st.y + v.y;
-    const z = st.z - v.x * s + v.z * c;
+    const x = st.x + mx * c + mz * s;
+    const y = st.y + my;
+    const z = st.z - mx * s + mz * c;
     const often = (rate) => Math.random() < dt * rate;
     if (often(14)) {
       Object.assign(e, { x, y, z, vx: 0, vy: 0, vz: 0, life: 0.16, size: lerp(0.42, 0.85, rush), size1: 0.2, gravity: 0, drag: 0 });
       e.color.splice(0, 4, 1, 0.62, 0.2, lerp(0.4, 0.6, rush));
       e.color1.splice(0, 4, 1, 0.35, 0.08, 0);
       particles.glow.emit(e);
+    }
+    if (flame && often(50)) {
+      Object.assign(e, { x: x + (Math.random() - 0.5) * 0.03, y: y + 0.02, z: z + (Math.random() - 0.5) * 0.03, vx: 0, vy: 0.5, vz: 0, life: 0.1, size: lerp(0.16, 0.3, rush) * (0.7 + 0.6 * Math.random()), size1: 0.06, gravity: 0, drag: 0 });
+      e.color.splice(0, 4, 1, 0.9, 0.55, 1);
+      e.color1.splice(0, 4, 1, 0.45, 0.08, 0.6);
+      particles.spark.emit(e);
     }
     for (let n = 0; n < 1 + 2 * rush; n++) {
       if (!often(16)) continue;

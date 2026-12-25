@@ -1016,6 +1016,11 @@ SHOWN = {  # rows of (clip, time) for the contact sheet; the last one is drawn w
         [('Attack', t / 3.6) for t in (1.17, 1.3, 1.6, 2.2, 2.6, 2.85, 3.05, 3.25)],
         [('Idle', 0), ('Idle', 0.5), ('Walk', 0), ('Walk', 0.125), ('Walk', 0.25), ('Walk', 0.5), ('Walk', 0.75), ('Attack', 1)],
     ],
+    'powder': [
+        [('Idle', t) for t in (0, 0.2, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)],
+        [('Walk', i / 8) for i in range(8)],
+        [('Run', i / 8) for i in range(8)],
+    ],
     'work': [
         [('Work', 0), ('Work', 0.3), ('Work', 0.62), ('Work', 0.85), ('Haul', 0), ('Haul', 0.25), ('Haul', 0.5), ('Load', 0)],
         [('Idle', 0), ('Walk', 0), ('Walk', 0.25), ('Walk', 0.5), ('Attack', 0.2), ('Attack', 0.36), ('Attack', 0.46), ('Attack', 0.56)],

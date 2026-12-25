@@ -11,12 +11,10 @@ import { approach, clamp01, COL, HALF_PI, humanFace, humanHit, humanLegs, humanM
 
 const STAVE = '#96562f';
 const STAVE_DARK = '#7c4425';
-const DANGER = '#d0341f';
+const LID = '#b9794a';
 const PAINT = '#f6e6ba';
 const SOOT = '#3a322c';
 const ROPE = '#e9d9b0';
-
-const FLAME = [[0, -0.5], [0.3, -0.38], [0.4, -0.08], [0.24, 0.16], [0.2, 0], [0.06, 0.52], [-0.12, 0.2], [-0.2, 0.06], [-0.26, 0.2], [-0.4, -0.08], [-0.3, -0.38]];
 
 /** A coopered keg standing on y = 0: `r` wide at the belly, `h` tall, with 12 staves. */
 export function keg(k, r, h, tc) {
@@ -42,8 +40,8 @@ export function keg(k, r, h, tc) {
   }
   k.x(polys(hoops));
   for (const [y, s] of [[0.004, -1], [h - 0.004, 1]]) {
-    k.m(cyl(r * 0.83, r * 0.83, 0.02, N, STAVE_DARK, { y }), cyl(r * 0.7, r * 0.7, 0.024, N, DANGER, { y: y + 0.003 * s }));
-    k.m(prism(FLAME.map(([x, z]) => [x * r * 0.86, z * r * 0.86]), 0.03, PAINT, { y: y + 0.005 * s, rx: -HALF_PI * s }));
+    k.m(cyl(r * 0.83, r * 0.83, 0.02, N, STAVE_DARK, { y }), cyl(r * 0.7, r * 0.7, 0.024, N, LID, { y: y + 0.003 * s }));
+    k.x(cyl(r * 0.2, r * 0.2, 0.03, 7, SWATCH.ironDark, { y: y + 0.005 * s }));
   }
 }
 
@@ -133,7 +131,7 @@ function buildBarrow(k, tc) {
 
 const HURRY = new Set(['blast', 'attack']);
 /** 0..1 as the crew makes up its mind to run. */
-function hurry(u, st, dt) {
+export function hurry(u, st, dt) {
   st.rush = approach(st.rush || 0, HURRY.has(u.order?.type) ? 1 : 0, dt * 4);
   return st.rush;
 }
