@@ -12,7 +12,8 @@ const CHECK_EVERY = 6; // ticks
 const MAX_UNITS = 400;
 
 // Field kinds: owner (0-3 or 'me'), to (owner or 'all'), region, unit (a unit
-// type or 'any'), type (unit or building type, or 'any'), number, text, name
+// type or 'any'), type (unit or building type, or 'any'), number, whole (a number
+// without a fraction, as the Godot version counts gold in those), text, name
 // (a counter's name), op, flag, res (gold, wood or oil), who (a speaker), clip
 // (the name of a recording, or nothing).
 export const OPS = { '>=': (a, b) => a >= b, '<=': (a, b) => a <= b, '=': (a, b) => a === b };
@@ -170,7 +171,7 @@ export const ACTIONS = {
   blast: { label: 'Blow up a region', fields: { region: 'region' }, run: (t, a, me) => t.blast(t.region(a.region, me)) },
   give: {
     label: 'Give gold, lumber and oil',
-    fields: { to: 'to', gold: 'number', wood: 'number', oil: 'number' },
+    fields: { to: 'to', gold: 'whole', wood: 'whole', oil: 'whole' },
     run: (t, a, me) =>
       t.each(a.to, me, (p) => {
         p.gold = Math.max(0, p.gold + (a.gold || 0));

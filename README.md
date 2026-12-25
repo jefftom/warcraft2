@@ -273,22 +273,31 @@ other seats if you like.
 
 1. One person runs `npm start`. It prints an address such as
    `http://192.168.1.20:8080` for the others.
-2. Everyone opens that address in a browser and clicks **Play with friends**.
+2. Everyone opens that address in a browser, clicks **Play with friends** and picks
+   **On your network**.
 3. One person clicks **Host a game** and tells the others the four-letter code.
    They type it in and click **Join with code**.
 4. The host picks the map, the seats and the teams, and starts the game.
 
+Somebody with the Godot version (`godot/`) can host as well: enter the address
+that their room shows in the **Server** field, and the code. Both versions play in
+the same matches.
+
 **From anywhere**
 
-Run the server on a machine the others can reach, either all of it
-(`npm start`) or only the meeting point:
+Pick **Over the internet** instead. Whoever hosts reads out the code, and the others
+type it in, in a browser or in the Godot version. Everybody meets on our own small
+server, which `server/meeting/README.md` describes.
+
+To use a server of your own, run it on a machine the others can reach, either all of
+it (`npm start`) or only the meeting point:
 
 ```sh
 npm run relay      # listens on port 8081; set PORT to change it
 ```
 
-Players then enter its address in the **Server** field, for example
-`ws://example.com:8081/play`. A page opened over `https` can only talk to a server
+Players then pick **On your network** and enter its address in the **Server** field: `example.com` is enough, or
+`ws://example.com:8081/play` in full. A page opened over `https` can only talk to a server
 with a certificate (`wss://…`), so put the relay behind a web server that has one.
 
 The relay runs no game itself. It keeps the rooms and passes orders along; every

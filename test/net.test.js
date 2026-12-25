@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { WebSocket } from 'ws';
-import { Relay } from '../server/relay.js';
+import { household, OPEN, Relay } from '../server/relay.js';
 import { dropSeat, findSeat, keepSeat, seatKept } from '../src/lobby.js';
 import { Link, NetGame } from '../src/net.js';
+import { addressOf } from '../src/protocol.js';
 import { checksum, saveGame } from '../src/save.js';
 import { checkScenario } from '../src/scenario.js';
 import { lastStand } from '../src/maps/last-stand.js';
@@ -403,6 +405,10 @@ test('and is told if they never return', async (t) => {
   assert.equal(relay.rooms.size, 0);
 });
 
+test('a server can be typed the short way, and the Godot version takes the same', () => {
+  for (const [typed, url] of JSON.parse(readFileSync(new URL('../godot/tests/addresses.json', import.meta.url), 'utf8'))) assert.equal(addressOf(typed), url, `"${typed}"`);
+});
+
 test('a page finds the way back into its game, also when the server is out of reach at first', async (t) => {
   const { relay, people: [a, b], quit, step } = await under(t, ['Ann', 'Bob']);
   const store = new Map();
@@ -501,6 +507,109 @@ test('nonsense from one player does not bring the server or the others down', as
   assert.equal(checksum(a.net.game), checksum(b.net.game));
   assert.equal(relay.rooms.size, 1);
   raw.close();
+});
+
+// Somebody who comes through the web server in front, from an address of their own.
+const from = (address) => class extends WebSocket {
+  constructor(url) {
+    super(url, { headers: { 'X-Forwarded-For': `1.2.3.4, ${address}` } });
+  }
+};
+
+test('on the internet nobody gets more than a few games need', async (t) => {
+  const limits = { ...OPEN, sameAddress: 3, sameHost: 2, guesses: 3 };
+  const { relay, url, people } = await table(t, ['Ann', 'Bob'], { limits });
+  const [a, b] = people;
+  const guest = async (address) => {
+    const link = await Link.connect(url, from(address));
+    const p = { link, errors: [], room: null, closed: false };
+    link.on({ error: (m) => p.errors.push(m.text), room: (m) => (p.room = m), closed: () => (p.closed = true) });
+    t.after(() => link.close());
+    return p;
+  };
+
+  // Two games from one address are fine, the third is not. Somebody else may still open one.
+  const hosts = [await guest('10.0.0.1'), await guest('10.0.0.1'), await guest('10.0.0.1')];
+  for (const h of hosts) h.link.host('H');
+  await until('the answers', () => hosts.every((h) => h.room || h.errors.length));
+  assert.equal(hosts.filter((h) => h.room).length, 2);
+  assert.match(hosts.find((h) => h.errors.length).errors[0], /Too many games/);
+  const other = await guest('10.0.0.2');
+  other.link.host('O');
+  await until('another game', () => other.room);
+  assert.equal(relay.rooms.size, 4);
+
+  // The fourth connection from one address never comes about.
+  const fourth = new (from('10.0.0.1'))(url);
+  assert.match((await new Promise((r) => fourth.on('error', r))).message, /429/);
+
+  // A map that is too large is refused, and what is said of one that fits stays short.
+  const { scenario } = checkScenario(lastStand.make());
+  other.link.send({ t: 'setup', scenario: { ...scenario, more: 'x'.repeat(OPEN.map) } });
+  await until('a refusal', () => other.errors.length);
+  assert.match(other.errors[0], /too large/);
+  scenario.players[0].more = scenario.players[0].faction = 'x'.repeat(100_000);
+  other.link.send({ t: 'setup', scenario });
+  await until('the map', () => other.room.setup.map);
+  assert.ok(JSON.stringify(other.room).length < 3000);
+  assert.equal(other.room.seats[0].faction, 'human');
+
+  // Nor may more wait for people who don't fetch it than the server can hold.
+  const slow = { bufferedAmount: OPEN.waiting - 10 };
+  assert.ok(relay.carries({ bufferedAmount: 0 }, 1_000_000) && relay.carries(slow, 5) && !relay.carries(slow, 50));
+  // If all of them together have too much waiting, the slowest goes, and not whoever is next.
+  const gone = [];
+  const reader = (name, bufferedAmount) => ({ readyState: 1, bufferedAmount, terminate: () => gone.push(name) });
+  const [slowest, slower, quick] = [{ ...reader('slowest', 5e6), readyState: 2 }, reader('slower', 3e6), reader('quick', 0)];
+  const some = { limits: { ...OPEN, allWaiting: 4e6 }, log: () => {}, wss: { clients: new Set([quick, slower, slowest]) } };
+  assert.ok(relay.carries.call(some, quick, 100_000));
+  assert.deepEqual(gone, ['slowest']);
+  assert.ok(relay.carries.call(some, quick, 100_000));
+  assert.deepEqual(gone, ['slowest']);
+  assert.ok(!relay.carries.call(some, slower, 1_500_000));
+
+  // Nobody can try all the codes, not even with a new connection, and not once they have found one.
+  for (let i = 0; i < 4; i++) {
+    const g = await guest('10.0.0.3');
+    g.link.join('G', i < 3 ? 'NOPE' : a.room.code);
+    await until('a refusal', () => g.errors.length);
+    assert.match(g.errors[0], i < 3 ? /no game/ : /Too many wrong codes/);
+    g.link.close();
+    await until('the goodbye', () => [...relay.wss.clients].every((ws) => ws.address !== '10.0.0.3'));
+  }
+
+  // Somebody who floods the server is out, and the others play on.
+  const flood = new (from('10.0.0.4'))(url);
+  await new Promise((r) => flood.on('open', r));
+  flood.on('error', () => {});
+  const over = new Promise((r) => flood.on('close', r));
+  for (let i = 0; i < 2000; i++) flood.send('{"t":"chat","text":"x"}');
+  await over;
+  a.link.send({ t: 'start' });
+  await until('the start', () => a.net && b.net);
+  await play([a.net, b.net], 60);
+  assert.equal(checksum(a.net.game), checksum(b.net.game));
+});
+
+test('a household is known by its address, however that is written', () => {
+  assert.equal(household('203.0.113.7'), '203.0.113.7');
+  assert.equal(household('::ffff:203.0.113.7'), '203.0.113.7');
+  for (const a of ['2001:db8::1', '2001:db8::2:3', '2001:0db8:0:0:ffff::', '2001:db8:0:0:1:2:3:4', '2001:DB8::']) assert.equal(household(a), '2001:db8:0:0', a);
+  assert.equal(household('2001:db8:0:1::1'), '2001:db8:0:1');
+  assert.equal(household('::1'), '0:0:0:0');
+});
+
+test('on the internet, whoever is in no game does not stay for ever, and a match does', async (t) => {
+  const { relay, url, people } = await table(t, ['Ann', 'Bob'], { limits: { ...OPEN, idle: 50 } });
+  const idler = new WebSocket(url);
+  await new Promise((r) => idler.on('open', r));
+  const closed = new Promise((r) => idler.on('close', r));
+  await sleep(100);
+  relay.lastPing = 0;
+  relay.beat();
+  assert.equal(await closed, 1000);
+  assert.equal(relay.wss.clients.size, 2);
+  assert.ok(people.every((p) => p.link.ws.readyState === 1));
 });
 
 test('on a co-op map friends share a side whenever they join, and the host always keeps a seat', async (t) => {

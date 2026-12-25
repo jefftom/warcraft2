@@ -1,7 +1,9 @@
 // The meeting point for network games. It runs no game itself: it keeps the
 // rooms, collects each player's orders turn by turn and sends them out again.
 // `npm start` attaches it to the local web server; on its own it runs with
-// `node server/relay.js` (PORT sets the port).
+// `node server/relay.js` (PORT sets the port, HOST the address it listens on).
+// With OPEN=1 it stands on the internet, behind a web server on the same machine:
+// then nobody gets more of it than a few games need. See server/meeting/README.md.
 
 import { createServer } from 'node:http';
 import { randomBytes, randomInt } from 'node:crypto';
@@ -9,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { FACTIONS, MAX_PLAYERS, SEASONS, TALE_LEVELS } from '../src/config.js';
 import { LANDS } from '../src/lands.js';
-import { AWAY_MS, CLOSED_MS, PROTOCOL, DELAY, MAX_SEATS, SPEEDS, sizesOf } from '../src/protocol.js';
+import { AWAY_MS, CLOSED_MS, PROTOCOL, DELAY, MAX_SEATS, PORT, SPEEDS, sizesOf } from '../src/protocol.js';
 
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
 const MAX_ROOMS = 500;
@@ -22,12 +24,39 @@ const RESYNC_MS = 10_000;
 const KEPT_TURNS = 5 * DELAY; // for those who come back after a dropout
 const MAX_DEPTH = 24; // nothing the game sends is nested deeper
 
+/** What strangers may take. Several people behind one address, as in a family or a school, are normal. */
+export const OPEN = {
+  people: 600,
+  sameAddress: 16, // connections at a time
+  sameHost: 6, // games opened from one address at a time
+  guesses: 20, // wrong codes from one address, in GUESS_MS
+  idle: 120_000, // for somebody who is in no game
+  messages: 60, // a second, for long; a match needs ten to fifteen, and twice that to catch up
+  bytes: 400_000, // a second, for long
+  map: 500_000, // letters; the largest of ours has 45,000
+  waiting: 6_000_000, // bytes on their way to somebody who doesn't fetch them
+  allWaiting: 150_000_000, // and to all of them together
+  memory: 400_000_000, // no new games, maps or copies above this
+};
+const GUESS_MS = 600_000;
+const BURST = 10; // seconds' worth that may come at once: a whole map, or everything after a dropout
+
 const text = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
 const oneOf = (v, list, fallback) => (list.includes(v) ? v : fallback);
 const CLEAN = [1000, 1005]; // the codes of connections that were closed on purpose
 const PAGE_GONE = 1001;
 const SIDES = Object.keys(FACTIONS);
 const LEVELS = ['easy', 'normal', 'hard'];
+
+/** All that belongs to one household: whoever has one address of the new kind has a whole street of them. */
+export function household(address) {
+  const old = /(?:^|:)(\d+\.\d+\.\d+\.\d+)$/.exec(address);
+  if (old) return old[1];
+  if (!address.includes(':')) return address;
+  const [front, back] = address.toLowerCase().split('%')[0].split('::').map((x) => (x ? x.split(':') : []));
+  const all = back ? [...front, ...Array(Math.max(0, 8 - front.length - back.length)).fill('0'), ...back] : front;
+  return all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':');
+}
 
 // Turning deeply nested data back into text would overflow the stack.
 const isFlat = (v, depth = MAX_DEPTH) => !v || typeof v !== 'object' || (depth > 0 && Object.values(v).every((x) => isFlat(x, depth - 1)));
@@ -45,8 +74,8 @@ class Room {
 
   // Hand-made maps say who fights for whom.
   emptySeat(i) {
-    const { faction = SIDES[i % SIDES.length], team = i } = this.setup.scenario?.players[i] || {};
-    return { kind: 'open', client: null, name: '', faction, team, difficulty: 'normal' };
+    const { faction, team } = this.setup.scenario?.players[i] || {};
+    return { kind: 'open', client: null, name: '', faction: oneOf(faction, [...SIDES, 'random'], SIDES[i % SIDES.length]), team: Number.isInteger(team) ? team : i, difficulty: 'normal' };
   }
 
   get clients() {
@@ -54,7 +83,7 @@ class Room {
   }
 
   send(msg, except = null) {
-    const data = JSON.stringify(msg);
+    const data = Buffer.from(JSON.stringify(msg));
     for (const c of this.clients) if (c !== except) c.raw(data);
   }
 
@@ -77,7 +106,8 @@ class Room {
 
   lobby() {
     const { scenario, ...setup } = this.setup;
-    const map = scenario && { name: scenario.name, description: scenario.description, players: scenario.players };
+    // Only what the room shows: this goes out to everybody after each change.
+    const map = scenario && { name: scenario.name, description: scenario.description, players: scenario.players.map((p) => ({ name: text(p.name, 40), faction: text(p.faction, 20), team: Number.isInteger(p.team) ? p.team : 0, controller: text(p.controller, 20), optional: p.optional === true })) };
     const seats = this.seats.map(({ client, ...s }) => ({ ...s, host: !!client && client === this.host }));
     this.seats.forEach((s, i) => s.client?.send({ t: 'room', code: this.code, you: i, setup: { ...setup, map }, seats }));
   }
@@ -252,12 +282,13 @@ class Room {
     this.send({ t: 'waiting', names: late.map((c) => c.name), ...(left.length ? { left: Math.max(...left) } : {}) });
   }
 
-  /** The host's game, for everybody else. */
+  /** The host's game, for everybody else. Only of a turn at which it was asked for: these are long. */
   copy(state) {
+    const turn = this.sent.find((m) => m.n === state.n);
+    if (!turn?.sync && !turn?.back) return;
     this.copies.set(state.n, state);
     for (const n of this.copies.keys()) if (n < this.turn - KEPT_TURNS) this.copies.delete(n);
-    const all = this.sent.find((m) => m.n === state.n)?.sync;
-    for (const c of this.clients) if (c !== this.host && (all || c.copyAt === state.n)) c.send(state);
+    for (const c of this.clients) if (c !== this.host && (turn.sync || c.copyAt === state.n)) c.send(state);
   }
 
   /** The connection broke, but perhaps only for a moment. */
@@ -369,8 +400,9 @@ class Room {
 }
 
 class Client {
-  constructor(relay, ws) {
+  constructor(relay, ws, address = '') {
     this.relay = relay;
+    this.address = address;
     this.name = 'Player';
     this.room = null;
     this.key = null; // to come back with
@@ -382,7 +414,7 @@ class Client {
     // Whoever comes back takes their old place, so ask the connection whose it is.
     ws.on('message', (data) => {
       const { client } = ws;
-      if (!client) return;
+      if (!client || !relay.bearable(ws, data.length)) return;
       // One player's nonsense must not end everyone else's games.
       try {
         client.receive(data);
@@ -431,12 +463,16 @@ class Client {
     else room.restore(old);
   }
 
+  /** @param data a Buffer, so that its length is what it takes */
   raw(data) {
-    if (this.ws.readyState === 1) this.ws.send(data);
+    const { ws } = this;
+    if (ws.readyState !== 1) return;
+    if (this.relay.limits && !this.relay.carries(ws, data.length)) ws.terminate();
+    else ws.send(data, { binary: false });
   }
 
   send(msg) {
-    this.raw(JSON.stringify(msg));
+    this.raw(Buffer.from(JSON.stringify(msg)));
   }
 
   fail(message) {
@@ -452,6 +488,10 @@ class Client {
     }
     if (!m || typeof m !== 'object' || !isFlat(m)) return;
     if (data.length > SMALL && m.t !== 'setup' && m.t !== 'state') return;
+    if (this.relay.limits && data.length > SMALL) {
+      if (m.t === 'setup' && data.length > this.relay.limits.map) return this.fail('That map is too large for this server.');
+      if (this.relay.full) return this.fail('The server is full. Try again later.');
+    }
     this.alive = true;
     const { room } = this;
     const hosting = room && room.host === this;
@@ -488,25 +528,99 @@ class Client {
 }
 
 export class Relay {
-  /** @param server an http.Server; games connect to `path` on it */
-  constructor(server, { path = '/play', log = console.log, away = AWAY_MS, closed = CLOSED_MS } = {}) {
+  /**
+   * @param server an http.Server; games connect to `path` on it
+   * @param options `limits` (see OPEN) for a server that strangers can reach
+   */
+  constructor(server, { path = '/play', log = console.log, away = AWAY_MS, closed = CLOSED_MS, limits = null } = {}) {
     this.away = away;
     this.closed = closed;
     this.rooms = new Map();
     this.log = log;
-    this.wss = new WebSocketServer({ server, path, maxPayload: BIG });
-    this.wss.on('connection', (ws) => new Client(this, ws));
+    this.limits = limits;
+    this.guesses = new Map(); // address -> wrong codes
+    this.forgiven = Date.now();
+    // Whoever is one too many is refused before there is a connection.
+    const verifyClient = ({ req }, answer) => (this.welcomes(this.addressOf(req)) ? answer(true) : answer(false, 429));
+    this.wss = new WebSocketServer({ server, path, maxPayload: BIG, ...(limits ? { verifyClient } : {}) });
+    this.wss.on('connection', (ws, req) => {
+      ws.address = this.addressOf(req);
+      ws.since = Date.now();
+      return new Client(this, ws, ws.address);
+    });
     this.timer = setInterval(() => this.beat(), 500);
     this.timer.unref?.();
     this.lastPing = 0;
   }
 
+  /** Who is there. The web server in front says it; only that one may. */
+  addressOf(req) {
+    const near = req?.socket?.remoteAddress || '';
+    const said = this.limits && /^(::ffff:)?127\.|^::1$/.test(near) ? String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() : '';
+    return household(said || near);
+  }
+
+  welcomes(address) {
+    const { people, sameAddress } = this.limits;
+    return this.wss.clients.size < people && [...this.wss.clients].filter((x) => x.address === address).length < sameAddress;
+  }
+
+  /** Whether so much more may wait for somebody to fetch it. If all of it becomes too much, those with the most waiting go. */
+  carries(ws, size) {
+    const { waiting, allWaiting } = this.limits;
+    if (ws.bufferedAmount + size > waiting) return false;
+    if (ws.bufferedAmount + size < SMALL) return true; // as nearly always
+    // Those that are only just closing hold theirs as well.
+    const holding = [...this.wss.clients].filter((x) => !x.sentAway).sort((a, b) => b.bufferedAmount - a.bufferedAmount);
+    let all = holding.reduce((n, x) => n + x.bufferedAmount, size);
+    for (const x of holding) {
+      if (all <= allWaiting) break;
+      all -= x.bufferedAmount;
+      if (x === ws) return false;
+      this.log('sent somebody away who fetched too little');
+      x.sentAway = true;
+      x.terminate();
+    }
+    return true;
+  }
+
+  get full() {
+    if (!this.limits) return false;
+    const { heapUsed, external } = process.memoryUsage();
+    return heapUsed + external > this.limits.memory;
+  }
+
+  /** Whether somebody sends no more than a game does. If not, that was their last word. */
+  bearable(ws, size) {
+    if (!this.limits) return true;
+    const { messages, bytes } = this.limits;
+    const now = Date.now();
+    const passed = (now - (ws.heard ?? now)) / 1000;
+    ws.heard = now;
+    ws.many = Math.max(0, (ws.many || 0) - passed * messages) + 1;
+    ws.much = Math.max(0, (ws.much || 0) - passed * bytes) + size;
+    if (ws.many <= messages * BURST && ws.much <= bytes * BURST) return true;
+    this.log('sent somebody away who sent too much');
+    ws.client.room?.leave(ws.client);
+    ws.client = null;
+    ws.terminate();
+    return false;
+  }
+
   beat() {
     const now = Date.now();
     for (const r of this.rooms.values()) r.check(now);
+    if (now - this.forgiven > GUESS_MS) {
+      this.forgiven = now;
+      this.guesses.clear();
+    }
     if (now - this.lastPing < PING_MS) return;
     this.lastPing = now;
     for (const ws of this.wss.clients) {
+      if (this.limits && now - ws.since > this.limits.idle) {
+        if (ws.client?.room) ws.since = now;
+        else ws.close(1000);
+      }
       // Two missed pings in a row and the others play on without them.
       if (!ws.client?.alive && ws.missed) ws.terminate();
       else {
@@ -518,17 +632,26 @@ export class Relay {
   }
 
   open(client, m) {
-    if (this.rooms.size >= MAX_ROOMS) return client.fail('The server is full. Try again later.');
+    const { limits } = this;
+    if (this.rooms.size >= MAX_ROOMS || this.full) return client.fail('The server is full. Try again later.');
+    if (limits && [...this.rooms.values()].filter((r) => r.opener === client.address).length >= limits.sameHost) return client.fail('Too many games are open from your address. Close one first.');
     let code;
     do code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
     while (this.rooms.has(code));
     const room = new Room(this, code, m.rules);
+    room.opener = client.address;
     this.rooms.set(code, room);
     room.join(client);
   }
 
   enter(client, m) {
     const room = this.rooms.get(text(m.code, 8).toUpperCase());
+    if (this.limits) {
+      // Otherwise somebody could try all codes until one fits.
+      const wrong = this.guesses.get(client.address) || 0;
+      if (wrong >= this.limits.guesses) return client.fail('Too many wrong codes. Try again in ten minutes.');
+      if (!room) this.guesses.set(client.address, wrong + 1);
+    }
     if (!room) return client.fail('There is no game with that code.');
     if (room.rules !== m.rules) return client.fail("Your game is a different version from the host's. Reload the page and try again.");
     room.join(client);
@@ -542,8 +665,13 @@ export class Relay {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT) || 8081;
-  const server = createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/plain' }).end('Kingdoms of Plastic relay server\n'));
-  new Relay(server);
-  server.listen(port, () => console.log(`Relay server on ws://localhost:${port}/play`));
+  const { PORT: port = PORT, HOST: host, OPEN: open } = process.env;
+  const server = createServer((req, res) => {
+    // For whoever looks after it: whether a restart would disturb anybody.
+    const now = { rooms: relay.rooms.size, playing: [...relay.rooms.values()].filter((r) => r.playing).length, people: relay.wss.clients.size, protocol: PROTOCOL };
+    if (req.url === '/now') res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(now));
+    else res.writeHead(200, { 'Content-Type': 'text/plain' }).end('Kingdoms of Plastic relay server\n');
+  });
+  const relay = new Relay(server, { limits: open === '1' ? OPEN : null });
+  server.listen(Number(port), host, () => console.log(`Relay server on ws://${host || 'localhost'}:${port}/play${relay.limits ? ', open to strangers' : ''}`));
 }

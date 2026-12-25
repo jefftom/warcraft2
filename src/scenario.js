@@ -83,6 +83,7 @@ function part(kinds, c, players, regions, problems, where) {
   for (const [key, kind] of Object.entries(kinds[c.type].fields)) {
     const v = c[key];
     if (kind === 'number') out[key] = Number.isFinite(v) ? Math.min(1e6, Math.max(-1e6, v)) : 0;
+    else if (kind === 'whole') out[key] = int(v, -1e6, 1e6, 0);
     else if (kind === 'text') out[key] = text(v, 300);
     else if (kind === 'name') out[key] = text(v, 40, 'counter') || 'counter';
     else if (kind === 'flag') out[key] = !!v;

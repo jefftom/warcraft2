@@ -24,7 +24,7 @@ export const newPlayer = (i) => ({ name: `Player ${i + 1}`, faction: ['human', '
 /** A condition or action with sensible first values for every field. */
 export function newPart(kinds, type, regions) {
   const first = {
-    number: 1, text: '', name: 'counter', flag: false, op: '>=', owner: 0, to: 'all', unit: 'footman', type: 'any', res: 'gold', who: 'narrator', clip: '', region: regions[0]?.name || '',
+    number: 1, whole: 1, text: '', name: 'counter', flag: false, op: '>=', owner: 0, to: 'all', unit: 'footman', type: 'any', res: 'gold', who: 'narrator', clip: '', region: regions[0]?.name || '',
   };
   const usual = { seconds: 10, percent: 50 };
   const out = { type };

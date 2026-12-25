@@ -1,0 +1,26 @@
+{
+ "protocol": 26,
+ "rules": 2667022810,
+ "turnTicks": 6,
+ "delay": 2,
+ "sumEvery": 10,
+ "maxSeats": 4,
+ "awayMs": 30000,
+ "closedMs": 10000,
+ "speeds": [
+  0.75,
+  1,
+  1.5
+ ],
+ "mapSizes": [
+  64,
+  80,
+  96,
+  128
+ ],
+ "islandSizes": [
+  96,
+  128
+ ],
+ "meeting": "wss://kingdoms-of-plastic.southcentralus.cloudapp.azure.com/play"
+}

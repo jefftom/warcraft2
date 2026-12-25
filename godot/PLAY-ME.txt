@@ -1,0 +1,30 @@
+KINGDOMS OF PLASTIC, ON ITS WAY TO GODOT
+
+Windows   Start KingdomsOfPlastic-Setup.exe; the game is in the Start menu then. Or, from the zip,
+          unpack the whole folder and start KingdomsTrial.exe. Windows doesn't know who made
+          either and will warn: choose "More info", then "Run anyway".
+Mac       Unpack it and try to open it. macOS will refuse at first: go to System Settings,
+          Privacy & Security, scroll down and choose "Open Anyway".
+Linux     Unpack it and start KingdomsTrial.x86_64.
+
+Keep the files together: the program needs the .pck file and the data folder beside it.
+
+WHAT IS IN IT  The campaign with its 13 missions, battles with humans, orcs and elves on six kinds of
+               land and in three seasons, the four special maps, saved games (F5) and replays.
+FIRST STEPS    Drag a box around your three workers and right-click the gold mine. Click the
+               town hall and press P for more. B opens the list of buildings, V the second page:
+               shipyards, magic and walls. Escape opens the menu.
+THE STRESS     On the title page: "Stress test", then "Run the full test". It takes a minute and
+TEST           a half. Then "Copy the summary", and send it to us.
+CONTROLLER     Press any button on it. Left stick: the pointer. A picks, X sends, Y attacks, B cancels.
+               Hold LT for all orders, RT for one after the other. Hints stand in the lower right.
+WITH OTHERS    "Play with others" on the title page. Over the internet: one chooses "Host online" and
+               tells the others the four letters, they type them in and choose "Join online".
+               Without internet: one chooses "Host on this network", the others find the game in
+               their list. If Windows asks about the network, allow it for private networks. If
+               nobody can join: "Allow an app through Windows Firewall", and tick the game.
+               Friends with the browser's version can join as well.
+NOT YET        Deeds and the map editor.
+
+If it won't start at all, a graphics driver without Vulkan may be the reason. Then start it from
+a command line with:  --rendering-method gl_compatibility

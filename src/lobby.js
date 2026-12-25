@@ -3,7 +3,7 @@
 
 import { DIFFICULTY, FACTIONS, SEASONS, TEAM_COLORS } from './config.js';
 import { LANDS } from './lands.js';
-import { AWAY_MS, sizesOf } from './protocol.js';
+import { addressOf, AWAY_MS, MEETING, sizesOf } from './protocol.js';
 import { Link } from './net.js';
 import { allMaps } from './maps.js';
 import { checkScenario } from './scenario.js';
@@ -97,6 +97,7 @@ export class Lobby {
     this.room = null;
     $('btn-host').addEventListener('click', () => this.enter((name) => this.link.host(name)));
     $('btn-join').addEventListener('click', () => this.joinByCode());
+    $('net-where').addEventListener('change', () => this.showWhere());
     $('net-code').addEventListener('keydown', (e) => e.key === 'Enter' && this.joinByCode());
     $('btn-room-start').addEventListener('click', () => this.link?.send({ t: 'start' }));
     $('btn-room-leave').addEventListener('click', () => this.quit());
@@ -117,6 +118,9 @@ export class Lobby {
     }
     $('net-name').value = $('net-name').value || saved.name || '';
     $('net-server').value = $('net-server').value || saved.server || homeServer();
+    // A page that somebody on this network handed out leads back to them.
+    $('net-where').value = saved.where || (/^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(location.hostname) ? 'far' : 'near');
+    this.showWhere();
     this.note('net-note', '');
     this.hooks.show('online');
   }
@@ -124,6 +128,11 @@ export class Lobby {
   note(id, text, bad = false) {
     $(id).textContent = text;
     $(id).classList.toggle('bad', bad);
+  }
+
+  showWhere() {
+    $('net-server-row').hidden = $('net-where').value === 'far';
+    this.note('net-note', '');
   }
 
   joinByCode() {
@@ -138,6 +147,7 @@ export class Lobby {
   async enter(then) {
     const name = $('net-name').value.trim() || 'Player';
     const server = $('net-server').value.trim();
+    const where = $('net-where').value;
     this.note('net-note', 'Connecting…');
     this.link?.close();
     this.link = null;
@@ -148,13 +158,16 @@ export class Lobby {
     const stale = () => this.attempt !== attempt || $('screen-online').hidden;
     let link;
     try {
-      link = await Link.connect(server);
+      const url = where === 'far' ? MEETING : addressOf(server);
+      if (!url) throw new Error('That is not a valid server address.');
+      link = await Link.connect(url);
     } catch (err) {
-      if (!stale()) this.note('net-note', `${err.message} Someone has to run one: see "Playing together" in the README.`, true);
+      const why = where === 'far' ? 'The meeting point on the internet doesn\'t answer. Are you online?' : `${err.message} Somebody has to host: in the desktop game, or see "Playing together" in the README.`;
+      if (!stale()) this.note('net-note', why, true);
       return;
     }
     try {
-      localStorage.setItem(STORE, JSON.stringify({ name, server: server === homeServer() ? '' : server }));
+      localStorage.setItem(STORE, JSON.stringify({ name, where, server: server === homeServer() ? '' : server }));
     } catch {
       // The fields simply won't be remembered.
     }

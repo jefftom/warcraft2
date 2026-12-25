@@ -344,7 +344,8 @@
         <p class="lede">Two to four players, against each other or together against the computer. One of you hosts and reads out the code.</p>
         <div class="fields">
           <label>Your name <input id="net-name" type="text" maxlength="20" autocomplete="nickname"></label>
-          <label>Server <input id="net-server" type="text" spellcheck="false" placeholder="ws://localhost:8080/play"></label>
+          <label>Where <select id="net-where"><option value="far">Over the internet</option><option value="near">On your network</option></select></label>
+          <label id="net-server-row">Server <input id="net-server" type="text" spellcheck="false" placeholder="ws://localhost:8080/play"></label>
           <label>Code <input id="net-code" type="text" maxlength="4" spellcheck="false" autocomplete="off" placeholder="Only to join"></label>
         </div>
         <p id="net-note" class="note-line" role="status"></p>
